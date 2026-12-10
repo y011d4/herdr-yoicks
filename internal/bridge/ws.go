@@ -24,6 +24,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/y011d4/herdr-yoicks/internal/account"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 	"github.com/y011d4/herdr-yoicks/internal/worker"
 )
@@ -92,7 +93,7 @@ func (s *server) addClient(c *wsClient) {
 	defer s.bmu.Unlock()
 	s.clients[c] = struct{}{}
 	if st := s.state(); st != nil {
-		c.send(WsStateMessage{Type: "state", State: s.clientState(st)})
+		c.send(model.WsStateMessage{Type: "state", State: s.clientState(st)})
 	}
 }
 
@@ -145,8 +146,8 @@ func (s *server) broadcastState() {
 	for _, h := range s.headless { // a worker gone ends its watch
 		h.dropGone(st)
 	}
-	s.purposes.Prune(st, nowMs()) // and its purpose
-	msg, err := marshalRaw(WsStateMessage{Type: "state", State: s.clientState(st)})
+	s.purposes.Prune(st, model.NowMs()) // and its purpose
+	msg, err := model.MarshalRaw(model.WsStateMessage{Type: "state", State: s.clientState(st)})
 	if err != nil || bytes.Equal(msg, s.lastState) {
 		return
 	}
@@ -156,14 +157,14 @@ func (s *server) broadcastState() {
 	}
 }
 
-func (s *server) broadcastAgentStatus(change StatusChange, st *State) {
+func (s *server) broadcastAgentStatus(change model.StatusChange, st *model.State) {
 	s.noteBlocked(change, st)
 	s.bmu.Lock()
 	defer s.bmu.Unlock()
 	if len(s.clients) == 0 {
 		return
 	}
-	msg, err := marshalRaw(buildAgentStatusMessage(change, st))
+	msg, err := model.MarshalRaw(buildAgentStatusMessage(change, st))
 	if err != nil {
 		return
 	}
@@ -216,7 +217,7 @@ func (c *wsClient) queueMsg(msg []byte) (queued bool) {
 }
 
 func (c *wsClient) send(v any) {
-	if msg, err := marshalRaw(v); err == nil {
+	if msg, err := model.MarshalRaw(v); err == nil {
 		c.queueMsg(msg)
 	}
 }
@@ -229,7 +230,7 @@ func (c *wsClient) handle(data []byte) {
 	paneID, hasPane := msg["paneId"].(string)
 	switch msg["type"] {
 	case "ping":
-		c.send(WsPongMessage{Type: "pong"})
+		c.send(model.WsPongMessage{Type: "pong"})
 	case "watch_pane":
 		if hasPane {
 			c.watchPane(paneID)
@@ -289,12 +290,12 @@ func (c *wsClient) watchPane(paneID string) {
 	ctx, stop := context.WithCancel(c.ctx)
 	c.paneStop = stop
 	c.mu.Unlock()
-	var last *WsPaneOutputMessage // the last screen pushed
+	var last *model.WsPaneOutputMessage // the last screen pushed
 	go every(ctx, c.srv.clock, paneWatchInterval, func() bool { return c.pollPane(gen, paneID, &last) })
 }
 
 // pollPane is one look at the watched pane; false once the watch is over.
-func (c *wsClient) pollPane(gen int, paneID string, last **WsPaneOutputMessage) bool {
+func (c *wsClient) pollPane(gen int, paneID string, last **model.WsPaneOutputMessage) bool {
 	// Fresh scroll metadata (pane.get) sizes the screen read and drives the app-scroll
 	// decision; if that fails the visible screen still goes out, with the last
 	// decision (or false).
@@ -313,7 +314,7 @@ func (c *wsClient) pollPane(gen int, paneID string, last **WsPaneOutputMessage) 
 		// good: stop, and tell the client to leave.
 		if st := c.srv.state(); st != nil && st.Pane(paneID) == nil {
 			c.stopPaneWatch()
-			c.send(WsPaneGoneMessage{Type: "pane_gone", PaneID: paneID})
+			c.send(model.WsPaneGoneMessage{Type: "pane_gone", PaneID: paneID})
 			return false
 		}
 		return true
@@ -338,7 +339,7 @@ func (c *wsClient) pollPane(gen int, paneID string, last **WsPaneOutputMessage) 
 		return false
 	}
 	if *last == nil || (*last).Ansi != ansi || (*last).AppScroll != appScroll {
-		*last = &WsPaneOutputMessage{Type: "pane_output", PaneID: paneID, Ansi: ansi, AppScroll: appScroll}
+		*last = &model.WsPaneOutputMessage{Type: "pane_output", PaneID: paneID, Ansi: ansi, AppScroll: appScroll}
 		c.send(*last)
 	}
 	return true
@@ -396,7 +397,7 @@ func (c *wsClient) pollTranscript(gen int, paneID string, tw *transcriptWatch) b
 			// once so it falls back to the terminal
 			if tw.sessionID == nil || *tw.sessionID != "" {
 				tw.sessionID, tw.file = new(""), ""
-				c.send(WsTranscriptItemsMessage{Type: "transcript_items", PaneID: paneID, Available: false, Reset: true, Items: []TimelineItem{}})
+				c.send(model.WsTranscriptItemsMessage{Type: "transcript_items", PaneID: paneID, Available: false, Reset: true, Items: []model.TimelineItem{}})
 			}
 			return true
 		}
@@ -405,7 +406,7 @@ func (c *wsClient) pollTranscript(gen int, paneID string, tw *transcriptWatch) b
 			tw.sessionID, tw.file = &sessionID, file
 			t := transcript.ReadTail(file, transcriptInitialItems)
 			tw.cursor = t.Cursor
-			c.send(WsTranscriptItemsMessage{Type: "transcript_items", PaneID: paneID, Available: true,
+			c.send(model.WsTranscriptItemsMessage{Type: "transcript_items", PaneID: paneID, Available: true,
 				SessionID: &sessionID, Items: t.Items, Cursor: t.Cursor, Reset: true})
 			return true
 		}
@@ -427,7 +428,7 @@ func (c *wsClient) tailTranscript(paneID string, tw *transcriptWatch) bool {
 	ch := transcript.ReadFrom(tw.file, tw.cursor, transcriptInitialItems)
 	tw.cursor = ch.Cursor
 	if ch.Reset || len(ch.Items) > 0 {
-		c.send(WsTranscriptItemsMessage{Type: "transcript_items", PaneID: paneID, Available: true,
+		c.send(model.WsTranscriptItemsMessage{Type: "transcript_items", PaneID: paneID, Available: true,
 			SessionID: tw.sessionID, Items: ch.Items, Cursor: ch.Cursor, Reset: ch.Reset})
 	}
 	return true

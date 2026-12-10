@@ -22,6 +22,7 @@ import (
 	"unicode"
 
 	"github.com/y011d4/herdr-yoicks/internal/account"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/question"
 	"github.com/y011d4/herdr-yoicks/internal/worker"
 )
@@ -91,7 +92,7 @@ func (s *server) answerPane(w http.ResponseWriter, r *http.Request, paneID strin
 			herdrFailure(w, err)
 			return
 		}
-		seq = num(agentFromResult(raw)["state_change_seq"])
+		seq = num(model.AgentFromResult(raw)["state_change_seq"])
 	}
 	if b.Prompt != nil {
 		s.answerPrompt(w, paneID, *b.Prompt, b.Press, tell, acct, seq, unlock)
@@ -121,7 +122,7 @@ func (s *server) answerPane(w http.ResponseWriter, r *http.Request, paneID strin
 	screenRead(params, info)
 	read := func() (string, error) {
 		raw, err := s.rpc("pane.read", params)
-		text, _ := paneReadText(raw).(string)
+		text, _ := model.PaneReadText(raw).(string)
 		return text, err
 	}
 	send := func(k question.Key) error {
@@ -202,7 +203,7 @@ func (s *server) tellAfterTurn(pane, account, text string, seq float64) bool {
 		if err != nil {
 			return false
 		}
-		a, waited := agentFromResult(raw), s.clock.Now().Sub(start)
+		a, waited := model.AgentFromResult(raw), s.clock.Now().Sub(start)
 		switch st := a["agent_status"]; {
 		case st == "done" || st == "idle":
 			if _, err := worker.OwnPane(s.rpc, pane, account); err != nil {
@@ -219,7 +220,7 @@ func (s *server) tellAfterTurn(pane, account, text string, seq float64) bool {
 // tellText is a message for the agent: trimmed, its control characters spaces but its line breaks and tabs (a
 // bracketed paste's end marker can't turn the rest into keys).
 func tellText(s string) string {
-	return jsTrim(strings.Map(func(r rune) rune {
+	return model.JSTrim(strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) && r != '\n' && r != '\t' {
 			return ' '
 		}
@@ -242,8 +243,8 @@ func (s *server) promptLive(paneID string) (string, *question.ParsedPrompt, erro
 	if err != nil {
 		return "", nil, err
 	}
-	screen, _ := paneReadText(raw).(string)
-	if stripped := stripAnsi(screen); question.ParsePrompt(stripped) != nil {
+	screen, _ := model.PaneReadText(raw).(string)
+	if stripped := model.StripANSI(screen); question.ParsePrompt(stripped) != nil {
 		return question.PromptIdentity(stripped), question.ParsePrompt(stripped), nil
 	}
 	return "", nil, nil

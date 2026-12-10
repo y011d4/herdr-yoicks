@@ -12,6 +12,7 @@ import (
 
 	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/fsx"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 )
 
 // rulesOf is GET …/rules.
@@ -90,7 +91,7 @@ func TestRulesRoute(t *testing.T) {
 func TestHeadlessReload(t *testing.T) {
 	b := startHeadless(t, t.TempDir(), nil, nil)
 	h := b.srv.headless[b.name]
-	stale := func(v OrchestratorView) bool { return v.Headless.RulesStale }
+	stale := func(v model.OrchestratorView) bool { return v.Headless.RulesStale }
 	if status, body := b.post(t, "reload", ""); status != 409 || !strings.Contains(body, "not_running") {
 		t.Fatalf("stopped: %d %s", status, body)
 	}
@@ -157,7 +158,7 @@ func TestHeadlessReload(t *testing.T) {
 	if got := <-answered; got != `200 {"ok":true}` {
 		t.Fatalf("reload: %s", got)
 	}
-	v := b.waitFor(t, "its child back", func(v OrchestratorView) bool { return v.PaneID != nil && v.Headless.Status == "idle" })
+	v := b.waitFor(t, "its child back", func(v model.OrchestratorView) bool { return v.PaneID != nil && v.Headless.Status == "idle" })
 	if stale(v) {
 		t.Error("stale after the reload")
 	}
@@ -189,7 +190,9 @@ func TestHeadlessReload(t *testing.T) {
 	answered = reload(reloadQuiet)
 	b.clock.Advance(reloadQuiet / 2)
 	b.send(t, "hi")
-	b.waitFor(t, "hi's turn", func(v OrchestratorView) bool { return v.Headless.CompletionSeq == seq+1 && v.Headless.Status == "done" })
+	b.waitFor(t, "hi's turn", func(v model.OrchestratorView) bool {
+		return v.Headless.CompletionSeq == seq+1 && v.Headless.Status == "done"
+	})
 	b.clock.Advance(reloadQuiet / 2)
 	if got := <-answered; !strings.HasPrefix(got, "409 ") || !strings.Contains(got, "only just ended") {
 		t.Fatalf("a turn begun and ended during the wait: %s", got)

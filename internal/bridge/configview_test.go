@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/y011d4/herdr-yoicks/internal/desk"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 )
 
 // configBridge runs a bridge whose config.json is `text` ("" = none), in a config dir of its own
@@ -157,7 +158,7 @@ func TestNoDeskConfiguredIsTheDefaultOne(t *testing.T) {
 	for _, desks := range [][]string{nil, {"not a name|{}|"}} {
 		b, _ := configBridge(t, `{"orchestrators": [{"name": "ignored"}]}`, desks...)
 		status, body, _ := b.do(t, "GET", "/api/state", b.token, nil)
-		var state ClientState
+		var state model.ClientState
 		if err := json.Unmarshal([]byte(body), &state); status != 200 || err != nil {
 			t.Fatalf("%q: state: %d %s %v", desks, status, body, err)
 		}

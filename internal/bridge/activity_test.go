@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/y011d4/herdr-yoicks/internal/activity"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/todo"
 )
 
@@ -61,7 +62,7 @@ func TestHeadlessActivity(t *testing.T) {
 	}
 	b.waitStatus(t, "done")
 	b.send(t, "ask")
-	q := b.waitFor(t, "the question", func(v OrchestratorView) bool { return v.Headless.Pending != nil }).Headless.Pending
+	q := b.waitFor(t, "the question", func(v model.OrchestratorView) bool { return v.Headless.Pending != nil }).Headless.Pending
 	answer, _ := json.Marshal(map[string]any{"id": q.ID, "answers": map[string]string{q.Questions[0].Question: q.Questions[0].Options[0].Label}})
 	if status, body := b.post(t, "answer", string(answer)); status != 200 {
 		t.Fatalf("%d %s", status, body)
@@ -75,12 +76,12 @@ func TestHeadlessActivity(t *testing.T) {
 	}
 
 	items, _, err := b.srv.todos.Apply(b.name, todo.Change{Add: []todo.NewItem{{Text: "merge #12", Agent: "w-a", URL: "https://github.com/o/r/pull/12"},
-		{Text: "rotate the key"}, {Text: "look at the cache"}}, Source: "toolu_todo"}, nowMs())
+		{Text: "rotate the key"}, {Text: "look at the cache"}}, Source: "toolu_todo"}, model.NowMs())
 	if err != nil {
 		t.Fatal(err)
 	}
 	path := "/api/orchestrators/" + b.name + "/todos/"
-	due := nowMs() + 3_600_000
+	due := model.NowMs() + 3_600_000
 	for _, r := range []struct{ method, path, body string }{{"DELETE", path + items[0].ID, ""}, {"DELETE", path + items[1].ID + "?dismiss=1", ""},
 		{"PATCH", path + items[2].ID, `{"due":` + strconv.FormatInt(due, 10) + `}`}} {
 		if status, body, _ := b.do(t, r.method, r.path, b.token, []byte(r.body)); status != 200 {
@@ -109,7 +110,7 @@ func TestHeadlessActivity(t *testing.T) {
 	if status, body := b.post(t, "activity/seen", `{"id":`+strconv.FormatInt(last+5, 10)+`}`); status != 200 {
 		t.Fatalf("%d %s", status, body)
 	}
-	v := b.waitFor(t, "seen", func(v OrchestratorView) bool { return v.Activity.Seen == last })
+	v := b.waitFor(t, "seen", func(v model.OrchestratorView) bool { return v.Activity.Seen == last })
 	if v.Activity.Last != last || v.Activity.SeenAt == nil {
 		t.Errorf("%+v", v.Activity)
 	}
@@ -134,7 +135,7 @@ func TestHeadlessActivityOfAgents(t *testing.T) {
 	w := addWorker(t, b, "idle", nil)
 	b.start(t)
 	b.waitStatus(t, "idle")
-	b.waitFor(t, "w1 on the Desk", func(v OrchestratorView) bool { return slices.Contains(v.Agents, "w1p") })
+	b.waitFor(t, "w1 on the Desk", func(v model.OrchestratorView) bool { return slices.Contains(v.Agents, "w1p") })
 	newest := func(kind string) func() bool {
 		return func() bool {
 			evs := b.srv.activity.Page(b.name, 0).Events

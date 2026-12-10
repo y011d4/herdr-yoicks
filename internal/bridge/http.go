@@ -37,6 +37,7 @@ import (
 	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/gitx"
 	"github.com/y011d4/herdr-yoicks/internal/herdr"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/question"
 	"github.com/y011d4/herdr-yoicks/internal/review"
 	"github.com/y011d4/herdr-yoicks/internal/schedule"
@@ -85,8 +86,8 @@ var (
 type server struct {
 	cfg      desk.Config
 	client   *herdr.Client
-	state    func() *State // client.State (tests: States of their own)
-	rpc      Rpc
+	state    func() *model.State // client.State (tests: States of their own)
+	rpc      model.Rpc
 	web      fs.FS
 	rules    string // the bundled orchestrator/rules.md
 	profiles *worker.PaneProfileStore
@@ -109,7 +110,7 @@ type server struct {
 	// the diff reviews in crit running (internal/review)
 	crits *review.Reviews
 	// the last claude check (<state>/canary.json; nil: none), read at the start and each minute
-	claudeCheck atomic.Pointer[ClaudeCheck]
+	claudeCheck atomic.Pointer[model.ClaudeCheck]
 	// the config.json keys this bridge hasn't taken up (desk.RestartKeys), looked at each minute and
 	// when the app reads the config; and how it starts itself again (Serve's; nil: it can't)
 	configStale atomic.Pointer[[]string]
@@ -253,7 +254,7 @@ func newServer(cfg desk.Config, client *herdr.Client, web fs.FS, rules string) *
 				desk.Tighten(s.cfg.File, s.cfg.DataDir)
 				s.stopGoneDesks()
 				s.checkConfig()
-				s.remindTodos(nowMs())
+				s.remindTodos(model.NowMs())
 				for _, h := range s.headless { // a local.md edited by hand: its Desk says so
 					h.noteRules()
 				}
@@ -287,14 +288,14 @@ func (s *server) close() {
 // clientState is the JSON state sent to clients (REST + WS): the normalized tree plus each
 // orchestrator: its child's state (hl:<name> while it runs), to-do list, and the agents of
 // the Claude account it runs under, running or not (its Desk lists them).
-func (s *server) clientState(st *State) ClientState {
+func (s *server) clientState(st *model.State) model.ClientState {
 	accounts := s.accounts.Accounts()
-	views := make([]OrchestratorView, len(s.cfg.Orchestrators))
+	views := make([]model.OrchestratorView, len(s.cfg.Orchestrators))
 	for i, d := range s.cfg.Orchestrators {
 		r := s.headless[d.Name]
 		v, running := r.view()
-		views[i] = OrchestratorView{Name: d.Name, Label: d.Label, Headless: &v, Todos: s.todos.Items(d.Name),
-			Agents: agentsOfAccount(st, accounts, r.account()), Schedules: s.sched.Views(d.Name), Activity: s.activity.Mark(d.Name)}
+		views[i] = model.OrchestratorView{Name: d.Name, Label: d.Label, Headless: &v, Todos: s.todos.Items(d.Name),
+			Agents: model.AgentsOfAccount(st, accounts, r.account()), Schedules: s.sched.Views(d.Name), Activity: s.activity.Mark(d.Name)}
 		if running {
 			views[i].PaneID = new("hl:" + d.Name)
 		}
@@ -309,10 +310,10 @@ func (s *server) clientState(st *State) ClientState {
 			models[id] = *m
 		}
 	}
-	return ClientState{State: st, Orchestrators: views, ClaudeCheck: s.claudeCheck.Load(), Purposes: s.purposes.Purposes(), Models: models, Version: Version, ConfigStale: stale, Crit: s.crits.Bin != "", CritReviews: s.crits.Views(defNames(s.cfg.Orchestrators)...)}
+	return model.ClientState{State: st, Orchestrators: views, ClaudeCheck: s.claudeCheck.Load(), Purposes: s.purposes.Purposes(), Models: models, Version: Version, ConfigStale: stale, Crit: s.crits.Bin != "", CritReviews: s.crits.Views(defNames(s.cfg.Orchestrators)...)}
 }
 
-func (s *server) workspaces() []*WorkspaceNode {
+func (s *server) workspaces() []*model.WorkspaceNode {
 	if st := s.state(); st != nil {
 		return st.Workspaces
 	}
@@ -322,7 +323,7 @@ func (s *server) workspaces() []*WorkspaceNode {
 // ── responses ────────────────────────────────────────────────────────────────
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
-	b, err := marshalRaw(body)
+	b, err := model.MarshalRaw(body)
 	if err != nil {
 		status, b = http.StatusInternalServerError, []byte(`{"error":{"code":"error","message":"encoding failed"}}`)
 	}
@@ -350,7 +351,7 @@ func jsonError(w http.ResponseWriter, status int, code, message string) {
 // key name in pane.send_input with a clean error (not a dropped connection): a client
 // error, not a 502.
 func mapHerdrError(err error) int {
-	switch herdrCode(err) {
+	switch model.HerdrCode(err) {
 	case "not_found":
 		return http.StatusNotFound
 	case "invalid_params", "invalid_request", "invalid_key":
@@ -361,13 +362,13 @@ func mapHerdrError(err error) int {
 
 // herdrFailure answers a herdr RPC error (or a transport one).
 func herdrFailure(w http.ResponseWriter, err error) {
-	jsonError(w, mapHerdrError(err), firstNonEmpty(herdrCode(err), "error"), err.Error())
+	jsonError(w, mapHerdrError(err), model.FirstNonEmpty(model.HerdrCode(err), "error"), err.Error())
 }
 
 // sendError answers a caught error: a LifecycleError carries its own status and code
 // (validation, no profile); anything else is a herdr RPC error.
 func sendError(w http.ResponseWriter, err error) {
-	var le *LifecycleError
+	var le *model.LifecycleError
 	if errors.As(err, &le) {
 		jsonError(w, le.Status, le.Code, le.Message)
 		return
@@ -377,7 +378,7 @@ func sendError(w http.ResponseWriter, err error) {
 
 // interrupted is POST …/interrupt's answer: the user's last message, back for the composer (Interrupt), when there is one.
 type interrupted struct {
-	Restore *SentMessage `json:"restore,omitempty"`
+	Restore *model.SentMessage `json:"restore,omitempty"`
 }
 
 // okWith is {ok: true, ...out}, out being a struct.
@@ -386,7 +387,7 @@ func okWith(out any) json.Marshaler { return okResponse{out} }
 type okResponse struct{ out any }
 
 func (o okResponse) MarshalJSON() ([]byte, error) {
-	b, err := marshalRaw(o.out)
+	b, err := model.MarshalRaw(o.out)
 	if err != nil {
 		return nil, err
 	}
@@ -544,7 +545,7 @@ func (s *server) route(w http.ResponseWriter, r *http.Request, pathname string) 
 				return
 			}
 			due, ok := body["due"].(float64)
-			now := nowMs()
+			now := model.NowMs()
 			if !ok || due != math.Trunc(due) || due <= float64(now) || due > float64(now+todo.MaxSnooze) {
 				jsonError(w, http.StatusBadRequest, "invalid_params", "due: a time ahead, in ms, at most a year away")
 				return
@@ -590,7 +591,7 @@ func (s *server) route(w http.ResponseWriter, r *http.Request, pathname string) 
 			return
 		}
 		if method == "GET" {
-			before, err := strconv.ParseInt(firstNonEmpty(r.URL.Query().Get("before"), "0"), 10, 64)
+			before, err := strconv.ParseInt(model.FirstNonEmpty(r.URL.Query().Get("before"), "0"), 10, 64)
 			if err != nil || before < 0 {
 				jsonError(w, http.StatusBadRequest, "invalid_params", "before: an event's id")
 				return
@@ -773,7 +774,7 @@ func (s *server) headlessRoute(w http.ResponseWriter, r *http.Request, h *headle
 		// with question (the one open: its Chat about this), with answers (its panel's so far); without, 409 while one is open
 		question, isText := body["question"].(string)
 		answers, ok := stringMap(body["answers"])
-		if jsTrim(text) == "" && len(images) == 0 || !ok || body["question"] != nil && !isText {
+		if model.JSTrim(text) == "" && len(images) == 0 || !ok || body["question"] != nil && !isText {
 			jsonError(w, http.StatusBadRequest, "invalid_params", "text must be a non-empty string, or images given; question, if any, an id; answers, if any, question → label")
 			return
 		}
@@ -811,7 +812,7 @@ func (s *server) headlessRoute(w http.ResponseWriter, r *http.Request, h *headle
 			err = h.Answer(id, answers, deny)
 		}
 	case "interrupt": // its answer: {restore?: the user's last message, back for the composer (Interrupt)}
-		var back *SentMessage
+		var back *model.SentMessage
 		if back, err = h.Interrupt(); err == nil {
 			jsonOK(w, okWith(interrupted{back}))
 			return
@@ -871,7 +872,7 @@ func (s *server) headlessRoute(w http.ResponseWriter, r *http.Request, h *headle
 // phone gets one only over its connection or ntfy, so this is what tells a missed one.
 func (s *server) broadcastAlert(def desk.OrchestratorDef, kind, message string) {
 	queued := 0
-	if msg, err := marshalRaw(WsOrchestratorAlertMessage{Type: "orchestrator_alert", Name: def.Name, Kind: kind, Message: message}); err == nil {
+	if msg, err := model.MarshalRaw(model.WsOrchestratorAlertMessage{Type: "orchestrator_alert", Name: def.Name, Kind: kind, Message: message}); err == nil {
 		s.bmu.Lock()
 		for c := range s.clients {
 			if c.queueMsg(msg) {
@@ -884,7 +885,7 @@ func (s *server) broadcastAlert(def desk.OrchestratorDef, kind, message string) 
 	if s.cfg.NotifyURL != nil && *s.cfg.NotifyURL != "" {
 		go postNtfy(*s.cfg.NotifyURL, "yoicks "+def.Name+": "+kind, message)
 	}
-	s.showOnPC(def, firstNonEmpty(def.Label, def.Name)+": "+kind, message, "request")
+	s.showOnPC(def, model.FirstNonEmpty(def.Label, def.Name)+": "+kind, message, "request")
 }
 
 // remindTodos looks at the to-do items (each minute): each come due is checked before the user is
@@ -901,7 +902,7 @@ func (s *server) remindTodos(now int64) {
 // off each within todo.CheckWait, else the user is reminded of it as it is. A Desk that can't be
 // woken (stopped) checks nothing: the user is reminded of them now, as they are, and none is taken
 // off unseen. gh failing, a PR is looked at as an open one.
-func (s *server) checkDue(name string, items []TodoItem) {
+func (s *server) checkDue(name string, items []model.TodoItem) {
 	h := s.headless[name]
 	if h == nil || !h.takesWakes() {
 		var ids []string
@@ -952,7 +953,7 @@ func (s *server) checkDue(name string, items []TodoItem) {
 // todoAlert reminds the user of name's to-do items: to every client (orchestrator_alert, kind todo),
 // ntfy and the PC. One alert naming them all: a phone's notifications are tagged by Desk, so a second
 // would replace the first.
-func (s *server) todoAlert(name string, items []TodoItem) {
+func (s *server) todoAlert(name string, items []model.TodoItem) {
 	i := slices.IndexFunc(s.cfg.Orchestrators, func(d desk.OrchestratorDef) bool { return d.Name == name })
 	if i < 0 || len(items) == 0 {
 		return
@@ -976,7 +977,7 @@ func (s *server) checkClaude() {
 	if len(s.headless) == 0 {
 		return
 	}
-	var c *ClaudeCheck
+	var c *model.ClaudeCheck
 	if b, err := os.ReadFile(filepath.Join(s.cfg.StateDir, "canary.json")); err == nil && json.Unmarshal(b, &c) != nil {
 		c = nil // not a whole check
 	}
@@ -991,7 +992,7 @@ func (s *server) checkClaude() {
 		return
 	}
 	message := "the Claude Code check " + describeCheck(c) + ": a headless orchestrator may not work"
-	if msg, err := marshalRaw(WsOrchestratorAlertMessage{Type: "orchestrator_alert", Kind: "canary", Message: message}); err == nil {
+	if msg, err := model.MarshalRaw(model.WsOrchestratorAlertMessage{Type: "orchestrator_alert", Kind: "canary", Message: message}); err == nil {
 		s.bmu.Lock()
 		for cl := range s.clients {
 			cl.queueMsg(msg)
@@ -1016,7 +1017,7 @@ func (s *server) deployFailed() {
 		return
 	}
 	os.Remove(file)
-	line := "[yoicks] " + clip(string(b), 400)
+	line := "[yoicks] " + model.Clip(string(b), 400)
 	for _, d := range s.cfg.Orchestrators {
 		if s.headless[d.Name].queueSchedule(line) {
 			logf("[yoicks] a failed deploy told to %s", d.Name)
@@ -1029,8 +1030,8 @@ func (s *server) deployFailed() {
 // headlessStatus tells a headless orchestrator's change to done or blocked like an agent's
 // (WS agent_status, ntfy), and on the PC.
 func (s *server) headlessStatus(def desk.OrchestratorDef, from, to string) {
-	label := firstNonEmpty(def.Label, def.Name)
-	change := StatusChange{PaneID: "hl:" + def.Name, From: from, To: to, Agent: &AgentInfo{Name: &def.Name, DisplayName: &label, Status: to}}
+	label := model.FirstNonEmpty(def.Label, def.Name)
+	change := model.StatusChange{PaneID: "hl:" + def.Name, From: from, To: to, Agent: &model.AgentInfo{Name: &def.Name, DisplayName: &label, Status: to}}
 	if st := s.state(); st != nil {
 		s.broadcastAgentStatus(change, st)
 		go sendNtfyNotification(change, st, s.cfg.NotifyURL)
@@ -1088,8 +1089,8 @@ func (s *server) startAgentRoute(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, "invalid_params", "worktree must be an object")
 		return
 	}
-	in := worker.StartInput{Profile: jsField(body, "profile"), Cwd: jsField(body, "cwd"), Name: jsField(body, "name"),
-		Workspace: jsField(body, "workspace"), Task: jsField(body, "task")}
+	in := worker.StartInput{Profile: model.JSField(body, "profile"), Cwd: model.JSField(body, "cwd"), Name: model.JSField(body, "name"),
+		Workspace: model.JSField(body, "workspace"), Task: model.JSField(body, "task")}
 	if hasWorktree {
 		placed, err := gitx.PlaceWorktree(wt.(map[string]any), s.workspaces(), nil)
 		if err != nil {
@@ -1139,7 +1140,7 @@ func (s *server) paneRoute(w http.ResponseWriter, r *http.Request, paneID, actio
 		if body == nil {
 			return
 		}
-		out, err := worker.Rename(s.rpc, paneID, jsField(body, "name"))
+		out, err := worker.Rename(s.rpc, paneID, model.JSField(body, "name"))
 		if err != nil {
 			sendError(w, err)
 			return
@@ -1157,9 +1158,9 @@ var readSources = []string{"visible", "recent", "recent_unwrapped", "detection"}
 
 func (s *server) readPane(w http.ResponseWriter, r *http.Request, paneID string) {
 	q := r.URL.RawQuery
-	source := firstNonEmpty(queryParam(q, "source"), "visible")
+	source := model.FirstNonEmpty(queryParam(q, "source"), "visible")
 	linesParam := queryParam(q, "lines")
-	format := firstNonEmpty(queryParam(q, "format"), "text")
+	format := model.FirstNonEmpty(queryParam(q, "format"), "text")
 	// enums are checked here: herdr drops the connection without a response on an
 	// invalid request variant (an opaque "connection closed"), so answer a clear 400
 	if !slices.Contains(readSources, source) {
@@ -1172,7 +1173,7 @@ func (s *server) readPane(w http.ResponseWriter, r *http.Request, paneID string)
 	}
 	params := map[string]any{"pane_id": paneID, "source": source, "format": format}
 	if linesParam != "" {
-		lines := jsParseInt(linesParam) // NaN reads as -1
+		lines := model.JSParseInt(linesParam) // NaN reads as -1
 		if lines < 0 {
 			jsonError(w, http.StatusBadRequest, "invalid_params", "invalid lines: "+linesParam)
 			return
@@ -1192,7 +1193,7 @@ func (s *server) readPane(w http.ResponseWriter, r *http.Request, paneID string)
 		herdrFailure(w, err)
 		return
 	}
-	text := paneReadText(raw)
+	text := model.PaneReadText(raw)
 	out := map[string]any{}
 	if format == "ansi" {
 		out["ansi"] = text
@@ -1277,7 +1278,7 @@ func computeAppScroll(p *rawPaneInfo, ansi string) bool {
 	}
 	nonEmpty := 0
 	for _, l := range strings.Split(ansi, "\n") {
-		if jsTrim(l) != "" {
+		if model.JSTrim(l) != "" {
 			nonEmpty++
 		}
 	}
@@ -1402,11 +1403,11 @@ func (s *server) scrollPane(w http.ResponseWriter, r *http.Request, paneID strin
 	if body == nil {
 		return
 	}
-	direction := jsField(body, "direction")
+	direction := model.JSField(body, "direction")
 	d, _ := direction.(string)
 	wheel := map[string]string{"up": "\u001b[<64;10;5M", "down": "\u001b[<65;10;5M"}[d]
 	if wheel == "" {
-		jsonError(w, http.StatusBadRequest, "invalid_params", "invalid direction: "+jsString(direction))
+		jsonError(w, http.StatusBadRequest, "invalid_params", "invalid direction: "+model.JSString(direction))
 		return
 	}
 	steps := 1.0
@@ -1454,7 +1455,7 @@ func (s *server) resolvePaneTranscript(paneID string) (sessionID, file string, e
 	if !strings.HasPrefix(source, "herdr:claude") || sessionID == "" {
 		return "", "", nil
 	}
-	cwd := firstNonEmpty(p.ForegroundCwd, p.Cwd)
+	cwd := model.FirstNonEmpty(p.ForegroundCwd, p.Cwd)
 	// the safe filesystem roots first (default + ~/.config/claude/*): no process
 	// environment read in the common case
 	file = transcript.Resolve(sessionID, cwd, nil)
@@ -1525,28 +1526,28 @@ func (s *server) paneTranscript(w http.ResponseWriter, r *http.Request, paneID s
 	q := r.URL.RawQuery
 	after := int64(-1) // NaN
 	if a := queryParam(q, "after"); a != "" {
-		after = int64(jsParseInt(a))
+		after = int64(model.JSParseInt(a))
 	}
 	if queryParam(q, "session") == sessionID && after >= 0 {
 		// reset when `after` is too far behind: a rebuilt tail the client replaces
 		c := transcript.ReadFrom(file, after, transcriptInitialItems)
 		jsonOK(w, struct {
-			Available bool           `json:"available"`
-			SessionID string         `json:"sessionId"`
-			Items     []TimelineItem `json:"items"`
-			Cursor    int64          `json:"cursor"`
-			Reset     bool           `json:"reset"`
+			Available bool                 `json:"available"`
+			SessionID string               `json:"sessionId"`
+			Items     []model.TimelineItem `json:"items"`
+			Cursor    int64                `json:"cursor"`
+			Reset     bool                 `json:"reset"`
 		}{true, sessionID, c.Items, c.Cursor, c.Reset})
 		return
 	}
 	t := transcript.ReadTail(file, transcriptInitialItems)
 	jsonOK(w, struct {
-		Available bool           `json:"available"`
-		SessionID string         `json:"sessionId"`
-		Items     []TimelineItem `json:"items"`
-		Cursor    int64          `json:"cursor"`
-		Reset     bool           `json:"reset"`
-		Truncated bool           `json:"truncated"`
+		Available bool                 `json:"available"`
+		SessionID string               `json:"sessionId"`
+		Items     []model.TimelineItem `json:"items"`
+		Cursor    int64                `json:"cursor"`
+		Reset     bool                 `json:"reset"`
+		Truncated bool                 `json:"truncated"`
 	}{true, sessionID, t.Items, t.Cursor, true, t.Truncated})
 }
 
@@ -1597,7 +1598,7 @@ func (s *server) clearAgentRoute(w http.ResponseWriter, target string) {
 			if readable {
 				acct, codexHome, _ = account.PaneHomes(s.rpc, oldPaneID)
 				if acct == "" {
-					return nil, &LifecycleError{Status: 409, Code: "account_unknown", Message: "can't tell this agent's Claude account, so it was left as is"}
+					return nil, &model.LifecycleError{Status: 409, Code: "account_unknown", Message: "can't tell this agent's Claude account, so it was left as is"}
 				}
 			}
 			return account.Env(acct, ""), nil
@@ -1614,10 +1615,10 @@ func (s *server) clearAgentRoute(w http.ResponseWriter, target string) {
 				return err
 			}
 			if got != acct {
-				return &LifecycleError{Status: 409, Code: "account_mismatch", Message: "the fresh session came up under another Claude account"}
+				return &model.LifecycleError{Status: 409, Code: "account_mismatch", Message: "the fresh session came up under another Claude account"}
 			}
 			if codexHome != "" && onCodex != codexHome {
-				return &LifecycleError{Status: 409, Code: "account_mismatch", Message: "the fresh session came up on another Codex home"}
+				return &model.LifecycleError{Status: 409, Code: "account_mismatch", Message: "the fresh session came up on another Codex home"}
 			}
 			return nil
 		},

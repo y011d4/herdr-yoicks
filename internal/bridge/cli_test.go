@@ -12,6 +12,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
 
@@ -79,7 +80,7 @@ func TestCliRPCErrors(t *testing.T) {
 			t.Errorf("%s: %v, want %q", method, err, want)
 		}
 	}
-	if _, err := cliRPC("agent.get", nil, time.Second); herdrCode(err) != "not_found" {
+	if _, err := cliRPC("agent.get", nil, time.Second); model.HerdrCode(err) != "not_found" {
 		t.Errorf("herdr's code is lost: %v", err)
 	}
 	if res, err := cliRPC("agent.list", nil, time.Second); err != nil || string(res) != `{"ok":true}` {

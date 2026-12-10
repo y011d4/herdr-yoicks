@@ -17,6 +17,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/y011d4/herdr-yoicks/internal/desk"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
 
@@ -506,7 +507,7 @@ func TestHeadlessMCPCallFailure(t *testing.T) {
 		t.Fatalf("a served call warned: %+v", v.Headless.Warnings)
 	}
 	b.send(t, "mcpfail")
-	v := b.waitFor(t, "the warning", func(v OrchestratorView) bool { return hasWarning(v, "mcp_call") })
+	v := b.waitFor(t, "the warning", func(v model.OrchestratorView) bool { return hasWarning(v, "mcp_call") })
 	for _, w := range v.Headless.Warnings {
 		if w.Kind == "mcp_call" && (w.Message != "overview failed before reaching the bridge (Error calling tool (overview): fake transport failure); Clear to reconnect" ||
 			!slices.Equal(w.Actions, []string{"clear"})) {

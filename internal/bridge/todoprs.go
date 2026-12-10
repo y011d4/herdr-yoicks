@@ -13,6 +13,7 @@ import (
 
 	"github.com/y011d4/herdr-yoicks/internal/account"
 	"github.com/y011d4/herdr-yoicks/internal/desk"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/todo"
 	"github.com/y011d4/herdr-yoicks/internal/worker"
 )
@@ -20,7 +21,7 @@ import (
 // runningAgents is which of names an agent of account runs under now (herdr's agent.list, and the account of each
 // pane so named: another account's agent of the same name isn't the item's worker). One whose account can't be told (its
 // shell in the foreground for a moment, no /proc on macOS) counts as running: never ENDED for what wasn't seen.
-func runningAgents(rpc Rpc, acct string, names []string) (map[string]bool, error) {
+func runningAgents(rpc model.Rpc, acct string, names []string) (map[string]bool, error) {
 	raw, err := rpc("agent.list", nil)
 	if err != nil {
 		return nil, errors.New("herdr unreachable: " + err.Error())

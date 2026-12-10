@@ -21,30 +21,31 @@ import (
 
 	"github.com/y011d4/herdr-yoicks/internal/activity"
 	"github.com/y011d4/herdr-yoicks/internal/desk"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/schedule"
 )
 
 var update = flag.Bool("update", false, "rewrite testdata/contract and web/test/contract.gen.ts")
 
-func contractState() ClientState {
-	raw := RawSnapshot{
+func contractState() model.ClientState {
+	raw := model.RawSnapshot{
 		Version: "0.9.5", Protocol: 22,
 		FocusedWorkspaceID: "w1", FocusedTabID: "t1", FocusedPaneID: "p1",
-		Workspaces: []RawWorkspace{
-			{WorkspaceID: "w1", Label: "repo", ActiveTabID: "t1", Worktree: &RawWorktree{
+		Workspaces: []model.RawWorkspace{
+			{WorkspaceID: "w1", Label: "repo", ActiveTabID: "t1", Worktree: &model.RawWorktree{
 				RepoKey: "/home/u/repo/.git", RepoName: "repo", RepoRoot: "/home/u/repo", CheckoutPath: "/home/u/repo"}},
-			{WorkspaceID: "w2", Label: "repo-wt-feat", ActiveTabID: "t3", Worktree: &RawWorktree{
+			{WorkspaceID: "w2", Label: "repo-wt-feat", ActiveTabID: "t3", Worktree: &model.RawWorktree{
 				RepoKey: "/home/u/repo/.git", RepoName: "repo", RepoRoot: "/home/u/repo", CheckoutPath: "/home/u/repo-wt-feat",
 				IsLinkedWorktree: new(true)}},
 			{WorkspaceID: "w3", ActiveTabID: "t4"},
 		},
-		Tabs: []RawTab{
+		Tabs: []model.RawTab{
 			{TabID: "t1", WorkspaceID: "w1", Label: json.RawMessage(`"one"`)},
 			{TabID: "t2", WorkspaceID: "w1", Label: json.RawMessage(`2`)},
 			{TabID: "t3", WorkspaceID: "w2", Label: json.RawMessage(`"feat"`)},
 			{TabID: "t4", WorkspaceID: "w3"},
 		},
-		Panes: []RawPane{
+		Panes: []model.RawPane{
 			{PaneID: "p1", TabID: "t1", WorkspaceID: "w1", Agent: "claude", AgentStatus: "working", Focused: true,
 				Cwd: "/home/u/repo", ForegroundCwd: "/home/u/repo/sub", Title: "one"},
 			{PaneID: "p2", TabID: "t2", WorkspaceID: "w1", Cwd: "/home/u/repo"},
@@ -57,11 +58,11 @@ func contractState() ClientState {
 		},
 	}
 	const now = 1795478400000
-	s := createState(raw, now, nil)
+	s := model.CreateState(raw, now, nil)
 	seq, change := int64(4), int64(9)
-	s = applyCompletionSeqs(s, []RawAgentSeqs{{PaneID: "p3", Name: "w-review", AgentStatus: "done", CompletionSeq: &seq, StateChangeSeq: &change}}, now+1)
+	s = model.ApplyCompletionSeqs(s, []model.RawAgentSeqs{{PaneID: "p3", Name: "w-review", AgentStatus: "done", CompletionSeq: &seq, StateChangeSeq: &change}}, now+1)
 	// worktree-resolve adds the branch; the linked worktree is detached (null)
-	for i, b := range []*string{strp("main"), nil} {
+	for i, b := range []*string{model.Strp("main"), nil} {
 		wt := *s.Workspaces[i].Worktree
 		wt.Branch = b
 		ws := *s.Workspaces[i]
@@ -71,45 +72,45 @@ func contractState() ClientState {
 	// two Desks (clientState's): personal running (idle), its account's agents p1, p3 and p4; work stopped, none
 	account := "/home/u/.claude/projects"
 	accounts := map[string]*string{"p1": &account, "p3": &account, "p4": &account}
-	view := func(status string, seq int64) *HeadlessView {
-		return &HeadlessView{Status: status, CompletionSeq: seq, Deferred: []HeadlessPending{}, Warnings: []HeadlessWarning{}, Models: []HeadlessModel{}, Compactions: []HeadlessCompaction{}, Outbox: []HeadlessOutgoing{}}
+	view := func(status string, seq int64) *model.HeadlessView {
+		return &model.HeadlessView{Status: status, CompletionSeq: seq, Deferred: []model.HeadlessPending{}, Warnings: []model.HeadlessWarning{}, Models: []model.HeadlessModel{}, Compactions: []model.HeadlessCompaction{}, Outbox: []model.HeadlessOutgoing{}}
 	}
-	views := []OrchestratorView{
-		{Name: "personal", Label: "Personal", PaneID: new("hl:personal"), Agents: agentsOfAccount(s, accounts, account), Headless: view("idle", 2), Todos: []TodoItem{},
-			Schedules: []ScheduleView{{ID: "digest", Enabled: true, NextAt: new(int64(now + 3_600_000)), Last: &ScheduleResult{At: now - 82_800_000, OK: true, Text: "woke its Desk: its instruction"}},
-				{ID: "reviews", Enabled: true, Last: &ScheduleResult{At: now, OK: false, Text: "its check failed: it exited with 1: gh: not logged in"}}}},
-		{Name: "work", Label: "", Agents: agentsOfAccount(s, accounts, "/home/u/.config/claude/work/projects"), Headless: view("stopped", 0), Todos: []TodoItem{}, Schedules: []ScheduleView{}},
+	views := []model.OrchestratorView{
+		{Name: "personal", Label: "Personal", PaneID: new("hl:personal"), Agents: model.AgentsOfAccount(s, accounts, account), Headless: view("idle", 2), Todos: []model.TodoItem{},
+			Schedules: []model.ScheduleView{{ID: "digest", Enabled: true, NextAt: new(int64(now + 3_600_000)), Last: &model.ScheduleResult{At: now - 82_800_000, OK: true, Text: "woke its Desk: its instruction"}},
+				{ID: "reviews", Enabled: true, Last: &model.ScheduleResult{At: now, OK: false, Text: "its check failed: it exited with 1: gh: not logged in"}}}},
+		{Name: "work", Label: "", Agents: model.AgentsOfAccount(s, accounts, "/home/u/.config/claude/work/projects"), Headless: view("stopped", 0), Todos: []model.TodoItem{}, Schedules: []model.ScheduleView{}},
 	}
-	return ClientState{State: s, Orchestrators: views, Purposes: map[string]string{"p3": "レビューの指摘を直す"}, Models: map[string]string{"p1": "claude-opus-5-5"}, Version: "0.1.0", ConfigStale: []string{}, CritReviews: []CritReviewView{}}
+	return model.ClientState{State: s, Orchestrators: views, Purposes: map[string]string{"p3": "レビューの指摘を直す"}, Models: map[string]string{"p1": "claude-opus-5-5"}, Version: "0.1.0", ConfigStale: []string{}, CritReviews: []model.CritReviewView{}}
 }
 
 // withHeadless is state plus a running headless orchestrator, as clientState fills one in
 // from its runner (a state message of its own, so the web tests' state stays as it is).
-func withHeadless(state ClientState) ClientState {
+func withHeadless(state model.ClientState) model.ClientState {
 	const now = 1795478400000
-	v := OrchestratorView{Name: "pilot", Label: "Pilot", PaneID: new("hl:pilot"), Agents: []string{"p1", "p3", "p4"}, Schedules: []ScheduleView{}}
-	v.Headless = &HeadlessView{Status: "blocked", CompletionSeq: 3, Pending: &HeadlessPending{ID: "1a2b3c4d", Questions: []AskQuestion{{
-		Question: "Which fruit?", Header: "Fruit", Options: []AskOption{{Label: "apple", Description: "red"}, {Label: "cherry"}}}}},
-		Deferred: []HeadlessPending{},
-		Usage: &HeadlessUsage{
-			FiveHour: &UsageWindow{Utilization: 0.35, ResetsAt: 1795665000000}, SevenDay: nil, Scoped: []ScopedWindow{{Name: "Fable", UsageWindow: UsageWindow{Utilization: 0.47, ResetsAt: 1795928400000}}}, ContextPct: new(12.5), At: now},
-		Warnings: []HeadlessWarning{{Kind: "silent", Message: "no event for 3m0s while working", Since: now, Actions: []string{"interrupt", "clear"}},
+	v := model.OrchestratorView{Name: "pilot", Label: "Pilot", PaneID: new("hl:pilot"), Agents: []string{"p1", "p3", "p4"}, Schedules: []model.ScheduleView{}}
+	v.Headless = &model.HeadlessView{Status: "blocked", CompletionSeq: 3, Pending: &model.HeadlessPending{ID: "1a2b3c4d", Questions: []model.AskQuestion{{
+		Question: "Which fruit?", Header: "Fruit", Options: []model.AskOption{{Label: "apple", Description: "red"}, {Label: "cherry"}}}}},
+		Deferred: []model.HeadlessPending{},
+		Usage: &model.HeadlessUsage{
+			FiveHour: &model.UsageWindow{Utilization: 0.35, ResetsAt: 1795665000000}, SevenDay: nil, Scoped: []model.ScopedWindow{{Name: "Fable", UsageWindow: model.UsageWindow{Utilization: 0.47, ResetsAt: 1795928400000}}}, ContextPct: new(12.5), At: now},
+		Warnings: []model.HeadlessWarning{{Kind: "silent", Message: "no event for 3m0s while working", Since: now, Actions: []string{"interrupt", "clear"}},
 			{Kind: "unknown_event", Message: "Claude Code sent an event yoicks doesn't know (mystery)", Since: now, Actions: []string{}}},
-		Model: "sonnet", ActiveModel: "claude-sonnet-5-5", Models: []HeadlessModel{{Value: "opus", DisplayName: "Opus 5.5", Description: "For complex work and everyday tasks", ResolvedModel: "claude-opus-5-5"},
+		Model: "sonnet", ActiveModel: "claude-sonnet-5-5", Models: []model.HeadlessModel{{Value: "opus", DisplayName: "Opus 5.5", Description: "For complex work and everyday tasks", ResolvedModel: "claude-opus-5-5"},
 			{Value: "sonnet", DisplayName: "Sonnet 5.5", Description: "Most efficient for simpler tasks", ResolvedModel: "claude-sonnet-5-5"}},
-		Compact: &HeadlessCompact{State: "done", From: new(64.0), To: new(12.5)}, RulesStale: true,
-		Compactions: []HeadlessCompaction{{ID: "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b", From: new(64.0), To: new(12.5)}},
-		Outbox: []HeadlessOutgoing{{ID: "0f1e2d3c-4b5a-4968-8776-655443322110", Text: "and the tests too", At: now, State: "queued"},
+		Compact: &model.HeadlessCompact{State: "done", From: new(64.0), To: new(12.5)}, RulesStale: true,
+		Compactions: []model.HeadlessCompaction{{ID: "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b", From: new(64.0), To: new(12.5)}},
+		Outbox: []model.HeadlessOutgoing{{ID: "0f1e2d3c-4b5a-4968-8776-655443322110", Text: "and the tests too", At: now, State: "queued"},
 			{ID: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d", Text: "look at this", Images: 1, At: now, State: "undelivered"}}}
 	due := int64(now + 86_400_000)
-	v.Todos = []TodoItem{{ID: "a1b2c3", Text: "merge PR #108", Agent: new("w-review"), URL: new("https://github.com/o/r/pull/108"), CreatedAt: now,
+	v.Todos = []model.TodoItem{{ID: "a1b2c3", Text: "merge PR #108", Agent: new("w-review"), URL: new("https://github.com/o/r/pull/108"), CreatedAt: now,
 		Note: new("the release waits on it"), Source: new("toolu_01")},
 		{ID: "d4e5f6", Text: "delete ~/backup.tgz", Due: &due, CreatedAt: now}}
 	state.Orchestrators = append(slices.Clone(state.Orchestrators), v)
-	state.ClaudeCheck = &ClaudeCheck{At: now, Version: "2.1.330", OK: false, Failed: []string{"interrupt", "resume"}}
+	state.ClaudeCheck = &model.ClaudeCheck{At: now, Version: "2.1.330", OK: false, Failed: []string{"interrupt", "resume"}}
 	state.ConfigStale = []string{"notify_url", "orchestrators"}
 	// a review of the pilot's to-do PR running, and an agent's finished that no one could take
-	state.CritReviews = []CritReviewView{{ID: "0a1b2c3d4e5f6071", URL: new("https://github.com/o/r/pull/108"), Desk: "pilot"},
+	state.CritReviews = []model.CritReviewView{{ID: "0a1b2c3d4e5f6071", URL: new("https://github.com/o/r/pull/108"), Desk: "pilot"},
 		{ID: "8192a3b4c5d6e7f8", PaneID: new("p3"), Desk: "personal", Undelivered: new("My review of the changes in /home/u/repo-wt-feat in crit (yoicks sent it at Finish Review): 1 comment.\n- a.go:4: why?")}}
 	return state
 }
@@ -158,41 +159,41 @@ func contractRulesConflict() rulesConflict {
 	return c
 }
 
-func contractItems() []TimelineItem {
+func contractItems() []model.TimelineItem {
 	ts := int64(1795478400000)
 	forID := "toolu_01"
-	return []TimelineItem{
+	return []model.TimelineItem{
 		{Kind: "user", Text: "fix the bug", ID: "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b", TS: &ts},
 		{Kind: "user", Text: "what is it?", Images: []string{"data:image/png;base64,iVBORw0KGgo="}},
 		{Kind: "assistant", Text: "Done: **fixed** <it> & more.", Sidechain: true},
 		{Kind: "thinking", Text: "let me look", Truncated: true, TS: &ts},
 		{Kind: "tool_use", ID: "toolu_01", Name: "Bash", Summary: "npm test", TS: &ts},
 		{Kind: "tool_use", ID: "toolu_02", Name: "TodoWrite", Summary: "2 todos",
-			Todos: []TodoEntry{{Content: "port state", Status: "completed"}, {Content: "port http", Status: "pending"}}},
+			Todos: []model.TodoEntry{{Content: "port state", Status: "completed"}, {Content: "port http", Status: "pending"}}},
 		{Kind: "tool_use", ID: "toolu_03", Name: "AskUserQuestion", Summary: "Which fruit?",
-			Ask: []AskQuestion{{Question: "Which fruit?", Header: "Fruit", MultiSelect: false,
-				Options: []AskOption{{Label: "apple", Description: "red", Preview: "<apple> & \"core\"\n  seeds"}, {Label: "cherry", Description: ""}}}}},
+			Ask: []model.AskQuestion{{Question: "Which fruit?", Header: "Fruit", MultiSelect: false,
+				Options: []model.AskOption{{Label: "apple", Description: "red", Preview: "<apple> & \"core\"\n  seeds"}, {Label: "cherry", Description: ""}}}}},
 		{Kind: "tool_result", ForID: &forID, Text: "ok", TS: &ts},
 		{Kind: "tool_result", Text: "boom", Truncated: true, IsError: true},
 	}
 }
 
-func contractMessages(state ClientState, items []TimelineItem) []any {
+func contractMessages(state model.ClientState, items []model.TimelineItem) []any {
 	session := "0b9f3c1e-2d4a-4e8b-9c7d-5f6a7b8c9d0e"
 	return []any{
-		WsStateMessage{Type: "state", State: state},
-		WsStateMessage{Type: "state", State: withHeadless(state)},
-		WsAgentStatusMessage{Type: "agent_status", PaneID: "p3", Agent: strp("Claude Code"), From: "working", To: "done",
-			WorkspaceLabel: strp("repo-wt-feat"), TabLabel: strp("feat")},
-		WsAgentStatusMessage{Type: "agent_status", PaneID: "p9", From: "unknown", To: "blocked"},
-		WsOrchestratorAlertMessage{Type: "orchestrator_alert", Name: "pilot", Kind: "silent", Message: "no event for 3m0s while working"},
-		WsOrchestratorAlertMessage{Type: "orchestrator_alert", Kind: "canary", Message: "the Claude Code check failed on 2026-11-26 09:00 (2.1.330: resume)"},
-		WsPongMessage{Type: "pong"},
-		WsPaneOutputMessage{Type: "pane_output", PaneID: "p1", Ansi: "\u001b[1m❯\u001b[0m hi <b>&", AppScroll: true},
-		WsPaneGoneMessage{Type: "pane_gone", PaneID: "p2"},
-		WsTranscriptItemsMessage{Type: "transcript_items", PaneID: "p1", Available: true, SessionID: &session,
+		model.WsStateMessage{Type: "state", State: state},
+		model.WsStateMessage{Type: "state", State: withHeadless(state)},
+		model.WsAgentStatusMessage{Type: "agent_status", PaneID: "p3", Agent: model.Strp("Claude Code"), From: "working", To: "done",
+			WorkspaceLabel: model.Strp("repo-wt-feat"), TabLabel: model.Strp("feat")},
+		model.WsAgentStatusMessage{Type: "agent_status", PaneID: "p9", From: "unknown", To: "blocked"},
+		model.WsOrchestratorAlertMessage{Type: "orchestrator_alert", Name: "pilot", Kind: "silent", Message: "no event for 3m0s while working"},
+		model.WsOrchestratorAlertMessage{Type: "orchestrator_alert", Kind: "canary", Message: "the Claude Code check failed on 2026-11-26 09:00 (2.1.330: resume)"},
+		model.WsPongMessage{Type: "pong"},
+		model.WsPaneOutputMessage{Type: "pane_output", PaneID: "p1", Ansi: "\u001b[1m❯\u001b[0m hi <b>&", AppScroll: true},
+		model.WsPaneGoneMessage{Type: "pane_gone", PaneID: "p2"},
+		model.WsTranscriptItemsMessage{Type: "transcript_items", PaneID: "p1", Available: true, SessionID: &session,
 			Items: items, Cursor: 249, Reset: true},
-		WsTranscriptItemsMessage{Type: "transcript_items", PaneID: "p2", Available: false, Items: []TimelineItem{}, Reset: true},
+		model.WsTranscriptItemsMessage{Type: "transcript_items", PaneID: "p2", Available: false, Items: []model.TimelineItem{}, Reset: true},
 	}
 }
 
@@ -282,8 +283,8 @@ import type { TimelineItem } from '../src/transcript.ts';
 		{"question", "QuestionResponse", contractJSON(t, PaneQuestion{ID: "toolu_03", Questions: contractItems()[6].Ask})},
 		{"noQuestion", "QuestionResponse", contractJSON(t, PaneQuestion{})},
 		{"answerConflict", "AnswerConflict", contractJSON(t, askConflictBody(2, "the dialog moved on without this answer (answered on the PC?)"))},
-		{"interrupt", "InterruptResponse", contractJSON(t, okWith(interrupted{&SentMessage{Text: "> Replying to your message: The PR is ready\n\nmerge it",
-			Images: []SentImage{{MediaType: "image/png", Data: "iVBORw0KGgo="}}}}))}} {
+		{"interrupt", "InterruptResponse", contractJSON(t, okWith(interrupted{&model.SentMessage{Text: "> Replying to your message: The PR is ready\n\nmerge it",
+			Images: []model.SentImage{{MediaType: "image/png", Data: "iVBORw0KGgo="}}}}))}} {
 		ts.WriteString("export const " + c.name + ": " + c.typ + " = " + string(bytes.TrimSpace(c.json)) + ";\n\n")
 	}
 	root := filepath.Join("..", "..")

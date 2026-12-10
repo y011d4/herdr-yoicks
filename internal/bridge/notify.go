@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/y011d4/herdr-yoicks/internal/model"
 )
 
 var ntfyErrorLogged atomic.Bool
@@ -17,7 +19,7 @@ var ntfyErrorLogged atomic.Bool
 var ntfyClient = &http.Client{Timeout: 300 * time.Second}
 
 // buildAgentStatusMessage is the WS agent_status message for a status transition.
-func buildAgentStatusMessage(change StatusChange, state *State) WsAgentStatusMessage {
+func buildAgentStatusMessage(change model.StatusChange, state *model.State) model.WsAgentStatusMessage {
 	var workspaceLabel, tabLabel *string
 outer:
 	for _, ws := range state.Workspaces {
@@ -41,7 +43,7 @@ outer:
 	if strings.HasPrefix(change.PaneID, "hl:") { // a headless orchestrator: no pane, its label
 		workspaceLabel = agent
 	}
-	return WsAgentStatusMessage{
+	return model.WsAgentStatusMessage{
 		Type:           "agent_status",
 		PaneID:         change.PaneID,
 		Agent:          agent,
@@ -55,7 +57,7 @@ outer:
 // sendNtfyNotification posts an ntfy-style notification if notifyURL is set, for a
 // change to blocked or done. Failures are logged once (until a success) and never
 // crash the server. It waits for the POST, so run it in a goroutine.
-func sendNtfyNotification(change StatusChange, state *State, notifyURL *string) {
+func sendNtfyNotification(change model.StatusChange, state *model.State, notifyURL *string) {
 	if notifyURL == nil || *notifyURL == "" {
 		return
 	}

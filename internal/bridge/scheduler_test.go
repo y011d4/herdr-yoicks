@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/y011d4/herdr-yoicks/internal/desk"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/schedule"
 )
 
@@ -198,7 +199,7 @@ func TestScheduleViewsFromTheStart(t *testing.T) {
 	}
 	b := startBridge(t, desk.Config{StateDir: data, DataDir: data, Orchestrators: []desk.OrchestratorDef{def}}, nil, nil)
 	code, body, _ := b.do(t, "GET", "/api/state", b.token, nil)
-	var st ClientState
+	var st model.ClientState
 	if err := json.Unmarshal([]byte(body), &st); code != 200 || err != nil || len(st.Orchestrators) != 1 {
 		t.Fatalf("%d %s", code, body)
 	}

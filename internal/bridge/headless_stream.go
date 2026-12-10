@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/y011d4/herdr-yoicks/internal/activity"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
 
@@ -61,30 +62,30 @@ const maxCompactions = 20
 type hlModel struct {
 	Status        string
 	CompletionSeq int64
-	Usage         *HeadlessUsage
+	Usage         *model.HeadlessUsage
 	// what its session's compactions did to its context (HeadlessView's), saved with the session
-	Compactions   []HeadlessCompaction
-	expectTools   []string          // the exact tools its init must report (nil: AskUserQuestion)
-	expectMCP     bool              // and the yoicks MCP server connected
-	inited        bool              // this child's first init was checked
-	model         string            // the model of the last assistant message
-	ctxTokens     float64           // its context: input + cache tokens
-	unreadableRun int               // lines in a row that couldn't be read
-	unknown       map[string]bool   // event kinds already warned about this session
-	yoicksUses    map[string]string // the yoicks tool_use ids awaiting their result → the tool
-	check         *ClaudeCheck      // the last claude check (the version warning tells it)
-	version       string            // the Claude Code version it last reported (the version warning's)
-	models        []HeadlessModel   // the models Claude Code offers (its answer to initRequest)
+	Compactions   []model.HeadlessCompaction
+	expectTools   []string              // the exact tools its init must report (nil: AskUserQuestion)
+	expectMCP     bool                  // and the yoicks MCP server connected
+	inited        bool                  // this child's first init was checked
+	model         string                // the model of the last assistant message
+	ctxTokens     float64               // its context: input + cache tokens
+	unreadableRun int                   // lines in a row that couldn't be read
+	unknown       map[string]bool       // event kinds already warned about this session
+	yoicksUses    map[string]string     // the yoicks tool_use ids awaiting their result → the tool
+	check         *model.ClaudeCheck    // the last claude check (the version warning tells it)
+	version       string                // the Claude Code version it last reported (the version warning's)
+	models        []model.HeadlessModel // the models Claude Code offers (its answer to initRequest)
 	// the model in effect, Claude Code's id: get_settings' answer at the start, set_model's, each
 	// turn's init. A resumed session keeps the model it last ran on, whatever the default says.
 	active    string
-	compact   *HeadlessCompact // its last compaction, until the next turn ends
-	preTokens float64          // the context that compaction began with (compact_boundary's)
+	compact   *model.HeadlessCompact // its last compaction, until the next turn ends
+	preTokens float64                // the context that compaction began with (compact_boundary's)
 	// the context a compaction left (contextRequest): the latest request, until its answer (an older one's
 	// is ignored), the compaction that asked it, and how many contexts the results had reported then
 	nContext, measured, askedAt int
 	contextAsk                  string
-	askedFor                    *HeadlessCompact
+	askedFor                    *model.HeadlessCompact
 	askedID                     string // the boundary that asked it: its uuid, the transcript line's
 }
 
@@ -198,16 +199,16 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 		// a compaction (2.1.322): status compacting; then status null with compact_result (success, or
 		// failed with compact_error); on success compact_boundary, whose context Claude Code is asked for
 		case sub == "status" && ev["status"] == "compacting":
-			m.compact = &HeadlessCompact{State: "running", From: m.contextPct()}
+			m.compact = &model.HeadlessCompact{State: "running", From: m.contextPct()}
 		case sub == "status" && res != "":
 			if m.compact == nil {
-				m.compact = &HeadlessCompact{From: m.contextPct()}
+				m.compact = &model.HeadlessCompact{From: m.contextPct()}
 			}
 			m.compact.State = "done"
 			if res != "success" {
 				m.compact.State = "failed"
 				msg, _ := ev["compact_error"].(string)
-				m.compact.Error, _ = truncateUnits(firstNonEmpty(msg, res), 200)
+				m.compact.Error, _ = model.TruncateUnits(model.FirstNonEmpty(msg, res), 200)
 			}
 		case sub == "compact_boundary":
 			meta, _ := ev["compact_metadata"].(map[string]any)
@@ -262,7 +263,7 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 			if res.IsError {
 				text := strings.NewReplacer("<tool_use_error>", "", "</tool_use_error>", "").Replace(transcript.ToolResultText(b["content"]))
 				first, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
-				res.Error, _ = truncateUnits(firstNonEmpty(strings.TrimSpace(first), "no error text"), 200)
+				res.Error, _ = model.TruncateUnits(model.FirstNonEmpty(strings.TrimSpace(first), "no error text"), 200)
 			}
 			st.Results = append(st.Results, res)
 		}
@@ -297,12 +298,12 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 		st.Command = &hlCommand{ev["command_uuid"].(string), ev["state"].(string)}
 	case "rate_limit_event":
 		windows, _ := ev["rate_limit_info"].(map[string]any)["unifiedWindows"].(map[string]any)
-		read := func(name string) *UsageWindow {
+		read := func(name string) *model.UsageWindow {
 			w, ok := windows[name].(map[string]any)
 			if !ok {
 				return nil
 			}
-			return &UsageWindow{Utilization: num(w["utilization"]), ResetsAt: int64(num(w["resetsAt"])) * 1000}
+			return &model.UsageWindow{Utilization: num(w["utilization"]), ResetsAt: int64(num(w["resetsAt"])) * 1000}
 		}
 		u := m.usage()
 		u.FiveHour, u.SevenDay, u.At = read("five_hour"), read("seven_day"), now
@@ -327,7 +328,7 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 		st.Acked, _ = resp["request_id"].(string)
 		if resp["subtype"] == "error" {
 			st.AckError, _ = resp["error"].(string)
-			st.AckError = firstNonEmpty(st.AckError, "an error")
+			st.AckError = model.FirstNonEmpty(st.AckError, "an error")
 		}
 		inner, _ := resp["response"].(map[string]any)
 		applied, _ := inner["applied"].(map[string]any)
@@ -352,7 +353,7 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 			}
 			// and the chat's divider at its boundary, from then on (a reload, a restart)
 			if m.askedID != "" {
-				rec := HeadlessCompaction{ID: m.askedID, To: pctOf(total, window)}
+				rec := model.HeadlessCompaction{ID: m.askedID, To: pctOf(total, window)}
 				if m.preTokens > 0 {
 					rec.From = pctOf(m.preTokens, window)
 				}
@@ -364,42 +365,42 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 		rl, _ := inner["rate_limits"].(map[string]any)
 		// a fresh reading of every limit; without model_scoped (an answer from Claude Code's cache) it changes nothing
 		if list, ok := rl["model_scoped"].([]any); ok && st.Acked == usageRequest {
-			window := func(w map[string]any) *UsageWindow {
+			window := func(w map[string]any) *model.UsageWindow {
 				used, ok := w["utilization"].(float64) // 0–100
 				if !ok {
 					return nil
 				}
-				out := &UsageWindow{Utilization: used / 100}
+				out := &model.UsageWindow{Utilization: used / 100}
 				if at, err := time.Parse(time.RFC3339, fmt.Sprint(w["resets_at"])); err == nil {
 					out.ResetsAt = at.UnixMilli()
 				}
 				return out
 			}
 			u := m.usage()
-			for k, w := range map[string]**UsageWindow{"five_hour": &u.FiveHour, "seven_day": &u.SevenDay} {
+			for k, w := range map[string]**model.UsageWindow{"five_hour": &u.FiveHour, "seven_day": &u.SevenDay} {
 				// null keeps the stream's figure (the endpoint may lag it); a window past its reset drops out (view)
 				got, _ := rl[k].(map[string]any)
 				if fresh := window(got); fresh != nil {
 					*w = fresh
 				}
 			}
-			u.Scoped, u.At = []ScopedWindow{}, now
+			u.Scoped, u.At = []model.ScopedWindow{}, now
 			for _, it := range list {
 				it, _ := it.(map[string]any)
 				if name, _ := it["display_name"].(string); name != "" {
 					if w := window(it); w != nil {
-						u.Scoped = append(u.Scoped, ScopedWindow{Name: name, UsageWindow: *w})
+						u.Scoped = append(u.Scoped, model.ScopedWindow{Name: name, UsageWindow: *w})
 					}
 				}
 			}
 		}
 		if list, ok := inner["models"].([]any); ok && st.Acked == initRequest {
 			m.models = nil
-			var def *HeadlessModel
+			var def *model.HeadlessModel
 			for _, it := range list {
 				it, _ := it.(map[string]any)
 				str := func(k string) string { s, _ := it[k].(string); return s }
-				model := HeadlessModel{Value: str("value"), DisplayName: str("displayName"), Description: str("description"), ResolvedModel: str("resolvedModel")}
+				model := model.HeadlessModel{Value: str("value"), DisplayName: str("displayName"), Description: str("description"), ResolvedModel: str("resolvedModel")}
 				switch {
 				case model.Value == "default": // not offered as such: the Desk offers the models themselves
 					def = &model
@@ -410,9 +411,9 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 			// the default's model stays pickable when no other entry stands for it: as its own id,
 			// named by its description's head ("Opus 5.5 · Best for …")
 			if def != nil && modelRe.MatchString(def.ResolvedModel) &&
-				!slices.ContainsFunc(m.models, func(x HeadlessModel) bool { return x.ResolvedModel == def.ResolvedModel }) {
+				!slices.ContainsFunc(m.models, func(x model.HeadlessModel) bool { return x.ResolvedModel == def.ResolvedModel }) {
 				name, _, _ := strings.Cut(def.Description, " · ")
-				m.models = append([]HeadlessModel{{Value: def.ResolvedModel, DisplayName: firstNonEmpty(name, def.ResolvedModel), Description: def.Description, ResolvedModel: def.ResolvedModel}}, m.models...)
+				m.models = append([]model.HeadlessModel{{Value: def.ResolvedModel, DisplayName: model.FirstNonEmpty(name, def.ResolvedModel), Description: def.Description, ResolvedModel: def.ResolvedModel}}, m.models...)
 			}
 		}
 	}
@@ -507,9 +508,9 @@ func missingField(typ, sub string, ev map[string]any) string {
 	return ""
 }
 
-func (m *hlModel) usage() *HeadlessUsage {
+func (m *hlModel) usage() *model.HeadlessUsage {
 	if m.Usage == nil {
-		m.Usage = &HeadlessUsage{}
+		m.Usage = &model.HeadlessUsage{}
 	}
 	return m.Usage
 }
@@ -534,7 +535,7 @@ func controlResponse(id any, response map[string]any) map[string]any {
 
 // versionWarning is the warning for a Claude Code version headless wasn't verified on, with
 // the last check's result (check nil: none has run).
-func versionWarning(version string, check *ClaudeCheck) string {
+func versionWarning(version string, check *model.ClaudeCheck) string {
 	last := "no check has run (scripts/claude-canary.sh)"
 	if check != nil {
 		last = "the last check " + describeCheck(check)
@@ -543,7 +544,7 @@ func versionWarning(version string, check *ClaudeCheck) string {
 }
 
 // describeCheck is how the check went, when, and on which version.
-func describeCheck(c *ClaudeCheck) string {
+func describeCheck(c *model.ClaudeCheck) string {
 	when := time.UnixMilli(c.At).Format("2006-01-02 15:04")
 	if c.OK {
 		return "passed on " + when + " (" + c.Version + ")"

@@ -14,6 +14,7 @@ import (
 	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/gitx"
 	"github.com/y011d4/herdr-yoicks/internal/herdr"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/review"
 	"github.com/y011d4/herdr-yoicks/internal/todo"
 	"github.com/y011d4/herdr-yoicks/internal/worker"
@@ -67,7 +68,7 @@ func (s *server) promptTurn(ctx context.Context, pane, text string) bool {
 	settled := []string{"done", "idle"}
 	look := func() (status string, completions float64, err error) {
 		raw, err := s.rpc("agent.get", map[string]any{"target": pane})
-		a := agentFromResult(raw)
+		a := model.AgentFromResult(raw)
 		status, _ = a["agent_status"].(string)
 		return status, num(a["completion_seq"]), err
 	}
@@ -77,7 +78,7 @@ func (s *server) promptTurn(ctx context.Context, pane, text string) bool {
 	if err == nil || ctx.Err() != nil {
 		return true
 	}
-	switch code := herdrCode(err); {
+	switch code := model.HerdrCode(err); {
 	case code == "agent_prompt_stalled": // submitted, its Enter dropped: Enter again, then its turn's end
 		if err := worker.TakeUp(s.rpc, pane); err != nil && err != worker.ErrEnded {
 			return false
@@ -156,13 +157,13 @@ func (s *server) critOrphaned(rv *review.Review) bool {
 	}
 	if rv.PaneID != "" {
 		st := s.state()
-		p := (*PaneNode)(nil)
+		p := (*model.PaneNode)(nil)
 		if st != nil {
 			p = st.Pane(rv.PaneID)
 		}
 		return p == nil || p.Agent == nil
 	}
-	return !slices.ContainsFunc(s.todos.Items(rv.Desk), func(it TodoItem) bool { return it.URL != nil && todo.PRURL(*it.URL) == rv.URL })
+	return !slices.ContainsFunc(s.todos.Items(rv.Desk), func(it model.TodoItem) bool { return it.URL != nil && todo.PRURL(*it.URL) == rv.URL })
 }
 
 // critDeleteRoute is DELETE /api/crit/<id>: Stop on a review running (nothing is handed over), Dismiss on one no one took.
@@ -177,7 +178,7 @@ func (s *server) critDeleteRoute(w http.ResponseWriter, id string) {
 // critTarget is what a review request is of and for, or why there is none (a *LifecycleError).
 func (s *server) critTarget(body map[string]any) (j review.Job, err error) {
 	refuse := func(status int, code, msg string) (review.Job, error) {
-		return j, &LifecycleError{Status: status, Code: code, Message: msg}
+		return j, &model.LifecycleError{Status: status, Code: code, Message: msg}
 	}
 	st := s.state()
 	if st == nil {

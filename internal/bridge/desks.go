@@ -16,6 +16,7 @@ import (
 
 	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/fsx"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 )
 
 // stopGoneDesks stops the child of a Desk whose dir was deleted by hand (each minute): deleting it takes the Desk out,
@@ -139,7 +140,7 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 		}
 		// where the next connect QR sends the token: the address itself, so a change nobody at the PC made is seen
 		if edit.PublicURL != nil {
-			if u := strings.TrimRight(jsTrim(*edit.PublicURL), "/"); u == "" {
+			if u := strings.TrimRight(model.JSTrim(*edit.PublicURL), "/"); u == "" {
 				body += ". The connect QR no longer has a public URL"
 			} else {
 				body += ". The connect QR now points at " + u
@@ -193,7 +194,7 @@ func (s *server) rulesRouteHandler(w http.ResponseWriter, r *http.Request, def d
 		return
 	}
 	rev, current, err := desk.SaveRules(def, text, baseRev)
-	var le *LifecycleError
+	var le *model.LifecycleError
 	if errors.As(err, &le) && le.Code == "conflict" {
 		var c rulesConflict
 		c.Error.Code, c.Error.Message = le.Code, le.Message

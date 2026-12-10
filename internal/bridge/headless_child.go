@@ -38,7 +38,7 @@ const restartedNotice = "[yoicks] restarted while you were working; check overvi
 
 // claudeBin is the claude the bridge runs: YOICKS_CLAUDE_BIN (tests: tools/fakeclaude),
 // else claude on PATH.
-func claudeBin() string { return firstNonEmpty(os.Getenv("YOICKS_CLAUDE_BIN"), "claude") }
+func claudeBin() string { return model.FirstNonEmpty(os.Getenv("YOICKS_CLAUDE_BIN"), "claude") }
 
 // headlessArgv is the child's arguments: a resumed or a new session, no MCP server but the
 // bridge's, manual permissions through its approve, one built-in tool, and (tools) the
@@ -183,13 +183,13 @@ type hlChild struct {
 	stdin    *os.File
 	wlock    chan struct{} // one write at a time; a channel, so a stop can wait for it a bounded time
 	stdinEnd sync.Once
-	stderr   *tailWriter
+	stderr   *model.TailWriter
 	done     chan struct{} // closed once it has exited and its stdout is read
 	expected bool          // its exit was asked for (r.mu)
 	failed   bool          // it is being killed for an error: what it still says is ignored (r.mu)
 	epoch    int           // the runner's epoch it began in: what it asks carries this, not a later Stop/Clear's
 	// the user's last message, until a turn (or a local command) ends after it (r.mu): what an interrupt gives back (Interrupt)
-	sent *SentMessage
+	sent *model.SentMessage
 	// its Claude Code says what it does with a message written with a uuid (command_lifecycle: lifecycleSince on, as
 	// --version said at its start): one that doesn't leaves the outbox to its turns' ends, and never tells one undelivered
 	lifecycle bool
@@ -239,7 +239,7 @@ func (r *headlessRunner) hasTranscript() bool {
 }
 
 // agentInDir is the pane of a herdr agent running in dir or below ("" = none).
-func agentInDir(rpc Rpc, dir string) (string, error) {
+func agentInDir(rpc model.Rpc, dir string) (string, error) {
 	raw, err := rpc("agent.list", nil)
 	if err != nil {
 		return "", err
@@ -262,18 +262,18 @@ func agentInDir(rpc Rpc, dir string) (string, error) {
 // start runs the checks, then the child; r.op held.
 func (r *headlessRunner) start(resume bool) error {
 	if _, err := os.Stat(r.def.Desk); err != nil { // taken out, its dir moved to removed/ (internal/desk), or deleted
-		return &LifecycleError{Status: 409, Code: "gone", Message: "its directory " + r.def.Desk + " is gone: restart the bridge"}
+		return &model.LifecycleError{Status: 409, Code: "gone", Message: "its directory " + r.def.Desk + " is gone: restart the bridge"}
 	}
 	others := r.reapOrphans() // first: whatever refuses this start, an earlier bridge's child stops
 	if kind, msg := r.def.Refused(); msg != "" {
-		return r.fail(kind, &LifecycleError{Status: 409, Code: kind + "_refused", Message: msg})
+		return r.fail(kind, &model.LifecycleError{Status: 409, Code: kind + "_refused", Message: msg})
 	}
 	if r.rpc != nil {
 		// best-effort: herdr down must not keep the orchestrator from coming back
 		if pane, err := agentInDir(r.rpc, r.def.Dir); err != nil {
 			r.log("could not check for an agent in %s: %s", r.def.Dir, err)
 		} else if pane != "" { // a claude the user runs there by hand, on its session or not
-			return &LifecycleError{Status: 409, Code: "already_running", Message: fmt.Sprintf("an agent runs in its dir (pane %s): end it first", pane)}
+			return &model.LifecycleError{Status: 409, Code: "already_running", Message: fmt.Sprintf("an agent runs in its dir (pane %s): end it first", pane)}
 		}
 	}
 	mcpConfig := r.def.StateFile("mcp.json")
@@ -281,16 +281,16 @@ func (r *headlessRunner) start(resume bool) error {
 	// conversation found"): it begins again under the same id (nothing of it is lost)
 	begin := resume && !r.hasTranscript()
 	if resume && len(others) > 0 {
-		return &LifecycleError{Status: 409, Code: "session_in_use", Message: fmt.Sprintf(
+		return &model.LifecycleError{Status: 409, Code: "session_in_use", Message: fmt.Sprintf(
 			"another claude (pid %d) runs its session %s: end it first (yoicks never stops it; only Linux, with /proc, can see it)", others[0].pid, r.session())}
 	}
 	if err := desk.EnsureDir(r.def, r.rules); err != nil {
-		return r.fail("start", &LifecycleError{Status: 500, Code: "error", Message: "could not write " + r.def.Dir + ": " + err.Error()})
+		return r.fail("start", &model.LifecycleError{Status: 500, Code: "error", Message: "could not write " + r.def.Dir + ": " + err.Error()})
 	}
 	env := headlessEnv(os.Environ(), r.def.Env)
 	out, err := r.check(env, "--version")
 	if err != nil {
-		return r.fail("start", &LifecycleError{Status: 500, Code: "claude_failed", Message: "claude --version failed: " + err.Error()})
+		return r.fail("start", &model.LifecycleError{Status: 500, Code: "claude_failed", Message: "claude --version failed: " + err.Error()})
 	}
 	version, _, _ := strings.Cut(strings.TrimSpace(string(out)), " ")
 	r.mu.Lock()
@@ -299,7 +299,7 @@ func (r *headlessRunner) start(resume bool) error {
 	if version != verifiedClaudeVersion {
 		versionAlert = r.warn("version", versionWarning(version, r.model.check))
 	} else { // back on the verified version (an update between restarts): no warning left over
-		r.warnings = slices.DeleteFunc(r.warnings, func(w HeadlessWarning) bool { return w.Kind == "version" })
+		r.warnings = slices.DeleteFunc(r.warnings, func(w model.HeadlessWarning) bool { return w.Kind == "version" })
 	}
 	r.mu.Unlock()
 	versionAlert()
@@ -312,18 +312,18 @@ func (r *headlessRunner) start(resume bool) error {
 	json.Unmarshal(out, &auth)
 	r.log("auth status: authMethod=%s subscriptionType=%s", auth.AuthMethod, auth.SubscriptionType)
 	if err != nil || auth.AuthMethod != "claude.ai" || auth.SubscriptionType == "" {
-		return r.fail("auth", &LifecycleError{Status: 409, Code: "auth_refused", Message: fmt.Sprintf(
+		return r.fail("auth", &model.LifecycleError{Status: 409, Code: "auth_refused", Message: fmt.Sprintf(
 			"claude auth status says authMethod %q, subscription %q: headless runs only on a claude.ai subscription", auth.AuthMethod, auth.SubscriptionType)})
 	}
 	if found := r.scanSettings(); found != "" {
-		return r.fail("billing", &LifecycleError{Status: 409, Code: "billing_refused", Message: found + ": a headless orchestrator never runs with an API key"})
+		return r.fail("billing", &model.LifecycleError{Status: 409, Code: "billing_refused", Message: found + ": a headless orchestrator never runs with an API key"})
 	}
 	if r.mcpURL == "" {
-		return r.fail("start", &LifecycleError{Status: 500, Code: "error", Message: "the bridge's MCP listener isn't open (see bridge.log)"})
+		return r.fail("start", &model.LifecycleError{Status: 500, Code: "error", Message: "the bridge's MCP listener isn't open (see bridge.log)"})
 	}
 	bearer := newBearer() // this child's own: a child from before reaches nothing
 	if err := fsx.WriteIn(mcpConfig, r.mcpConfig(bearer)); err != nil {
-		return r.fail("start", &LifecycleError{Status: 500, Code: "error", Message: "could not write " + mcpConfig + ": " + err.Error()})
+		return r.fail("start", &model.LifecycleError{Status: 500, Code: "error", Message: "could not write " + mcpConfig + ": " + err.Error()})
 	}
 	// its rules as its child is about to read them (after the checks, which take seconds): a save in
 	// between shows as one not read, never the other way
@@ -344,7 +344,7 @@ func (r *headlessRunner) start(resume bool) error {
 	}
 	r.mu.Unlock()
 	if err := r.spawn(append(argv, r.extraArgs...), env); err != nil {
-		return r.fail("start", &LifecycleError{Status: 500, Code: "claude_failed", Message: "could not start claude: " + err.Error()})
+		return r.fail("start", &model.LifecycleError{Status: 500, Code: "claude_failed", Message: "could not start claude: " + err.Error()})
 	}
 	r.mu.Lock()
 	c := r.child
@@ -405,7 +405,7 @@ func (r *headlessRunner) check(env []string, args ...string) ([]byte, error) {
 
 // scanSettings is the first settings file that could bill an API key ("" = none).
 func (r *headlessRunner) scanSettings() string {
-	user := firstNonEmpty(r.def.Env["CLAUDE_CONFIG_DIR"], filepath.Join(account.Home(), ".claude"))
+	user := model.FirstNonEmpty(r.def.Env["CLAUDE_CONFIG_DIR"], filepath.Join(account.Home(), ".claude"))
 	for _, p := range []string{filepath.Join(user, "settings.json"), filepath.Join(r.def.Dir, ".claude", "settings.json"),
 		filepath.Join(r.def.Dir, ".claude", "settings.local.json"), managedSettingsPath} {
 		if b, err := os.ReadFile(p); err == nil {
@@ -443,10 +443,10 @@ func (r *headlessRunner) spawn(argv, env []string) error {
 	cmd := exec.Command(claudeBin(), argv...)
 	cmd.Dir, cmd.Env = r.def.Dir, env
 	cmd.Stdin, cmd.Stdout = inR, outW
-	c := &hlChild{cmd: cmd, stdin: inW, stderr: &tailWriter{}, done: make(chan struct{}), wlock: make(chan struct{}, 1)}
+	c := &hlChild{cmd: cmd, stdin: inW, stderr: &model.TailWriter{}, done: make(chan struct{}), wlock: make(chan struct{}, 1)}
 	cmd.Stderr = c.stderr
 	cmd.WaitDelay = time.Second
-	cmd.SysProcAttr = childSysProcAttr()
+	cmd.SysProcAttr = model.ChildSysProcAttr()
 	started := make(chan error, 1)
 	go func() {
 		defer r.recoverAt("the child's waiter")
@@ -551,9 +551,9 @@ func (r *headlessRunner) onLine(c *hlChild, line []byte) {
 	}
 	epoch := c.epoch // its own: a Stop or Clear may already have begun the next epoch while it still talks
 	r.lastEvent = r.clock.Now()
-	r.warnings = slices.DeleteFunc(r.warnings, func(w HeadlessWarning) bool { return w.Kind == "silent" })
+	r.warnings = slices.DeleteFunc(r.warnings, func(w model.HeadlessWarning) bool { return w.Kind == "silent" })
 	from, seq := r.model.Status, r.model.CompletionSeq
-	step := r.model.apply(line, nowMs())
+	step := r.model.apply(line, model.NowMs())
 	// a pending question keeps it blocked: its turn's init (stdout) can be read after the
 	// question itself came (over MCP)
 	if r.pending != nil && r.model.Status == "working" {
@@ -651,7 +651,7 @@ func (r *headlessRunner) watchSilence(c *hlChild) {
 		r.mu.Lock()
 		alert := func() {}
 		silent := r.child == c && r.model.Status == "working" && r.clock.Now().Sub(r.lastEvent) >= r.silence &&
-			!slices.ContainsFunc(r.warnings, func(w HeadlessWarning) bool { return w.Kind == "silent" })
+			!slices.ContainsFunc(r.warnings, func(w model.HeadlessWarning) bool { return w.Kind == "silent" })
 		if silent {
 			alert = r.warn("silent", fmt.Sprintf("no event for %s while working", r.silence.Round(time.Second)))
 		}
@@ -752,7 +752,7 @@ func (r *headlessRunner) failed(err error) {
 	shown := r.model.Status == "error" || r.child != nil // (a child: someone else started it)
 	r.mu.Unlock()
 	if !shown {
-		r.fail("start", &LifecycleError{Status: 500, Code: "start_failed", Message: "could not start: " + err.Error()})
+		r.fail("start", &model.LifecycleError{Status: 500, Code: "start_failed", Message: "could not start: " + err.Error()})
 	}
 }
 

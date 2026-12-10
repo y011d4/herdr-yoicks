@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/y011d4/herdr-yoicks/internal/desk"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 )
 
 // lookSchedules is the minute's look at the Desks' schedules, config.json as it is now (one that doesn't parse runs
@@ -46,7 +47,7 @@ func (s *server) runScheduleRoute(w http.ResponseWriter, name, id string) {
 	}
 	s.broadcastState()
 	jsonOK(w, struct {
-		OK     bool            `json:"ok"`
-		Result *ScheduleResult `json:"result"`
+		OK     bool                  `json:"ok"`
+		Result *model.ScheduleResult `json:"result"`
 	}{true, result})
 }

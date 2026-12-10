@@ -17,6 +17,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/y011d4/herdr-yoicks/internal/activity"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/todo"
 	"github.com/y011d4/herdr-yoicks/internal/worker"
 )
@@ -56,7 +57,7 @@ type hlWatch struct {
 
 // agentState is agent.get/agent.wait's agent: status, state_change_seq, cwd.
 func agentState(raw json.RawMessage) (status string, seq int64, cwd string) {
-	a := agentFromResult(raw)
+	a := model.AgentFromResult(raw)
 	status, _ = a["agent_status"].(string)
 	cwd, _ = a["cwd"].(string)
 	return status, int64(num(a["state_change_seq"])), cwd
@@ -97,7 +98,7 @@ func (r *headlessRunner) prompt(pane, name, text string, epoch int, before func(
 		if err == worker.ErrEnded { // as /exit asks: no wake-up follows
 			return textResult("delivered to "+name+": it is no longer running (it ended on it, or its pane closed)", false), true, true
 		}
-		if code := herdrCode(err); code != "agent_not_ready" && code != "agent_blocked" || !r.clock.Now().Before(deadline) {
+		if code := model.HerdrCode(err); code != "agent_not_ready" && code != "agent_blocked" || !r.clock.Now().Before(deadline) {
 			return textResult("not delivered to "+name+": "+err.Error(), true), false, worker.Gone(err)
 		}
 		if raw, err := r.rpc("agent.get", map[string]any{"target": pane}); err == nil {
@@ -159,7 +160,7 @@ func (r *headlessRunner) unwatch(match func(*hlWatch) bool) {
 }
 
 // dropGone ends the watches of panes gone from the state (the agent ended, the pane closed).
-func (r *headlessRunner) dropGone(st *State) {
+func (r *headlessRunner) dropGone(st *model.State) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, w := range r.watches {
@@ -215,7 +216,7 @@ func (r *headlessRunner) runWatch(ctx context.Context, w *hlWatch, text string, 
 		t := r.clock.AfterFunc(deliveryWindow, func() { once(nil) })
 		raw, err := r.waitRPC(ctx, "agent.prompt", map[string]any{"target": w.Pane, "text": text, "wait": map[string]any{"until": worker.UntilSettled}})
 		early := t.Stop()
-		stalled := herdrCode(err) == "agent_prompt_stalled"
+		stalled := model.HerdrCode(err) == "agent_prompt_stalled"
 		if stalled { // submitted, never taken up (its Enter dropped): Enter again
 			raw, err = nil, worker.TakeUp(func(method string, params map[string]any) (json.RawMessage, error) {
 				if method == "agent.wait" {
@@ -227,7 +228,7 @@ func (r *headlessRunner) runWatch(ctx context.Context, w *hlWatch, text string, 
 				return r.rpc(method, params)
 			}, w.Pane)
 		}
-		if herdrCode(err) == "agent_not_running" { // (only after the submission)
+		if model.HerdrCode(err) == "agent_not_running" { // (only after the submission)
 			err = worker.ErrEnded
 		}
 		switch {
@@ -303,7 +304,7 @@ func (r *headlessRunner) runWatch(ctx context.Context, w *hlWatch, text string, 
 			}
 		}
 		raw, err := r.waitRPC(ctx, "agent.wait", params)
-		if herdrCode(err) == "timeout" { // (only the wait for a resume has one)
+		if model.HerdrCode(err) == "timeout" { // (only the wait for a resume has one)
 			continue
 		}
 		if err != nil {
@@ -361,7 +362,7 @@ func (r *headlessRunner) quiet(ctx context.Context, w *hlWatch, raw json.RawMess
 			next = untilMoved
 		}
 		moved, err := r.waitRPC(ctx, "agent.wait", map[string]any{"target": w.Pane, "until": next, "timeout_ms": resumeQuiet.Milliseconds()})
-		if herdrCode(err) == "timeout" { // it held
+		if model.HerdrCode(err) == "timeout" { // it held
 			return raw, nil
 		}
 		if err != nil {
@@ -442,7 +443,7 @@ func (r *headlessRunner) retryWatch(ctx context.Context, w *hlWatch, err error) 
 	if ctx.Err() != nil {
 		return false
 	}
-	if code := herdrCode(err); code == "not_found" || code == "agent_not_found" || code == "agent_not_running" {
+	if code := model.HerdrCode(err); code == "not_found" || code == "agent_not_found" || code == "agent_not_running" {
 		r.mu.Lock()
 		r.gone(w)
 		r.mu.Unlock()
@@ -532,7 +533,7 @@ func (r *headlessRunner) dropWake(block string) {
 // or its crashes did (error), isn't told, not even at its next start: the user did it themselves,
 // and the list it reads shows it gone. One between a crash and its restart (wanted, stopped for
 // 2–30 s) is told once it is back, as a worker's wake-ups are: nobody stopped it.
-func (r *headlessRunner) tickedOff(it TodoItem, dismissed bool) {
+func (r *headlessRunner) tickedOff(it model.TodoItem, dismissed bool) {
 	how := "done"
 	if dismissed {
 		how = "dismissed"

@@ -14,6 +14,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/todo"
 )
 
@@ -48,7 +49,7 @@ func TestHeadlessTodo(t *testing.T) {
 	if text, isErr := call(map[string]any{"add": []any{map[string]any{"text": "x", "url": "javascript:alert(1)"}}}); !isErr || !strings.Contains(text, "url") {
 		t.Errorf("%v %q", isErr, text)
 	}
-	v := b.waitFor(t, "the items", func(v OrchestratorView) bool { return len(v.Todos) == 3 })
+	v := b.waitFor(t, "the items", func(v model.OrchestratorView) bool { return len(v.Todos) == 3 })
 	if v.Todos[0].ID != ids[0][1] || v.Todos[0].Agent == nil || *v.Todos[0].Agent != "w-foo" || v.Todos[1].Due == nil ||
 		v.Todos[0].Note == nil || *v.Todos[0].Note != "the release waits on it" || v.Todos[1].Note != nil ||
 		v.Todos[0].Source == nil || *v.Todos[0].Source != "toolu_add" {
@@ -92,7 +93,7 @@ func TestHeadlessTodo(t *testing.T) {
 		if err != nil {
 			t.Fatal("no todo alert:", err)
 		}
-		var m WsOrchestratorAlertMessage
+		var m model.WsOrchestratorAlertMessage
 		if json.Unmarshal(data, &m) == nil && m.Type == "orchestrator_alert" && m.Kind == "todo" {
 			if m.Name != "h1" || m.Message != "2 items: delete ~/backup.tgz · rotate the key" {
 				t.Errorf("%+v", m)
@@ -131,7 +132,7 @@ func TestHeadlessTodoTickWake(t *testing.T) {
 		{Text: "add the ui-change label to #157", Agent: "w-vrt", URL: "https://github.com/o/r/pull/157"},
 		{Text: "run /login"}, {Text: "while stopped"}, {Text: "after the start"}, {Text: "done by the orchestrator"},
 		{Text: "merge #158", Agent: "w-vrt", URL: "https://github.com/o/r/pull/158"},
-	}}, nowMs())
+	}}, model.NowMs())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +179,7 @@ func TestHeadlessTodoTickWake(t *testing.T) {
 	if got := waitTicks(1); !slices.Equal(got, []string{want}) {
 		t.Errorf("%q", got)
 	}
-	if _, _, err := b.srv.todos.Apply(b.name, todo.Change{Done: []string{items[4].ID}}, nowMs()); err != nil {
+	if _, _, err := b.srv.todos.Apply(b.name, todo.Change{Done: []string{items[4].ID}}, model.NowMs()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -204,7 +205,7 @@ func TestHeadlessTodoSnooze(t *testing.T) {
 	b := startHeadless(t, t.TempDir(), nil, nil)
 	b.start(t)
 	b.waitStatus(t, "idle")
-	now := nowMs()
+	now := model.NowMs()
 	// come due already: reminded (or told in the chat that added it)
 	items, _, err := b.srv.todos.Apply(b.name, todo.Change{Add: []todo.NewItem{{Text: "rotate the key", Due: time.UnixMilli(now - 60_000).Format(time.RFC3339)}}}, now)
 	if err != nil {
@@ -229,7 +230,7 @@ func TestHeadlessTodoSnooze(t *testing.T) {
 	if status := patch(path, `{"due":`+strconv.FormatInt(due, 10)+`}`); status != 200 {
 		t.Fatalf("%d", status)
 	}
-	b.waitFor(t, "the new due", func(v OrchestratorView) bool {
+	b.waitFor(t, "the new due", func(v model.OrchestratorView) bool {
 		return len(v.Todos) == 1 && v.Todos[0].Due != nil && *v.Todos[0].Due == due
 	})
 	// the snooze wakes nothing; the minute tick, before, at and after its new time: it comes due at it,
@@ -309,7 +310,7 @@ func TestHeadlessTodoDue(t *testing.T) {
 	}
 	due := time.Now().Add(time.Hour).Format(time.RFC3339)
 	items, _, err := b.srv.todos.Apply(b.name, todo.Change{Add: []todo.NewItem{{Text: "merge #1", Agent: "w-one", URL: pr1, Due: due},
-		{Text: "merge #2", URL: pr2 + "/files", Due: due}, {Text: "merge #3", URL: pr3, Due: due}, {Text: "rotate the key", Due: due}, {Text: "not due"}}}, nowMs())
+		{Text: "merge #2", URL: pr2 + "/files", Due: due}, {Text: "merge #3", URL: pr3, Due: due}, {Text: "rotate the key", Due: due}, {Text: "not due"}}}, model.NowMs())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -338,8 +339,10 @@ func TestHeadlessTodoDue(t *testing.T) {
 	}
 
 	later := time.UnixMilli(at + 86_400_000).Format(time.RFC3339)
-	b.srv.prStates = func(context.Context, []string) (map[string]todo.PRInfo, error) { return nil, errors.New("gh is not logged in") }
-	pr, _, err := b.srv.todos.Apply(b.name, todo.Change{Add: []todo.NewItem{{Text: "merge #4", URL: pr4, Due: later}}}, nowMs())
+	b.srv.prStates = func(context.Context, []string) (map[string]todo.PRInfo, error) {
+		return nil, errors.New("gh is not logged in")
+	}
+	pr, _, err := b.srv.todos.Apply(b.name, todo.Change{Add: []todo.NewItem{{Text: "merge #4", URL: pr4, Due: later}}}, model.NowMs())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -357,14 +360,14 @@ func TestHeadlessTodoDue(t *testing.T) {
 		asked = append(asked, urls)
 		return map[string]todo.PRInfo{pr1: {State: "MERGED"}}, nil
 	}
-	if _, _, err := b.srv.todos.Apply(b.name, todo.Change{Add: []todo.NewItem{{Text: "while stopped", Due: later}, {Text: "deploy #1", URL: pr1, Due: later}}}, nowMs()); err != nil {
+	if _, _, err := b.srv.todos.Apply(b.name, todo.Change{Add: []todo.NewItem{{Text: "while stopped", Due: later}, {Text: "deploy #1", URL: pr1, Due: later}}}, model.NowMs()); err != nil {
 		t.Fatal(err)
 	}
 	b.srv.remindTodos(at + 86_400_000 + 60_000)
 	if got := reminded(); len(got) != 2 || got[1] != "2 items: while stopped · deploy #1" || asked != nil {
 		t.Errorf("%q, asked %q", got, asked)
 	}
-	if v := b.view(t); !slices.ContainsFunc(v.Todos, func(it TodoItem) bool { return it.Text == "deploy #1" }) {
+	if v := b.view(t); !slices.ContainsFunc(v.Todos, func(it model.TodoItem) bool { return it.Text == "deploy #1" }) {
 		t.Errorf("%+v", v.Todos)
 	}
 }

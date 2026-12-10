@@ -9,14 +9,15 @@ package bridge
 import (
 	"net/http"
 
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/question"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
 
 // PaneQuestion is the pane's open AskUserQuestion: its tool_use id and its questions; id "" for none.
 type PaneQuestion struct {
-	ID        string        `json:"id"`
-	Questions []AskQuestion `json:"questions,omitempty"`
+	ID        string              `json:"id"`
+	Questions []model.AskQuestion `json:"questions,omitempty"`
 }
 
 // openQuestion is the pane's open AskUserQuestion (question.Open); nil for none (or no transcript of it on this host).
@@ -36,7 +37,7 @@ func (s *server) openQuestion(paneID string) (*PaneQuestion, error) {
 
 // paneQuestion answers the open question while the State has the pane blocked; {id: ""} otherwise.
 func (s *server) paneQuestion(w http.ResponseWriter, paneID string) {
-	var p *PaneNode
+	var p *model.PaneNode
 	if st := s.state(); st != nil {
 		p = st.Pane(paneID)
 	}

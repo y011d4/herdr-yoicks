@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
 
@@ -40,11 +41,11 @@ func (r *headlessRunner) Send(text string, images []any, answers map[string]any,
 	// ponytail: a question the model asks after this check (its API call still running) holds the
 	// message unseen, until it is answered. Telling needs a mark from Claude Code it doesn't give.
 	var err error
-	sent := &SentMessage{Text: text, Images: sentImages(images)}
+	sent := &model.SentMessage{Text: text, Images: sentImages(images)}
 	if len(images) == 0 {
 		err = r.write(text, sent)
 	} else {
-		if jsTrim(text) != "" { // the API refuses an empty text block
+		if model.JSTrim(text) != "" { // the API refuses an empty text block
 			images = append(images, map[string]any{"type": "text", "text": text})
 		}
 		err = r.write(images, sent)
@@ -73,7 +74,9 @@ func imageBlocks(v any) ([]any, error) {
 	if v == nil {
 		return nil, nil
 	}
-	bad := func(msg string) error { return &LifecycleError{Status: 400, Code: "invalid_params", Message: msg} }
+	bad := func(msg string) error {
+		return &model.LifecycleError{Status: 400, Code: "invalid_params", Message: msg}
+	}
 	list, ok := v.([]any)
 	if !ok || len(list) > maxImages {
 		return nil, bad(fmt.Sprintf("images must be a list of at most %d {mediaType, data}", maxImages))
@@ -112,20 +115,20 @@ func imageBlocks(v any) ([]any, error) {
 }
 
 // sentImages is imageBlocks' blocks as a send takes them again ({mediaType, data}).
-func sentImages(blocks []any) []SentImage {
-	var out []SentImage
+func sentImages(blocks []any) []model.SentImage {
+	var out []model.SentImage
 	for _, b := range blocks {
 		src, _ := b.(map[string]any)["source"].(map[string]any)
 		mt, _ := src["media_type"].(string)
 		data, _ := src["data"].(string)
-		out = append(out, SentImage{MediaType: mt, Data: data})
+		out = append(out, model.SentImage{MediaType: mt, Data: data})
 	}
 	return out
 }
 
 // write writes a user message (the user's: sent, what an interrupt gives back; or yoicks's own: nil): its
 // content, a string or blocks.
-func (r *headlessRunner) write(content any, sent *SentMessage) error {
+func (r *headlessRunner) write(content any, sent *model.SentMessage) error {
 	r.mu.Lock()
 	c, err := r.running()
 	r.mu.Unlock()
@@ -138,14 +141,14 @@ func (r *headlessRunner) write(content any, sent *SentMessage) error {
 // writeTo writes a user message to child c (never to a later one); it works on it from then. The user's
 // own (sent; nil: yoicks's) is kept as c's last, in the same step as the status: the turn's end, however
 // soon, finds it. Not written, it began no turn: the status it had is put back.
-func (r *headlessRunner) writeTo(c *hlChild, content any, sent *SentMessage) error {
+func (r *headlessRunner) writeTo(c *hlChild, content any, sent *model.SentMessage) error {
 	r.gate.RLock()
 	defer r.gate.RUnlock()
 	return r.writeGated(c, content, sent)
 }
 
 // writeGated is writeTo with r.gate held (Compact holds it whole).
-func (r *headlessRunner) writeGated(c *hlChild, content any, sent *SentMessage) error {
+func (r *headlessRunner) writeGated(c *hlChild, content any, sent *model.SentMessage) error {
 	line := map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": content}}
 	var out *hlOutgoing
 	r.mu.Lock()
@@ -157,7 +160,7 @@ func (r *headlessRunner) writeGated(c *hlChild, content any, sent *SentMessage) 
 	if sent != nil {
 		c.sent = sent
 		// in the outbox before it is written: Claude Code says it queued it, and may start it, at once
-		out = &hlOutgoing{HeadlessOutgoing: HeadlessOutgoing{ID: newUUID(), Text: sent.Text, Images: len(sent.Images), At: nowMs(), State: "queued"}, msg: *sent, sent: sent, child: c}
+		out = &hlOutgoing{HeadlessOutgoing: model.HeadlessOutgoing{ID: newUUID(), Text: sent.Text, Images: len(sent.Images), At: model.NowMs(), State: "queued"}, msg: *sent, sent: sent, child: c}
 		r.outbox = append(r.outbox, out)
 		line["uuid"] = out.ID
 	}
@@ -175,7 +178,7 @@ func (r *headlessRunner) writeGated(c *hlChild, content any, sent *SentMessage) 
 		r.persist()
 		r.mu.Unlock()
 		r.onChange()
-		return &LifecycleError{Status: 502, Code: "write_failed", Message: "could not write to claude: " + err.Error()}
+		return &model.LifecycleError{Status: 502, Code: "write_failed", Message: "could not write to claude: " + err.Error()}
 	}
 	r.onChange()
 	return nil
@@ -184,9 +187,9 @@ func (r *headlessRunner) writeGated(c *hlChild, content any, sent *SentMessage) 
 // hlOutgoing is a message in the outbox (r.mu): as the view has it, what it was (a resend's), the send it was (its
 // hlChild.sent), the child it was written to (nil: an earlier bridge's), and whether an interrupt gave it back.
 type hlOutgoing struct {
-	HeadlessOutgoing
-	msg   SentMessage
-	sent  *SentMessage
+	model.HeadlessOutgoing
+	msg   model.SentMessage
+	sent  *model.SentMessage
 	child *hlChild
 	given bool
 }
@@ -195,7 +198,7 @@ type hlOutgoing struct {
 type hlUndelivered struct {
 	ID string `json:"id"`
 	At int64  `json:"at"`
-	SentMessage
+	model.SentMessage
 }
 
 // lifecycleSince is the first Claude Code version seen to report command_lifecycle (checked live on 2.1.332).
@@ -347,7 +350,7 @@ func savedOutbox(out []*hlOutgoing) []hlUndelivered {
 func outboxFrom(saved []hlUndelivered) []*hlOutgoing {
 	var out []*hlOutgoing
 	for _, u := range saved {
-		out = append(out, &hlOutgoing{HeadlessOutgoing: HeadlessOutgoing{ID: u.ID, Text: u.Text, Images: len(u.Images), At: u.At, State: "undelivered"}, msg: u.SentMessage})
+		out = append(out, &hlOutgoing{HeadlessOutgoing: model.HeadlessOutgoing{ID: u.ID, Text: u.Text, Images: len(u.Images), At: u.At, State: "undelivered"}, msg: u.SentMessage})
 	}
 	return out
 }
@@ -368,7 +371,7 @@ func (r *headlessRunner) Undelivered(id string, resend bool) error {
 	i := slices.IndexFunc(r.outbox, func(o *hlOutgoing) bool { return o.ID == id && o.State == "undelivered" })
 	if i < 0 {
 		r.mu.Unlock()
-		return &LifecycleError{Status: 404, Code: "not_found", Message: "no undelivered message " + id}
+		return &model.LifecycleError{Status: 404, Code: "not_found", Message: "no undelivered message " + id}
 	}
 	o := r.outbox[i]
 	r.outbox = slices.Delete(r.outbox, i, i+1) // out first: a second tap finds none

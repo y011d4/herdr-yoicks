@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/y011d4/herdr-yoicks/internal/model"
 )
 
 func TestPaneQuestion(t *testing.T) {
@@ -31,7 +33,7 @@ func TestPaneQuestion(t *testing.T) {
 	b.srv.client.Refresh()
 	waitUntil(t, 5*time.Second, "the state has p1 blocked", func() bool { return b.srv.client.State().Pane("p1").Agent.Status == "blocked" })
 	for _, pane := range []string{"p9", "p1"} {
-		if status, body := get(b, pane); status != 200 || jsTrim(body) != `{"id":""}` {
+		if status, body := get(b, pane); status != 200 || model.JSTrim(body) != `{"id":""}` {
 			t.Errorf("%s: %d %s", pane, status, body)
 		}
 	}

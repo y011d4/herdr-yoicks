@@ -12,6 +12,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/y011d4/herdr-yoicks/internal/activity"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/question"
 )
 
@@ -35,24 +36,24 @@ func buildOf(web fs.FS) (build, detail string) {
 // toolUseOf is the tool_use id of a Desk's call (Claude Code's _meta), nil when it has none.
 func toolUseOf(req *mcp.CallToolRequest) *string {
 	id, _ := req.Params.Meta["claudecode/toolUseId"].(string)
-	return strp(id)
+	return model.Strp(id)
 }
 
 // askedText is a question's questions on one line each, " / " between them.
-func askedText(qs []AskQuestion) string {
+func askedText(qs []model.AskQuestion) string {
 	var asked []string
 	for _, q := range qs {
-		asked = append(asked, oneLine(q.Question))
+		asked = append(asked, model.OneLine(q.Question))
 	}
 	return strings.Join(asked, " / ")
 }
 
 // answersText is what answers (question → label(s)) give qs, in their order, " / " between them.
-func answersText(qs []AskQuestion, answers map[string]any) string {
+func answersText(qs []model.AskQuestion, answers map[string]any) string {
 	var given []string
 	for _, q := range qs {
-		if a, _ := answers[q.Question].(string); jsTrim(a) != "" {
-			given = append(given, oneLine(a))
+		if a, _ := answers[q.Question].(string); model.JSTrim(a) != "" {
+			given = append(given, model.OneLine(a))
 		}
 	}
 	return strings.Join(given, " / ")
@@ -72,7 +73,7 @@ func (s *server) noteOnDesks(account *string, ev activity.Event) {
 // noteEnded notes on its Desks each named agent of the last push that st no longer has (its agent exited, or its pane
 // closed), accounts the panes' as they were then. st not connected: none, and none from the next either (what went
 // meanwhile is unknown). s.bmu held.
-func (s *server) noteEnded(st *State, accounts map[string]*string) {
+func (s *server) noteEnded(st *model.State, accounts map[string]*string) {
 	if !st.Connected {
 		s.agentNames = nil
 		return
@@ -95,7 +96,7 @@ func (s *server) noteEnded(st *State, accounts map[string]*string) {
 
 // noteBlocked notes a named agent gone blocked on its account's Desks, but on one that watches it, whose watch tells it
 // (worker_status, with the line it woke its Desk with).
-func (s *server) noteBlocked(change StatusChange, st *State) {
+func (s *server) noteBlocked(change model.StatusChange, st *model.State) {
 	p := st.Pane(change.PaneID)
 	if change.To != "blocked" || p == nil || p.Agent == nil || p.Agent.HerdrName == nil {
 		return
@@ -111,7 +112,7 @@ func (s *server) noteBlocked(change StatusChange, st *State) {
 // noteAnswer notes on its account's Desks that the user answered pane's agent from the app: asked, what it asked;
 // given, the answer.
 func (s *server) noteAnswer(paneID, asked, given string) {
-	ev := activity.Event{Kind: "worker_answered", Text: asked, Detail: strp(given)}
+	ev := activity.Event{Kind: "worker_answered", Text: asked, Detail: model.Strp(given)}
 	if st := s.state(); st != nil {
 		if p := st.Pane(paneID); p != nil && p.Agent != nil && p.Agent.HerdrName != nil {
 			ev.Agent = new(*p.Agent.HerdrName)
@@ -128,7 +129,7 @@ func (s *server) notePrompt(paneID string, p *question.ParsedPrompt, digit strin
 	}
 	asked, given := "", ""
 	if p.Question != nil {
-		asked = oneLine(*p.Question)
+		asked = model.OneLine(*p.Question)
 	}
 	for _, o := range p.Options {
 		if o.Send == digit {
@@ -143,7 +144,7 @@ func askAnswers(answers []question.Answer) string {
 	var given []string
 	for _, a := range answers {
 		parts := slices.Clone(a.Pick)
-		if text := oneLine(a.Text); text != "" {
+		if text := model.OneLine(a.Text); text != "" {
 			parts = append(parts, text)
 		}
 		given = append(given, strings.Join(parts, ", "))

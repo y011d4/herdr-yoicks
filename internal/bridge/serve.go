@@ -21,6 +21,7 @@ import (
 	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/gitx"
 	"github.com/y011d4/herdr-yoicks/internal/herdr"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 )
 
 var logf = log.Printf
@@ -31,7 +32,7 @@ const verifiedProtocol = 22
 
 // herdrVersionText names a herdr and warns when its protocol isn't verifiedProtocol.
 func herdrVersionText(version string, protocol int) string {
-	text := fmt.Sprintf("herdr %s, protocol %d", firstNonEmpty(version, "(unknown version)"), protocol)
+	text := fmt.Sprintf("herdr %s, protocol %d", model.FirstNonEmpty(version, "(unknown version)"), protocol)
 	if protocol != verifiedProtocol {
 		text += fmt.Sprintf(" (warning: only protocol %d is verified; if something fails, report it with the output of `herdr api schema --json`)", verifiedProtocol)
 	}
@@ -73,7 +74,7 @@ func Serve(web fs.FS, rules string) error {
 	var srv *server // set before the client starts, which is when callbacks begin
 	lastHerdr := "" // OnState runs on the client's one goroutine
 	client := herdr.NewClient(cfg.SocketPath, withWorktrees(herdr.Callbacks{
-		OnState: func(st *State) {
+		OnState: func(st *model.State) {
 			// herdr's version on connect, and again when it changes (herdr updated)
 			if p := st.Herdr.Protocol; p != nil {
 				version := ""
@@ -87,7 +88,7 @@ func Serve(web fs.FS, rules string) error {
 			}
 			srv.broadcastState()
 		},
-		OnAgentStatus: func(change StatusChange, st *State) {
+		OnAgentStatus: func(change model.StatusChange, st *model.State) {
 			srv.broadcastAgentStatus(change, st)
 			go sendNtfyNotification(change, st, cfg.NotifyURL)
 		},
@@ -179,8 +180,8 @@ var selfExe, _ = os.Executable()
 // withWorktrees gives the herdr client's states the git context its snapshots lack: gitx.Enrich on each, gitx.Refresh
 // for its workspaces' paths.
 func withWorktrees(cb herdr.Callbacks) herdr.Callbacks {
-	cb.Enrich = func(s *State) *State { return gitx.Enrich(s, nil) }
-	cb.Resolve = func(s *State, changed func()) {
+	cb.Enrich = func(s *model.State) *model.State { return gitx.Enrich(s, nil) }
+	cb.Resolve = func(s *model.State, changed func()) {
 		var cwds []string
 		for _, ws := range s.Workspaces {
 			if cwd := gitx.CwdFor(ws); cwd != "" {

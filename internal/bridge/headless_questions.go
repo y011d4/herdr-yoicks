@@ -14,6 +14,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/y011d4/herdr-yoicks/internal/activity"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
 
@@ -28,13 +29,13 @@ const (
 type hlPending struct {
 	id        string
 	toolUse   string // its AskUserQuestion's tool_use id
-	questions []AskQuestion
+	questions []model.AskQuestion
 	input     map[string]any
 	at        time.Time           // when it was asked (the runner's clock)
 	reply     chan map[string]any // the permission decision (buffered: the asker may be gone)
 }
 
-var errQuestionPending = &LifecycleError{Status: 409, Code: "question_pending", Message: "a question waits for its answer: answer it, or send naming it (Chat about this)"}
+var errQuestionPending = &model.LifecycleError{Status: 409, Code: "question_pending", Message: "a question waits for its answer: answer it, or send naming it (Chat about this)"}
 
 // asking is whether a question holds what is written to a child now: the pending one (p), unless it is the one
 // named (question), or one on its way (asks: the stream's AskUserQuestions by tool_use id, false until one reaches
@@ -125,7 +126,7 @@ func (r *headlessRunner) ask(input map[string]any, toolUseID string, epoch int) 
 	from := r.model.Status
 	r.model.Status = "blocked"
 	r.mu.Unlock()
-	r.activity.Add(r.def.Name, activity.Event{Kind: "question_asked", Text: askedText(p.questions), ToolUse: strp(toolUseID)})
+	r.activity.Add(r.def.Name, activity.Event{Kind: "question_asked", Text: askedText(p.questions), ToolUse: model.Strp(toolUseID)})
 	r.log("question %s pending", p.id)
 	r.statusChanged(from, "blocked")
 	r.onChange()
@@ -178,7 +179,7 @@ func (r *headlessRunner) denyPending(why string) {
 	}
 }
 
-var errStaleQuestion = &LifecycleError{Status: 409, Code: "stale_question", Message: "that question isn't the one pending"}
+var errStaleQuestion = &model.LifecycleError{Status: 409, Code: "stale_question", Message: "that question isn't the one pending"}
 
 // Answer answers the pending question id: answers (question → label(s), a multiSelect's
 // joined by ", ") allows it, deny refuses it with that message. Answers to one put off go as a
@@ -206,7 +207,7 @@ func (r *headlessRunner) Answer(id string, answers map[string]any, deny string) 
 		in["answers"] = answers
 		p.reply <- map[string]any{"behavior": "allow", "updatedInput": in}
 		r.undefer(p.questions)
-		r.activity.Add(r.def.Name, activity.Event{Kind: "question_answered", Text: askedText(p.questions), Detail: strp(answersText(p.questions, answers)), ToolUse: strp(p.toolUse)})
+		r.activity.Add(r.def.Name, activity.Event{Kind: "question_answered", Text: askedText(p.questions), Detail: model.Strp(answersText(p.questions, answers)), ToolUse: model.Strp(p.toolUse)})
 	}
 	r.log("question %s answered", id)
 	r.onChange()
@@ -217,7 +218,7 @@ func (r *headlessRunner) Answer(id string, answers map[string]any, deny string) 
 // the questions and the answers given so far (answers: maybe some, maybe none), so the model asks
 // what the user would like to clarify. A stale id is a 409.
 func (r *headlessRunner) Chat(id string, answers map[string]any) error {
-	var questions []AskQuestion
+	var questions []model.AskQuestion
 	r.mu.Lock()
 	if p := r.pending; p != nil && p.id == id {
 		questions = p.questions
@@ -227,7 +228,7 @@ func (r *headlessRunner) Chat(id string, answers map[string]any) error {
 }
 
 // clarify is Claude Code 2.1.322's "Chat about this" refusal, word for word (its TUI's).
-func clarify(questions []AskQuestion, answers map[string]any) string {
+func clarify(questions []model.AskQuestion, answers map[string]any) string {
 	var b strings.Builder
 	b.WriteString("The user wants to clarify these questions.\n" +
 		"    This means they may have additional information, context or questions for you.\n" +
@@ -257,13 +258,13 @@ const deferredMessage = "This question is deferred: the user hasn't answered it 
 // undeferred is deferred without the ones asking exactly questions (wording and options), in place: asked again
 // against its rules and answered this time, that decision is made (undefer); put off again, it is kept once, as the one
 // whose panel is open (deferLocked).
-func undeferred(deferred []HeadlessPending, questions []AskQuestion) []HeadlessPending {
-	return slices.DeleteFunc(deferred, func(d HeadlessPending) bool { return reflect.DeepEqual(d.Questions, questions) })
+func undeferred(deferred []model.HeadlessPending, questions []model.AskQuestion) []model.HeadlessPending {
+	return slices.DeleteFunc(deferred, func(d model.HeadlessPending) bool { return reflect.DeepEqual(d.Questions, questions) })
 }
 
 // undefer drops the ones put off that ask exactly questions, now answered. Only then: asked again and interrupted, the
 // one kept stays.
-func (r *headlessRunner) undefer(questions []AskQuestion) {
+func (r *headlessRunner) undefer(questions []model.AskQuestion) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	n := len(r.deferred)
@@ -279,7 +280,7 @@ func (r *headlessRunner) Defer(id string) error {
 	r.mu.Lock()
 	p := r.pending
 	if p == nil || p.id != id {
-		done := slices.ContainsFunc(r.deferred, func(d HeadlessPending) bool { return d.ID == id })
+		done := slices.ContainsFunc(r.deferred, func(d model.HeadlessPending) bool { return d.ID == id })
 		r.mu.Unlock()
 		if done {
 			return nil
@@ -297,9 +298,9 @@ func (r *headlessRunner) Defer(id string) error {
 func (r *headlessRunner) deferLocked(p *hlPending) {
 	r.pending = nil
 	r.model.Status = "working"
-	r.deferred = append(undeferred(r.deferred, p.questions), HeadlessPending{ID: p.id, Questions: p.questions})
+	r.deferred = append(undeferred(r.deferred, p.questions), model.HeadlessPending{ID: p.id, Questions: p.questions})
 	r.persist()
-	r.activity.Add(r.def.Name, activity.Event{Kind: "question_deferred", Text: askedText(p.questions), ToolUse: strp(p.toolUse)})
+	r.activity.Add(r.def.Name, activity.Event{Kind: "question_deferred", Text: askedText(p.questions), ToolUse: model.Strp(p.toolUse)})
 	p.reply <- map[string]any{"behavior": "deny", "message": deferredMessage}
 }
 
@@ -311,7 +312,7 @@ func (r *headlessRunner) deferLocked(p *hlPending) {
 // second answer or a dismissal meanwhile is a 409, and a Clear meanwhile gets neither the message
 // nor the question back.
 func (r *headlessRunner) answerDeferred(id string, answers map[string]any) error {
-	is := func(d HeadlessPending) bool { return d.ID == id }
+	is := func(d model.HeadlessPending) bool { return d.ID == id }
 	r.mu.Lock()
 	i := slices.IndexFunc(r.deferred, is)
 	if i < 0 || r.answering[id] {
@@ -323,7 +324,7 @@ func (r *headlessRunner) answerDeferred(id string, answers map[string]any) error
 	c, err := r.running()
 	switch {
 	case text == "":
-		err = &LifecycleError{Status: 400, Code: "invalid_params", Message: "answers names none of its questions"}
+		err = &model.LifecycleError{Status: 400, Code: "invalid_params", Message: "answers names none of its questions"}
 	case err == nil && asking(r.pending, r.asks, ""):
 		err = errQuestionPending
 	}
@@ -334,7 +335,7 @@ func (r *headlessRunner) answerDeferred(id string, answers map[string]any) error
 	sid := r.sessionID
 	r.answering[id] = true
 	r.mu.Unlock()
-	err = r.writeTo(c, text, &SentMessage{Text: text}) // the user's message, as a send's: an interrupt gives it back
+	err = r.writeTo(c, text, &model.SentMessage{Text: text}) // the user's message, as a send's: an interrupt gives it back
 	r.mu.Lock()
 	delete(r.answering, id)
 	if err == nil && r.sessionID == sid {
@@ -344,7 +345,7 @@ func (r *headlessRunner) answerDeferred(id string, answers map[string]any) error
 	r.mu.Unlock()
 	if err == nil {
 		r.log("deferred question %s answered", id)
-		r.activity.Add(r.def.Name, activity.Event{Kind: "question_answered", Text: askedText(asked), Detail: strp(answersText(asked, answers))})
+		r.activity.Add(r.def.Name, activity.Event{Kind: "question_answered", Text: askedText(asked), Detail: model.Strp(answersText(asked, answers))})
 		r.onChange()
 	}
 	return err
@@ -352,10 +353,10 @@ func (r *headlessRunner) answerDeferred(id string, answers map[string]any) error
 
 // deferredAnswer is the message a deferred question's answers go as: each question on one line
 // as a Markdown quote (as the web's replies quote what they are about), its answer under it.
-func deferredAnswer(questions []AskQuestion, answers map[string]any) string {
+func deferredAnswer(questions []model.AskQuestion, answers map[string]any) string {
 	var blocks []string
 	for _, q := range questions {
-		if a, _ := answers[q.Question].(string); jsTrim(a) != "" {
+		if a, _ := answers[q.Question].(string); model.JSTrim(a) != "" {
 			blocks = append(blocks, "> Question: "+strings.Join(strings.Fields(q.Question), " ")+"\n\n"+a)
 		}
 	}
@@ -368,7 +369,7 @@ func deferredAnswer(questions []AskQuestion, answers map[string]any) string {
 // stale id is a 409.
 func (r *headlessRunner) Dismiss(id string) error {
 	r.mu.Lock()
-	i := slices.IndexFunc(r.deferred, func(d HeadlessPending) bool { return d.ID == id })
+	i := slices.IndexFunc(r.deferred, func(d model.HeadlessPending) bool { return d.ID == id })
 	if i < 0 || r.answering[id] { // (being answered: no "no answer will come" after it)
 		r.mu.Unlock()
 		return errStaleQuestion

@@ -24,6 +24,7 @@ import (
 	"github.com/y011d4/herdr-yoicks/internal/activity"
 	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/fsx"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/todo"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 	"github.com/y011d4/herdr-yoicks/internal/worker"
@@ -51,7 +52,7 @@ type headlessRunner struct {
 	def   desk.OrchestratorDef
 	rules string
 	// herdr: requests, ones allowing git and an agent's start time, and waits (no deadline)
-	rpc, slowRPC Rpc
+	rpc, slowRPC model.Rpc
 	waitRPC      func(ctx context.Context, method string, params map[string]any) (json.RawMessage, error)
 	profiles     map[string]desk.LaunchProfile // agent_start's
 	todos        *todo.Store                   // the to-do lists: its todo tool writes its own
@@ -92,7 +93,7 @@ type headlessRunner struct {
 	closed       bool // the bridge is shutting down
 	child        *hlChild
 	model        hlModel
-	warnings     []HeadlessWarning
+	warnings     []model.HeadlessWarning
 	alerted      map[string]bool // kinds notified this session
 	crashes      []time.Time
 	restartTimer interface{ Stop() bool }
@@ -101,13 +102,13 @@ type headlessRunner struct {
 	switches     map[string]string // set_model requests awaiting their answer: request_id → the model
 	modelChoice  string            // chosen here, --model at each start; "" = none: --resume keeps the session's own
 	lastEvent    time.Time
-	pending      *hlPending          // the question waiting for the user
-	deferred     []HeadlessPending   // the ones put off: its turn went on, their answer comes as a message (Defer)
-	answering    map[string]bool     // those of them whose answer is being written (answerDeferred)
-	asks         map[string]bool     // its child's AskUserQuestion tool_use ids: did each reach approve?
-	served       map[string]bool     // the tool_use ids of the tool calls that reached the bridge, until their result
-	watches      map[string]*hlWatch // by pane
-	saved        []hlWatch           // the watches saved by an earlier bridge, re-armed at the first start
+	pending      *hlPending              // the question waiting for the user
+	deferred     []model.HeadlessPending // the ones put off: its turn went on, their answer comes as a message (Defer)
+	answering    map[string]bool         // those of them whose answer is being written (answerDeferred)
+	asks         map[string]bool         // its child's AskUserQuestion tool_use ids: did each reach approve?
+	served       map[string]bool         // the tool_use ids of the tool calls that reached the bridge, until their result
+	watches      map[string]*hlWatch     // by pane
+	saved        []hlWatch               // the watches saved by an earlier bridge, re-armed at the first start
 	wakes        []string
 	wakeTimer    interface{ Stop() bool }
 	gen          int // its workers' generation: Stop and Clear begin a new one (forgetWorkers)
@@ -131,18 +132,18 @@ type headlessState struct {
 	Watches     []hlWatch `json:"watches,omitempty"`
 	Wakes       []string  `json:"wakes,omitempty"` // wake-ups not written to it yet
 	// the questions put off, which the user may still answer: its session knows them, so they go with it (Clear)
-	Deferred []HeadlessPending `json:"deferred,omitempty"`
+	Deferred []model.HeadlessPending `json:"deferred,omitempty"`
 	// its completed turns so far, kept across bridge restarts: a phone's seen-done record is
 	// keyed on it, so a count starting over would pass a new completion off as one seen
 	CompletionSeq int64  `json:"completionSeq,omitempty"`
 	Model         string `json:"model,omitempty"` // its model (SetModel); "" = none chosen
 	// the usage Claude Code last reported, so the Desk shows it again from a bridge's start: a
 	// rate_limit_event comes only once a limit's figure changes, or at a child's first answer
-	Usage *HeadlessUsage `json:"usage,omitempty"`
+	Usage *model.HeadlessUsage `json:"usage,omitempty"`
 	// the user's messages its children never took in, until resent or dismissed: not lost to a restart
 	Undelivered []hlUndelivered `json:"undelivered,omitempty"`
 	// what its session's compactions did to its context: the chat's dividers say it again from a bridge's start
-	Compactions []HeadlessCompaction `json:"compactions,omitempty"`
+	Compactions []model.HeadlessCompaction `json:"compactions,omitempty"`
 }
 
 func newUUID() string {
@@ -178,41 +179,41 @@ func newHeadlessRunner(def desk.OrchestratorDef, rules string) *headlessRunner {
 	}
 	if kind, msg := r.def.Refused(); msg != "" {
 		r.model.Status = "error"
-		r.warnings = []HeadlessWarning{{Kind: kind, Message: msg, Since: nowMs(), Actions: actionsFor(kind)}}
+		r.warnings = []model.HeadlessWarning{{Kind: kind, Message: msg, Since: model.NowMs(), Actions: actionsFor(kind)}}
 	}
 	return r
 }
 
 // view is its state for clients, and whether its child runs.
-func (r *headlessRunner) view() (HeadlessView, bool) {
+func (r *headlessRunner) view() (model.HeadlessView, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	v := HeadlessView{Status: r.model.Status, CompletionSeq: r.model.CompletionSeq, Warnings: slices.Clone(r.warnings),
+	v := model.HeadlessView{Status: r.model.Status, CompletionSeq: r.model.CompletionSeq, Warnings: slices.Clone(r.warnings),
 		Model: r.modelChoice, ActiveModel: r.model.active, Models: slices.Clone(r.model.models)}
 	if v.Models == nil {
-		v.Models = []HeadlessModel{}
+		v.Models = []model.HeadlessModel{}
 	}
 	if v.Warnings == nil {
-		v.Warnings = []HeadlessWarning{}
+		v.Warnings = []model.HeadlessWarning{}
 	}
 	if u := r.model.Usage; u != nil {
 		c := *u
 		// a limit whose window has reset since: its figure is the old window's (a saved one, say)
 		now := r.clock.Now().UnixMilli()
-		past := func(w *UsageWindow) bool { return w != nil && w.ResetsAt != 0 && w.ResetsAt <= now }
-		for _, w := range []**UsageWindow{&c.FiveHour, &c.SevenDay} {
+		past := func(w *model.UsageWindow) bool { return w != nil && w.ResetsAt != 0 && w.ResetsAt <= now }
+		for _, w := range []**model.UsageWindow{&c.FiveHour, &c.SevenDay} {
 			if past(*w) {
 				*w = nil
 			}
 		}
-		c.Scoped = slices.DeleteFunc(slices.Clone(c.Scoped), func(w ScopedWindow) bool { return past(&w.UsageWindow) })
+		c.Scoped = slices.DeleteFunc(slices.Clone(c.Scoped), func(w model.ScopedWindow) bool { return past(&w.UsageWindow) })
 		v.Usage = &c
 	}
 	if p := r.pending; p != nil {
-		v.Pending = &HeadlessPending{ID: p.id, Questions: p.questions}
+		v.Pending = &model.HeadlessPending{ID: p.id, Questions: p.questions}
 	}
-	v.Deferred = append([]HeadlessPending{}, r.deferred...)
-	v.Compactions = append([]HeadlessCompaction{}, r.model.Compactions...)
+	v.Deferred = append([]model.HeadlessPending{}, r.deferred...)
+	v.Compactions = append([]model.HeadlessCompaction{}, r.model.Compactions...)
 	if c := r.model.compact; c != nil {
 		cc := *c
 		v.Compact = &cc
@@ -225,7 +226,7 @@ func (r *headlessRunner) view() (HeadlessView, bool) {
 			}
 		}
 	}
-	v.Outbox = []HeadlessOutgoing{}
+	v.Outbox = []model.HeadlessOutgoing{}
 	for _, o := range r.outbox {
 		v.Outbox = append(v.Outbox, o.HeadlessOutgoing)
 	}
@@ -279,8 +280,8 @@ func (r *headlessRunner) persist() {
 // sends the alert when this kind is new this session.
 func (r *headlessRunner) warn(kind, message string) func() {
 	r.log("warning %s: %s", kind, message)
-	w := HeadlessWarning{Kind: kind, Message: message, Since: nowMs(), Actions: actionsFor(kind)}
-	if i := slices.IndexFunc(r.warnings, func(o HeadlessWarning) bool { return o.Kind == kind }); i >= 0 {
+	w := model.HeadlessWarning{Kind: kind, Message: message, Since: model.NowMs(), Actions: actionsFor(kind)}
+	if i := slices.IndexFunc(r.warnings, func(o model.HeadlessWarning) bool { return o.Kind == kind }); i >= 0 {
 		w.Since = r.warnings[i].Since
 		r.warnings[i] = w
 	} else {
@@ -294,7 +295,7 @@ func (r *headlessRunner) warn(kind, message string) func() {
 }
 
 // setClaudeCheck takes the last claude check (the bridge's minute tick): see syncCheckLocked.
-func (r *headlessRunner) setClaudeCheck(c *ClaudeCheck) {
+func (r *headlessRunner) setClaudeCheck(c *model.ClaudeCheck) {
 	r.mu.Lock()
 	r.model.check = c
 	changed := r.syncCheckLocked()
@@ -309,7 +310,7 @@ func (r *headlessRunner) setClaudeCheck(c *ClaudeCheck) {
 // telling it; r.mu held. Whether they changed.
 func (r *headlessRunner) syncCheckLocked() bool {
 	c, changed := r.model.check, false
-	i := slices.IndexFunc(r.warnings, func(w HeadlessWarning) bool { return w.Kind == "canary" })
+	i := slices.IndexFunc(r.warnings, func(w model.HeadlessWarning) bool { return w.Kind == "canary" })
 	if c != nil && !c.OK {
 		msg := "the last Claude Code check " + describeCheck(c) + ": the Desks may not work until a check passes"
 		if changed = i < 0 || r.warnings[i].Message != msg; changed {
@@ -318,7 +319,7 @@ func (r *headlessRunner) syncCheckLocked() bool {
 	} else if changed = i >= 0; changed {
 		r.warnings = slices.Delete(r.warnings, i, i+1)
 	}
-	if i := slices.IndexFunc(r.warnings, func(w HeadlessWarning) bool { return w.Kind == "version" }); i >= 0 {
+	if i := slices.IndexFunc(r.warnings, func(w model.HeadlessWarning) bool { return w.Kind == "version" }); i >= 0 {
 		if r.model.version == verifiedClaudeVersion { // the verified one now: the warning is stale
 			r.warnings, changed = slices.Delete(r.warnings, i, i+1), true
 		} else if msg := versionWarning(r.model.version, c); r.warnings[i].Message != msg {
@@ -329,7 +330,7 @@ func (r *headlessRunner) syncCheckLocked() bool {
 }
 
 // fail makes it an error with a warning, and returns err.
-func (r *headlessRunner) fail(kind string, err *LifecycleError) error {
+func (r *headlessRunner) fail(kind string, err *model.LifecycleError) error {
 	r.mu.Lock()
 	r.model.Status = "error"
 	alert := r.warn(kind, err.Message)
@@ -373,7 +374,7 @@ func (r *headlessRunner) running() (*hlChild, error) {
 	if c := r.child; c != nil {
 		return c, nil
 	}
-	return nil, &LifecycleError{Status: 409, Code: "not_running", Message: "orchestrator " + r.def.Name + " isn't running"}
+	return nil, &model.LifecycleError{Status: 409, Code: "not_running", Message: "orchestrator " + r.def.Name + " isn't running"}
 }
 
 // Start starts it (Desk's Start, or the bridge's own start of one that was running):
@@ -384,7 +385,7 @@ func (r *headlessRunner) Start() error {
 	r.mu.Lock()
 	if r.child != nil {
 		r.mu.Unlock()
-		return &LifecycleError{Status: 409, Code: "already_running", Message: "orchestrator " + r.def.Name + " already runs"}
+		return &model.LifecycleError{Status: 409, Code: "already_running", Message: "orchestrator " + r.def.Name + " already runs"}
 	}
 	r.resetLocked()
 	resume := r.sessionID != ""
@@ -413,13 +414,13 @@ func (r *headlessRunner) resetLocked() {
 // ponytail: a message written mid-turn that Claude Code runs as the next turn isn't given back once the
 // turn it was written in has ended (the stream doesn't say which turn took it in); interrupted before
 // that, it is given back and still runs next (an interrupt leaves the queue).
-func (r *headlessRunner) Interrupt() (*SentMessage, error) {
+func (r *headlessRunner) Interrupt() (*model.SentMessage, error) {
 	r.mu.Lock()
 	c, err := r.running()
 	r.nRequest++
 	id := fmt.Sprintf("yoicks-interrupt-%d", r.nRequest)
 	acked := make(chan string, 1)
-	var back *SentMessage
+	var back *model.SentMessage
 	if err == nil {
 		r.acks[id] = acked
 		r.denyPending("interrupted") // an approve call ends with its cancellation; a stdio request with this
@@ -470,14 +471,14 @@ func (r *headlessRunner) SetModel(value string) error {
 	pending := len(r.switches) > 0 // one waits for its answer, holding the gate: this would wait holding op
 	r.mu.Unlock()
 	if pending {
-		return &LifecycleError{Status: 409, Code: "model_pending", Message: "a model change is still waiting for Claude Code's answer"}
+		return &model.LifecycleError{Status: 409, Code: "model_pending", Message: "a model change is still waiting for Claude Code's answer"}
 	}
 	r.gate.Lock()
 	defer r.gate.Unlock()
 	r.mu.Lock()
-	if !slices.ContainsFunc(r.model.models, func(m HeadlessModel) bool { return m.Value == value }) {
+	if !slices.ContainsFunc(r.model.models, func(m model.HeadlessModel) bool { return m.Value == value }) {
 		r.mu.Unlock()
-		return &LifecycleError{Status: 400, Code: "invalid_params", Message: fmt.Sprintf("%q isn't one of the models Claude Code offers here", value)}
+		return &model.LifecycleError{Status: 400, Code: "invalid_params", Message: fmt.Sprintf("%q isn't one of the models Claude Code offers here", value)}
 	}
 	c := r.child
 	if c == nil {
@@ -489,7 +490,7 @@ func (r *headlessRunner) SetModel(value string) error {
 	}
 	if r.model.Status == "working" || r.model.Status == "blocked" {
 		r.mu.Unlock()
-		return &LifecycleError{Status: 409, Code: "busy", Message: "it is working: change the model once its turn has ended"}
+		return &model.LifecycleError{Status: 409, Code: "busy", Message: "it is working: change the model once its turn has ended"}
 	}
 	r.nRequest++
 	id := fmt.Sprintf("yoicks-model-%d", r.nRequest)
@@ -498,7 +499,7 @@ func (r *headlessRunner) SetModel(value string) error {
 	r.mu.Unlock()
 	req := map[string]any{"subtype": "set_model", "model": value}
 	failed := func(msg string) error {
-		return &LifecycleError{Status: 502, Code: "model_failed", Message: "could not switch the model: " + msg}
+		return &model.LifecycleError{Status: 502, Code: "model_failed", Message: "could not switch the model: " + msg}
 	}
 	if err := c.write(map[string]any{"type": "control_request", "request_id": id, "request": req}); err != nil {
 		r.mu.Lock()
@@ -518,7 +519,7 @@ func (r *headlessRunner) SetModel(value string) error {
 		}
 		return nil
 	case <-r.clock.After(10 * time.Second):
-		return &LifecycleError{Status: 504, Code: "model_pending", Message: "Claude Code hasn't answered within 10s: the Desk shows the new model once it does"}
+		return &model.LifecycleError{Status: 504, Code: "model_pending", Message: "Claude Code hasn't answered within 10s: the Desk shows the new model once it does"}
 	}
 }
 
@@ -539,14 +540,14 @@ const maxCompactFocus = 2000
 func (r *headlessRunner) Compact(focus string) error {
 	focus = strings.Join(strings.Fields(focus), " ")
 	if len(focus) > maxCompactFocus {
-		return &LifecycleError{Status: 400, Code: "invalid_params", Message: fmt.Sprintf("focus is over %d bytes", maxCompactFocus)}
+		return &model.LifecycleError{Status: 400, Code: "invalid_params", Message: fmt.Sprintf("focus is over %d bytes", maxCompactFocus)}
 	}
 	r.gate.Lock() // no message goes out between the check and the write
 	defer r.gate.Unlock()
 	r.mu.Lock()
 	c, err := r.running()
 	if err == nil && (r.model.Status == "working" || r.model.Status == "blocked" || r.pending != nil) { // a question comes mid-turn
-		err = &LifecycleError{Status: 409, Code: "busy", Message: "it is working: compact once its turn has ended"}
+		err = &model.LifecycleError{Status: 409, Code: "busy", Message: "it is working: compact once its turn has ended"}
 	}
 	r.mu.Unlock()
 	if err == nil {
@@ -603,9 +604,9 @@ func (r *headlessRunner) Clear() error {
 	r.deferred = nil                       // the questions the old session put off: the fresh one never asked them
 	r.alerted = map[string]bool{}
 	// the account's limits stay (its next rate_limit_event may be a while); the old session's context goes
-	var limits *HeadlessUsage
+	var limits *model.HeadlessUsage
 	if u := r.model.Usage; u != nil && u.At != 0 {
-		limits = &HeadlessUsage{FiveHour: u.FiveHour, SevenDay: u.SevenDay, Scoped: u.Scoped, At: u.At}
+		limits = &model.HeadlessUsage{FiveHour: u.FiveHour, SevenDay: u.SevenDay, Scoped: u.Scoped, At: u.At}
 	}
 	r.model = hlModel{Status: r.model.Status, CompletionSeq: r.model.CompletionSeq, check: r.model.check, models: r.model.models, Usage: limits}
 	r.persist()
@@ -633,7 +634,7 @@ func (r *headlessRunner) Reload() error {
 	idle := func() (*hlChild, error) {
 		c, err := r.running()
 		if err == nil && (r.model.Status == "working" || r.model.Status == "blocked" || r.pending != nil) {
-			err = &LifecycleError{Status: 409, Code: "busy", Message: "it is working: reload its rules once its turn has ended"}
+			err = &model.LifecycleError{Status: 409, Code: "busy", Message: "it is working: reload its rules once its turn has ended"}
 		}
 		return c, err
 	}
@@ -651,7 +652,7 @@ func (r *headlessRunner) Reload() error {
 	r.mu.Lock()
 	c, err := idle()
 	if err == nil && r.clock.Now().Sub(r.lastEvent) < reloadQuiet {
-		err = &LifecycleError{Status: 409, Code: "busy", Message: "its turn has only just ended: reload its rules in a moment"}
+		err = &model.LifecycleError{Status: 409, Code: "busy", Message: "its turn has only just ended: reload its rules in a moment"}
 	}
 	r.mu.Unlock()
 	if err == nil {

@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/y011d4/herdr-yoicks/internal/model"
 )
 
 // Lines in the shapes Claude Code 2.1.322 sent, scrubbed:
@@ -217,7 +219,7 @@ func TestHeadlessStream(t *testing.T) {
 		if st := applyAll(&m, lineInit, lineAssistant, lineResult)[2]; !reflect.DeepEqual(st.Reply, usageAsk) {
 			t.Fatalf("a turn's end asks get_usage: %v", st.Reply)
 		}
-		m.Usage = &HeadlessUsage{FiveHour: &UsageWindow{Utilization: 0.2, ResetsAt: 1796000000000}} // the stream's, before the answer
+		m.Usage = &model.HeadlessUsage{FiveHour: &model.UsageWindow{Utilization: 0.2, ResetsAt: 1796000000000}} // the stream's, before the answer
 		answer := func(rateLimits string, now int64) {
 			m.apply([]byte(`{"type":"control_response","response":{"subtype":"success","request_id":"yoicks-usage","response":{"rate_limits_available":true,"rate_limits":`+rateLimits+`}}}`), now)
 		}
@@ -225,13 +227,13 @@ func TestHeadlessStream(t *testing.T) {
 		answer(`{"five_hour":null,"seven_day":{"utilization":33,"resets_at":"2026-12-06T05:00:00.923075+00:00"},"model_scoped":[`+
 			`{"display_name":"Fable","utilization":47,"resets_at":"2026-12-06T04:59:59.923288+00:00"},{"display_name":"Other","utilization":5,"resets_at":null},`+
 			`{"display_name":"","utilization":1},{"display_name":"NoFigure","utilization":null}]}`, 1795478500000)
-		want := []ScopedWindow{{Name: "Fable", UsageWindow: UsageWindow{Utilization: 0.47, ResetsAt: 1796533199923}}, {Name: "Other", UsageWindow: UsageWindow{Utilization: 0.05, ResetsAt: 0}}}
-		if u := m.Usage; u == nil || !reflect.DeepEqual(u.Scoped, want) || *u.FiveHour != (UsageWindow{Utilization: 0.2, ResetsAt: 1796000000000}) || u.SevenDay == nil ||
-			*u.SevenDay != (UsageWindow{Utilization: 0.33, ResetsAt: 1796533200923}) || u.At != 1795478500000 {
+		want := []model.ScopedWindow{{Name: "Fable", UsageWindow: model.UsageWindow{Utilization: 0.47, ResetsAt: 1796533199923}}, {Name: "Other", UsageWindow: model.UsageWindow{Utilization: 0.05, ResetsAt: 0}}}
+		if u := m.Usage; u == nil || !reflect.DeepEqual(u.Scoped, want) || *u.FiveHour != (model.UsageWindow{Utilization: 0.2, ResetsAt: 1796000000000}) || u.SevenDay == nil ||
+			*u.SevenDay != (model.UsageWindow{Utilization: 0.33, ResetsAt: 1796533200923}) || u.At != 1795478500000 {
 			t.Fatalf("usage %+v", u)
 		}
 		answer(`{"five_hour":{"utilization":90,"resets_at":null}}`, 1795478600000) // no model_scoped (a cached answer): nothing changes
-		if u := m.Usage; !reflect.DeepEqual(u.Scoped, want) || *u.FiveHour != (UsageWindow{Utilization: 0.2, ResetsAt: 1796000000000}) || u.At != 1795478500000 {
+		if u := m.Usage; !reflect.DeepEqual(u.Scoped, want) || *u.FiveHour != (model.UsageWindow{Utilization: 0.2, ResetsAt: 1796000000000}) || u.At != 1795478500000 {
 			t.Errorf("kept %+v", u)
 		}
 		answer(`{"model_scoped":[]}`, 1795478700000) // the endpoint lists none
@@ -347,7 +349,7 @@ func TestHeadlessStream(t *testing.T) {
 			t.Errorf("another answer: %+v", m.models)
 		}
 		m.apply([]byte(`{"type":"control_response","response":{"subtype":"success","request_id":"yoicks-init","response":{"commands":[],`+models+`,"account":{"email":"someone@example.com"}}}}`), 0)
-		want := []HeadlessModel{{Value: "claude-opus-5-5", DisplayName: "Opus 5.5", Description: "Opus 5.5 · Best for everyday, complex tasks", ResolvedModel: "claude-opus-5-5"},
+		want := []model.HeadlessModel{{Value: "claude-opus-5-5", DisplayName: "Opus 5.5", Description: "Opus 5.5 · Best for everyday, complex tasks", ResolvedModel: "claude-opus-5-5"},
 			{Value: "claude-haiku-4-5-20251001", DisplayName: "Haiku 4.5", Description: "Fastest", ResolvedModel: "claude-haiku-4-5-20251001"}}
 		if !slices.Equal(m.models, want) {
 			t.Errorf("models %+v", m.models)
@@ -355,7 +357,7 @@ func TestHeadlessStream(t *testing.T) {
 		// with an entry for the default's model, the default adds nothing
 		opus := `{"value":"opus","resolvedModel":"claude-opus-5-5","displayName":"Opus","description":"Opus 5.5 · Best for everyday, complex tasks"}`
 		m.apply([]byte(`{"type":"control_response","response":{"subtype":"success","request_id":"yoicks-init","response":{`+strings.Replace(models, `[`, `[`+opus+`,`, 1)+`}}}`), 0)
-		if want := append([]HeadlessModel{{Value: "opus", DisplayName: "Opus", Description: "Opus 5.5 · Best for everyday, complex tasks", ResolvedModel: "claude-opus-5-5"}}, want[1]); !slices.Equal(m.models, want) {
+		if want := append([]model.HeadlessModel{{Value: "opus", DisplayName: "Opus", Description: "Opus 5.5 · Best for everyday, complex tasks", ResolvedModel: "claude-opus-5-5"}}, want[1]); !slices.Equal(m.models, want) {
 			t.Errorf("with opus: %+v", m.models)
 		}
 	})

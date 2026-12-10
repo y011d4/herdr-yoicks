@@ -6,12 +6,14 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+
+	"github.com/y011d4/herdr-yoicks/internal/model"
 )
 
-func notifyTestState() *State {
-	return &State{Workspaces: []*WorkspaceNode{{
+func notifyTestState() *model.State {
+	return &model.State{Workspaces: []*model.WorkspaceNode{{
 		WorkspaceID: "w0", Label: "proj",
-		Tabs: []*TabNode{{TabID: "w0:t1", Label: "main", Panes: []*PaneNode{{PaneID: "w0:p1"}}}},
+		Tabs: []*model.TabNode{{TabID: "w0:t1", Label: "main", Panes: []*model.PaneNode{{PaneID: "w0:p1"}}}},
 	}}}
 }
 
@@ -20,8 +22,8 @@ func TestNotify(t *testing.T) {
 		state := notifyTestState()
 
 		t.Run("emits agent as a display string with labels", func(t *testing.T) {
-			change := StatusChange{PaneID: "w0:p1", From: "working", To: "blocked",
-				Agent: &AgentInfo{Name: new("claude"), DisplayName: new("Claude: auth"), Status: "blocked"}}
+			change := model.StatusChange{PaneID: "w0:p1", From: "working", To: "blocked",
+				Agent: &model.AgentInfo{Name: new("claude"), DisplayName: new("Claude: auth"), Status: "blocked"}}
 			msg := buildAgentStatusMessage(change, state)
 			if msg.Type != "agent_status" || msg.Agent == nil || *msg.Agent != "Claude: auth" ||
 				msg.From != "working" || msg.To != "blocked" ||
@@ -31,11 +33,11 @@ func TestNotify(t *testing.T) {
 		})
 
 		t.Run("falls back to name, then null", func(t *testing.T) {
-			withName := StatusChange{PaneID: "x", From: "a", To: "b", Agent: &AgentInfo{Name: new("codex"), Status: "idle"}}
+			withName := model.StatusChange{PaneID: "x", From: "a", To: "b", Agent: &model.AgentInfo{Name: new("codex"), Status: "idle"}}
 			if got := buildAgentStatusMessage(withName, state).Agent; got == nil || *got != "codex" {
 				t.Errorf("got %v", got)
 			}
-			nullAgent := StatusChange{PaneID: "x", From: "a", To: "b"}
+			nullAgent := model.StatusChange{PaneID: "x", From: "a", To: "b"}
 			if got := buildAgentStatusMessage(nullAgent, state).Agent; got != nil {
 				t.Errorf("got %q", *got)
 			}
@@ -56,8 +58,8 @@ func TestSendNtfyNotification(t *testing.T) {
 	}))
 	defer srv.Close()
 	state := notifyTestState()
-	change := StatusChange{PaneID: "w0:p1", From: "working", To: "blocked",
-		Agent: &AgentInfo{Name: new("claude"), DisplayName: new("Claude 😀 é")}}
+	change := model.StatusChange{PaneID: "w0:p1", From: "working", To: "blocked",
+		Agent: &model.AgentInfo{Name: new("claude"), DisplayName: new("Claude 😀 é")}}
 
 	sendNtfyNotification(change, state, &srv.URL)
 	want := post{"Claude ?? ? -> blocked", "text/plain", "proj/main · pane w0:p1"}
@@ -66,7 +68,7 @@ func TestSendNtfyNotification(t *testing.T) {
 	}
 
 	// only blocked/done, and only with a notify_url
-	sendNtfyNotification(StatusChange{PaneID: "w0:p1", To: "working"}, state, &srv.URL)
+	sendNtfyNotification(model.StatusChange{PaneID: "w0:p1", To: "working"}, state, &srv.URL)
 	sendNtfyNotification(change, state, nil)
 	sendNtfyNotification(change, state, new(""))
 	if len(posts) != 0 {
@@ -75,7 +77,7 @@ func TestSendNtfyNotification(t *testing.T) {
 
 	// a non-2xx answer is a failure; a later success re-arms the log
 	status.Store(http.StatusInternalServerError)
-	sendNtfyNotification(StatusChange{PaneID: "zz", To: "done"}, state, &srv.URL)
+	sendNtfyNotification(model.StatusChange{PaneID: "zz", To: "done"}, state, &srv.URL)
 	if got := <-posts; got != (post{"agent -> done", "text/plain", "pane zz"}) {
 		t.Errorf("got %+v", got)
 	}

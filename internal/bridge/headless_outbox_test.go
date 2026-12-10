@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/y011d4/herdr-yoicks/internal/desk"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
 
@@ -55,7 +56,7 @@ func TestHeadlessImageBlocks(t *testing.T) {
 		"too wide":            {[]any{img("image/png", b64Image(t, png.Encode, 2001, 1))}, "over 2000 px a side"},
 		"over 1 MiB in all":   {[]any{img("image/png", base64.StdEncoding.EncodeToString(make([]byte, 1<<20+1)))}, "over 1 MiB in all"},
 	} {
-		var le *LifecycleError
+		var le *model.LifecycleError
 		if _, err := imageBlocks(c.v); !errors.As(err, &le) || le.Status != 400 || !strings.Contains(le.Message, c.want) {
 			t.Errorf("%s: %v", name, err)
 		}
@@ -95,12 +96,12 @@ func TestHeadlessSendsImages(t *testing.T) {
 		t.Errorf("long text: %d %s", status, out)
 	}
 	b.send(t, "ask")
-	question = b.waitFor(t, "the question", func(v OrchestratorView) bool { return v.Headless.Pending != nil }).Headless.Pending.ID
+	question = b.waitFor(t, "the question", func(v model.OrchestratorView) bool { return v.Headless.Pending != nil }).Headless.Pending.ID
 	if status, out := send("this one?"); status != 200 {
 		t.Errorf("with a question: %d %s", status, out)
 	}
 	b.waitStdin(t, `{"text":"this one?","type":"text"}`)
-	b.waitFor(t, "no question", func(v OrchestratorView) bool { return v.Headless.Pending == nil })
+	b.waitFor(t, "no question", func(v model.OrchestratorView) bool { return v.Headless.Pending == nil })
 }
 
 // A message an interrupt cancelled after Claude Code wrote its line is in the transcript, whatever its size.
@@ -122,7 +123,7 @@ func TestInTranscript(t *testing.T) {
 // The user's messages are in the state from their write (the outbox), so the chat shows a second one sent mid-turn at
 // once, not only once Claude Code takes it in; one a child never took in is undelivered, kept until resent or dismissed.
 func TestHeadlessOutbox(t *testing.T) {
-	outbox := func(v OrchestratorView) string {
+	outbox := func(v model.OrchestratorView) string {
 		var s []string
 		for _, o := range v.Headless.Outbox {
 			s = append(s, o.Text+":"+o.State)
@@ -137,18 +138,18 @@ func TestHeadlessOutbox(t *testing.T) {
 		b := runningHeadless(t)
 		b.send(t, "hang")
 		b.send(t, "second")
-		v := b.waitFor(t, "second queued", func(v OrchestratorView) bool { return outbox(v) == "hang:taken second:queued" })
+		v := b.waitFor(t, "second queued", func(v model.OrchestratorView) bool { return outbox(v) == "hang:taken second:queued" })
 		id := v.Headless.Outbox[1].ID
 		b.waitStdin(t, `"uuid":"`+id+`"`) // written with it
 		if tr := transcript(b); strings.Contains(tr, id) {
 			t.Fatalf("the transcript has the queued message already: %s", tr)
 		}
 		b.release(t)
-		b.waitFor(t, "both done, still there", func(v OrchestratorView) bool {
+		b.waitFor(t, "both done, still there", func(v model.OrchestratorView) bool {
 			return v.Headless.CompletionSeq == 2 && outbox(v) == "hang:taken second:taken"
 		})
 		// for the chat's transcript watch to have their lines, then gone
-		b.waitFor(t, "gone", func(v OrchestratorView) bool { b.clock.Advance(outboxLinger); return outbox(v) == "" })
+		b.waitFor(t, "gone", func(v model.OrchestratorView) bool { b.clock.Advance(outboxLinger); return outbox(v) == "" })
 		if tr := transcript(b); !strings.Contains(tr, `"text":"second","id":"`+id+`"`) {
 			t.Fatalf("the transcript's item lacks the id %s: %s", id, tr)
 		}
@@ -163,19 +164,22 @@ func TestHeadlessOutbox(t *testing.T) {
 		}
 		b.release(t)
 		// "after" is in the composer again (and runs: the interrupt left the queue); "hold" is nowhere but here
-		v := b.waitFor(t, "hold undelivered", func(v OrchestratorView) bool {
+		v := b.waitFor(t, "hold undelivered", func(v model.OrchestratorView) bool {
 			return strings.HasPrefix(outbox(v), "hold:undelivered") && v.Headless.CompletionSeq == 1
 		})
 		if tr := transcript(b); strings.Contains(tr, v.Headless.Outbox[0].ID) {
 			t.Fatalf("the transcript has it: %s", tr)
 		}
-		b.waitFor(t, "after gone", func(v OrchestratorView) bool { b.clock.Advance(outboxLinger); return outbox(v) == "hold:undelivered" })
+		b.waitFor(t, "after gone", func(v model.OrchestratorView) bool {
+			b.clock.Advance(outboxLinger)
+			return outbox(v) == "hold:undelivered"
+		})
 		b.send(t, "hold") // one given back: in the composer again, never undelivered
 		if status, body := b.post(t, "interrupt", ""); status != 200 || !strings.Contains(body, `"restore":{"text":"hold"}`) {
 			t.Fatalf("interrupt: %d %s", status, body)
 		}
 		b.release(t)
-		b.waitFor(t, "its turn ended", func(v OrchestratorView) bool {
+		b.waitFor(t, "its turn ended", func(v model.OrchestratorView) bool {
 			b.clock.Advance(outboxLinger)
 			return v.Headless.Status == "idle" && outbox(v) == "hold:undelivered"
 		})
@@ -188,15 +192,15 @@ func TestHeadlessOutbox(t *testing.T) {
 		b.send(t, "hang")
 		b.send(t, "second")
 		b.send(t, "third")
-		v := b.waitFor(t, "two queued", func(v OrchestratorView) bool { return outbox(v) == "hang:taken second:queued third:queued" })
+		v := b.waitFor(t, "two queued", func(v model.OrchestratorView) bool { return outbox(v) == "hang:taken second:queued third:queued" })
 		second, third := v.Headless.Outbox[1].ID, v.Headless.Outbox[2].ID
 		h := b.srv.headless[b.name]
 		h.mu.Lock()
 		c := h.child
 		h.mu.Unlock()
 		c.cmd.Process.Kill()
-		b.waitFor(t, "undelivered", func(v OrchestratorView) bool { return outbox(v) == "second:undelivered third:undelivered" })
-		b.waitFor(t, "restarted", func(v OrchestratorView) bool { b.restartDue(); return v.Headless.Status == "done" })
+		b.waitFor(t, "undelivered", func(v model.OrchestratorView) bool { return outbox(v) == "second:undelivered third:undelivered" })
+		b.waitFor(t, "restarted", func(v model.OrchestratorView) bool { b.restartDue(); return v.Headless.Status == "done" })
 		if tr := transcript(b); strings.Contains(tr, "echo: second") {
 			t.Fatalf("the resumed session took it in after all: %s", tr)
 		}
@@ -206,7 +210,7 @@ func TestHeadlessOutbox(t *testing.T) {
 			}
 		}
 		b.ok(t, "undelivered", `{"id":"`+second+`","resend":true}`)
-		b.waitFor(t, "resent and answered", func(v OrchestratorView) bool {
+		b.waitFor(t, "resent and answered", func(v model.OrchestratorView) bool {
 			b.clock.Advance(outboxLinger)
 			return outbox(v) == "third:undelivered" && strings.Contains(transcript(b), "echo: second")
 		})
@@ -234,8 +238,10 @@ func TestHeadlessOutbox(t *testing.T) {
 // A write that fails (a child that stopped reading stdin, or is ending) begins no turn: the status stays as it was.
 func TestHeadlessFailedWriteBeginsNoTurn(t *testing.T) {
 	for name, write := range map[string]func(r *headlessRunner, c *hlChild) error{
-		"a message": func(r *headlessRunner, c *hlChild) error { return r.writeTo(c, "hello", &SentMessage{Text: "hello"}) },
-		"compact":   func(r *headlessRunner, c *hlChild) error { return r.Compact("") },
+		"a message": func(r *headlessRunner, c *hlChild) error {
+			return r.writeTo(c, "hello", &model.SentMessage{Text: "hello"})
+		},
+		"compact": func(r *headlessRunner, c *hlChild) error { return r.Compact("") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newHeadlessRunner(desk.OrchestratorDef{Name: "h1"}.In(t.TempDir()), "")
@@ -278,7 +284,7 @@ func TestOutboxStep(t *testing.T) {
 func TestOutboxEnd(t *testing.T) {
 	c, quiet := &hlChild{lifecycle: true}, &hlChild{}
 	msg := func(state string, child *hlChild, given bool) *hlOutgoing {
-		return &hlOutgoing{HeadlessOutgoing: HeadlessOutgoing{State: state}, child: child, given: given}
+		return &hlOutgoing{HeadlessOutgoing: model.HeadlessOutgoing{State: state}, child: child, given: given}
 	}
 	held, taken, given, earlier, other := msg("queued", c, false), msg("taken", c, false), msg("queued", c, true), msg("undelivered", nil, false), msg("queued", quiet, false)
 	if out, lost := outboxEnd([]*hlOutgoing{held, taken, given, earlier, other}, c); !slices.Equal(out, []*hlOutgoing{held, earlier, other}) || lost != 1 || held.State != "undelivered" {
@@ -290,9 +296,9 @@ func TestOutboxEnd(t *testing.T) {
 }
 
 func TestSavedOutbox(t *testing.T) {
-	lost := &hlOutgoing{HeadlessOutgoing: HeadlessOutgoing{ID: "a", Text: "x", Images: 1, At: 5, State: "undelivered"},
-		msg: SentMessage{Text: "x", Images: []SentImage{{MediaType: "image/png", Data: "AA=="}}}}
-	saved := savedOutbox([]*hlOutgoing{lost, {HeadlessOutgoing: HeadlessOutgoing{ID: "b", State: "queued"}}})
+	lost := &hlOutgoing{HeadlessOutgoing: model.HeadlessOutgoing{ID: "a", Text: "x", Images: 1, At: 5, State: "undelivered"},
+		msg: model.SentMessage{Text: "x", Images: []model.SentImage{{MediaType: "image/png", Data: "AA=="}}}}
+	saved := savedOutbox([]*hlOutgoing{lost, {HeadlessOutgoing: model.HeadlessOutgoing{ID: "b", State: "queued"}}})
 	if back := outboxFrom(saved); len(back) != 1 || back[0].HeadlessOutgoing != lost.HeadlessOutgoing || !reflect.DeepEqual(back[0].msg, lost.msg) {
 		t.Errorf("saved %+v, restored %+v", saved, back)
 	}

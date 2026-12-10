@@ -29,6 +29,7 @@ import (
 
 	"github.com/y011d4/herdr-yoicks/internal/account"
 	"github.com/y011d4/herdr-yoicks/internal/desk"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
 
@@ -261,7 +262,7 @@ func TestClaudeLive(t *testing.T) {
 	// T2: an AskUserQuestion, answered through /answer: a multiSelect and a free-text answer
 	results := count(isResult)
 	b.post(t, "send", `{"text":"Use the AskUserQuestion tool exactly once, with two questions in that one call: first 'Which fruits do you like?' with multiSelect true and the options apple, banana and cherry; second 'What size?' with the options small and large. After my answer, reply with exactly the answers you received and nothing else."}`)
-	var pending *HeadlessPending
+	var pending *model.HeadlessPending
 	poll(120*time.Second, func() bool { pending = b.view(t).Headless.Pending; return pending != nil })
 	asked, multi := "", false
 	if pending != nil {
@@ -396,7 +397,7 @@ func TestClaudeLive(t *testing.T) {
 		content, _ := liveGet(ev["message"], "content").([]any)
 		for _, c := range content {
 			if c, _ := c.(map[string]any); ev["type"] == "user" && c["is_error"] == true {
-				errText, _ = truncateUnits(strings.ReplaceAll(transcript.ToolResultText(c["content"]), "\n", " | "), 400)
+				errText, _ = model.TruncateUnits(strings.ReplaceAll(transcript.ToolResultText(c["content"]), "\n", " | "), 400)
 			}
 		}
 	}

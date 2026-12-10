@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/worker"
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
@@ -417,7 +418,7 @@ func TestHeadlessWakeUps(t *testing.T) {
 		b, w := workerBridge(t, "idle", func(w *fakeherdr.World, pane string) { w.Set(pane, "working") })
 		b.prompt(t)            // told delivered as the window ends, herdr's wait still held
 		b.srv.broadcastState() // a State with its pane: seen
-		b.srv.headless["h1"].dropGone(&State{})
+		b.srv.headless["h1"].dropGone(&model.State{})
 		w.Remove("w1p") // herdr's answer to a wait that is gone
 		b.waitWakes(t, "[yoicks] w1: no longer running")
 	})
@@ -452,7 +453,7 @@ func TestHeadlessWakeUps(t *testing.T) {
 	t.Run("a worker gone from the State first at a question wakes it once", func(t *testing.T) {
 		b, w := blocked(t)
 		b.srv.broadcastState() // a State with its pane: seen
-		b.srv.headless["h1"].dropGone(&State{})
+		b.srv.headless["h1"].dropGone(&model.State{})
 		w.Remove("w1p") // herdr's answer to a wait that is gone
 		b.waitWakes(t, "[yoicks] w1: working → blocked", "[yoicks] w1: no longer running")
 	})
@@ -535,7 +536,7 @@ func TestHeadlessWakeWaitsForTheChild(t *testing.T) {
 			t.Errorf("state queued %d, want 1", q)
 		}
 		b.send(t, "crash")
-		b.waitFor(t, "the child down", func(v OrchestratorView) bool { return v.PaneID == nil })
+		b.waitFor(t, "the child down", func(v model.OrchestratorView) bool { return v.PaneID == nil })
 		if q := b.view(t).Headless.Queued; q != 0 {
 			t.Errorf("state queued %d with no child, want 0", q)
 		}
@@ -629,7 +630,7 @@ func TestHeadlessWakeDefersAQuestion(t *testing.T) {
 	}
 	h.queueSchedule("[yoicks] news 2")
 	b.pass(t, "the wake-up", wakeCoalesce) // open that long already: put off at the first look
-	v := b.waitFor(t, "it put off", func(v OrchestratorView) bool { return v.Headless.Pending == nil && len(v.Headless.Deferred) == 1 })
+	v := b.waitFor(t, "it put off", func(v model.OrchestratorView) bool { return v.Headless.Pending == nil && len(v.Headless.Deferred) == 1 })
 	if v.Headless.Deferred[0].ID != p.ID {
 		t.Errorf("deferred %+v, want %s", v.Headless.Deferred, p.ID)
 	}

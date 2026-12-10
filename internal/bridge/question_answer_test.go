@@ -16,13 +16,14 @@ import (
 	"time"
 
 	"github.com/y011d4/herdr-yoicks/internal/desk"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/question"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
 
 // fruit is one.txt's question.
-var fruit = []AskQuestion{{Question: "Which fruit should go first?", Header: "Fruit", Options: []AskOption{
+var fruit = []model.AskQuestion{{Question: "Which fruit should go first?", Header: "Fruit", Options: []model.AskOption{
 	{Label: "apple", Description: "Crisp"}, {Label: "banana", Description: "Soft"}}}}
 
 const down, enter = "\x1b[B", "\r"
@@ -59,7 +60,7 @@ func oneScreen(t *testing.T) func(typed []string) string {
 }
 
 // askLine is a transcript's assistant line asking qs (tool_use id), or its answer's user line (tool_result).
-func askLine(id string, qs []AskQuestion) string {
+func askLine(id string, qs []model.AskQuestion) string {
 	b, _ := json.Marshal(map[string]any{"type": "assistant", "timestamp": "2026-12-02T09:00:00.000Z", "message": map[string]any{
 		"role": "assistant", "content": []any{map[string]any{"type": "tool_use", "id": id, "name": "AskUserQuestion", "input": map[string]any{"questions": qs}}}}})
 	return string(b)
@@ -247,7 +248,7 @@ func TestAnswerAPermission(t *testing.T) {
 		return screen
 	})
 	b.world.OnPrompt(func(pane, _ string) { b.world.Set(pane, "working"); b.world.Set(pane, "done") })
-	prompt := question.PromptIdentity(stripAnsi(screen))
+	prompt := question.PromptIdentity(model.StripANSI(screen))
 	if status, out := post(t, b, map[string]any{"prompt": prompt + " (old)", "press": "4"}); status != 409 || out["error"].(map[string]any)["code"] != "prompt_changed" {
 		t.Errorf("another prompt: %d %v", status, out)
 	}

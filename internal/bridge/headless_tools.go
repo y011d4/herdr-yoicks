@@ -24,6 +24,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/y011d4/herdr-yoicks/internal/activity"
 	"github.com/y011d4/herdr-yoicks/internal/desk"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/todo"
 	"github.com/y011d4/herdr-yoicks/internal/worker"
 )
@@ -193,7 +194,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 	mcp.AddTool(s, &mcp.Tool{Name: "overview", Description: "A read-only summary of the other agents of your Claude account: where each runs, its status, its last request and reply, its current tool call."},
 		func(ctx context.Context, req *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, any, error) {
 			r.log("tool overview")
-			text, err := worker.Overview(r.rpc, r.account(), "", nowMs())
+			text, err := worker.Overview(r.rpc, r.account(), "", model.NowMs())
 			if err != nil {
 				return errResult(err)
 			}
@@ -215,7 +216,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 	mcp.AddTool(s, &mcp.Tool{Name: "agent_read", Description: "Read one of your account's agents' screen or recent output."},
 		func(ctx context.Context, req *mcp.CallToolRequest, in readIn) (*mcp.CallToolResult, any, error) {
 			r.log("tool agent_read %s", in.Name)
-			source := firstNonEmpty(in.Source, "recent")
+			source := model.FirstNonEmpty(in.Source, "recent")
 			if !slices.Contains(readSources, source) { // herdr drops the connection on a bad enum
 				return textResult("invalid source: "+source, true), nil, nil
 			}
@@ -231,7 +232,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 			if err != nil {
 				return errResult(err)
 			}
-			text, _ := paneReadText(raw).(string)
+			text, _ := model.PaneReadText(raw).(string)
 			return textResult(worker.GhostFree(r.rpc, pane, text), false), nil, nil
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "agent_prompt", Description: "Send one of your account's agents a message (a task, a follow-up, /exit). Don't wait for it: a [yoicks] message wakes you when it finishes or stops for an answer. " +
@@ -253,7 +254,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 			}
 			res, delivered, _ := r.prompt(pane, in.Name, in.Text, epochOf(ctx), nil)
 			if delivered && purpose != "" { // a task not taken leaves the work it has
-				r.purposes.Set(pane, purpose, nowMs())
+				r.purposes.Set(pane, purpose, model.NowMs())
 			}
 			return res, nil, nil
 		})
@@ -280,7 +281,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 				return errResult(err)
 			}
 			task, _, _ := strings.Cut(strings.TrimSpace(in.Task), "\n")
-			what, _ := truncateUnits(firstNonEmpty(purpose, oneLine(task)), 200)
+			what, _ := model.TruncateUnits(model.FirstNonEmpty(purpose, model.OneLine(task)), 200)
 			r.activity.Add(r.def.Name, activity.Event{Kind: "worker_started", Text: what, Agent: new(in.Name), ToolUse: toolUseOf(req)})
 			first := strings.TrimSpace(in.Task) != ""
 			if first {
@@ -292,7 +293,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 				// failed start), so an agent started again in it by hand isn't closed at its end either
 				r.leftOpen.Store(pane, true)
 			}
-			r.purposes.Set(pane, purpose, nowMs()) // none: a reused pane's old one goes too
+			r.purposes.Set(pane, purpose, model.NowMs()) // none: a reused pane's old one goes too
 			if !first {
 				return textResult(started, false), nil, nil
 			}
@@ -308,7 +309,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 			}
 			if gone {
 				why := "it exited as its first task was sent, so the task isn't done; its pane is left open for the user to see why"
-				if _, err := r.rpc("pane.get", map[string]any{"pane_id": pane}); herdrCode(err) == "pane_not_found" {
+				if _, err := r.rpc("pane.get", map[string]any{"pane_id": pane}); model.HerdrCode(err) == "pane_not_found" {
 					why, gone = "its pane was closed as its first task was sent", false // (by the user): nothing to leave open
 				}
 				if screen != "" {
@@ -353,7 +354,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 		func(ctx context.Context, req *mcp.CallToolRequest, in todo.Change) (*mcp.CallToolResult, any, error) {
 			r.log("tool todo +%d ~%d -%d", len(in.Add), len(in.Edit), len(in.Done))
 			in.Source, _ = req.Params.Meta["claudecode/toolUseId"].(string)
-			items, gone, err := r.todos.Apply(r.def.Name, in, nowMs())
+			items, gone, err := r.todos.Apply(r.def.Name, in, model.NowMs())
 			if err != nil {
 				return errResult(err)
 			}
@@ -388,7 +389,7 @@ func (r *headlessRunner) keepAlive(ctx context.Context, req *mcp.CallToolRequest
 
 // screenTail is the end of pane's screen as text (herdr's detection read: its bottom, whatever
 // the scroll), without its blank lines; "" when it can't be read.
-func screenTail(rpc Rpc, pane string) string {
+func screenTail(rpc model.Rpc, pane string) string {
 	raw, err := rpc("pane.read", map[string]any{"pane_id": pane, "source": "detection", "format": "text"})
 	if err != nil {
 		return ""
@@ -401,7 +402,7 @@ func screenTail(rpc Rpc, pane string) string {
 	json.Unmarshal(raw, &res)
 	var lines []string
 	for _, l := range strings.Split(worker.GhostFree(rpc, pane, res.Read.Text), "\n") {
-		if l = clip(l, screenTailCols); l != "" {
+		if l = model.Clip(l, screenTailCols); l != "" {
 			lines = append(lines, l)
 		}
 	}

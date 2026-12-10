@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/y011d4/herdr-yoicks/internal/desk"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
@@ -424,7 +425,7 @@ func TestHeadlessChildAtOnce(t *testing.T) {
 		t.Setenv("FAKECLAUDE_APIKEYSOURCE", "ANTHROPIC_API_KEY")
 		b := startHeadless(t, t.TempDir(), nil, late)
 		b.start(t)
-		v := b.waitFor(t, "the init refused", func(v OrchestratorView) bool { return v.Headless.Status == "error" && v.PaneID == nil })
+		v := b.waitFor(t, "the init refused", func(v model.OrchestratorView) bool { return v.Headless.Status == "error" && v.PaneID == nil })
 		if !hasWarning(v, "init") {
 			t.Errorf("%+v", v.Headless)
 		}
@@ -434,7 +435,7 @@ func TestHeadlessChildAtOnce(t *testing.T) {
 		t.Setenv("FAKECLAUDE_START", "exit")
 		b := startHeadless(t, t.TempDir(), nil, late)
 		b.start(t)
-		v := b.waitFor(t, "the restart limit", func(v OrchestratorView) bool { b.restartDue(); return v.Headless.Status == "error" })
+		v := b.waitFor(t, "the restart limit", func(v model.OrchestratorView) bool { b.restartDue(); return v.Headless.Status == "error" })
 		if !hasWarning(v, "restart_limit") || v.PaneID != nil {
 			t.Errorf("%+v %v", v.Headless, v.PaneID)
 		}
@@ -462,13 +463,13 @@ func TestHeadlessDetectors(t *testing.T) {
 	for _, script := range []string{"unknown", "garbage", "askstdio"} {
 		b.send(t, script)
 		if script == "askstdio" { // over stdio too, the question is the Desk's to answer
-			v := b.waitFor(t, "the question", func(v OrchestratorView) bool { return v.Headless.Pending != nil })
+			v := b.waitFor(t, "the question", func(v model.OrchestratorView) bool { return v.Headless.Pending != nil })
 			b.post(t, "answer", `{"id":"`+v.Headless.Pending.ID+`","deny":"not now"}`)
 		}
-		b.waitFor(t, script+" answered", func(v OrchestratorView) bool { return v.Headless.Status == "done" })
+		b.waitFor(t, script+" answered", func(v model.OrchestratorView) bool { return v.Headless.Status == "done" })
 	}
 	b.send(t, "hang")
-	v := b.waitFor(t, "the silence warning", func(v OrchestratorView) bool {
+	v := b.waitFor(t, "the silence warning", func(v model.OrchestratorView) bool {
 		if b.clock.Pending(h.silence / 6) { // the silence watch's next look
 			b.clock.Advance(h.silence / 6)
 		}
@@ -529,7 +530,7 @@ func TestHeadlessCrashes(t *testing.T) {
 	for i := 1; i <= 4; i++ {
 		b.send(t, "crash")
 		if i < 4 { // restarted, and its notice answered
-			b.waitFor(t, "a restart", func(v OrchestratorView) bool {
+			b.waitFor(t, "a restart", func(v model.OrchestratorView) bool {
 				b.restartDue()
 				runs, _ := b.runs(t)
 				return len(runs) == i+1 && v.Headless.Status == "done"
@@ -619,7 +620,7 @@ func TestHeadlessChildOutlivingItsStop(t *testing.T) {
 	h := b.srv.headless[b.name]
 	b.ok(t, "stop", "")
 	// still there, its model change unanswered
-	old := &hlChild{cmd: &exec.Cmd{Process: &os.Process{Pid: 1}}, stderr: &tailWriter{}, expected: true}
+	old := &hlChild{cmd: &exec.Cmd{Process: &os.Process{Pid: 1}}, stderr: &model.TailWriter{}, expected: true}
 	ack := make(chan string, 1)
 	h.mu.Lock()
 	h.child, h.acks["yoicks-model-1"], h.switches["yoicks-model-1"] = old, ack, "fake"

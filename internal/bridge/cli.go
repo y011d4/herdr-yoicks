@@ -27,6 +27,7 @@ import (
 
 	"github.com/y011d4/herdr-yoicks/internal/account"
 	"github.com/y011d4/herdr-yoicks/internal/desk"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/worker"
 )
 
@@ -36,7 +37,7 @@ var Version = "dev"
 
 // herdrBin is the herdr CLI: HERDR_BIN_PATH, which herdr sets for plugin commands and
 // its panes, else herdr on PATH.
-func herdrBin() string { return firstNonEmpty(os.Getenv("HERDR_BIN_PATH"), "herdr") }
+func herdrBin() string { return model.FirstNonEmpty(os.Getenv("HERDR_BIN_PATH"), "herdr") }
 
 // CLI runs yoicks with args (the command line after the program name) and
 // returns its exit code. web and rules are what serve and run embed.
@@ -92,7 +93,7 @@ func (c cli) arg(i int) string {
 // ── state, config ────────────────────────────────────────────────────────────
 
 func stateDir() string {
-	dir := firstNonEmpty(os.Getenv("HERDR_PLUGIN_STATE_DIR"), desk.DefaultStateDir())
+	dir := model.FirstNonEmpty(os.Getenv("HERDR_PLUGIN_STATE_DIR"), desk.DefaultStateDir())
 	os.MkdirAll(dir, 0o700)
 	return dir
 }
@@ -102,8 +103,8 @@ func configDir() string {
 		return d
 	}
 	// run outside herdr's plugin env (e.g. from an orchestrator's Bash): ask herdr
-	if out, err := exec.Command(herdrBin(), "plugin", "config-dir", desk.PluginID).Output(); err == nil && jsTrim(string(out)) != "" {
-		return jsTrim(string(out))
+	if out, err := exec.Command(herdrBin(), "plugin", "config-dir", desk.PluginID).Output(); err == nil && model.JSTrim(string(out)) != "" {
+		return model.JSTrim(string(out))
 	}
 	return stateDir()
 }
@@ -198,7 +199,7 @@ func jsNumberString(v any) string {
 	case float64:
 		f = v
 	case string:
-		if s := jsTrim(v); s == "" {
+		if s := model.JSTrim(v); s == "" {
 			f = 0
 		} else if n, err := strconv.ParseFloat(s, 64); err == nil {
 			f = n
@@ -215,7 +216,7 @@ func port(cfg map[string]any) string {
 	if p := os.Getenv("HERDR_YOICKS_PORT"); p != "" {
 		return jsNumberString(p)
 	}
-	if jsTruthy(cfg["port"]) {
+	if model.JSTruthy(cfg["port"]) {
 		return jsNumberString(cfg["port"])
 	}
 	return "8390"
@@ -223,7 +224,7 @@ func port(cfg map[string]any) string {
 
 func baseURL(cfg map[string]any) string {
 	host, _ := cfg["host"].(string)
-	return "http://" + firstNonEmpty(os.Getenv("HERDR_YOICKS_HOST"), host, "127.0.0.1") + ":" + port(cfg) + "/"
+	return "http://" + model.FirstNonEmpty(os.Getenv("HERDR_YOICKS_HOST"), host, "127.0.0.1") + ":" + port(cfg) + "/"
 }
 
 // connectHint is where the user gets the tokenized link: qr is the only command that
@@ -242,7 +243,7 @@ func printConnectInfo() {
 // in their connect line, and workers read the log. Only with no bridge writing to it.
 func scrubTokenFromLog(logPath string) error {
 	b, err := os.ReadFile(filepath.Join(stateDir(), "token"))
-	token := jsTrim(string(b))
+	token := model.JSTrim(string(b))
 	if err != nil || !tokenFormat.MatchString(token) {
 		return nil // no token yet, so none in the log
 	}
@@ -474,13 +475,13 @@ func (c cli) qr() int {
 		fmt.Fprintln(os.Stderr, "no token yet — start the bridge first (action y011d4.yoicks.start)")
 		return 1
 	}
-	token := jsTrim(string(b))
+	token := model.JSTrim(string(b))
 	cfg := readConfig()
 	p := port(cfg)
 	// config public_url wins; tailscale detection is a zero-config convenience only
 	publicURL := ""
 	if s, ok := cfg["public_url"].(string); ok {
-		publicURL = strings.TrimRight(jsTrim(s), "/")
+		publicURL = strings.TrimRight(model.JSTrim(s), "/")
 	}
 	var url, hint string
 	if publicURL != "" {
@@ -550,7 +551,7 @@ func cliRPC(method string, params map[string]any, timeout time.Duration) (json.R
 	if params == nil {
 		params = map[string]any{}
 	}
-	socket := firstNonEmpty(os.Getenv("HERDR_SOCKET_PATH"), filepath.Join(account.Home(), ".config", "herdr", "herdr.sock"))
+	socket := model.FirstNonEmpty(os.Getenv("HERDR_SOCKET_PATH"), filepath.Join(account.Home(), ".config", "herdr", "herdr.sock"))
 	conn, err := net.DialTimeout("unix", socket, timeout)
 	if err != nil {
 		return nil, err
@@ -583,12 +584,12 @@ func cliRPC(method string, params map[string]any, timeout time.Duration) (json.R
 		return nil, err
 	}
 	if msg.Error != nil {
-		return nil, &HerdrError{Code: msg.Error.Code, Message: firstNonEmpty(msg.Error.Message, method+" failed")}
+		return nil, &model.HerdrError{Code: msg.Error.Code, Message: model.FirstNonEmpty(msg.Error.Message, method+" failed")}
 	}
 	return msg.Result, nil
 }
 
-func rpcWithin(timeout time.Duration) Rpc {
+func rpcWithin(timeout time.Duration) model.Rpc {
 	return func(method string, params map[string]any) (json.RawMessage, error) {
 		return cliRPC(method, params, timeout)
 	}
@@ -603,7 +604,7 @@ var rpc5s = rpcWithin(5 * time.Second)
 // whose account can't be told, are left out). It touches only the herdr socket and
 // the claude transcripts, never the state dir or the bridge token.
 func (c cli) overview() int {
-	text, err := worker.Overview(rpc5s, account.Own(), os.Getenv("HERDR_PANE_ID"), nowMs())
+	text, err := worker.Overview(rpc5s, account.Own(), os.Getenv("HERDR_PANE_ID"), model.NowMs())
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1

@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/y011d4/herdr-yoicks/internal/fsx"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 )
 
 var authToken []byte
@@ -29,7 +30,7 @@ func initAuth(stateDir string) (string, error) {
 	}
 	tokenPath := filepath.Join(stateDir, "token")
 	b, err := os.ReadFile(tokenPath)
-	tok := jsTrim(string(b))
+	tok := model.JSTrim(string(b))
 	if err != nil || !tokenFormat.MatchString(tok) {
 		buf := make([]byte, 16)
 		rand.Read(buf) // never fails (crypto/rand)
@@ -73,7 +74,7 @@ func extractToken(r *http.Request) *string {
 		auth.WriteRune(rune(h[i]))
 	}
 	if a := auth.String(); strings.HasPrefix(a, "Bearer ") {
-		return new(jsTrim(a[7:]))
+		return new(model.JSTrim(a[7:]))
 	}
 	if tok := queryParam(r.URL.RawQuery, "token"); tok != "" {
 		return &tok

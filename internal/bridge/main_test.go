@@ -14,6 +14,7 @@ import (
 	"github.com/y011d4/herdr-yoicks/internal/activity"
 	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/herdr"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/review"
 	"github.com/y011d4/herdr-yoicks/internal/schedule"
 	"github.com/y011d4/herdr-yoicks/internal/todo"
@@ -101,10 +102,10 @@ func TestWithWorktrees(t *testing.T) {
 		gitT(t, "init", "-q", "-b", "topic", filepath.Join(dir, r))
 		gitT(t, "-C", filepath.Join(dir, r), "commit", "-q", "--allow-empty", "-m", "i")
 	}
-	tagged := &WorktreeInfo{RepoKey: "k", RepoName: "b", RepoRoot: "/b", CheckoutPath: filepath.Join(dir, "b")}
-	st := &State{Workspaces: []*WorkspaceNode{
-		{WorkspaceID: "w1", Cwd: strp(filepath.Join(dir, "a"))},
-		{WorkspaceID: "w2", Cwd: strp(filepath.Join(dir, "gone")), Worktree: tagged},
+	tagged := &model.WorktreeInfo{RepoKey: "k", RepoName: "b", RepoRoot: "/b", CheckoutPath: filepath.Join(dir, "b")}
+	st := &model.State{Workspaces: []*model.WorkspaceNode{
+		{WorkspaceID: "w1", Cwd: model.Strp(filepath.Join(dir, "a"))},
+		{WorkspaceID: "w2", Cwd: model.Strp(filepath.Join(dir, "gone")), Worktree: tagged},
 	}}
 	cb := withWorktrees(herdr.Callbacks{})
 	changed := make(chan struct{}, 1)

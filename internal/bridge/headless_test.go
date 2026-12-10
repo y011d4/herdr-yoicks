@@ -23,6 +23,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/y011d4/herdr-yoicks/internal/desk"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
 
@@ -124,7 +125,7 @@ func startHeadless(t *testing.T, stateDir string, env map[string]string, tweak f
 			env[k] = v
 		}
 	}
-	name := firstNonEmpty(os.Getenv("HLNAME"), "h1")
+	name := model.FirstNonEmpty(os.Getenv("HLNAME"), "h1")
 	def := desk.OrchestratorDef{Name: name, Label: "H1", Env: env}.In(stateDir) // its Desk in the test's own dir
 	clock, gate := fakeherdr.NewFakeClock(), &interruptGate{}
 	b := startBridge(t, desk.Config{StateDir: stateDir, DataDir: stateDir, Orchestrators: []desk.OrchestratorDef{def}}, nil, func(s *server) {
@@ -196,26 +197,26 @@ func (b *hlBridge) ok(t *testing.T, action, body string) {
 	}
 }
 
-func (b *hlBridge) view(t *testing.T) OrchestratorView {
+func (b *hlBridge) view(t *testing.T) model.OrchestratorView {
 	t.Helper()
 	_, body, _ := b.do(t, "GET", "/api/state", b.token, nil)
-	var st struct{ Orchestrators []OrchestratorView }
+	var st struct{ Orchestrators []model.OrchestratorView }
 	if err := json.Unmarshal([]byte(body), &st); err != nil || len(st.Orchestrators) != 1 {
 		t.Fatalf("state %s: %v", body, err)
 	}
 	return st.Orchestrators[0]
 }
 
-func (b *hlBridge) waitFor(t *testing.T, what string, ok func(v OrchestratorView) bool) OrchestratorView {
+func (b *hlBridge) waitFor(t *testing.T, what string, ok func(v model.OrchestratorView) bool) model.OrchestratorView {
 	t.Helper()
-	var v OrchestratorView
+	var v model.OrchestratorView
 	waitUntil(t, 10*time.Second, what, func() bool { v = b.view(t); return ok(v) })
 	return v
 }
 
-func (b *hlBridge) waitStatus(t *testing.T, status string) OrchestratorView {
+func (b *hlBridge) waitStatus(t *testing.T, status string) model.OrchestratorView {
 	t.Helper()
-	return b.waitFor(t, "status "+status, func(v OrchestratorView) bool { return v.Headless != nil && v.Headless.Status == status })
+	return b.waitFor(t, "status "+status, func(v model.OrchestratorView) bool { return v.Headless != nil && v.Headless.Status == status })
 }
 
 func (b *hlBridge) start(t *testing.T) {
@@ -291,13 +292,13 @@ func (b *hlBridge) restarted(t *testing.T) {
 	t.Helper()
 	b.send(t, "crash")
 	waitUntil(t, 10*time.Second, "the restart", b.restartDue) // the crash seen, its delay passed: started again
-	b.waitFor(t, "the new child up", func(v OrchestratorView) bool { return v.Headless.Status == "idle" || v.Headless.Status == "done" })
+	b.waitFor(t, "the new child up", func(v model.OrchestratorView) bool { return v.Headless.Status == "idle" || v.Headless.Status == "done" })
 }
 
 func alive(pid int) bool { return syscall.Kill(pid, 0) == nil }
 
-func hasWarning(v OrchestratorView, kind string) bool {
-	return v.Headless != nil && slices.ContainsFunc(v.Headless.Warnings, func(w HeadlessWarning) bool { return w.Kind == kind })
+func hasWarning(v model.OrchestratorView, kind string) bool {
+	return v.Headless != nil && slices.ContainsFunc(v.Headless.Warnings, func(w model.HeadlessWarning) bool { return w.Kind == kind })
 }
 
 // needsAccounts skips a test whose worker must pass the account check: a pane's Claude account
@@ -318,7 +319,7 @@ func stdinContent(text string) string {
 func TestHeadlessTurn(t *testing.T) {
 	b := startHeadless(t, t.TempDir(), nil, nil)
 	// its agents: its account's, stopped or not
-	if v := b.waitFor(t, "its agents", func(v OrchestratorView) bool { return v.Agents != nil }); v.PaneID != nil || v.Headless.Status != "stopped" {
+	if v := b.waitFor(t, "its agents", func(v model.OrchestratorView) bool { return v.Agents != nil }); v.PaneID != nil || v.Headless.Status != "stopped" {
 		t.Fatalf("before the start: %+v", v)
 	}
 	b.start(t)
@@ -349,7 +350,7 @@ func TestHeadlessTurn(t *testing.T) {
 	b.send(t, "while working")
 	b.waitStdin(t, "while working")
 	b.release(t)
-	v = b.waitFor(t, "both turns", func(v OrchestratorView) bool { return v.Headless.CompletionSeq == 3 })
+	v = b.waitFor(t, "both turns", func(v model.OrchestratorView) bool { return v.Headless.CompletionSeq == 3 })
 	if v.Headless.Status != "done" {
 		t.Errorf("status %s", v.Headless.Status)
 	}
@@ -423,7 +424,7 @@ func TestHeadlessInterruptGivesBack(t *testing.T) {
 
 	// nor does a local command typed as a message, which ends without a completion
 	b.send(t, "/compact")
-	b.waitFor(t, "the compaction", func(v OrchestratorView) bool {
+	b.waitFor(t, "the compaction", func(v model.OrchestratorView) bool {
 		return v.Headless.Status == "idle" && v.Headless.Compact != nil && v.Headless.Compact.State == "done"
 	})
 
@@ -444,13 +445,15 @@ func TestHeadlessInterruptGivesBack(t *testing.T) {
 	b.send(t, "second thoughts")
 	b.waitStdin(t, "second thoughts")
 	interrupt("a message written mid-turn", `{"ok":true,"restore":{"text":"second thoughts"}}`)
-	b.waitFor(t, "the queued message's turn", func(v OrchestratorView) bool { return v.Headless.CompletionSeq == 2 })
+	b.waitFor(t, "the queued message's turn", func(v model.OrchestratorView) bool { return v.Headless.CompletionSeq == 2 })
 	interrupt("after its turn", `{"ok":true}`)
 
 	// a deferred question's answer goes as the user's message: it is the last, not the send before it
 	p := b.ask(t, "ask")
 	b.ok(t, "answer", `{"id":"`+p.ID+`","defer":true}`)
-	b.waitFor(t, "it put off", func(v OrchestratorView) bool { return v.Headless.Status == "done" && len(v.Headless.Deferred) == 1 })
+	b.waitFor(t, "it put off", func(v model.OrchestratorView) bool {
+		return v.Headless.Status == "done" && len(v.Headless.Deferred) == 1
+	})
 	b.send(t, "slow 300") // the bridge says working as it writes it: its turn is under way once the transcript has it, and stays
 	waitUntil(t, 5*time.Second, "the turn begins", func() bool {
 		_, tr, _ := b.do(t, "GET", "/api/panes/hl:"+b.name+"/transcript", b.token, nil)
@@ -473,7 +476,9 @@ func TestHeadlessInterruptKeepsQueuedMessages(t *testing.T) {
 		b.ok(t, "interrupt", "")
 		b.send(t, "after")
 		b.release(t)
-		b.waitFor(t, "after answered", func(v OrchestratorView) bool { return v.Headless.CompletionSeq == 1 && v.Headless.Status == "done" })
+		b.waitFor(t, "after answered", func(v model.OrchestratorView) bool {
+			return v.Headless.CompletionSeq == 1 && v.Headless.Status == "done"
+		})
 		if tr := transcript(b); !strings.Contains(tr, "echo: after") || strings.Contains(tr, "echo: hold") {
 			t.Errorf("transcript %s", tr)
 		}
@@ -485,7 +490,9 @@ func TestHeadlessInterruptKeepsQueuedMessages(t *testing.T) {
 		b.send(t, "queued")
 		b.waitStdin(t, "queued")
 		b.ok(t, "interrupt", "")
-		b.waitFor(t, "queued answered", func(v OrchestratorView) bool { return v.Headless.CompletionSeq == 1 && v.Headless.Status == "done" })
+		b.waitFor(t, "queued answered", func(v model.OrchestratorView) bool {
+			return v.Headless.CompletionSeq == 1 && v.Headless.Status == "done"
+		})
 		if tr := transcript(b); !strings.Contains(tr, "echo: queued") || strings.Contains(tr, "echo: slow 30") {
 			t.Errorf("transcript %s", tr)
 		}
@@ -498,7 +505,9 @@ func TestHeadlessInterruptKeepsQueuedMessages(t *testing.T) {
 		b.waitStdin(t, "queued")
 		b.ok(t, "interrupt", "")
 		// the interrupted turn ends aborted (no completion); the queued message is the one that completes
-		b.waitFor(t, "queued answered", func(v OrchestratorView) bool { return v.Headless.CompletionSeq == 1 && v.Headless.Status == "done" })
+		b.waitFor(t, "queued answered", func(v model.OrchestratorView) bool {
+			return v.Headless.CompletionSeq == 1 && v.Headless.Status == "done"
+		})
 		if tr := transcript(b); !strings.Contains(tr, "echo: queued") {
 			t.Errorf("the queued message never ran: %s", tr)
 		}
@@ -519,7 +528,7 @@ func TestHeadlessCompact(t *testing.T) {
 	})
 	told := func() []string { mu.Lock(); defer mu.Unlock(); return slices.Clone(changes) }
 	compact := func(body string) (int, string) { return b.post(t, "compact", body) }
-	compactOf := func(v OrchestratorView) *HeadlessCompact { return v.Headless.Compact }
+	compactOf := func(v model.OrchestratorView) *model.HeadlessCompact { return v.Headless.Compact }
 	if status, body := compact(""); status != 409 || !strings.Contains(body, "not_running") {
 		t.Errorf("stopped: %d %s", status, body)
 	}
@@ -532,7 +541,7 @@ func TestHeadlessCompact(t *testing.T) {
 	}
 	b.waitStdin(t, `"content":"/compact"`)
 	// its end: the result after it (compact_result comes first, then an init, which reads working)
-	v := b.waitFor(t, "the failure", func(v OrchestratorView) bool {
+	v := b.waitFor(t, "the failure", func(v model.OrchestratorView) bool {
 		return compactOf(v) != nil && compactOf(v).State == "failed" && v.Headless.Status == "idle"
 	})
 	if c := compactOf(v); c.Error != "Not enough messages to compact." || v.Headless.CompletionSeq != 0 {
@@ -541,7 +550,7 @@ func TestHeadlessCompact(t *testing.T) {
 
 	b.send(t, "hello")
 	// and told: the notifications get it once the state shows it (onLine's statusChanged)
-	v = b.waitFor(t, "done, told", func(v OrchestratorView) bool { return v.Headless.Status == "done" && len(told()) > 0 })
+	v = b.waitFor(t, "done, told", func(v model.OrchestratorView) bool { return v.Headless.Status == "done" && len(told()) > 0 })
 	if *v.Headless.Usage.ContextPct != 1 || compactOf(v) != nil || !slices.Equal(told(), []string{"working→done"}) {
 		t.Fatalf("a turn: %+v, %v", v.Headless, told())
 	}
@@ -556,7 +565,7 @@ func TestHeadlessCompact(t *testing.T) {
 		t.Fatalf("compact: %d %s", status, body)
 	}
 	b.waitStdin(t, `"content":"/compact hold"`)
-	v = b.waitFor(t, "compacting", func(v OrchestratorView) bool { return compactOf(v) != nil && compactOf(v).State == "running" })
+	v = b.waitFor(t, "compacting", func(v model.OrchestratorView) bool { return compactOf(v) != nil && compactOf(v).State == "running" })
 	if c := compactOf(v); v.Headless.Status != "working" || c.From == nil || *c.From != 1 || c.To != nil {
 		t.Fatalf("running: %+v %+v", c, v.Headless)
 	}
@@ -567,7 +576,7 @@ func TestHeadlessCompact(t *testing.T) {
 		t.Errorf("a model change while compacting: %d", status)
 	}
 	b.release(t)
-	v = b.waitFor(t, "its context", func(v OrchestratorView) bool { return compactOf(v) != nil && compactOf(v).To != nil })
+	v = b.waitFor(t, "its context", func(v model.OrchestratorView) bool { return compactOf(v) != nil && compactOf(v).To != nil })
 	if c := compactOf(v); c.State != "done" || *c.From != 1 || *c.To != 0.5 || *v.Headless.Usage.ContextPct != 0.5 {
 		t.Fatalf("done: %+v %+v", c, v.Headless.Usage)
 	}
@@ -592,9 +601,9 @@ func TestHeadlessCompact(t *testing.T) {
 
 	// ■ while it compacts fails it, as Claude Code's interrupt does
 	compact(`{"focus":"hold"}`)
-	b.waitFor(t, "compacting again", func(v OrchestratorView) bool { return compactOf(v) != nil && compactOf(v).State == "running" })
+	b.waitFor(t, "compacting again", func(v model.OrchestratorView) bool { return compactOf(v) != nil && compactOf(v).State == "running" })
 	b.ok(t, "interrupt", "")
-	v = b.waitFor(t, "the interrupt", func(v OrchestratorView) bool { return compactOf(v).State == "failed" })
+	v = b.waitFor(t, "the interrupt", func(v model.OrchestratorView) bool { return compactOf(v).State == "failed" })
 	if compactOf(v).Error != "API Error: Request was aborted." {
 		t.Errorf("%+v", compactOf(v))
 	}
@@ -602,7 +611,7 @@ func TestHeadlessCompact(t *testing.T) {
 
 	// the next turn's end drops it
 	b.send(t, "next")
-	v = b.waitFor(t, "the next turn", func(v OrchestratorView) bool { return v.Headless.CompletionSeq == 2 })
+	v = b.waitFor(t, "the next turn", func(v model.OrchestratorView) bool { return v.Headless.CompletionSeq == 2 })
 	if compactOf(v) != nil {
 		t.Errorf("kept past the next turn: %+v", compactOf(v))
 	}
@@ -656,10 +665,10 @@ func TestHeadlessUsageScoped(t *testing.T) {
 		reset.Format(time.RFC3339)))
 	b := startHeadless(t, t.TempDir(), nil, nil)
 	b.start(t)
-	b.waitFor(t, "the limits at the start", func(v OrchestratorView) bool {
+	b.waitFor(t, "the limits at the start", func(v model.OrchestratorView) bool {
 		u := v.Headless.Usage
 		return u != nil && u.At > 0 && u.SevenDay != nil && u.SevenDay.Utilization == 0.33 &&
-			slices.Equal(u.Scoped, []ScopedWindow{{Name: "Fable", UsageWindow: UsageWindow{Utilization: 0.47, ResetsAt: reset.UnixMilli()}}})
+			slices.Equal(u.Scoped, []model.ScopedWindow{{Name: "Fable", UsageWindow: model.UsageWindow{Utilization: 0.47, ResetsAt: reset.UnixMilli()}}})
 	})
 	b.waitStatus(t, "idle")
 	asks := func() int {
@@ -671,7 +680,7 @@ func TestHeadlessUsageScoped(t *testing.T) {
 	}
 	b.send(t, "hi")
 	b.waitStatus(t, "done")
-	b.waitFor(t, "the ask at the turn's end", func(OrchestratorView) bool { return asks() == 2 })
+	b.waitFor(t, "the ask at the turn's end", func(model.OrchestratorView) bool { return asks() == 2 })
 }
 
 // The usage Claude Code reported is saved with the rest (a rate_limit_event comes only once a figure changes,
@@ -683,10 +692,12 @@ func TestHeadlessUsageKept(t *testing.T) {
 	b.start(t)
 	b.waitStatus(t, "idle")
 	b.send(t, "replyhold") // its rate_limit_event, then held before its result
-	u := b.waitFor(t, "the limits", func(v OrchestratorView) bool { return v.Headless.Usage != nil && v.Headless.Usage.FiveHour != nil }).Headless.Usage
+	u := b.waitFor(t, "the limits", func(v model.OrchestratorView) bool {
+		return v.Headless.Usage != nil && v.Headless.Usage.FiveHour != nil
+	}).Headless.Usage
 	b.srv.shutdownHeadless() // its interrupt: one more reading comes as it stops (5h 0.3)
 
-	same := func(got *HeadlessUsage) bool {
+	same := func(got *model.HeadlessUsage) bool {
 		return got != nil && got.FiveHour != nil && got.SevenDay != nil && *got.FiveHour == *u.FiveHour && *got.SevenDay == *u.SevenDay && got.At == u.At
 	}
 	b2 := startHeadless(t, state, nil, nil)
@@ -712,7 +723,7 @@ func TestHeadlessUsageKept(t *testing.T) {
 	b3.waitStatus(t, "idle")
 	// a compaction's context comes with no turn's end: saved at the shutdown, idle as it is
 	b3.ok(t, "compact", "")
-	b3.waitFor(t, "the compacted context", func(v OrchestratorView) bool {
+	b3.waitFor(t, "the compacted context", func(v model.OrchestratorView) bool {
 		return v.Headless.Status == "idle" && v.Headless.Usage.ContextPct != nil && *v.Headless.Usage.ContextPct == 0.5
 	})
 	b3.srv.shutdownHeadless()
@@ -740,28 +751,28 @@ func TestHeadlessUsageKept(t *testing.T) {
 func TestHeadlessModel(t *testing.T) {
 	state := t.TempDir()
 	b := startHeadless(t, state, nil, nil)
-	model := func(m string) (int, string) { return b.post(t, "model", `{"model":"`+m+`"}`) }
-	if status, _ := model("fake-big"); status != 400 { // no list yet: nothing to pick from
+	pick := func(m string) (int, string) { return b.post(t, "model", `{"model":"`+m+`"}`) }
+	if status, _ := pick("fake-big"); status != 400 { // no list yet: nothing to pick from
 		t.Errorf("before any child: %d", status)
 	}
 	b.start(t)
-	v := b.waitFor(t, "the models", func(v OrchestratorView) bool { return len(v.Headless.Models) == 3 }) // the fake's default left out
-	if v.Headless.Model != "" || v.Headless.Models[1] != (HeadlessModel{Value: "fake-big", DisplayName: "Fake Big", Description: "For hard work", ResolvedModel: "fake-big-1"}) {
+	v := b.waitFor(t, "the models", func(v model.OrchestratorView) bool { return len(v.Headless.Models) == 3 }) // the fake's default left out
+	if v.Headless.Model != "" || v.Headless.Models[1] != (model.HeadlessModel{Value: "fake-big", DisplayName: "Fake Big", Description: "For hard work", ResolvedModel: "fake-big-1"}) {
 		t.Fatalf("%+v", v.Headless)
 	}
-	b.waitFor(t, "the model in effect", func(v OrchestratorView) bool { return v.Headless.ActiveModel == "fake" })
-	if status, body := model("fake-big"); status != 200 || b.view(t).Headless.Model != "fake-big" || b.view(t).Headless.ActiveModel != "fake-big-1" {
+	b.waitFor(t, "the model in effect", func(v model.OrchestratorView) bool { return v.Headless.ActiveModel == "fake" })
+	if status, body := pick("fake-big"); status != 200 || b.view(t).Headless.Model != "fake-big" || b.view(t).Headless.ActiveModel != "fake-big-1" {
 		t.Fatalf("switch: %d %s, %+v", status, body, b.view(t).Headless)
 	}
 	b.waitStdin(t, `"request":{"model":"fake-big","subtype":"set_model"}`)
 	for m, want := range map[string]int{"opus": 400, "": 400, "default": 400} {
-		if status, _ := model(m); status != want {
+		if status, _ := pick(m); status != want {
 			t.Errorf("%q: %d, want %d", m, status, want)
 		}
 	}
 	b.send(t, "hang")
 	b.waitStatus(t, "working")
-	if status, body := model("fake"); status != 409 || !strings.Contains(body, "once its turn has ended") {
+	if status, body := pick("fake"); status != 409 || !strings.Contains(body, "once its turn has ended") {
 		t.Errorf("mid-turn: %d %s", status, body)
 	}
 	b.release(t)
@@ -770,7 +781,7 @@ func TestHeadlessModel(t *testing.T) {
 	// a switch waiting for its answer holds a message back, and a second switch; unanswered within
 	// 10 s it is a 504 and the message goes; the late answer is kept
 	held := make(chan int, 1)
-	go func() { status, _ := model("fake-held"); held <- status }()
+	go func() { status, _ := pick("fake-held"); held <- status }()
 	b.waitStdin(t, `"model":"fake-held"`)
 	b.waiting(t, "the switch's answer", 10*time.Second)
 	sent := make(chan int, 1)
@@ -780,7 +791,7 @@ func TestHeadlessModel(t *testing.T) {
 		t.Fatal("a message went out while a switch waited for its answer")
 	case <-time.After(200 * time.Millisecond):
 	}
-	if status, body := model("fake"); status != 409 || !strings.Contains(body, "still waiting") {
+	if status, body := pick("fake"); status != 409 || !strings.Contains(body, "still waiting") {
 		t.Errorf("a second switch: %d %s", status, body)
 	}
 	b.pass(t, "the switch's answer", 10*time.Second)
@@ -792,8 +803,8 @@ func TestHeadlessModel(t *testing.T) {
 	}
 	b.waitStatus(t, "done")
 	b.release(t)
-	b.waitFor(t, "the late answer kept", func(v OrchestratorView) bool { return v.Headless.Model == "fake-held" })
-	if status, body := model("fake-big"); status != 200 {
+	b.waitFor(t, "the late answer kept", func(v model.OrchestratorView) bool { return v.Headless.Model == "fake-held" })
+	if status, body := pick("fake-big"); status != 200 {
 		t.Fatalf("back: %d %s", status, body)
 	}
 
@@ -804,7 +815,7 @@ func TestHeadlessModel(t *testing.T) {
 	if slices.Contains(runs[0].argv, "--model") || !slices.Equal(runs[1].argv[len(runs[1].argv)-2:], []string{"--model", "fake-big"}) {
 		t.Fatalf("runs %v", runs)
 	}
-	b.waitFor(t, "the models again", func(v OrchestratorView) bool { return len(v.Headless.Models) == 3 })
+	b.waitFor(t, "the models again", func(v model.OrchestratorView) bool { return len(v.Headless.Models) == 3 })
 	b.srv.shutdownHeadless()
 	b2 := startHeadless(t, state, nil, nil)
 	if v := b2.view(t); v.Headless.Model != "fake-big" {
@@ -822,7 +833,7 @@ func TestHeadlessModel(t *testing.T) {
 	if !slices.Equal(runs[3].argv[len(runs[3].argv)-2:], []string{"--model", "fake"}) || !slices.Contains(runs[2].argv, "fake-big") {
 		t.Errorf("runs %v", runs)
 	}
-	b2.waitFor(t, "the pick in effect", func(v OrchestratorView) bool { return v.Headless.ActiveModel == "fake" })
+	b2.waitFor(t, "the pick in effect", func(v model.OrchestratorView) bool { return v.Headless.ActiveModel == "fake" })
 }
 
 // A resumed session keeps the model it last ran on (Claude Code 2.1.322), not the default: with none
@@ -831,7 +842,7 @@ func TestHeadlessModelCarriedByTheSession(t *testing.T) {
 	t.Setenv("FAKECLAUDE_MODEL", "fake-big-1") // the fake's stand-in for a session resumed from Fable
 	b := startHeadless(t, t.TempDir(), nil, nil)
 	b.start(t)
-	v := b.waitFor(t, "the model in effect", func(v OrchestratorView) bool { return v.Headless.ActiveModel != "" && len(v.Headless.Models) > 0 })
+	v := b.waitFor(t, "the model in effect", func(v model.OrchestratorView) bool { return v.Headless.ActiveModel != "" && len(v.Headless.Models) > 0 })
 	if runs, _ := b.runs(t); v.Headless.Model != "" || v.Headless.ActiveModel != "fake-big-1" || slices.Contains(runs[0].argv, "--model") {
 		t.Fatalf("%+v, %v", v.Headless, runs)
 	}
@@ -851,8 +862,8 @@ func TestHeadlessModelAnswer(t *testing.T) {
 	r := newHeadlessRunner(desk.OrchestratorDef{Name: "h1", Dir: t.TempDir()}, "")
 	c := &hlChild{}
 	r.child, r.switches["yoicks-model-1"], r.switches["yoicks-model-2"] = c, "fake-big", "other"
-	r.model.models = []HeadlessModel{{Value: "fake-big"}}
-	if err, _ := r.SetModel("fake-big").(*LifecycleError); err == nil || err.Code != "model_pending" { // never a wait holding op
+	r.model.models = []model.HeadlessModel{{Value: "fake-big"}}
+	if err, _ := r.SetModel("fake-big").(*model.LifecycleError); err == nil || err.Code != "model_pending" { // never a wait holding op
 		t.Errorf("a second switch: %v", err)
 	}
 	r.onLine(c, []byte(`{"type":"control_response","response":{"subtype":"error","request_id":"yoicks-model-2","error":"Model 'other' not found"}}`))
@@ -891,7 +902,7 @@ func TestHeadlessNotifications(t *testing.T) {
 			if err != nil {
 				break
 			}
-			var m WsAgentStatusMessage
+			var m model.WsAgentStatusMessage
 			got = json.Unmarshal(data, &m) == nil && m.Type == "agent_status" && m.PaneID == "hl:"+name && m.From == "working" && m.To == "done" &&
 				m.WorkspaceLabel != nil && *m.WorkspaceLabel == "H1"
 		}
@@ -926,7 +937,7 @@ func TestHeadlessPanicStopsOnlyThatOrchestrator(t *testing.T) {
 	b.start(t)
 	b.waitStatus(t, "idle")
 	b.send(t, "boom")
-	v := b.waitFor(t, "an error, the child gone", func(v OrchestratorView) bool { return v.Headless.Status == "error" && v.PaneID == nil })
+	v := b.waitFor(t, "an error, the child gone", func(v model.OrchestratorView) bool { return v.Headless.Status == "error" && v.PaneID == nil })
 	if !hasWarning(v, "panic") || v.PaneID != nil {
 		t.Errorf("%+v", v)
 	}
@@ -1032,7 +1043,7 @@ func TestHeadlessClaudeCheck(t *testing.T) {
 	t.Cleanup(tb.srv.shutdownHeadless)
 	b := &hlBridge{tb, log, home, "h1", clock, &interruptGate{}}
 	nAlerts := func() int { shown.Lock(); defer shown.Unlock(); return len(alerts) }
-	warning := func(v OrchestratorView, kind string) string {
+	warning := func(v model.OrchestratorView, kind string) string {
 		for _, w := range v.Headless.Warnings {
 			if w.Kind == kind {
 				return w.Message + " " + strings.Join(w.Actions, ",")

@@ -27,6 +27,7 @@ import (
 	"github.com/y011d4/herdr-yoicks/internal/desk"
 
 	"github.com/y011d4/herdr-yoicks/internal/herdr"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/question"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
@@ -97,8 +98,8 @@ func startBridge(t *testing.T, cfg desk.Config, over override, tweak func(*serve
 	}
 	var srv *server
 	client := herdr.NewClient(fake.Path, withWorktrees(herdr.Callbacks{
-		OnState:       func(*State) { srv.broadcastState() },
-		OnAgentStatus: func(ch StatusChange, st *State) { srv.broadcastAgentStatus(ch, st) },
+		OnState:       func(*model.State) { srv.broadcastState() },
+		OnAgentStatus: func(ch model.StatusChange, st *model.State) { srv.broadcastAgentStatus(ch, st) },
 	}))
 	srv = newServer(cfg, client, testWeb, "rules")
 	if tweak != nil {
@@ -681,7 +682,7 @@ func TestAStuckWSClientIsDroppedAndOthersAreNot(t *testing.T) {
 	st := b.srv.client.State()
 	got := 0
 	for i := 0; i < wsSendQueue+10; i++ {
-		b.srv.broadcastAgentStatus(StatusChange{PaneID: "p1", From: "idle", To: "working"}, st)
+		b.srv.broadcastAgentStatus(model.StatusChange{PaneID: "p1", From: "idle", To: "working"}, st)
 		// live reads everything queued so far (a state push may have come in too)
 		for drained := false; !drained; {
 			select {
@@ -730,7 +731,7 @@ func TestAlertLogCountsTheQueuesThatTookIt(t *testing.T) {
 // Broadcasts racing each other (an event push, the minute timer, an account answer)
 // still leave the newest state as the last one sent.
 func TestConcurrentBroadcastsEndWithTheLatestState(t *testing.T) {
-	var latest atomic.Pointer[State] // the States the server reads, the test's own
+	var latest atomic.Pointer[model.State] // the States the server reads, the test's own
 	b := startBridge(t, desk.Config{}, nil, func(s *server) { s.state = latest.Load })
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -744,7 +745,7 @@ func TestConcurrentBroadcastsEndWithTheLatestState(t *testing.T) {
 		wg.Go(func() {
 			label := strings.Repeat("x", i+1)
 			n := *base
-			n.Workspaces = []*WorkspaceNode{{WorkspaceID: "w1", Label: label, Tabs: []*TabNode{}}}
+			n.Workspaces = []*model.WorkspaceNode{{WorkspaceID: "w1", Label: label, Tabs: []*model.TabNode{}}}
 			latest.Store(&n)
 			b.srv.broadcastState()
 		})
@@ -754,7 +755,7 @@ func TestConcurrentBroadcastsEndWithTheLatestState(t *testing.T) {
 	for len(c.queue) > 0 {
 		last = <-c.queue
 	}
-	want, _ := marshalRaw(WsStateMessage{Type: "state", State: b.srv.clientState(latest.Load())})
+	want, _ := model.MarshalRaw(model.WsStateMessage{Type: "state", State: b.srv.clientState(latest.Load())})
 	if !bytes.Equal(last, want) {
 		t.Errorf("the last state sent isn't the latest:\n%s\nwant\n%s", last, want)
 	}

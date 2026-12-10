@@ -13,17 +13,18 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/y011d4/herdr-yoicks/internal/desk"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 )
 
 // ask sends the fake a question and returns it, pending.
-func (b *hlBridge) ask(t *testing.T, script string) *HeadlessPending {
+func (b *hlBridge) ask(t *testing.T, script string) *model.HeadlessPending {
 	t.Helper()
 	b.send(t, script)
-	return b.waitFor(t, "the question", func(v OrchestratorView) bool { return v.Headless.Pending != nil }).Headless.Pending
+	return b.waitFor(t, "the question", func(v model.OrchestratorView) bool { return v.Headless.Pending != nil }).Headless.Pending
 }
 
 // deferredIDs is the ids of the questions put off, as the State has them.
-func deferredIDs(v OrchestratorView) []string {
+func deferredIDs(v model.OrchestratorView) []string {
 	ids := []string{}
 	for _, d := range v.Headless.Deferred {
 		ids = append(ids, d.ID)
@@ -34,7 +35,7 @@ func deferredIDs(v OrchestratorView) []string {
 func TestHeadlessAskAndAnswer(t *testing.T) {
 	b := runningHeadless(t)
 	b.send(t, "ask")
-	v := b.waitFor(t, "the question", func(v OrchestratorView) bool { return v.Headless.Pending != nil })
+	v := b.waitFor(t, "the question", func(v model.OrchestratorView) bool { return v.Headless.Pending != nil })
 	p := v.Headless.Pending
 	if v.Headless.Status != "blocked" || len(p.Questions) != 1 || p.Questions[0].Question != "Which fruit?" || len(p.Questions[0].Options) != 2 {
 		t.Fatalf("%+v %+v", v.Headless, p)
@@ -43,7 +44,7 @@ func TestHeadlessAskAndAnswer(t *testing.T) {
 		t.Errorf("a stale id: %d %s", status, body)
 	}
 	b.ok(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"cherry, apple"}}`)
-	b.waitFor(t, "the turn's end", func(v OrchestratorView) bool { return v.Headless.Status == "done" && v.Headless.Pending == nil })
+	b.waitFor(t, "the turn's end", func(v model.OrchestratorView) bool { return v.Headless.Status == "done" && v.Headless.Pending == nil })
 	_, tr, _ := b.do(t, "GET", "/api/panes/hl:h1/transcript", b.token, nil)
 	if !strings.Contains(tr, `\"behavior\":\"allow\"`) || !strings.Contains(tr, `\"answers\":{\"Which fruit?\":\"cherry, apple\"}`) {
 		t.Errorf("the tool_result: %s", tr)
@@ -54,11 +55,11 @@ func TestHeadlessAskAndAnswer(t *testing.T) {
 
 	// what it said before asking shows while the question waits (narration, as Claude Code writes it)
 	b.send(t, "ask 2")
-	v = b.waitFor(t, "the question", func(v OrchestratorView) bool { return v.Headless.Pending != nil })
+	v = b.waitFor(t, "the question", func(v model.OrchestratorView) bool { return v.Headless.Pending != nil })
 	if q := v.Headless.Pending.Questions; len(q) != 2 || q[1].Question != "Size?" {
 		t.Fatalf("questions %+v", q)
 	}
-	var chat struct{ Items []TimelineItem }
+	var chat struct{ Items []model.TimelineItem }
 	_, tr, _ = b.do(t, "GET", "/api/panes/hl:h1/transcript", b.token, nil)
 	json.Unmarshal([]byte(tr), &chat)
 	if n := len(chat.Items); n < 2 || chat.Items[n-2].Kind != "assistant" || chat.Items[n-2].Text != "Before you pick: apple is sweet, cherry is sour." ||
@@ -72,7 +73,7 @@ func TestHeadlessAskAndAnswer(t *testing.T) {
 		}
 	}
 	b.ok(t, "answer", `{"id":"`+v.Headless.Pending.ID+`","chat":true,"answers":{"Which fruit?":"apple"}}`)
-	b.waitFor(t, "the turn's end", func(v OrchestratorView) bool { return v.Headless.Status == "done" && v.Headless.Pending == nil })
+	b.waitFor(t, "the turn's end", func(v model.OrchestratorView) bool { return v.Headless.Status == "done" && v.Headless.Pending == nil })
 	_, tr, _ = b.do(t, "GET", "/api/panes/hl:h1/transcript", b.token, nil)
 	chat.Items = nil
 	json.Unmarshal([]byte(tr), &chat)
@@ -84,7 +85,7 @@ func TestHeadlessAskAndAnswer(t *testing.T) {
 	// a message naming the question (the web's Chat about this) is about it, not its answer (that is
 	// the panel's Type something.): it is written, then the question refused as Chat about this
 	b.send(t, "ask 2")
-	v = b.waitFor(t, "the question", func(v OrchestratorView) bool { return v.Headless.Pending != nil })
+	v = b.waitFor(t, "the question", func(v model.OrchestratorView) bool { return v.Headless.Pending != nil })
 	for _, body := range []string{`{"text":"x","answers":["cherry"]}`, `{"text":"x","question":1}`} {
 		if status, out := b.post(t, "send", body); status != 400 {
 			t.Errorf("%s: %d %s", body, status, out)
@@ -98,7 +99,7 @@ func TestHeadlessAskAndAnswer(t *testing.T) {
 		_, tr, _ = b.do(t, "GET", "/api/panes/hl:h1/transcript", b.token, nil)
 		return strings.Contains(tr, `"text":"echo: what is cherry?"`)
 	})
-	b.waitFor(t, "no question", func(v OrchestratorView) bool { return v.Headless.Status == "done" && v.Headless.Pending == nil })
+	b.waitFor(t, "no question", func(v model.OrchestratorView) bool { return v.Headless.Status == "done" && v.Headless.Pending == nil })
 	if strings.Count(tr, `The user wants to clarify these questions.`) != 2 || !strings.Contains(tr, `Answer: cherry`) || strings.Contains(tr, `\"answers\":{\"Size?\"`) ||
 		!strings.Contains(tr, `"text":"echo: what is cherry?"`) {
 		t.Errorf("the tool_result: %s", tr)
@@ -106,7 +107,7 @@ func TestHeadlessAskAndAnswer(t *testing.T) {
 	// while a question is open, one not naming it (sent as it came) or naming another is refused,
 	// unwritten: Claude Code would hold it, unseen, until the question is answered
 	b.send(t, "ask")
-	v = b.waitFor(t, "the question", func(v OrchestratorView) bool { return v.Headless.Pending != nil })
+	v = b.waitFor(t, "the question", func(v model.OrchestratorView) bool { return v.Headless.Pending != nil })
 	for _, body := range []string{`{"text":"not about it"}`, `{"text":"nor this","question":"older","answers":{"Which fruit?":"cherry"}}`} {
 		if status, out := b.post(t, "send", body); status != 409 || !strings.Contains(out, `"question_pending"`) {
 			t.Errorf("%s: %d %s", body, status, out)
@@ -123,14 +124,14 @@ func TestHeadlessAskAndAnswer(t *testing.T) {
 
 	// an interrupt cancels the call and the question
 	b.send(t, "ask")
-	b.waitFor(t, "the question", func(v OrchestratorView) bool { return v.Headless.Pending != nil })
+	b.waitFor(t, "the question", func(v model.OrchestratorView) bool { return v.Headless.Pending != nil })
 	var status int
 	var body string
 	b.gate.during(func() { status, body = b.post(t, "interrupt", "") }) // the refusal at a model's pace
 	if status != 200 {
 		t.Fatalf("interrupt: %d %s", status, body)
 	}
-	b.waitFor(t, "no question", func(v OrchestratorView) bool { return v.Headless.Pending == nil && v.Headless.Status == "idle" })
+	b.waitFor(t, "no question", func(v model.OrchestratorView) bool { return v.Headless.Pending == nil && v.Headless.Status == "idle" })
 }
 
 // The race: a message sent as a question comes, still on its way (in the stream, not at approve yet,
@@ -155,7 +156,7 @@ func TestHeadlessSendBehindAQuestion(t *testing.T) {
 		t.Fatal("a wake-up written behind a question on its way")
 	}
 	b.release(t)
-	v := b.waitFor(t, "the question", func(v OrchestratorView) bool { return v.Headless.Pending != nil })
+	v := b.waitFor(t, "the question", func(v model.OrchestratorView) bool { return v.Headless.Pending != nil })
 	if status, out := b.post(t, "send", `{"text":"and this?"}`); status != 409 {
 		t.Fatalf("send, the question pending: %d %s", status, out)
 	}
@@ -207,7 +208,7 @@ func TestHeadlessQuestionOnItsWayWhenItsChildEnds(t *testing.T) {
 }
 
 func TestClarifyIsClaudeCodes(t *testing.T) {
-	got := clarify([]AskQuestion{{Question: "Which fruit?"}, {Question: `Say "hi"?`}}, map[string]any{"Which fruit?": "apple, cherry", `Say "hi"?`: ""})
+	got := clarify([]model.AskQuestion{{Question: "Which fruit?"}, {Question: `Say "hi"?`}}, map[string]any{"Which fruit?": "apple, cherry", `Say "hi"?`: ""})
 	want := "The user wants to clarify these questions.\n" +
 		"    This means they may have additional information, context or questions for you.\n" +
 		"    Take their response into account and then reformulate the questions if appropriate.\n" +
@@ -224,7 +225,7 @@ func TestClarifyIsClaudeCodes(t *testing.T) {
 func TestHeadlessApproveSendsProgress(t *testing.T) {
 	b := runningHeadless(t)
 	b.send(t, "ask")
-	v := b.waitFor(t, "the question", func(v OrchestratorView) bool { return v.Headless.Pending != nil })
+	v := b.waitFor(t, "the question", func(v model.OrchestratorView) bool { return v.Headless.Pending != nil })
 	for n := 1; n <= 5; n++ {
 		b.pass(t, "the held approve", approveProgress)
 		waitUntil(t, 5*time.Second, "progress", func() bool {
@@ -240,7 +241,7 @@ func TestHeadlessApproveSendsProgress(t *testing.T) {
 func TestHeadlessQuestionNotReachingTheDesk(t *testing.T) {
 	b := runningHeadless(t)
 	b.send(t, "ask") // through approve: no warning
-	v := b.waitFor(t, "the question", func(v OrchestratorView) bool { return v.Headless.Pending != nil })
+	v := b.waitFor(t, "the question", func(v model.OrchestratorView) bool { return v.Headless.Pending != nil })
 	b.pass(t, "the question check", askReachWait) // it runs before Advance returns
 	if v := b.view(t); hasWarning(v, "question_route") {
 		t.Fatalf("a question that reached approve: %+v", v.Headless.Warnings)
@@ -276,7 +277,7 @@ func TestHeadlessQuestionFromAReplacedChild(t *testing.T) {
 	h.mu.Unlock()
 	b.restarted(t)
 	b.send(t, "ask") // the new child's question
-	p := b.waitFor(t, "the question", func(v OrchestratorView) bool { return v.Headless.Pending != nil }).Headless.Pending
+	p := b.waitFor(t, "the question", func(v model.OrchestratorView) bool { return v.Headless.Pending != nil }).Headless.Pending
 	ctx, cancel := context.WithTimeout(context.WithValue(context.Background(), epochKey{}, old), 2*time.Second)
 	defer cancel() // (taken as the pending question, it would wait for an answer)
 	res, _, err := h.approve(ctx, &mcp.CallToolRequest{Params: &mcp.CallToolParamsRaw{}}, approveIn{ToolName: "AskUserQuestion", ToolUseID: "t-old", Input: map[string]any{"questions": []any{}}})
@@ -287,7 +288,7 @@ func TestHeadlessQuestionFromAReplacedChild(t *testing.T) {
 		t.Fatalf("the pending question touched: %+v", v.Headless)
 	}
 	b.ok(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"apple"}}`)
-	b.waitFor(t, "the turn's end", func(v OrchestratorView) bool { return v.Headless.Status == "done" && v.Headless.Pending == nil })
+	b.waitFor(t, "the turn's end", func(v model.OrchestratorView) bool { return v.Headless.Status == "done" && v.Headless.Pending == nil })
 }
 
 // A turn's question (an MCP call) can be handled before its system/init (a stdout line) is
@@ -311,14 +312,14 @@ func TestHeadlessQuestionBeforeItsInit(t *testing.T) {
 	b.waitStatus(t, "idle")
 	hold.Store(true)
 	b.send(t, "ask")
-	p := b.waitFor(t, "the question", func(v OrchestratorView) bool { return v.Headless.Pending != nil }).Headless.Pending
+	p := b.waitFor(t, "the question", func(v model.OrchestratorView) bool { return v.Headless.Pending != nil }).Headless.Pending
 	close(release)
 	<-applied
 	if v := b.view(t); v.Headless.Pending == nil || v.Headless.Pending.ID != p.ID || v.Headless.Status != "blocked" {
 		t.Fatalf("after the late init: %+v", v.Headless)
 	}
 	b.ok(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"apple"}}`)
-	b.waitFor(t, "the turn's end", func(v OrchestratorView) bool { return v.Headless.Status == "done" && v.Headless.Pending == nil })
+	b.waitFor(t, "the turn's end", func(v model.OrchestratorView) bool { return v.Headless.Status == "done" && v.Headless.Pending == nil })
 }
 
 // A child still talking after a Stop or Clear began the next epoch (it hasn't exited yet) asks
@@ -359,11 +360,11 @@ func TestHeadlessDeferQuestion(t *testing.T) {
 		}
 	}
 	b.ok(t, "answer", `{"id":"`+p.ID+`","defer":true}`)
-	v := b.waitFor(t, "the turn's end", func(v OrchestratorView) bool { return v.Headless.Status == "done" && v.Headless.Pending == nil })
+	v := b.waitFor(t, "the turn's end", func(v model.OrchestratorView) bool { return v.Headless.Status == "done" && v.Headless.Pending == nil })
 	if d := v.Headless.Deferred; len(d) != 1 || d[0].ID != p.ID || len(d[0].Questions) != 2 || d[0].Questions[1].Question != "Size?" {
 		t.Fatalf("deferred %+v", d)
 	}
-	var chat struct{ Items []TimelineItem }
+	var chat struct{ Items []model.TimelineItem }
 	_, tr, _ := b.do(t, "GET", "/api/panes/hl:h1/transcript", b.token, nil)
 	json.Unmarshal([]byte(tr), &chat)
 	if told := chat.Items[len(chat.Items)-2]; told.Kind != "tool_result" || !told.IsError || told.Text != deferredMessage { // then the fake's reply
@@ -412,7 +413,9 @@ func TestHeadlessDeferQuestion(t *testing.T) {
 	// dismissed: gone, and its orchestrator told, so it stops waiting for the answer
 	p = b.ask(t, "ask")
 	b.post(t, "answer", `{"id":"`+p.ID+`","defer":true}`)
-	b.waitFor(t, "it put off", func(v OrchestratorView) bool { return v.Headless.Status == "done" && len(v.Headless.Deferred) == 1 })
+	b.waitFor(t, "it put off", func(v model.OrchestratorView) bool {
+		return v.Headless.Status == "done" && len(v.Headless.Deferred) == 1
+	})
 	b.ok(t, "answer", `{"id":"`+p.ID+`","dismiss":true}`)
 	if got := deferredIDs(b.view(t)); len(got) != 0 {
 		t.Errorf("deferred %v, want none", got)
@@ -425,7 +428,7 @@ func TestHeadlessDeferQuestion(t *testing.T) {
 	putOff := func(script string) string {
 		p := b.ask(t, script)
 		b.ok(t, "answer", `{"id":"`+p.ID+`","defer":true}`)
-		b.waitFor(t, "it put off", func(v OrchestratorView) bool { return v.Headless.Status == "done" && v.Headless.Pending == nil })
+		b.waitFor(t, "it put off", func(v model.OrchestratorView) bool { return v.Headless.Status == "done" && v.Headless.Pending == nil })
 		return p.ID
 	}
 	putOff("ask")
@@ -467,9 +470,9 @@ func TestAsking(t *testing.T) {
 }
 
 func TestUndeferred(t *testing.T) {
-	fruit := []AskQuestion{{Question: "Which fruit?", Options: []AskOption{{Label: "apple"}}}}
-	other := []AskQuestion{{Question: "Which fruit?", Options: []AskOption{{Label: "cherry"}}}}
-	got := undeferred([]HeadlessPending{{ID: "a", Questions: fruit}, {ID: "b", Questions: other}, {ID: "c", Questions: fruit}}, slices.Clone(fruit))
+	fruit := []model.AskQuestion{{Question: "Which fruit?", Options: []model.AskOption{{Label: "apple"}}}}
+	other := []model.AskQuestion{{Question: "Which fruit?", Options: []model.AskOption{{Label: "cherry"}}}}
+	got := undeferred([]model.HeadlessPending{{ID: "a", Questions: fruit}, {ID: "b", Questions: other}, {ID: "c", Questions: fruit}}, slices.Clone(fruit))
 	if len(got) != 1 || got[0].ID != "b" {
 		t.Errorf("%+v", got)
 	}
