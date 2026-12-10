@@ -1525,9 +1525,9 @@ describe('the repository a Desk\'s message is about', () => {
   });
 });
 
-describe('the topic a Desk\'s message goes under while its chat is filtered to one', () => {
+describe('the topic a Desk\'s message says was read while its chat is filtered to one', () => {
   const post = { kind: 'assistant' as const, text: '<!-- topic img (w-review): PR #1 is open -->\nIt waits for CI.', sidechain: false, ts: null };
-  const said = user('> Topic: img — PR #1 is open\n\n> Repository: /home/u/site\n\nand the docs?');
+  const said = user('> Reading: img — PR #1 is open\n\n> Repository: /home/u/site\n\nand the docs?');
   const send = async (text: string): Promise<void> => {
     await type(input(), text);
     await fire(() => $('#btn-send-enter').click());
@@ -1544,18 +1544,18 @@ describe('the topic a Desk\'s message goes under while its chat is filtered to o
     assert.deepEqual(posts('send'), [{ text: 'hi' }]);
   });
 
-  it('filtered: → # topic over the field, its line (with its summary) after the quote, before the repository, for each message', async () => {
+  it('filtered: reading #topic over the field, its line (with its summary) after the quote, before the repository, for each message', async () => {
     await fire(() => setTopic('pilot', 'img'));
-    assert.deepEqual([$('#composer-topic').dataset.topicOf, $('#composer-topic').textContent], ['img', '→ # img']);
+    assert.deepEqual([$('#composer-topic').dataset.topicOf, $('#composer-topic').textContent], ['img', 'reading #img']);
     await fire(() => { setQuote(key, quoteLine('you', 'It waits for CI.')); setRepo(key, '/home/u/site'); });
     await send('and the docs?');
     await send('thanks');
-    assert.deepEqual(posts('send'), [{ text: '> Replying to your message: It waits for CI.\n\n> Topic: img — PR #1 is open\n\n> Repository: /home/u/site\n\nand the docs?' },
-      { text: '> Topic: img — PR #1 is open\n\nthanks' }]);
+    assert.deepEqual(posts('send'), [{ text: '> Replying to your message: It waits for CI.\n\n> Reading: img — PR #1 is open\n\n> Repository: /home/u/site\n\nand the docs?' },
+      { text: '> Reading: img — PR #1 is open\n\nthanks' }]);
   });
 
   it('× sends the next one without it, then it is back, or once the filter changes; Show all takes it away', async () => {
-    const x = () => fire(() => $('#composer-topic [aria-label="Send this one without the topic"]').click());
+    const x = () => fire(() => $('#composer-topic [aria-label="Send this one without the reading hint"]').click());
     await fire(() => setTopic('pilot', 'img'));
     await x();
     assert.ok(container.querySelector('#composer-topic') === null);
@@ -1575,7 +1575,7 @@ describe('the topic a Desk\'s message goes under while its chat is filtered to o
     await x();
     await answer('POST /api/orchestrators/pilot/send', { ok: true });
     assert.ok(container.querySelector('#composer-topic') === null);
-    assert.deepEqual(posts('send'), [{ text: 'unrelated' }, { text: 'hi' }, { text: '> Topic: img — PR #1 is open\n\nslow' }]);
+    assert.deepEqual(posts('send'), [{ text: 'unrelated' }, { text: 'hi' }, { text: '> Reading: img — PR #1 is open\n\nslow' }]);
   });
 
   it('a topic that is no slug (a worker\'s tab title) is never sent; ■ gives a message back without its topic line', async () => {

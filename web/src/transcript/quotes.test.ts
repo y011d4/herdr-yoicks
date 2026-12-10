@@ -84,20 +84,21 @@ describe('repoLine / parseRepo', () => {
 
 describe('topicLine / parseTopic', () => {
   it.each([
-    ['names a topic and its summary on one line', 'PR #1\nis open', '> Topic: img — PR #1 is open'],
-    ['names a topic alone', '', '> Topic: img'],
+    ['says the topic read and its summary on one line', 'PR #1\nis open', '> Reading: img — PR #1 is open'],
+    ['says the topic read alone', '', '> Reading: img'],
   ])('%s', (_, summary, line) => assert.equal(topicLine('img', summary), line));
 
   it.each([
-    ['reads a topic line back by its slug', '> Topic: img — PR #1 is open\n\n> Repository: /srv/x\n\nok', { slug: 'img', body: '> Repository: /srv/x\n\nok' }],
-    ['reads a topic line alone back', '> Topic: img', { slug: 'img', body: '' }],
-    ['reads no topic of a bad slug', '> Topic: Bad Slug\n\nok', null],
-    ['reads no topic under words', 'ok\n\n> Topic: img', null],
-    ['reads no topic of a slug with a colon', '> Topic: img: x', null],
+    ['reads a topic line back by its slug', '> Reading: img — PR #1 is open\n\n> Repository: /srv/x\n\nok', { slug: 'img', body: '> Repository: /srv/x\n\nok' }],
+    ['reads a topic line alone back', '> Reading: img', { slug: 'img', body: '' }],
+    ["reads an older app's topic line back", '> Topic: img — PR #1 is open\n\nok', { slug: 'img', body: 'ok' }],
+    ['reads no topic of a bad slug', '> Reading: Bad Slug\n\nok', null],
+    ['reads no topic under words', 'ok\n\n> Reading: img', null],
+    ['reads no topic of a slug with a colon', '> Reading: img: x', null],
   ])('%s', (_, text, want) => assert.deepEqual(parseTopic(text), want));
 
   it('reads the line rules.md shows the orchestrator as the composer sends it', () => {
-    const line = /`(> Topic: [^`<]+)`/.exec(rules())![1];
+    const line = /`(> Reading: [^`<]+)`/.exec(rules())![1];
     assert.equal(line, topicLine('login-redirect', 'PR #12 を開いた、CI は緑'));
     assert.deepEqual(parseTopic(`${line}\n\nmerge it`), { slug: 'login-redirect', body: 'merge it' });
   });

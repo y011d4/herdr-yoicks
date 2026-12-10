@@ -199,7 +199,7 @@ const autoGrow = (t: HTMLTextAreaElement): void => {
 // While its question is open (`locked`) it takes nothing, its draft, quote and images as they are: what
 // is written about the question goes from the panel's own field (PromptPanel.tsx's Chat about this).
 // Nothing but a sent message empties the field: a quote is set beside the draft, and text handed over
-// from elsewhere goes after it (addToDraft). A message is its quote, its topic (topicLine), its repository
+// from elsewhere goes after it (addToDraft). A message is its quote, the topic read (topicLine), its repository
 // (repoLine), then its text. No suggestions while it works (`working`): the turn has no settled reply yet, and
 // the bar, gone a moment later as the transcript catches up, would drop the chat's ■ by its height as the thumb
 // reaches for it.
@@ -231,8 +231,9 @@ export function Composer({ paneId, desk, name, locked = false, working = false }
   }, [key]);
   const shownRepo = useRef(repo);
   shownRepo.current = repo;
-  // the topic its chat is filtered to (store.topic), a slug: what is sent goes under it, its line after the quote, but
-  // where × left it off (`skip`, until the next send or another filter)
+  // the topic its chat is filtered to (store.topic), a slug: what is sent says it was written reading it, its line after
+  // the quote (a hint for the Desk: its answer files the message), but where × left it off (`skip`, until the next send
+  // or another filter)
   const filtered = useSyncExternalStore(subscribe, () => (hl && store.topic?.desk === hl && isTopicSlug(store.topic.slug) ? store.topic.slug : ''));
   const [skip, setSkip] = useState('');
   useEffect(() => setSkip(''), [filtered]);
@@ -364,8 +365,8 @@ export function Composer({ paneId, desk, name, locked = false, working = false }
       )}
       {topic && (
         <Group id="composer-topic" data-topic-of={topic} gap={4} wrap="nowrap" pt={4} className="px-3 lg:px-(--wide-gutter)">
-          <Text span fz={12} c="dimmed" truncate>→ <span className="font-semibold"><span className="text-(--color-accent)" aria-hidden="true"># </span>{topic}</span></Text>
-          <CloseButton size={28} aria-label="Send this one without the topic" onClick={() => setSkip(topic)} />
+          <Text span fz={12} c="dimmed" truncate>{`reading #${topic}`}</Text>
+          <CloseButton size={28} aria-label="Send this one without the reading hint" onClick={() => setSkip(topic)} />
         </Group>
       )}
       {repo && (

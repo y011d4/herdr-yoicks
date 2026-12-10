@@ -63,15 +63,16 @@ export function parseRepo(text: string): { path: string; body: string } | null {
   return m ? { path: m[1], body: text.slice(m[0].length) } : null;
 }
 
-// The topic a Desk's message is about (sent while its chat was filtered to one: the composer's chip): one line after its
-// quote line (if any), before its repository's, which rules.md has the orchestrator answer under and topicItems files by.
-const TOPIC_RE = /^> Topic: ([a-z][a-z0-9_-]{0,47})(?: — .*)?(?:\n\n|\n?$)/;
+// The topic the user was reading as they wrote a Desk's message (sent while its chat was filtered to one: the composer's
+// chip): one line after its quote line (if any), before its repository's. A hint rules.md has the orchestrator weigh, never
+// the message's topic: topicItems files it by its answer. An older app's `> Topic:` line reads the same.
+const TOPIC_RE = /^> (?:Reading|Topic): ([a-z][a-z0-9_-]{0,47})(?: — .*)?(?:\n\n|\n?$)/;
 
 /** A topic a message can name: a slug, as a tag writes it (a worker's own topic is its name, which may be a tab's title). */
 export const isTopicSlug = (s: string): boolean => /^[a-z][a-z0-9_-]{0,47}$/.test(s);
 
-/** The line that names topic `slug`, with its latest summary. */
-export const topicLine = (slug: string, summary: string): string => `> Topic: ${slug}${summary ? ` — ${oneLine(summary)}` : ''}`;
+/** The line that says topic `slug` was being read, with its latest summary. */
+export const topicLine = (slug: string, summary: string): string => `> Reading: ${slug}${summary ? ` — ${oneLine(summary)}` : ''}`;
 
 /** The topic `text` (a message's words, after its quote) names first, and the words after it; or null. */
 export function parseTopic(text: string): { slug: string; body: string } | null {

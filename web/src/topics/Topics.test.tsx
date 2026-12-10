@@ -189,11 +189,13 @@ describe("a Desk's chat by topic", () => {
     });
   });
 
-  it('shows a message sent under the topic in it at once, before any answer, with its label', async () => {
+  it.each([['its line', '> Reading:'], ["an older app's line", '> Topic:']])('shows a message sent reading the topic at its end, pending, with its label, until its answer files it (%s)', async (_, head) => {
     await fire(() => setTopic('personal', 'img'));
-    await act(async () => log!.append([u('> Topic: img — PR #1 is open\n\nand the docs?')]));
-    assert.deepEqual(shown().slice(-3), ['one more thing', '(pending)', 'and the docs?'], 'in the topic, not pending (the one before still is)');
-    assert.equal($(chat, '.chat-user:last-child [data-sent-topic]')!.textContent, '# img');
+    await act(async () => log!.append([u(`${head} img — PR #1 is open\n\nand the docs?`)]));
+    assert.deepEqual(shown().slice(-4), ['one more thing', '(pending)', 'and the docs?', '(pending)'], 'not filed by the topic it was sent reading');
+    assert.equal($(chat, '[data-sent-topic]')!.textContent, 'reading #img');
+    await act(async () => log!.append([a('<!-- thread w-docs: and its docs -->\nOn it.')]));
+    assert.ok(!shown().includes('and the docs?'), 'answered in another topic: filed there');
   });
 });
 
