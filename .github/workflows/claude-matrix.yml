@@ -175,19 +175,24 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           for v in $(echo "$VERSIONS" | jq -r '.[]'); do
             d=results/claude-$v
-            jq -c . "$d/result.json" 2>/dev/null || jq -nc --arg v "$v" '{version: $v, ok: false, failed: ["no result"]}'
-            failed=$(jq -r '.failed | join(", ")' "$d/result.json" 2>/dev/null || echo "no result")
+            # its one result, whole, for this version; anything else (none, empty, two, another shape) is no result
+            r=$(jq -cse --arg v "$v" 'if length == 1 and (.[0] | type == "object" and .version == $v and (.ok | type) == "boolean"
+              and (.failed | type) == "array") then .[0] else empty end' "$d/result.json" 2>/dev/null) ||
+              r=$(jq -nc --arg v "$v" '{version: $v, ok: false, failed: ["no result"]}')
+            echo "$r"
             in=no
             printf '%s\n' "$listed" | grep -qxF "$v" && in=yes
-            echo "| $v | $in | $(cell "$d" headless) | $(cell "$d" tui) | ${failed:-} |" >> "$GITHUB_STEP_SUMMARY"
+            echo "| $v | $in | $(cell "$d" headless) | $(cell "$d" tui) | $(echo "$r" | jq -r '.failed | join(", ")') |" >> "$GITHUB_STEP_SUMMARY"
           done | jq -s . > results.json
           # versions <jq expression over $listed, $last, $passed, $want (what the list should hold) and $missing (no
-          # verdict: no result, its job failing before its checks, or a check that stopped before telling, `incomplete`)>:
-          # those versions, oldest first, space-separated
+          # verdict: no result, its job failing before its checks, or only `<surface>:incomplete`, checks that stopped
+          # before telling anything; after a failed item, `incomplete` only says the rest wasn't reached)>: those versions,
+          # oldest first, space-separated
           versions() {
             jq -r --arg listed "$listed" --argjson last "$LAST" "(\$listed | split(\"\n\")) as \$listed
               | map(select(.ok) | .version) as \$passed | (\$last - (\$last - \$passed)) as \$want
-              | map(select(.failed | any(. == \"no result\" or endswith(\":incomplete\"))) | .version) as \$missing | $1 | join(\" \")" results.json | tr ' ' '\n' | sort -V | paste -sd' ' -
+              | map(select(.failed | index(\"no result\") or (length > 0 and all(endswith(\":incomplete\")))) | .version) as \$missing
+              | $1 | join(\" \")" results.json | tr ' ' '\n' | sort -V | paste -sd' ' -
           }
           {
             echo
