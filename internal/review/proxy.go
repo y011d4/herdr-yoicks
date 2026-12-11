@@ -161,6 +161,7 @@ func (rv *Review) newProxy(target *url.URL) *httputil.ReverseProxy {
 		},
 		FlushInterval: -1, // its event stream as it comes
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
+			w.Header().Set("Content-Security-Policy", "sandbox") // the bridge's own answer (Serve took its CSP off for crit's)
 			http.Error(w, "this review has ended", http.StatusBadGateway)
 		},
 	}

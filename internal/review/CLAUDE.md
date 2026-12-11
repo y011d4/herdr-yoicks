@@ -53,7 +53,7 @@ A diff review in crit, over model, account, fsx and gitx, its own `Logf`: `revie
 answer under `/crit/` keeps its caller's headers (the app's `httpapi.Secure`: `nosniff`, `Referrer-Policy: no-referrer`),
 crit's too: the proxy drops crit's values of those the answer already has (`callerHeaders`, in the request's context:
 review can't import the transport); the CSP alone is the review's, `sandbox` on the bridge's own answers here (its head,
-refusals, the code's trade), taken off before the proxy, where crit's get theirs. Its `img-src` takes other sites' images from GitHub alone (`https://github.com`,
+refusals, the code's trade, the proxy's 502 once crit is gone), taken off before the proxy, where crit's get theirs. Its `img-src` takes other sites' images from GitHub alone (`https://github.com`,
 `https://*.githubusercontent.com`: both ends of a blob's `?raw=true` and an attachment's redirect): crit shows a Markdown
 file's, a comment's and the PR description's images as written (its `rules.image`, `rewriteImageSrcs`, the PR panel's
 `pr_body`: an `https?:` src passes as it is; crit 0.23.2), and any other site would see the reviewer's IP; GitHub sees

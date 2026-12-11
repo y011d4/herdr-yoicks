@@ -10,8 +10,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -729,6 +731,21 @@ func TestViewsDesk(t *testing.T) {
 	}
 	if !slices.Equal(desks, []string{"h1", "h1", "h2"}) {
 		t.Errorf("desks %v", desks)
+	}
+}
+
+// crit gone mid-request (its port closed): the proxy's own 502 runs no script either, as Serve took its CSP off
+func TestProxyErrorSandboxed(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, _ := url.Parse("http://" + ln.Addr().String())
+	ln.Close()
+	rec := httptest.NewRecorder()
+	(&Review{ID: "x"}).newProxy(target).ServeHTTP(rec, httptest.NewRequest("GET", "/crit/x/", nil))
+	if csp := rec.Header().Values("Content-Security-Policy"); rec.Code != http.StatusBadGateway || len(csp) != 1 || csp[0] != "sandbox" {
+		t.Errorf("crit gone: %d, CSP %q", rec.Code, csp)
 	}
 }
 
