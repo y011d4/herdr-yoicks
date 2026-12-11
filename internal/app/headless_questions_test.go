@@ -265,6 +265,36 @@ func TestHeadlessQuestionNotReachingTheDesk(t *testing.T) {
 	}
 }
 
+// An interrupt (the warning's ■, the composer's) ends the questions on their way: the warning of one
+// goes, and one interrupted before its check holds no message and is never warned of.
+func TestHeadlessInterruptEndsAQuestionNotReachingTheDesk(t *testing.T) {
+	b := runningHeadless(t)
+	h := b.srv.headless[b.name]
+	onItsWay := func() bool {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return len(h.asks) == 1
+	}
+	b.send(t, "asknoroute")
+	waitUntil(t, 5*time.Second, "the question in the stream", onItsWay)
+	b.pass(t, "the question check", askReachWait)
+	if v := b.view(t); !hasWarning(v, "question_route") {
+		t.Fatalf("no warning: %+v", v.Headless.Warnings)
+	}
+	b.ok(t, "interrupt", "")
+	if v := b.view(t); hasWarning(v, "question_route") {
+		t.Errorf("the warning stayed after the interrupt: %+v", v.Headless.Warnings)
+	}
+	b.send(t, "asknoroute")
+	waitUntil(t, 5*time.Second, "the question in the stream", onItsWay)
+	b.ok(t, "interrupt", "")
+	b.send(t, "hello") // not held by it (409 question_pending)
+	b.clock.Advance(askReachWait) // its check
+	if v := b.view(t); hasWarning(v, "question_route") {
+		t.Errorf("warned of a question interrupted before its check: %+v", v.Headless.Warnings)
+	}
+}
+
 // A question from a child replaced since (a call admitted before a restart that reaches
 // approve after it) is denied, and the current child's pending question stays as it was.
 func TestHeadlessQuestionFromAReplacedChild(t *testing.T) {
