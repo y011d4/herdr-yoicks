@@ -459,6 +459,9 @@ func (r *headlessRunner) Interrupt() (*model.SentMessage, error) {
 	if err == nil {
 		r.acks[id] = acked
 		r.denyPending("interrupted") // an approve call ends with its cancellation; a stdio request with this
+		// its questions on their way never come either: none is warned of, nor holds a message, and the warning goes
+		clear(r.asks)
+		r.warnings = slices.DeleteFunc(r.warnings, func(w model.HeadlessWarning) bool { return w.Kind == "question_route" })
 		back, c.sent = c.sent, nil
 		for _, o := range r.outbox {
 			o.given = o.given || back != nil && o.sent == back // in the composer again: not undelivered, whatever comes of it

@@ -21,7 +21,8 @@ The detail of a domain's routes is in its package's CLAUDE.md: the question rout
   questions in `headless_questions.go`, its workers' wake-ups in `headless_wakeups.go`, each part's rules pure beside it:
   `outboxStep`, `outboxEnd`, `asking`, `undeferred`, `wakeHold`, `watchStep`): one `headlessRunner` per
   such entry (start with the billing checks and the orphan scan; send, also mid-turn; interrupt as a
-  `control_request`, no answer in 2 s → kill + `--resume`; it answers with the user's last message, `restore`, once, when no turn has
+  `control_request` (it ends the pending question and those on their way, their `question_route` warning with them),
+  no answer in 2 s → kill + `--resume`; it answers with the user's last message, `restore`, once, when no turn has
   ended since it was sent (`hlChild.sent`: set by `Send`, dropped when a turn or a local command ends; so nothing for a wake-up's turn the user wrote nothing into; one written mid-turn that
   Claude Code runs as the next turn isn't given back once the turn it was written in has ended); the user's messages (`writeTo` with a
   `SentMessage`: a send, a deferred answer) are written with a uuid and kept in its `outbox` (state `headless.outbox`) from the
