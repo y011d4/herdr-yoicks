@@ -7,6 +7,7 @@ import { clearToasts, getToasts } from '../shared/notify.ts';
 import { setAppState, store } from '../shared/store.ts';
 import type { AppState, WsMessage } from '../types.ts';
 import { orchestratorOfPane } from '../app/routes.ts';
+import { quoteLine } from '../transcript/quotes.ts';
 import { WIDE_QUERY } from '../theme.ts';
 import { AgentDrawer } from '../app/AgentDrawer.tsx';
 import type { Sheet } from '../app/shell.ts';
@@ -37,6 +38,7 @@ async function answer(match: string, body: unknown, status = 200, nth = 0): Prom
   await act(async () => { r.answer(status, body); await flush(); });
 }
 const posts = (paneId: string) => reqs.filter((q) => q.method === 'POST' && q.url === `/api/panes/${paneId}/input`).map((q) => q.body);
+const deskPosts = () => reqs.filter((q) => q.method === 'POST' && q.url === '/api/orchestrators/personal/send').map((q) => q.body);
 const BOOM = { error: { code: 'x', message: 'boom' } };
 const P2_INPUT = 'POST /api/panes/p2/input';
 
@@ -134,6 +136,29 @@ describe('composer', () => {
       await send('ls');
       assert.equal(await key({ repeat: true }), false);
       assert.equal(posts('p2').length, 1);
+    });
+
+    it('a second Enter or Send while the send is on its way sends nothing more', async () => {
+      await send('ls');
+      assert.equal(await key({}), false, 'no newline either');
+      await fire(() => $('#btn-send-enter').click());
+      assert.equal(posts('p2').length, 1);
+      await answer(P2_INPUT, { ok: true });
+      assert.equal(ta().value, '');
+    });
+
+    it('a message sent, another, then the first again while both are on their way: the first goes once', async () => {
+      await send('one');
+      await send('two');
+      await send('one');
+      assert.deepEqual(posts('p2').map((b) => b.text), ['one', 'two']);
+    });
+
+    it('a failed send can be sent again', async () => {
+      await send('ls');
+      await answer(P2_INPUT, BOOM, 500);
+      await key({});
+      assert.equal(posts('p2').length, 2);
     });
 
     it('sends nothing empty', async () => {
@@ -250,6 +275,50 @@ describe('composer', () => {
   it("a pane's composer has no + for images (a headless Desk's only)", async () => {
     await show('p1');
     assert.ok(container.querySelector('#btn-attach') === null);
+  });
+
+  it("a Desk's reply goes once, an IME's confirming Enter and two more before the bridge answers", async () => {
+    setQuote(draftKey('', 'personal'), quoteLine('you', 'done'));
+    await showDesk();
+    await type('何をすればいい？');
+    await key({ isComposing: true });
+    await key({});
+    await key({});
+    await fire(() => $('#btn-send-enter').click());
+    assert.deepEqual(deskPosts(), [{ text: '> Replying to your message: done\n\n何をすればいい？' }]);
+  });
+
+  it("a Desk's message on its way goes once, though an earlier one's success took its quote away", async () => {
+    setQuote(draftKey('', 'personal'), quoteLine('you', 'done'));
+    await showDesk();
+    await send('one');
+    await send('two');
+    await answer('POST /api/orchestrators/personal/send', { ok: true }); // one went, and its quote with it
+    await key({});
+    assert.deepEqual(deskPosts().map((b) => b.text), ['> Replying to your message: done\n\none', '> Replying to your message: done\n\ntwo']);
+  });
+
+  it("a Desk's Add to to-do line ■ gave back, sent alone, goes once however often Enter is pressed", async () => {
+    setQuote(draftKey('', 'personal'), '> Add to to-do: buy milk');
+    await showDesk();
+    await key({});
+    await key({});
+    assert.equal(deskPosts().length, 1);
+  });
+
+  it("a Desk's Add to to-do line ■ gave back goes once, a second Enter landing as the first went, before React draws", async () => {
+    setQuote(draftKey('', 'personal'), '> Add to to-do: buy milk');
+    await showDesk();
+    await key({});
+    const first = reqs.find((q) => q.url === '/api/orchestrators/personal/send')!;
+    first.answered = true;
+    await act(async () => {
+      first.answer(200, { ok: true });
+      await flush();
+      ta().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await flush();
+    });
+    assert.equal(deskPosts().length, 1);
   });
 
   it("a Desk's failed send keeps its text in the Desk's composer", async () => {

@@ -30,6 +30,11 @@ const composers = new Map<string, { quote: () => string; repo: () => string; add
 // The text of each draft key's send in flight (the latest): a composer reopened meanwhile doesn't show
 // it, so it isn't sent twice. Storage keeps it until the send succeeds: a reload mid-send can't lose it.
 const sendingDrafts = new Map<string, string>();
+// Each send on its way, by its draft key and its words: the same words again meanwhile (a second Enter or Send: an IME's
+// confirming Enter and its sending one, pressed fast, as they stay in the field until they went) are that send, never a
+// second. Not by what goes with them, which changes under it (an earlier send's success takes their quote away, the
+// transcript a topic's summary). One with images holds every send of its composer itself (sendingImages).
+const onTheWay = new Set<string>();
 
 /** `text`, written elsewhere and not sent (about a question that then went: PromptPanel.tsx's Chat about this), goes after
  *  the draft under `key`, never in its place; the composer on screen shows it, and with `focus` takes the typing on. */
@@ -215,6 +220,7 @@ export function Composer({ paneId, desk, name, locked = false, working = false }
     // a Reply or an Ask: to type at once (in the tap, so a phone's keyboard opens)
     return onQuote((k, line) => {
       if (k !== key) return;
+      shownQuote.current = line; // at once: a send reads it before the next render (taken away by one that just went)
       setShownQuote(line);
       if (line) input.current?.focus();
     });
@@ -279,11 +285,17 @@ export function Composer({ paneId, desk, name, locked = false, working = false }
     const t = input.current!;
     const text = t.value;
     const sent = shown.current;
-    if ((!text && !sent.length && q?.of !== 'add') || sendingImages.current || preparing || locked) return; // an Add to to-do ■ gave back: its line alone
-    sendingImages.current = sent.length > 0; // an upload takes a while: a second tap mustn't send them twice
-    const line = q?.line ?? ''; // its quote, first, then its topic and its repository
+    const live = shownQuote.current ? parseQuote(shownQuote.current) : null; // not the render's q: a send that just went took it away
+    if ((!text && !sent.length && live?.of !== 'add') || sendingImages.current || preparing || locked) return; // an Add to to-do ■ gave back: its line alone
+    const line = live?.line ?? ''; // its quote, first, then its topic and its repository
     const was = skip;
     const full = [line, topicText(), repo ? repoLine(repo) : '', text].filter(Boolean).join('\n\n');
+    // ponytail: the same words with a quote, repository or topic changed by hand mid-send count as that send (dropped);
+    // a revision count per draft, bumped by a hand's change only, if that ever matters
+    const id = sent.length ? '' : `${key}\n${text}`;
+    if (onTheWay.has(id)) return;
+    if (id) onTheWay.add(id);
+    sendingImages.current = sent.length > 0; // an upload takes a while: a second tap mustn't send them twice
     // clear:true wipes the pane's composer first so this message submits on its own — never
     // merged with a half-typed draft the user left in the pane that yoicks can't see. Scope it
     // to Claude Code panes: Ctrl+U safely clears Claude's input box, but to another app it's a
@@ -299,7 +311,8 @@ export function Composer({ paneId, desk, name, locked = false, working = false }
       if (sent.length) setShown(shown.current.filter((i) => !sent.includes(i))); // and images added mid-send
       sentSkip(was);
     } finally {
-      sendingImages.current = false;
+      if (sent.length) sendingImages.current = false; // its own: a send without images finishing first leaves it
+      onTheWay.delete(id);
     }
   };
 

@@ -42,7 +42,10 @@ React parts around them (`Pane.tsx`, `ChatLog.tsx`, `ChatItem.tsx`, `Composer.ts
   would fight the value the code sets: `autoGrow` sizes it) has no `value` prop, so a state
   push never resets what is being typed, an IME composition included. Enter sends only on a PC
   (Shift+Enter: a newline), never the Enter that confirms an IME conversion (`isComposing`, or
-  keyCode 229), and once per held key (`composer-keys.ts`); on a touch device only Send sends.
+  keyCode 229), and once per held key (`composer-keys.ts`); on a touch device only Send sends. A text stays in the field
+  until its send went: an Enter or Send meanwhile with the same words under the same draft key is that send, and goes
+  nowhere (`onTheWay`; not by its quote or topic, which an earlier send's success or the transcript changes under it); one
+  with images holds every send of its composer until it went.
 - `terminal.ts`: double-tap detection requires two *stationary* taps (movement > 10px within
   a touch disqualifies it) — fast swipe flicks must not trigger it.
 - WS pushes are deduped server-side against the last serialized state;

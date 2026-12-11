@@ -285,6 +285,18 @@ describe("a headless orchestrator's Desk", () => {
     assert.deepEqual(getToasts().map((t) => t.body), ['No running agent is named w-gone.'], 'every name known');
   });
 
+  it('a caption sent, then sent again with an image picked meanwhile, is a second message', async () => {
+    await desk(withPilot(idle));
+    await fire(() => { input().value = 'see this'; });
+    await fire(() => $('#btn-send-enter').click());
+    await pick('a.png');
+    await fire(() => $('#btn-send-enter').click());
+    assert.deepEqual(posts('send'), [{ text: 'see this' }, { text: 'see this', images: [{ mediaType: 'image/jpeg', data: 'a.png' }] }]);
+    await answer('/send', { ok: true }); // the caption went first: the images are still on their way
+    await fire(() => $('#btn-send-enter').click());
+    assert.equal(posts('send').length, 2);
+  });
+
   it('sends nothing while an image is still being scaled', async () => {
     await desk(withPilot(idle));
     let release = () => {};
