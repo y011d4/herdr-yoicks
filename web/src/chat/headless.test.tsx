@@ -143,6 +143,11 @@ beforeEach(() => {
 });
 afterEach(async () => {
   closeDeskDrawer(); // its registry outlives a test
+  // a send left in flight would stay on its way in Composer.tsx (sendingDrafts, onTheWay), which outlive the test
+  await act(async () => {
+    for (const q of reqs) if (!q.answered && q.method === 'POST' && q.url.endsWith('/send')) { q.answered = true; q.answer(200, { ok: true }); }
+    await flush();
+  });
   await unmount();
   vi.unstubAllGlobals();
 });
