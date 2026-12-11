@@ -58,7 +58,13 @@ func fake(t *testing.T, tune func(*Reviews)) (c *Reviews, srv, dir string) {
 	if tune != nil {
 		tune(c)
 	}
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { c.Serve(w, r, r.URL.EscapedPath()) }))
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// the caller's headers, as the app's httpapi.Secure sets them (a review has its own CSP)
+		w.Header().Set("Content-Security-Policy", "the app's")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		c.Serve(w, r, r.URL.EscapedPath())
+	}))
 	t.Cleanup(s.Close)
 	t.Cleanup(func() { c.StopAll()() })
 	return c, s.URL, dir
@@ -237,7 +243,10 @@ func TestReview(t *testing.T) {
 		return "'sha256-" + base64.StdEncoding.EncodeToString(x[:]) + "'"
 	}
 	script := func(s string) string { return sum(strings.TrimSuffix(strings.TrimPrefix(s, "<script>"), "</script>")) }
-	csp := h.Get("Content-Security-Policy")
+	csp := strings.Join(h.Values("Content-Security-Policy"), " / ")
+	if n := len(h.Values("Content-Security-Policy")); n != 1 { // the caller's is taken off
+		t.Errorf("the page has %d CSPs: %q", n, csp)
+	}
 	for _, want := range []string{"script-src 'self' 'wasm-unsafe-eval' " + script(critShim) + " " + script(critHeadBar) + " " + sum("var boot = 1;") + ";",
 		"object-src 'none'", "base-uri 'none'", "frame-ancestors 'self'"} {
 		if !strings.Contains(csp, want) {
@@ -287,13 +296,15 @@ func TestReview(t *testing.T) {
 		"files/x.es":      {"text/plain; charset=utf-8", "sandbox"},
 	} {
 		_, _, h := get(t, "GET", srv+path+p, ck)
-		if got := [2]string{h.Get("Content-Type"), h.Get("Content-Security-Policy")}; got != want || h.Get("X-Content-Type-Options") != "nosniff" ||
-			h.Get("Referrer-Policy") != "no-referrer" {
-			t.Errorf("%s: %q (nosniff %q, Referrer-Policy %q), want %q", p, got, h.Get("X-Content-Type-Options"), h.Get("Referrer-Policy"), want)
+		one := func(k string) string { return strings.Join(h.Values(k), " / ") }
+		if got := [2]string{h.Get("Content-Type"), one("Content-Security-Policy")}; got != want || one("X-Content-Type-Options") != "nosniff" ||
+			one("Referrer-Policy") != "no-referrer" {
+			t.Errorf("%s: %q (nosniff %q, Referrer-Policy %q), want %q", p, got, one("X-Content-Type-Options"), one("Referrer-Policy"), want)
 		}
 	}
 	// an agent's own checkout: no commit for the page's bar (it shows the working tree)
-	if code, out, h := get(t, "GET", srv+path+".yoicks/head", ck); code != 200 || out != `{"ok":true,"shown":"","latest":""}` || h.Get("Content-Type") != "application/json" {
+	if code, out, h := get(t, "GET", srv+path+".yoicks/head", ck); code != 200 || out != `{"ok":true,"shown":"","latest":""}` || h.Get("Content-Type") != "application/json" ||
+		strings.Join(h.Values("Content-Security-Policy"), " / ") != "sandbox" {
 		t.Errorf("its head: %d %s", code, out)
 	}
 	code, out, _ := get(t, "GET", srv+path+"api/echo?x=1", ck)

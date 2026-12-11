@@ -50,13 +50,15 @@ A diff review in crit, over model, account, fsx and gitx, its own `Logf`: `revie
   CSP where only crit's own scripts run (`'self'`, and its page's inline scripts and the shim by hash: no other inline
   script, handler or `javascript:` url); what crit serves of a repository (`/files/`, `/api/`) is never a script type
   (one naming a script, javascript, ecmascript…, or none: text/plain, nosniff), and any other response opened as a page is `sandbox`ed. Every
-answer under `/crit/` (crit's and the bridge's own: `Serve` sets them, the proxy drops crit's) has `nosniff` and
-`Referrer-Policy: no-referrer`. Its `img-src` takes other sites' images from GitHub alone (`https://github.com`,
+answer under `/crit/` keeps its caller's headers (the app's `httpapi.Secure`: `nosniff`, `Referrer-Policy: no-referrer`),
+crit's too: the proxy drops crit's values of those the answer already has (`callerHeaders`, in the request's context:
+review can't import the transport); the CSP alone is the review's, `sandbox` on the bridge's own answers here (its head,
+refusals, the code's trade), taken off before the proxy, where crit's get theirs. Its `img-src` takes other sites' images from GitHub alone (`https://github.com`,
 `https://*.githubusercontent.com`: both ends of a blob's `?raw=true` and an attachment's redirect): crit shows a Markdown
 file's, a comment's and the PR description's images as written (its `rules.image`, `rewriteImageSrcs`, the PR panel's
 `pr_body`: an `https?:` src passes as it is; crit 0.23.2), and any other site would see the reviewer's IP; GitHub sees
-it, not the page's address. `/crit/` gets none of the app's own headers
-(internal/app's `ServeHTTP`): the proxy adds crit's to the answer's, and two CSPs both apply. Its event stream has no read
+it, not the page's address. The app's CSP is taken off, not
+kept beside: the proxy adds crit's headers to the answer's, and two CSPs both apply. Its event stream has no read
   deadline (ServeHTTP's 5 min would cut it); the refused routes are matched on the decoded, cleaned path. A start
   waits for crit's `/api/session` (a PR's fetch) and fails with crit's last line if crit ends meanwhile. It goes in
   rounds, as crit's own agent loop (its `/crit` skill; checked live on crit 0.23.2): a round's `crit` client ends at Finish

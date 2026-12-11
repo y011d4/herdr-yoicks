@@ -20,11 +20,6 @@ import (
 // requestTimeout is the time a whole request has to arrive.
 const requestTimeout = 5 * time.Minute
 
-// appPolicy is the web UI's CSP: only its own files run as script (index.html has no inline one; the service worker and
-// the lazy chunks are its files), no plugin, no <base>, and no other page frames it. Styles, images, the WS and the
-// manifest are left open: Mantine writes inline styles, a pasted image shows as a blob:.
-const appPolicy = "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
-
 // route is one of the API's: its method ("" any) and its path, either exact or a pattern whose groups, still
 // percent-encoded, are m[1:] (an id segment is any non-slash text: pane ids contain ':').
 type route struct {
@@ -64,13 +59,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// the path as sent, still percent-encoded (WHATWG URL's pathname): pane ids are
 	// matched as one segment, then decoded
 	pathname := r.URL.EscapedPath()
-	h := w.Header()
-	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Referrer-Policy", "no-referrer") // nor the connect link's ?token= nor the tailnet's name to another site
-	// a review's page has its own (internal/review): the proxy adds crit's headers to these, and two CSPs both apply
-	if !strings.HasPrefix(pathname, "/crit/") {
-		h.Set("Content-Security-Policy", appPolicy)
-	}
+	httpapi.Secure(w.Header()) // every answer, before anything answers (a review's sets its own CSP over it)
 	if httpapi.IsUpgrade(r) {
 		s.serveUpgrade(w, r, pathname)
 		return

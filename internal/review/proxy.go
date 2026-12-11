@@ -2,6 +2,7 @@ package review
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
@@ -19,6 +20,10 @@ import (
 )
 
 const critCookie = "yoicks_crit"
+
+// callerHeaders keys, in a proxied request's context, the headers its answer already has from Serve's caller (the
+// app's httpapi.Secure; review can't import the transport): crit's values of those are dropped.
+type callerHeaders struct{}
 
 // how long a tab has to trade its code for the cookie
 var critCodeTTL = 2 * time.Minute
@@ -115,9 +120,11 @@ func (rv *Review) newProxy(target *url.URL) *httputil.ReverseProxy {
 			}
 		},
 		ModifyResponse: func(resp *http.Response) error {
-			// Serve's stand (the proxy adds these to its): crit's own would be a second value
-			resp.Header.Del("X-Content-Type-Options")
-			resp.Header.Del("Referrer-Policy")
+			// the caller's stand (the proxy adds crit's to them): crit's own would be a second value
+			callers, _ := resp.Request.Context().Value(callerHeaders{}).(http.Header)
+			for k := range callers {
+				resp.Header.Del(k)
+			}
 			typ := resp.Header.Get("Content-Type")
 			// any of the types a browser runs as a script (javascript, ecmascript, jscript, livescript…)
 			script := func() bool { return strings.Contains(strings.ToLower(typ), "script") }
@@ -160,12 +167,11 @@ func (rv *Review) newProxy(target *url.URL) *httputil.ReverseProxy {
 }
 
 // Serve serves /crit/<id>/… (pathname, as escaped): the review's page, to its cookie. A tab's first request,
-// /crit/<id>/?code=…, trades the POST's one-time code for that cookie, and goes on to the page without it.
+// /crit/<id>/?code=…, trades the POST's one-time code for that cookie, and goes on to the page without it. The caller's
+// headers (the app's httpapi.Secure: nosniff, no referrer, so GitHub, where a PR's images come from, isn't told the
+// page's address) stand on every answer, crit's too; only the CSP is the review's own.
 func (c *Reviews) Serve(w http.ResponseWriter, r *http.Request, pathname string) {
-	// every answer here, crit's and the bridge's: GitHub, where a PR's images come from, isn't told the page's address
-	// (nor the code's)
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Content-Security-Policy", "sandbox") // the bridge's own answers here: no script
 	id, rest, _ := strings.Cut(strings.TrimPrefix(pathname, "/crit/"), "/")
 	c.mu.Lock()
 	rv := c.byID[id]
@@ -223,5 +229,6 @@ func (c *Reviews) Serve(w http.ResponseWriter, r *http.Request, pathname string)
 		rv.last.Store(model.NowMs())
 		rv.busy.Add(-1)
 	}()
-	rv.proxy.ServeHTTP(w, r)
+	w.Header().Del("Content-Security-Policy") // crit's answers get theirs (newProxy's ModifyResponse)
+	rv.proxy.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callerHeaders{}, w.Header().Clone())))
 }
