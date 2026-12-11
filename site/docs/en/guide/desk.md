@@ -35,7 +35,9 @@ the composer, to fix and send again); the bubble keeps one width, so ■ stays i
   Its bubble shows that message on top, as a reply's does.
   On a phone a long press selects words as anywhere else, to copy a part of a message (a mouse's selection too): a
   selection within one message is copied as Markdown, a part of a bold word, a link or a list item with its marks (a
-  rich paste still gets it as shown); one inside a code block is its text as it is, and one across messages as shown.
+  rich paste still gets it as shown), but not an item it only touches at an edge (the next item's start, where a triple
+  click ends, or the last one's end, where a drag from past a line's end starts); one inside a code block is its text as
+  it is, and one across messages as shown.
 - On a Desk, the folder button beside **+** says which repository your next message is about: **Any** (the
   orchestrator chooses, as without it), one of the Desk's own list (its **Repositories** in Settings → **Desks**), or
   one its agents are working in now (each shown by its name and its path from `~`, a long path cut in the middle; all
