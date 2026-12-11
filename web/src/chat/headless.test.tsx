@@ -143,6 +143,11 @@ beforeEach(() => {
 });
 afterEach(async () => {
   closeDeskDrawer(); // its registry outlives a test
+  // a send left in flight would stay on its way in Composer.tsx (sendingDrafts, onTheWay), which outlive the test
+  await act(async () => {
+    for (const q of reqs) if (!q.answered && q.method === 'POST' && q.url.endsWith('/send')) { q.answered = true; q.answer(200, { ok: true }); }
+    await flush();
+  });
   await unmount();
   vi.unstubAllGlobals();
 });
@@ -283,6 +288,18 @@ describe("a headless orchestrator's Desk", () => {
     await fire(() => setAppState(named));
     await fire(() => openAgentNamed('w-gone'));
     assert.deepEqual(getToasts().map((t) => t.body), ['No running agent is named w-gone.'], 'every name known');
+  });
+
+  it('a caption sent, then sent again with an image picked meanwhile, is a second message', async () => {
+    await desk(withPilot(idle));
+    await fire(() => { input().value = 'see this'; });
+    await fire(() => $('#btn-send-enter').click());
+    await pick('a.png');
+    await fire(() => $('#btn-send-enter').click());
+    assert.deepEqual(posts('send'), [{ text: 'see this' }, { text: 'see this', images: [{ mediaType: 'image/jpeg', data: 'a.png' }] }]);
+    await answer('/send', { ok: true }); // the caption went first: the images are still on their way
+    await fire(() => $('#btn-send-enter').click());
+    assert.equal(posts('send').length, 2);
   });
 
   it('sends nothing while an image is still being scaled', async () => {
