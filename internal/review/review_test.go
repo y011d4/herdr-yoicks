@@ -8,10 +8,12 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -58,7 +60,13 @@ func fake(t *testing.T, tune func(*Reviews)) (c *Reviews, srv, dir string) {
 	if tune != nil {
 		tune(c)
 	}
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { c.Serve(w, r, r.URL.EscapedPath()) }))
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// the caller's headers, as the app's httpapi.Secure sets them (a review has its own CSP)
+		w.Header().Set("Content-Security-Policy", "the app's")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		c.Serve(w, r, r.URL.EscapedPath())
+	}))
 	t.Cleanup(s.Close)
 	t.Cleanup(func() { c.StopAll()() })
 	return c, s.URL, dir
@@ -227,18 +235,60 @@ func TestReview(t *testing.T) {
 	if code != 200 || !strings.Contains(page, "<head>"+critShim+critHeadBar+"<title>") {
 		t.Errorf("the page: %d %s", code, page)
 	}
+	// an image it shows from another site (a PR's markdown) isn't told the page's address
+	if got := h.Values("Referrer-Policy"); len(got) != 1 || got[0] != "no-referrer" {
+		t.Errorf("the page's Referrer-Policy: %q", got)
+	}
 	// its policy: only crit's own scripts run (its files; its inline ones and the shim, by hash)
 	sum := func(s string) string {
 		x := sha256.Sum256([]byte(s))
 		return "'sha256-" + base64.StdEncoding.EncodeToString(x[:]) + "'"
 	}
 	script := func(s string) string { return sum(strings.TrimSuffix(strings.TrimPrefix(s, "<script>"), "</script>")) }
-	csp := h.Get("Content-Security-Policy")
+	csp := strings.Join(h.Values("Content-Security-Policy"), " / ")
+	if n := len(h.Values("Content-Security-Policy")); n != 1 { // the caller's is taken off
+		t.Errorf("the page has %d CSPs: %q", n, csp)
+	}
 	for _, want := range []string{"script-src 'self' 'wasm-unsafe-eval' " + script(critShim) + " " + script(critHeadBar) + " " + sum("var boot = 1;") + ";",
 		"object-src 'none'", "base-uri 'none'", "frame-ancestors 'self'"} {
 		if !strings.Contains(csp, want) {
 			t.Errorf("the page's policy %q lacks %q", csp, want)
 		}
+	}
+	// its images: crit's own, and GitHub's (both ends of its redirects: a blob's ?raw=true, an attachment), no other site's
+	var img []string
+	n := 0
+	for _, d := range strings.Split(csp, ";") {
+		if f := strings.Fields(d); len(f) > 0 && strings.EqualFold(f[0], "img-src") {
+			img, n = f[1:], n+1
+		}
+	}
+	if n != 1 { // a browser takes the first and ignores the rest
+		t.Errorf("the page's policy has %d img-src, want one: %q", n, csp)
+	}
+	shows := func(u string) bool { // CSP's matching of an https URL against img's scheme and host sources
+		host, _, _ := strings.Cut(strings.TrimPrefix(u, "https://"), "/")
+		return slices.ContainsFunc(img, func(s string) bool {
+			h, ok := strings.CutPrefix(s, "https://")
+			return s == "https:" || ok && (h == host || strings.HasPrefix(h, "*.") && strings.HasSuffix(host, h[1:]))
+		})
+	}
+	for u, want := range map[string]bool{
+		"https://github.com/o/r/blob/0123abc/shot.png?raw=true":           true,
+		"https://raw.githubusercontent.com/o/r/0123abc/shot.png":          true,
+		"https://github.com/user-attachments/assets/0123":                 true,
+		"https://private-user-images.githubusercontent.com/1/2.png?jwt=x": true,
+		"https://img.shields.io/badge/x-y-green.svg":                      false,
+		"https://example.com/pixel.gif":                                   false,
+		"https://githubusercontent.com.example.com/x.png":                 false,
+	} {
+		if shows(u) != want {
+			t.Errorf("img-src %q shows %s: %v, want %v", img, u, !want, want)
+		}
+	}
+	// and nothing else (a *, another scheme): crit's own ('self', data:, blob:) and GitHub's, in any order
+	if got := slices.Sorted(slices.Values(img)); !slices.Equal(got, []string{"'self'", "blob:", "data:", "https://*.githubusercontent.com", "https://github.com"}) {
+		t.Errorf("img-src %q, want crit's own and GitHub's alone", img)
 	}
 	// crit's own script stays one; a repository's file is never a script here, and opened as a page runs none
 	for p, want := range map[string][2]string{
@@ -248,12 +298,15 @@ func TestReview(t *testing.T) {
 		"files/x.es":      {"text/plain; charset=utf-8", "sandbox"},
 	} {
 		_, _, h := get(t, "GET", srv+path+p, ck)
-		if got := [2]string{h.Get("Content-Type"), h.Get("Content-Security-Policy")}; got != want || h.Get("X-Content-Type-Options") != "nosniff" {
-			t.Errorf("%s: %q (nosniff %q), want %q", p, got, h.Get("X-Content-Type-Options"), want)
+		one := func(k string) string { return strings.Join(h.Values(k), " / ") }
+		if got := [2]string{h.Get("Content-Type"), one("Content-Security-Policy")}; got != want || one("X-Content-Type-Options") != "nosniff" ||
+			one("Referrer-Policy") != "no-referrer" {
+			t.Errorf("%s: %q (nosniff %q, Referrer-Policy %q), want %q", p, got, one("X-Content-Type-Options"), one("Referrer-Policy"), want)
 		}
 	}
 	// an agent's own checkout: no commit for the page's bar (it shows the working tree)
-	if code, out, h := get(t, "GET", srv+path+".yoicks/head", ck); code != 200 || out != `{"ok":true,"shown":"","latest":""}` || h.Get("Content-Type") != "application/json" {
+	if code, out, h := get(t, "GET", srv+path+".yoicks/head", ck); code != 200 || out != `{"ok":true,"shown":"","latest":""}` || h.Get("Content-Type") != "application/json" ||
+		strings.Join(h.Values("Content-Security-Policy"), " / ") != "sandbox" {
 		t.Errorf("its head: %d %s", code, out)
 	}
 	code, out, _ := get(t, "GET", srv+path+"api/echo?x=1", ck)
@@ -679,6 +732,25 @@ func TestViewsDesk(t *testing.T) {
 	if !slices.Equal(desks, []string{"h1", "h1", "h2"}) {
 		t.Errorf("desks %v", desks)
 	}
+}
+
+// crit gone mid-request (no answer from its port): the proxy's own 502 runs no script either, as Serve took its CSP off
+func TestProxyErrorSandboxed(t *testing.T) {
+	p := (&Review{ID: "x"}).newProxy(&url.URL{Scheme: "http", Host: "127.0.0.1:1"})
+	p.Transport = gone{}
+	rec := httptest.NewRecorder()
+	p.ServeHTTP(rec, httptest.NewRequest("GET", "/crit/x/", nil))
+	res := rec.Result() // the head as it went out
+	if csp := res.Header.Values("Content-Security-Policy"); res.StatusCode != http.StatusBadGateway || len(csp) != 1 || csp[0] != "sandbox" {
+		t.Errorf("crit gone: %d, CSP %q", res.StatusCode, csp)
+	}
+}
+
+// gone is a transport to a crit that no longer answers.
+type gone struct{}
+
+func (gone) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New("connection refused")
 }
 
 func TestStartLine(t *testing.T) {

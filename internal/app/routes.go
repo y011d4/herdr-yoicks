@@ -59,6 +59,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// the path as sent, still percent-encoded (WHATWG URL's pathname): pane ids are
 	// matched as one segment, then decoded
 	pathname := r.URL.EscapedPath()
+	httpapi.Secure(w.Header()) // every answer, before anything answers (a review's sets its own CSP over it)
 	if httpapi.IsUpgrade(r) {
 		s.serveUpgrade(w, r, pathname)
 		return

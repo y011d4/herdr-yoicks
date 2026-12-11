@@ -42,7 +42,7 @@ first, and keep it true in the same PR. `testdata/README.md` has the recordings.
 | `review` | a diff review in crit: rounds, the proxied page, review worktrees |
 | `worker` | the agents in panes: lifecycle, task delivery, the account-confined commands, overview, purposes |
 | `notify` | a status change told: WS `agent_status`, optional ntfy |
-| `httpapi` | the bearer token, JSON answers and errors, the static files |
+| `httpapi` | the bearer token, JSON answers and errors, the static files, the security headers (`Security`, `Secure`) |
 | `cli` | the subcommands (`cmd/yoicks` is its main) |
 | `app` | the server: the route table, WS, the minute's tick, the headless orchestrators; one package, split by file |
 
@@ -173,6 +173,10 @@ prints (Settings → App version shows them on the phone), or the Desks it gave 
   fetch origin`), a to-do item with a github.com PR comes due (gh), or a worktree removal is asked for (`git fetch
   origin`, gh for a merged PR).
 - Static file serving keeps its resolve-and-prefix path-traversal guard.
+- Every answer carries `httpapi.Security`: the app's CSP (`script-src 'self'`, `frame-ancestors 'none'`), `nosniff` and
+  `Referrer-Policy: no-referrer`, set once, by `httpapi.Secure` at the top of `ServeHTTP`, before anything answers; a
+  review's (`/crit/`) puts only its own CSP over it. So `index.html` keeps no inline script, and a new header goes into
+  that table. The app tests' `headerCheck` (`startBridge`) fails any answer they get without them, or with two values.
 - The web UI edits files only through routes that name what they edit, whole, through `fsx.SaveText`, regular files only;
   never where the bridge listens or `notify_url`, never the token, a login, Claude Code's settings, an `.envrc` or
   anything of the user's own setup; an env value is write-only (`internal/desk/CLAUDE.md`).

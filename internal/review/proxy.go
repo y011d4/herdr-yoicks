@@ -2,6 +2,7 @@ package review
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
@@ -19,6 +20,10 @@ import (
 )
 
 const critCookie = "yoicks_crit"
+
+// callerHeaders keys, in a proxied request's context, the headers its answer already has from Serve's caller (the
+// app's httpapi.Secure; review can't import the transport): crit's values of those are dropped.
+type callerHeaders struct{}
 
 // how long a tab has to trade its code for the cookie
 var critCodeTTL = 2 * time.Minute
@@ -55,7 +60,9 @@ var (
 
 // critPagePolicy is the CSP of crit's page, which runs in the app's origin, beside its token: only crit's own scripts
 // run (its files, and the inline ones the page came with, by hash: no other inline script, handler or javascript: url),
-// so what it shows of a repository or a PR can't run code there.
+// so what it shows of a repository or a PR can't run code there. Of other sites' images (crit shows a Markdown file's,
+// a comment's and the PR description's as written) only GitHub's load: github.com and *.githubusercontent.com, both
+// ends of a blob's ?raw=true and an attachment's redirect; any other site's would learn who looked, and when.
 func critPagePolicy(page []byte) string {
 	scripts := "'self' 'wasm-unsafe-eval'"
 	for _, m := range inlineScriptRe.FindAllSubmatch(page, -1) {
@@ -65,7 +72,7 @@ func critPagePolicy(page []byte) string {
 		}
 	}
 	return "default-src 'self'; script-src " + scripts + "; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
-		"font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self'; " +
+		"font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://github.com https://*.githubusercontent.com; connect-src 'self'; " +
 		"worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
 }
 
@@ -113,7 +120,11 @@ func (rv *Review) newProxy(target *url.URL) *httputil.ReverseProxy {
 			}
 		},
 		ModifyResponse: func(resp *http.Response) error {
-			resp.Header.Set("X-Content-Type-Options", "nosniff")
+			// the caller's stand (the proxy adds crit's to them): crit's own would be a second value
+			callers, _ := resp.Request.Context().Value(callerHeaders{}).(http.Header)
+			for k := range callers {
+				resp.Header.Del(k)
+			}
 			typ := resp.Header.Get("Content-Type")
 			// any of the types a browser runs as a script (javascript, ecmascript, jscript, livescript…)
 			script := func() bool { return strings.Contains(strings.ToLower(typ), "script") }
@@ -150,14 +161,18 @@ func (rv *Review) newProxy(target *url.URL) *httputil.ReverseProxy {
 		},
 		FlushInterval: -1, // its event stream as it comes
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
+			w.Header().Set("Content-Security-Policy", "sandbox") // the bridge's own answer (Serve took its CSP off for crit's)
 			http.Error(w, "this review has ended", http.StatusBadGateway)
 		},
 	}
 }
 
 // Serve serves /crit/<id>/… (pathname, as escaped): the review's page, to its cookie. A tab's first request,
-// /crit/<id>/?code=…, trades the POST's one-time code for that cookie, and goes on to the page without it.
+// /crit/<id>/?code=…, trades the POST's one-time code for that cookie, and goes on to the page without it. The caller's
+// headers (the app's httpapi.Secure: nosniff, no referrer, so GitHub, where a PR's images come from, isn't told the
+// page's address) stand on every answer, crit's too; only the CSP is the review's own.
 func (c *Reviews) Serve(w http.ResponseWriter, r *http.Request, pathname string) {
+	w.Header().Set("Content-Security-Policy", "sandbox") // the bridge's own answers here: no script
 	id, rest, _ := strings.Cut(strings.TrimPrefix(pathname, "/crit/"), "/")
 	c.mu.Lock()
 	rv := c.byID[id]
@@ -169,7 +184,6 @@ func (c *Reviews) Serve(w http.ResponseWriter, r *http.Request, pathname string)
 		}
 		// Lax, not Strict: the tab an installed app opens may come to it as a navigation from another site
 		http.SetCookie(w, &http.Cookie{Name: critCookie, Value: rv.secret, Path: "/crit/" + id + "/", HttpOnly: true, SameSite: http.SameSiteLaxMode})
-		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Cache-Control", "no-store")
 		http.Redirect(w, r, "/crit/"+id+"/", http.StatusSeeOther)
 		return
@@ -216,5 +230,6 @@ func (c *Reviews) Serve(w http.ResponseWriter, r *http.Request, pathname string)
 		rv.last.Store(model.NowMs())
 		rv.busy.Add(-1)
 	}()
-	rv.proxy.ServeHTTP(w, r)
+	w.Header().Del("Content-Security-Policy") // crit's answers get theirs (newProxy's ModifyResponse)
+	rv.proxy.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callerHeaders{}, w.Header().Clone())))
 }

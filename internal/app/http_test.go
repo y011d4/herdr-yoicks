@@ -111,7 +111,7 @@ func startBridge(t *testing.T, cfg desk.Config, over override, tweak func(*serve
 		tweak(srv)
 	}
 	client.Start()
-	b := &testBridge{fake: fake, world: world, srv: srv, http: httptest.NewServer(srv), token: token}
+	b := &testBridge{fake: fake, world: world, srv: srv, http: httptest.NewServer(headerCheck(t, srv)), token: token}
 	t.Cleanup(func() {
 		b.http.Close()
 		cbMu.Lock() // one in flight has ended, its lookups started
@@ -128,6 +128,45 @@ func startBridge(t *testing.T, cfg desk.Config, over override, tweak func(*serve
 	waitUntil(t, 5*time.Second, "the bridge connects", func() bool { return client.IsConnected() && client.State() != nil })
 	return b
 }
+
+// headerCheck wraps a test bridge's handler: every answer it gives, whatever test asks for it, must carry the security
+// headers (httpapi.Security) once each, as their head goes out; under /crit/ the CSP is the review's own (crit's
+// scripts have none).
+func headerCheck(t *testing.T, h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cw := &checkedWriter{ResponseWriter: w, t: t, r: r}
+		h.ServeHTTP(cw, r)
+		cw.check() // an answer with no write of its own: net/http sends its head now
+	})
+}
+
+type checkedWriter struct {
+	http.ResponseWriter
+	t       *testing.T
+	r       *http.Request
+	checked bool
+}
+
+func (c *checkedWriter) check() {
+	if c.checked {
+		return
+	}
+	c.checked = true
+	crit := strings.HasPrefix(c.r.URL.EscapedPath(), "/crit/")
+	for k, v := range httpapi.Security {
+		got := c.Header().Values(k)
+		if len(got) > 1 || !(crit && k == "Content-Security-Policy") && (len(got) != 1 || got[0] != v) {
+			c.t.Errorf("%s %s answered with %s %q, want %q once", c.r.Method, c.r.URL.Path, k, got, v)
+		}
+	}
+}
+
+func (c *checkedWriter) WriteHeader(code int) { c.check(); c.ResponseWriter.WriteHeader(code) }
+func (c *checkedWriter) Write(b []byte) (int, error) {
+	c.check()
+	return c.ResponseWriter.Write(b)
+}
+func (c *checkedWriter) Unwrap() http.ResponseWriter { return c.ResponseWriter } // flushes, deadlines, the WS's hijack
 
 func waitUntil(t *testing.T, timeout time.Duration, what string, ok func() bool) {
 	t.Helper()
@@ -257,6 +296,63 @@ func TestEveryAPIRouteAndTheWSNeedTheToken(t *testing.T) {
 	if status, _, _ := b.do(t, "GET", "/api/state?token="+b.token, "", nil); status != 200 {
 		t.Errorf("/api/state with ?token=: %d", status)
 	}
+}
+
+// Every answer but a review's page carries the app's security headers: the web UI's files, the API's answers and
+// refusals, /healthz and the WS's refusal. A review's page has a CSP of its own (internal/review), which a second one
+// would only narrow.
+func TestSecurityHeaders(t *testing.T) {
+	b := startBridge(t, desk.Config{}, nil, nil)
+	want := map[string]string{
+		"Content-Security-Policy": "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+		"X-Content-Type-Options":  "nosniff",
+		"Referrer-Policy":         "no-referrer",
+	}
+	check := func(what string, status, wantStatus int, h http.Header) {
+		t.Helper()
+		if status != wantStatus {
+			t.Errorf("%s: %d, want %d", what, status, wantStatus)
+		}
+		for k, v := range want {
+			if got := h.Values(k); len(got) != 1 || got[0] != v {
+				t.Errorf("%s: %s %q, want %q", what, k, got, v)
+			}
+		}
+	}
+	for _, c := range []struct {
+		method, path, token string
+		status              int
+	}{
+		{"GET", "/", "", 200},
+		{"HEAD", "/index.html", "", 200},
+		{"GET", "/assets/nope.js", "", 404},
+		{"GET", "/healthz", "", 200},
+		{"GET", "/api/state", b.token, 200},
+		{"GET", "/api/state", "", 401},
+		{"GET", "/api/nope", b.token, 404},
+		{"POST", "/api/agents", b.token, 400},
+	} {
+		status, _, h := b.do(t, c.method, c.path, c.token, nil)
+		check(c.method+" "+c.path, status, c.status, h)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	upgrade := func(path string) *http.Response {
+		t.Helper()
+		_, res, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(b.http.URL, "http")+path, nil)
+		if err == nil || res == nil {
+			t.Fatalf("upgrade %s: %v %v", path, res, err)
+		}
+		return res
+	}
+	res := upgrade("/ws")
+	check("/ws without a token", res.StatusCode, 401, res.Header)
+	res = upgrade("/crit/0123456789abcdef/") // refused before a review sees it
+	check("an upgrade on a review's path", res.StatusCode, 404, res.Header)
+	// a review's own answer: nosniff and no referrer, and its CSP over the app's
+	want["Content-Security-Policy"] = "sandbox"
+	status, _, h := b.do(t, "GET", "/crit/0123456789abcdef/", "", nil)
+	check("a review's path", status, 404, h)
 }
 
 // herdr drops the connection without an answer on an invalid enum, so these are refused before herdr sees anything.

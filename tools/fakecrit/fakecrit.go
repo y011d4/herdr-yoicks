@@ -144,6 +144,8 @@ func daemon() {
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Referrer-Policy", "origin") // the bridge's stands, not a second value
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		fmt.Fprint(w, "<!DOCTYPE html><html><head><title>fake</title><script>var boot = 1;</script></head><body>review<script src=\"app.js\"></script></body></html>")
 	})
 	mux.HandleFunc("/app.js", func(w http.ResponseWriter, r *http.Request) {
