@@ -176,6 +176,20 @@ describe('a selection copied', () => {
     ], ['- ne\n- two', '1. one\n   - inner', '| 1 | 2 |\n| 3 | 4 |', '> one\n> \n> two']);
   });
 
+  // where Chrome puts the ends: a triple click on an item ends at the next item's start, a drag from past a line's end
+  // starts at that item's end; an item touched only so is left out, its mark too (a rule is kept: it shows itself)
+  it('leaves out an item it only touches at an end', async () => {
+    const [list, nested, rule] = await draw('- one\n- two\n- three', '1. one\n   - inner\n2. two', 'above\n\n***\n\nbelow');
+    const third = list.querySelectorAll('li')[2];
+    assert.deepEqual([
+      copied(range(text(list, 'two'), 0, third, 0))!.md,
+      copied(range(text(list, 'one'), 3, text(list, 'two'), 2))!.md,
+      copied(range(text(list, 'one'), 1, third, 0))!.md,
+      copied(range(text(nested, 'one'), 3, text(nested, 'inner'), 5))!.md,
+      copied(range(text(rule, 'above'), 5, text(rule, 'below'), 3))!.md,
+    ], ['two', 'tw', '- ne\n- two', 'inner', '---\n\nbel']);
+  });
+
   it('copies a part of a line as its text', async () => {
     const [md] = await draw('plain words here');
     assert.equal(copied(range(text(md, 'plain words here'), 6, text(md, 'plain words here'), 11))!.md, 'words');

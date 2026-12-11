@@ -30,7 +30,7 @@ export function Markdown({ className = '', text }: { className?: string; text: s
 // messages, past the prose (a quote, a time) or inside a code block (its text as it is) is the browser's own
 function copySelection(e: ClipboardEvent<HTMLDivElement>): void {
   const sel = getSelection();
-  const r = sel?.rangeCount === 1 ? sel.getRangeAt(0) : null;
+  const r = sel?.rangeCount === 1 ? inward(sel.getRangeAt(0)) : null;
   const a = r?.commonAncestorContainer;
   if (!a || r!.collapsed || !e.currentTarget.contains(a) || (a instanceof Element ? a : a.parentElement)!.closest('pre')) return;
   let root: Node = r!.cloneContents();
@@ -45,6 +45,31 @@ function copySelection(e: ClipboardEvent<HTMLDivElement>): void {
   e.clipboardData.setData('text/plain', toMarkdown(div).trim());
   e.clipboardData.setData('text/html', div.innerHTML);
   e.preventDefault();
+}
+
+// a copy of the range, each end moved in past what shows nothing (a rule shows itself) to the text it selects first and
+// last: Chrome ends a triple click on a list item at the next item's start and starts a drag from past a line's end at
+// that item's end, and an item cut so, empty in cloneContents, would still be given its mark
+function inward(sel: Range): Range {
+  const r = sel.cloneRange(); // the selection itself stays as it is
+  const size = (n: Node): number => (n instanceof Text ? n.length : n.childNodes.length);
+  for (;;) {
+    const n = r.startContainer, c = n.childNodes[r.startOffset];
+    if (r.collapsed || c?.nodeName === 'HR') break;
+    if (c?.textContent) r.setStart(c, 0);
+    else if (c) r.setStartAfter(c);
+    else if (r.startOffset === size(n)) r.setStartAfter(n);
+    else break;
+  }
+  for (;;) {
+    const n = r.endContainer, c = n.childNodes[r.endOffset - 1];
+    if (r.collapsed || c?.nodeName === 'HR') break;
+    if (c?.textContent) r.setEnd(c, size(c));
+    else if (c) r.setEndBefore(c);
+    else if (r.endOffset === 0) r.setEndBefore(n);
+    else break;
+  }
+  return r;
 }
 
 const MARK: Record<string, string> = { STRONG: '**', EM: '*', DEL: '~~', CODE: '`' };
