@@ -8,9 +8,9 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -734,19 +734,23 @@ func TestViewsDesk(t *testing.T) {
 	}
 }
 
-// crit gone mid-request (its port closed): the proxy's own 502 runs no script either, as Serve took its CSP off
+// crit gone mid-request (no answer from its port): the proxy's own 502 runs no script either, as Serve took its CSP off
 func TestProxyErrorSandboxed(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	target, _ := url.Parse("http://" + ln.Addr().String())
-	ln.Close()
+	p := (&Review{ID: "x"}).newProxy(&url.URL{Scheme: "http", Host: "127.0.0.1:1"})
+	p.Transport = gone{}
 	rec := httptest.NewRecorder()
-	(&Review{ID: "x"}).newProxy(target).ServeHTTP(rec, httptest.NewRequest("GET", "/crit/x/", nil))
-	if csp := rec.Header().Values("Content-Security-Policy"); rec.Code != http.StatusBadGateway || len(csp) != 1 || csp[0] != "sandbox" {
-		t.Errorf("crit gone: %d, CSP %q", rec.Code, csp)
+	p.ServeHTTP(rec, httptest.NewRequest("GET", "/crit/x/", nil))
+	res := rec.Result() // the head as it went out
+	if csp := res.Header.Values("Content-Security-Policy"); res.StatusCode != http.StatusBadGateway || len(csp) != 1 || csp[0] != "sandbox" {
+		t.Errorf("crit gone: %d, CSP %q", res.StatusCode, csp)
 	}
+}
+
+// gone is a transport to a crit that no longer answers.
+type gone struct{}
+
+func (gone) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New("connection refused")
 }
 
 func TestStartLine(t *testing.T) {
