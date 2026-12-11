@@ -7,7 +7,7 @@
 # pnpm (package.json's packageManager), Go (it downloads the pinned toolchain) and sha256sum or shasum.
 set -eu
 version=${1:?usage: scripts/release.sh <version, e.g. 0.1.0>}
-toolchain=go1.27.4 # go.mod's toolchain line; a local Go may differ (a distro build)
+toolchain=go1.27.5 # go.mod's toolchain line; a local Go may differ (a distro build)
 
 root=$(git rev-parse --show-toplevel)
 cd "$root"
