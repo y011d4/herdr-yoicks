@@ -116,7 +116,8 @@ export function Pane({ paneId, desk, actions, name = '' }: { paneId: string; des
           </Indicator>
         </div>
       )}
-      <SelectionCopy className={above} />
+      {/* with the ↓ there, over it: at 320px they would overlap */}
+      <SelectionCopy className={jump ? `${above} -translate-y-14` : above} />
       {prompt && paneView && <PromptPanel paneId={paneId} prompt={prompt} view={paneView} />}
       {hl && headless && <HeadlessQuestions name={hl} pending={headless.pending} deferred={headless.deferred ?? []} keep={(text, focus) => addToDraft(draftKey(paneId, name), text, focus)} />}
       {/* what its chat's typing bubble shows (ChatLog.tsx's Typing), for a screen reader: always there, so a change is heard */}
