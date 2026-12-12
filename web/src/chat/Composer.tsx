@@ -21,6 +21,7 @@ import { previewImage } from '../app/Modals.tsx';
 import { QuoteText } from './Message.tsx';
 import { paneView, setSuggestions, useSuggestions } from './pane-state.ts';
 import { baseName, RepoPicker } from './RepoPicker.tsx';
+import { SelectionCopy } from './Markdown.tsx';
 import { SuggestionBar } from './SuggestionBar.tsx';
 
 // Each mounted composer's field, by its draft's key (drafts.ts): a Desk's stays mounted under an agent's drawer
@@ -351,6 +352,7 @@ export function Composer({ paneId, desk, name, locked = false, working = false }
 
   return (
     <>
+      <SelectionCopy />
       {hl && !locked && !working && suggestions.length > 0 && (
         <SuggestionBar list={suggestions} busy={suggesting} send={(s) => { void sendSuggestion(s); }} edit={(s) => addToDraft(key, s, true)} />
       )}

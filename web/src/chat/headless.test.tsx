@@ -1265,6 +1265,75 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     assert.ok(container.querySelector('#composer-quote') === null && getQuote(key) === '', 'dropped');
   });
 
+  // `from` to `to` (a text and an offset in it) selected, as a mouse or a phone's handles leave it; Chrome says so
+  const select = (from: Node, fromAt: number, to: Node, toAt: number): Promise<void> => fire(() => {
+    const r = document.createRange();
+    r.setStart(from, fromAt);
+    r.setEnd(to, toAt);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(r);
+    document.dispatchEvent(new Event('selectionchange'));
+  });
+  const unselect = (): void => { getSelection()!.removeAllRanges(); document.dispatchEvent(new Event('selectionchange')); };
+  const past = (ms: number): Promise<void> => act(() => new Promise<void>((r) => { setTimeout(r, ms); }));
+  const bar = () => container.querySelector<HTMLElement>('.input-bar [data-action="copy-selection"]');
+
+  it("on a PC its ⋮ opens the menu, and with words of it selected, Copy selection as Markdown copies them so", async () => {
+    const copied: string[] = [];
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (t: string) => { copied.push(t); } } });
+    await deskChat([said, mine]);
+    const msg = $('#chat-log .chat-assistant');
+    const more = msg.querySelector<HTMLElement>('[aria-label="Message actions"]')!;
+    await fire(() => more.click());
+    assert.deepEqual(items(), ['reply', 'todo', 'copy'], 'nothing selected: Copy, the whole message, alone');
+    await fire(() => more.click());
+    await past(300); // its closing transition
+    assert.deepEqual(items(), [], 'a second click closes it');
+    const strong = msg.querySelector('strong')!;
+    await select(strong.firstChild!, 0, strong.nextSibling!, 4);
+    await fire(() => more.click());
+    assert.deepEqual(items(), ['reply', 'todo', 'copy', 'copy-selection']);
+    assert.equal(document.querySelector('#modal-root [data-action="copy-selection"]')!.textContent, 'Copy selection as Markdown');
+    await choose('copy-selection');
+    await flush();
+    assert.deepEqual([copied, getToasts().map((t) => t.title).at(-1)], [['**PR** is'], 'Copied']);
+    assert.ok(bar() === null, "a PC has no bar: its ⋮");
+    await past(300);
+    const other = $('#chat-log .chat-user .chat-md p').firstChild!;
+    await select(other, 0, other, 6);
+    await fire(() => more.click());
+    assert.deepEqual(items(), ['reply', 'todo', 'copy'], "another message's words: not this one's");
+  });
+
+  it("on a phone, words of one message selected show a bar over the composer that copies them as Markdown", async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    const copied: string[] = [];
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (t: string) => { copied.push(t); } } });
+    await deskChat([said, mine]);
+    assert.ok(bar() === null);
+    const strong = $('#chat-log .chat-assistant strong');
+    await select(strong.firstChild!, 0, strong.nextSibling!, 4);
+    assert.equal(bar()!.textContent, 'Copy selection as Markdown');
+    // a tap that drops the selection before its click (as iOS may) still copies what it was
+    await fire(() => { unselect(); bar()!.click(); });
+    await flush();
+    assert.deepEqual([copied, getToasts().map((t) => t.title).at(-1)], [['**PR** is'], 'Copied']);
+    assert.ok(bar() === null, 'gone once copied');
+    await select(strong.firstChild!, 0, strong.firstChild!, 2);
+    assert.equal(getSelection()!.toString(), 'PR');
+    await fire(() => bar()!.click());
+    assert.equal(getSelection()!.isCollapsed, true, 'the selection dropped, as the OS Copy does');
+    // gone a moment after the selection goes, or spans two messages
+    await select(strong.firstChild!, 0, strong.firstChild!, 2);
+    await fire(unselect);
+    assert.ok(bar() !== null, 'still there for a moment');
+    await past(450);
+    assert.ok(bar() === null);
+    await select(strong.firstChild!, 0, $('#chat-log .chat-user .chat-md p').firstChild!, 3);
+    await past(450);
+    assert.ok(bar() === null, 'across two messages: none');
+  });
+
   it("a [yoicks] notice has no Reply: no ↩, its menu Copy only", async () => {
     await deskChat([user('[yoicks] w-a: working → done'), said]);
     const notice = $('#chat-log .chat-notice');

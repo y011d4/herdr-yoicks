@@ -1,7 +1,8 @@
 /** chat/Markdown.tsx — a chat message's prose (renderMarkdown's escaped HTML), each code block with its Copy, a
- *  selection in it copied as Markdown (toMarkdown), and the Copy of a message (copyAndSay). */
-import { ActionIcon, Typography } from '@mantine/core';
-import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent } from 'react';
+ *  selection in it as Markdown (selectionAsMarkdown; a phone's bar for it, SelectionCopy), and the Copy of a message
+ *  (copyAndSay). */
+import { ActionIcon, Button, Typography } from '@mantine/core';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DESKTOP_QUERY } from '../shared/composer-keys.ts';
 import { showToast } from '../shared/notify.ts';
@@ -20,31 +21,69 @@ export function Markdown({ className = '', text }: { className?: string; text: s
   }, [html]);
   return (
     <>
-      <Typography ref={ref} className={`chat-md wrap-anywhere ${className}`} dangerouslySetInnerHTML={{ __html: html }} onCopy={copySelection} />
+      <Typography ref={ref} className={`chat-md wrap-anywhere ${className}`} dangerouslySetInnerHTML={{ __html: html }} />
       {boxes.map((box, i) => createPortal(<CodeCopy box={box} />, box, String(i)))}
     </>
   );
 }
 
-// a selection wholly inside one message's prose is copied as Markdown (its HTML beside it, for a rich paste); one across
-// messages, past the prose (a quote, a time) or inside a code block (its text as it is) is the browser's own
-function copySelection(e: ClipboardEvent<HTMLDivElement>): void {
+/** The selection, wholly inside one message's prose (and in `within`), as Markdown: what a message's Copy selection as
+ *  Markdown (Message.tsx) and a phone's bar over the composer (SelectionCopy) copy. Null for one across messages, past
+ *  the prose (a quote, a time) or inside a code block (its text as it is). An ordinary copy is the browser's own: the
+ *  text as shown. */
+export function selectionAsMarkdown(within: Node = document.body): string | null {
   const sel = getSelection();
   const r = sel?.rangeCount === 1 ? inward(sel.getRangeAt(0)) : null;
   const a = r?.commonAncestorContainer;
-  if (!a || r!.collapsed || !e.currentTarget.contains(a) || (a instanceof Element ? a : a.parentElement)!.closest('pre')) return;
+  const at = a instanceof Element ? a : a?.parentElement;
+  const md = at?.closest('.chat-md');
+  if (!md || r!.collapsed || !within.contains(md) || at!.closest('pre')) return null;
   let root: Node = r!.cloneContents();
   // what the selection is within (a list, a row, a quote; an item's list too): its items' marks need it
-  for (let n: Node | null = a; n !== e.currentTarget && n instanceof Element; n = n.tagName === 'LI' ? n.parentNode : null) {
+  for (let n: Node | null = a!; n !== md && n instanceof Element; n = n.tagName === 'LI' ? n.parentNode : null) {
     const w = n.cloneNode();
     w.appendChild(root);
     root = w;
   }
   const div = document.createElement('div');
   div.append(root);
-  e.clipboardData.setData('text/plain', toMarkdown(div).trim());
-  e.clipboardData.setData('text/html', div.innerHTML);
-  e.preventDefault();
+  return toMarkdown(div).trim();
+}
+
+/** A phone's way to that (a PC's is a message's ⋮): over the composer, while words of one message of this screen's chat
+ *  are selected (the OS's handles and menu on them, a long press's), a bar whose tap copies them as Markdown and drops
+ *  the selection, as the OS's Copy does. The bar stays a moment after the selection goes, with what it was: a tap
+ *  that drops the selection before its click (iOS may) still copies it. */
+export function SelectionCopy() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [md, setMd] = useState<string | null>(null);
+  useEffect(() => {
+    if (matchMedia(DESKTOP_QUERY).matches) return; // a PC: the ⋮
+    let gone: ReturnType<typeof setTimeout> | undefined;
+    const look = (): void => {
+      const m = selectionAsMarkdown(ref.current!.closest('#screen-pane') ?? undefined); // a drawer over a Desk: its own chat
+      clearTimeout(gone);
+      if (m) setMd(m);
+      else gone = setTimeout(() => setMd(null), 400); // ponytail: a tap's click comes well within it; a slower one misses the bar
+    };
+    document.addEventListener('selectionchange', look);
+    return () => { document.removeEventListener('selectionchange', look); clearTimeout(gone); };
+  }, []);
+  const copy = (): void => {
+    copyAndSay(md!);
+    getSelection()?.removeAllRanges();
+    setMd(null);
+  };
+  // over the chat's bottom edge, from the composer's top, clear of its ↓ (on the right): in the layout it would shrink
+  // the chat, which, pinned to its end, would scroll the words under the OS's handles (Android leaves them where they were)
+  return (
+    <div ref={ref} className="relative z-[1] h-0">
+      {md !== null && (
+        <Button className="absolute bottom-3 left-1/2 w-max -translate-x-1/2 shadow-md" variant="default" radius="xl"
+          data-action="copy-selection" onClick={copy}>Copy selection as Markdown</Button>
+      )}
+    </div>
+  );
 }
 
 // a copy of the range, each end moved in past what shows nothing (a rule shows itself) to the text it selects first and

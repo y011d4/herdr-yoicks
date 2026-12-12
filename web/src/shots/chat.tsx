@@ -29,6 +29,11 @@ const WAKE = [
   "[yoicks] the user's instruction for it: Start a reviewer for each of these PRs in its repository.", '[yoicks] |',
   "[yoicks] | Don't post on GitHub: tell me the findings, three lines per PR.",
 ].join('\n');
+/** "Merge #7 now" in OPTIONS's message selected, as a long press and its handles (or a mouse) leave it */
+const selectWords = async (): Promise<void> => {
+  const t = (await shown('[data-chat] .chat-md li')).firstChild!;
+  getSelection()!.setBaseAndExtent(t, 0, t, 12);
+};
 const chat = async (paneId: string, pick: (items: TimelineItem[]) => TimelineItem[]): Promise<ReactNode> => <Chat items={pick(await transcript(paneId))} />;
 const kind = (k: TimelineItem['kind'], f: (it: TimelineItem) => boolean = () => true) => (items: TimelineItem[]) => items.filter((it) => it.kind === k && f(it)).slice(0, 1);
 
@@ -99,6 +104,13 @@ export const chatShots: Shot[] = [
       msg.dispatchEvent(new MouseEvent(matchMedia(DESKTOP_QUERY).matches ? 'contextmenu' : 'click', at));
       await shown('[data-action="todo"]');
     } },
+  // on a PC, words of a message selected and its ⋮ clicked: the same menu, Copy selection as Markdown last
+  { name: 'chat-menu-selection', sizes: ['pc'], draw: () => <Chat desk items={[{ kind: 'assistant', text: OPTIONS, sidechain: false, ts: null }]} />,
+    act: async () => {
+      await selectWords();
+      (await shown('[data-chat] .chat-more')).click();
+      await shown('[data-action="copy-selection"]');
+    } },
   // an Add to to-do sent: the message it is for on top of its bubble (a tap scrolls to it)
   { name: 'chat-add-todo', draw: () => <Chat desk items={[{ kind: 'assistant', text: OPTIONS, sidechain: false, ts: null },
     { kind: 'user', text: quoteLine('add', OPTIONS), sidechain: false, ts: null }]} /> },
@@ -134,6 +146,9 @@ export const chatShots: Shot[] = [
   { name: 'composer-suggestions', before: () => setSuggestions('hl:personal', ['マージした', 'お願い', 'Wait for CI first']),
     draw: () => <InputBar paneId="hl:personal" desk name="personal" locked={false} /> },
   { name: 'composer-locked', draw: () => <InputBar paneId="hl:work" desk name="work" locked /> },
+  // on a phone, words of a message selected (a long press, its handles moved): over the composer, the bar that copies them as Markdown
+  { name: 'composer-selection', draw: () => <><Chat desk items={[{ kind: 'assistant', text: OPTIONS, sidechain: false, ts: null }]} /><InputBar paneId="hl:personal" desk name="personal" locked={false} /></>,
+    act: async () => { await selectWords(); await shown('[data-action="copy-selection"]'); } },
   { name: 'composer-pane', draw: () => <InputBar paneId="p3" desk={false} name="" locked={false} /> },
 
   // a Desk's status bar: a running one's (on a phone its usage, model and ⋮), one with warnings (a PC's has those alone:

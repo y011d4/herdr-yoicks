@@ -22,9 +22,9 @@ the composer, to fix and send again); the bubble keeps one width, so ■ stays i
 - In a chat (a Claude pane's or a Desk's), scrolling up from the newest message shows a
   **↓** at its bottom right, with a dot once new messages arrive; tapping it scrolls back to the
   newest message, and the chat follows new ones again.
-- On a Desk, a tap on a message (on a PC a right click, or the ↩ in its top-right corner) offers **Reply**: the
-  composer shows a line of that message (✕ cancels it), and what you send starts with it as a quote, so
-  the orchestrator knows what you answer. A reply shows that line on top of its bubble; tapping it
+- On a Desk, a tap on a message (on a PC a right click, or the ⋮ in its top-right
+  corner, beside the ↩, which replies at once) offers **Reply**: the composer shows a line of that message (✕ cancels
+  it), and what you send starts with it as a quote, so the orchestrator knows what you answer. A reply shows that line on top of its bubble; tapping it
   scrolls to the message. The same menu has **Copy**: the whole message as the Markdown it was written in (its
   headings, lists, code blocks and links as such; on your own, the quote, topic and repository lines it was sent with
   too; never a post's hidden lines: the summary its tag shows on top is copied only where the post has no other
@@ -33,11 +33,13 @@ the composer, to fix and send again); the bubble keeps one width, so ■ stays i
   (`> Add to to-do: …`) right away, and the orchestrator puts what the message leaves to you (a pick among the options it
   gave, a PR to merge) on the [to-do list](#todos), with its link or worker, and says what it added, or that there is nothing.
   Its bubble shows that message on top, as a reply's does.
-  On a phone a long press selects words as anywhere else, to copy a part of a message (a mouse's selection too): a
-  selection within one message is copied as Markdown, a part of a bold word, a link or a list item with its marks (a
-  rich paste still gets it as shown), but not an item it only touches at an edge (the next item's start, where a triple
-  click ends, or the last one's end, where a drag from past a line's end starts); one inside a code block is its text as
-  it is, and one across messages as shown.
+  On a phone a long press selects words as anywhere else (on a PC the mouse), and the browser's Copy copies them as shown, plain
+  sentences. To copy them as Markdown instead (a part of a bold word, a link or a list item with its marks, but not an item
+  the selection only touches at an edge: the next item's start, where a triple click ends, or the last one's end, where a
+  drag from past a line's end starts), on a PC click the message's ⋮ while they are selected: its menu then has **Copy
+  selection as Markdown** too. On a phone, while words of one message are selected, a **Copy selection as Markdown** bar
+  shows right above the composer, away from the phone's own menu; a tap copies them and ends the selection. Words inside a
+  code block, or across messages, have neither: the browser's Copy gives them as they are.
 - On a Desk, the folder button beside **+** says which repository your next message is about: **Any** (the
   orchestrator chooses, as without it), one of the Desk's own list (its **Repositories** in Settings → **Desks**), or
   one its agents are working in now (each shown by its name and its path from `~`, a long path cut in the middle; all
