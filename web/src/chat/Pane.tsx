@@ -17,6 +17,7 @@ import { draftKey, setQuote } from '../shared/drafts.ts';
 import { showToast } from '../shared/notify.ts';
 import { createPaneView, type PanelPrompt, type PaneView } from './pane-view.ts';
 import { findPane, store } from '../shared/store.ts';
+import { SelectionCopy } from './Markdown.tsx';
 import { createChatLog } from './ChatLog.tsx';
 import { HeadlessQuestions, PromptPanel } from '../questions/PromptPanel.tsx';
 import { TopicBar, TopicSheet } from '../topics/Topics.tsx';
@@ -95,17 +96,19 @@ export function Pane({ paneId, desk, actions, name = '' }: { paneId: string; des
   const pending = headless?.pending;
   // a compaction running: the typing bubble says "compacting…"; where it cut, or failed, is a divider in the chat (ChatItem.tsx)
   const compacting = headless?.compact?.state === 'running';
+  // the ↓'s and the selection's Copy (SelectionCopy) over the chat's bottom: above whatever is under it; with nothing
+  // under it (a pane's chat at rest), above the phone's home indicator
+  const above = readOnly && !working && !prompt ? 'bottom-[calc(var(--safe-bottom)+12px)]' : 'bottom-3';
   return (<>
     <div id="screen-pane" className={desk ? 'screen-desk' : undefined} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
       {desk && <DeskStatus name={name} state={state} actions={actions} />}
       {desk && <TopicBar desk={name} />}
       {/* the engine's (pane-view.ts): the terminal and the chat (its images and workers' names: chat/ChatItem.tsx, chat/Workers.tsx) */}
       <div id="pane-view" ref={body} style={{ display: 'contents' }}></div>
-      {/* over the chat's bottom-right corner, above whatever is under it; with nothing under it (a pane's chat
-          at rest), above the phone's home indicator. On a PC at the readable column's edge. */}
+      {/* over the chat's bottom-right corner; on a PC at the readable column's edge */}
       {jump && (
         <div className="relative z-[1] h-0 shrink-0">
-          <Indicator className={`absolute right-4 lg:right-(--wide-gutter) ${readOnly && !working && !prompt ? 'bottom-[calc(var(--safe-bottom)+12px)]' : 'bottom-3'}`}
+          <Indicator className={`absolute right-4 lg:right-(--wide-gutter) ${above}`}
             color="accent" size={10} offset={5} withBorder disabled={!jump.unread}>
             <ActionIcon id="btn-chat-bottom" variant="default" size="xl" radius="xl" fz={18} className="shadow-md"
               aria-label={jump.unread ? 'Jump to the latest message (new messages)' : 'Jump to the latest message'} title="Jump to the latest message"
@@ -113,6 +116,8 @@ export function Pane({ paneId, desk, actions, name = '' }: { paneId: string; des
           </Indicator>
         </div>
       )}
+      {/* with the ↓ there, over it: at 320px they would overlap */}
+      <SelectionCopy className={jump ? `${above} -translate-y-14` : above} />
       {prompt && paneView && <PromptPanel paneId={paneId} prompt={prompt} view={paneView} />}
       {hl && headless && <HeadlessQuestions name={hl} pending={headless.pending} deferred={headless.deferred ?? []} keep={(text, focus) => addToDraft(draftKey(paneId, name), text, focus)} />}
       {/* what its chat's typing bubble shows (ChatLog.tsx's Typing), for a screen reader: always there, so a change is heard */}
