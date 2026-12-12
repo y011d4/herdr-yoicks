@@ -125,7 +125,7 @@ func envKeys() []string {
 // defaultVersion is the version it says it is without FAKECLAUDE_VERSION: a supported one (internal/app's
 // claude-versions.txt), which internal/app's tests set at their build (-ldflags -X), so no list update warns there.
 // The matrix's PR keeps it the newest listed (scripts/claude-versions.sh pr rewrites this line).
-var defaultVersion = "2.1.341"
+var defaultVersion = "2.1.346"
 
 // release: a SIGUSR1, on which a held turn goes on (hang, hold)
 var release = make(chan os.Signal, 1)
