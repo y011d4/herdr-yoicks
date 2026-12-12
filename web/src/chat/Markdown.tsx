@@ -50,11 +50,12 @@ export function selectionAsMarkdown(within: Node = document.body): string | null
   return toMarkdown(div).trim();
 }
 
-/** A phone's way to that (a PC's is a message's ⋮): over the composer, while words of one message of this screen's chat
- *  are selected (the OS's handles and menu on them, a long press's), a bar whose tap copies them as Markdown and drops
- *  the selection, as the OS's Copy does. The bar stays a moment after the selection goes, with what it was: a tap
- *  that drops the selection before its click (iOS may) still copies it. */
-export function SelectionCopy() {
+/** A phone's way to that (a PC's is a message's ⋮): over the chat's bottom edge (Pane.tsx), while words of one message of
+ *  this screen's chat are selected (the OS's handles and menu on them, a long press's), a bar whose tap copies them as
+ *  Markdown and drops the selection, as the OS's Copy does. The bar stays a moment after the selection goes, with what it
+ *  was: a tap that drops the selection before its click (iOS may) still copies it; one that grows past the message drops
+ *  it at once. `className`: its distance from the bottom. */
+export function SelectionCopy({ className }: { className: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [md, setMd] = useState<string | null>(null);
   useEffect(() => {
@@ -63,7 +64,7 @@ export function SelectionCopy() {
     const look = (): void => {
       const m = selectionAsMarkdown(ref.current!.closest('#screen-pane') ?? undefined); // a drawer over a Desk: its own chat
       clearTimeout(gone);
-      if (m) setMd(m);
+      if (m || !getSelection()?.isCollapsed) setMd(m);
       else gone = setTimeout(() => setMd(null), 400); // ponytail: a tap's click comes well within it; a slower one misses the bar
     };
     document.addEventListener('selectionchange', look);
@@ -74,12 +75,12 @@ export function SelectionCopy() {
     getSelection()?.removeAllRanges();
     setMd(null);
   };
-  // over the chat's bottom edge, from the composer's top, clear of its ↓ (on the right): in the layout it would shrink
-  // the chat, which, pinned to its end, would scroll the words under the OS's handles (Android leaves them where they were)
+  // over the chat's bottom edge, clear of its ↓ (on the right): in the layout it would shrink the chat, which, pinned to
+  // its end, would scroll the words under the OS's handles (Android leaves them where they were)
   return (
-    <div ref={ref} className="relative z-[1] h-0">
+    <div ref={ref} className="relative z-[1] h-0 shrink-0">
       {md !== null && (
-        <Button className="absolute bottom-3 left-1/2 w-max -translate-x-1/2 shadow-md" variant="default" radius="xl"
+        <Button className={`absolute ${className} left-1/2 w-max -translate-x-1/2 shadow-md`} variant="default" radius="xl"
           data-action="copy-selection" onClick={copy}>Copy selection as Markdown</Button>
       )}
     </div>

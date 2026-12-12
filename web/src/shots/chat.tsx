@@ -2,6 +2,7 @@
 import { type ReactNode, useEffect, useRef } from 'react';
 import type { Topbar } from '../app/shell.ts';
 import { DeskStatus, deskTopbar, stoppedDeskTopbar } from '../chat/DeskBar.tsx';
+import { SelectionCopy } from '../chat/Markdown.tsx';
 import { setSuggestions } from '../chat/pane-state.ts';
 import { InputBar } from '../chat/Pane.tsx';
 import { NoDesks, StoppedDesk } from '../chat/StoppedDesk.tsx';
@@ -147,7 +148,7 @@ export const chatShots: Shot[] = [
     draw: () => <InputBar paneId="hl:personal" desk name="personal" locked={false} /> },
   { name: 'composer-locked', draw: () => <InputBar paneId="hl:work" desk name="work" locked /> },
   // on a phone, words of a message selected (a long press, its handles moved): over the composer, the bar that copies them as Markdown
-  { name: 'composer-selection', draw: () => <><Chat desk items={[{ kind: 'assistant', text: OPTIONS, sidechain: false, ts: null }]} /><InputBar paneId="hl:personal" desk name="personal" locked={false} /></>,
+  { name: 'composer-selection', draw: () => <><Chat desk items={[{ kind: 'assistant', text: OPTIONS, sidechain: false, ts: null }]} /><SelectionCopy className="bottom-3" /><InputBar paneId="hl:personal" desk name="personal" locked={false} /></>,
     act: async () => { await selectWords(); await shown('[data-action="copy-selection"]'); } },
   { name: 'composer-pane', draw: () => <InputBar paneId="p3" desk={false} name="" locked={false} /> },
 

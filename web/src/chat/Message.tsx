@@ -52,6 +52,10 @@ export function Repliable({ className, of, text, copy = text, time, cut, mark, c
     const sel = getSelection();
     setNative(!!(e.target as Element).closest('a, button') || (!!sel && !sel.isCollapsed && e.currentTarget.contains(sel.anchorNode)));
   };
+  // the menu closed with the focus in it (Copy, Escape): to its ⋮, not lost with it; a Reply's in the composer stays there
+  const keepFocus = (): void => {
+    if (document.activeElement?.closest('[role="menu"]')) el.current?.querySelector<HTMLElement>('.chat-more')?.focus({ preventScroll: true });
+  };
   const msg = (
     <div ref={el} className={`group/msg relative rounded-[14px] pointer-fine:select-text! data-flash:outline-2 data-flash:outline-offset-2 data-flash:outline-(--color-accent) ${className}`}
       data-quote={quote} data-time={time} data-cut={cut} data-mark={mark} onTouchStart={press} onMouseDown={press}>
@@ -63,7 +67,7 @@ export function Repliable({ className, of, text, copy = text, time, cut, mark, c
     </div>
   );
   return (
-    <Menu position="bottom-start" returnFocus={false} onOpen={() => setSelected(selectionAsMarkdown(el.current!))}>
+    <Menu position="bottom-start" returnFocus={false} onOpen={() => setSelected(selectionAsMarkdown(el.current!))} onClose={keepFocus}>
       {touch ? <MenuOnTap>{msg}</MenuOnTap> : <Menu.ContextMenu disabled={native}>{msg}</Menu.ContextMenu>}
       <Menu.Dropdown>
         {canReply && <Menu.Item className="min-h-11" fz="md" data-action="reply" onClick={() => reply(quote)}>Reply</Menu.Item>}

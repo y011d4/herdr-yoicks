@@ -1276,7 +1276,7 @@ describe('replying on a Desk, and asking about a to-do item', () => {
   });
   const unselect = (): void => { getSelection()!.removeAllRanges(); document.dispatchEvent(new Event('selectionchange')); };
   const past = (ms: number): Promise<void> => act(() => new Promise<void>((r) => { setTimeout(r, ms); }));
-  const bar = () => container.querySelector<HTMLElement>('.input-bar [data-action="copy-selection"]');
+  const bar = () => container.querySelector<HTMLElement>('#screen-pane button[data-action="copy-selection"]');
 
   it("on a PC its ⋮ opens the menu, and with words of it selected, Copy selection as Markdown copies them so", async () => {
     const copied: string[] = [];
@@ -1294,9 +1294,13 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     await fire(() => more.click());
     assert.deepEqual(items(), ['reply', 'todo', 'copy', 'copy-selection']);
     assert.equal(document.querySelector('#modal-root [data-action="copy-selection"]')!.textContent, 'Copy selection as Markdown');
+    // as a keyboard would: from the ⋮, focused, to the item; its focus back on the ⋮, not lost with the menu
+    more.focus();
+    document.querySelector<HTMLElement>('#modal-root [data-action="copy-selection"]')!.focus();
     await choose('copy-selection');
     await flush();
     assert.deepEqual([copied, getToasts().map((t) => t.title).at(-1)], [['**PR** is'], 'Copied']);
+    assert.ok(document.activeElement === more, 'focus back on the ⋮');
     assert.ok(bar() === null, "a PC has no bar: its ⋮");
     await past(300);
     const other = $('#chat-log .chat-user .chat-md p').firstChild!;
@@ -1329,9 +1333,9 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     assert.ok(bar() !== null, 'still there for a moment');
     await past(450);
     assert.ok(bar() === null);
+    await select(strong.firstChild!, 0, strong.firstChild!, 2);
     await select(strong.firstChild!, 0, $('#chat-log .chat-user .chat-md p').firstChild!, 3);
-    await past(450);
-    assert.ok(bar() === null, 'across two messages: none');
+    assert.ok(bar() === null, 'across two messages: none, at once (a tap would copy the words before)');
   });
 
   it("a [yoicks] notice has no Reply: no ↩, its menu Copy only", async () => {

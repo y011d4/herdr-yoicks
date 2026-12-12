@@ -369,7 +369,9 @@ describe('answer panel', () => {
     await answer('/transcript', transcript[0]);
     await answer('/read?source=visible&format=ansi', { ansi: ASK });
     const panel = $('#chat-prompt');
-    assert.ok(panel.previousElementSibling === $('#pane-view') && panel.nextElementSibling === $('.input-bar'));
+    // what floats over the chat's bottom (the ↓, a selection's Copy) may sit between it and the body: no height
+    assert.ok($('#pane-view').compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING);
+    assert.ok(panel.nextElementSibling === $('.input-bar'));
     assert.deepEqual(options().map((b) => b.textContent), ['1apple', '2banana', '3cherry']);
   });
 });
@@ -495,6 +497,18 @@ describe('read-only chat', () => {
     assert.equal(bar().style.display, 'none');
     await answer('/transcript', transcript[0]);
     assert.equal(bar().style.display, 'none');
+  });
+
+  it("on a phone, words of a message selected in a pane's chat show Copy selection as Markdown, its composer hidden", async () => {
+    desktop = false;
+    await onChat();
+    const p = container.querySelector<HTMLElement>('#chat-log .chat-md p')!;
+    await fire(() => { getSelection()!.selectAllChildren(p); document.dispatchEvent(new Event('selectionchange')); });
+    assert.equal(bar().style.display, 'none');
+    const copy = container.querySelector<HTMLElement>('#screen-pane button[data-action="copy-selection"]')!;
+    assert.equal(copy.textContent, 'Copy selection as Markdown');
+    for (let e: HTMLElement | null = copy; e; e = e.parentElement) assert.notEqual(e.style.display, 'none', 'shown');
+    getSelection()!.removeAllRanges();
   });
 
   it("■ Interrupt in a working pane's chat sends Esc", async () => {

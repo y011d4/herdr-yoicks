@@ -38,8 +38,9 @@ the composer, to fix and send again); the bubble keeps one width, so ■ stays i
   the selection only touches at an edge: the next item's start, where a triple click ends, or the last one's end, where a
   drag from past a line's end starts), on a PC click the message's ⋮ while they are selected: its menu then has **Copy
   selection as Markdown** too. On a phone, while words of one message are selected, a **Copy selection as Markdown** bar
-  shows right above the composer, away from the phone's own menu; a tap copies them and ends the selection. Words inside a
-  code block, or across messages, have neither: the browser's Copy gives them as they are.
+  shows right above the composer (at the bottom of an agent's chat, which has none), away from the phone's own menu; a
+  tap copies them and ends the selection. Words inside a code block, or across messages, have neither: the browser's
+  Copy gives them as they are.
 - On a Desk, the folder button beside **+** says which repository your next message is about: **Any** (the
   orchestrator chooses, as without it), one of the Desk's own list (its **Repositories** in Settings → **Desks**), or
   one its agents are working in now (each shown by its name and its path from `~`, a long path cut in the middle; all
