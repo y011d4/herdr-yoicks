@@ -559,7 +559,7 @@ func (c *Reviews) watchIdle(rv *Review) {
 	}
 }
 
-// Stop ends rv: its round's client (SIGTERM: the first one stops the daemon it started), killed if it is still there 2 s
+// Stop ends rv: its round's client (SIGTERM: one that started the daemon stops it), killed if it is still there 2 s
 // on, and the wait for an agent's turn between two rounds; ended stops the daemon. Nothing is handed over: the user
 // didn't finish it (what was written stays in crit's review, for its next opening).
 func (rv *Review) Stop() {
@@ -610,7 +610,7 @@ func (rv *Review) crashed(round *exec.Cmd) bool {
 
 // follow is whether the review goes on with a round's client, once it said where its daemon is (out): one it started
 // (its own gone, a crash: on a port and pid of its own) is where the page goes from now on, the one it had changes
-// nothing. False: it ended first, joined a daemon elsewhere, or had crit restart the session itself (a daemon gone since
+// nothing. False: it ended first, is another session, joined a daemon elsewhere, or had crit restart the session itself (a daemon gone since
 // the look: crit's restart drops --output, critOutput).
 func (rv *Review) follow(out *critStderr, ended <-chan struct{}) bool {
 	var m []string
@@ -632,6 +632,9 @@ func (rv *Review) follow(out *critStderr, ended <-chan struct{}) bool {
 	switch {
 	case m[0] == "Restarted":
 		critLogf("review %s: crit restarted its daemon itself, without the review's settings", rv.ID)
+		return false
+	case m[2] != rv.session: // not the review crit keeps the comments of
+		critLogf("review %s: its next round is another session, %s", rv.ID, m[2])
 		return false
 	case pid == 0 && port != was:
 		critLogf("review %s: its next round joined another daemon, on port %d", rv.ID, port)

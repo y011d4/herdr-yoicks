@@ -535,8 +535,8 @@ func TestPagePolicyPinned(t *testing.T) {
 }
 
 // A round's client is followed where it says its daemon is: one it started (crit started again), the review's own; never
-// crit's own restart of the session (it drops --output: a checkout's config would choose where the review is kept) nor
-// another daemon.
+// crit's own restart of the session (it drops --output: a checkout's config would choose where the review is kept), another
+// session, nor another daemon.
 func TestFollow(t *testing.T) {
 	for line, want := range map[string]struct {
 		ok        bool
@@ -546,9 +546,10 @@ func TestFollow(t *testing.T) {
 		"Connected to crit daemon at http://localhost:1 (session s)\n":     {true, 1, 2},
 		"Connected to crit daemon at http://localhost:7 (session s)\n":     {false, 1, 2},
 		"Restarted crit daemon at http://localhost:5 (session s, PID 9)\n": {false, 1, 2},
+		"Started crit daemon at http://localhost:5 (session t, PID 9)\n":   {false, 1, 2},
 		"Error: no review found for session s\n":                           {false, 1, 2},
 	} {
-		rv := &Review{ID: "x", port: 1, daemonPid: 2}
+		rv := &Review{ID: "x", session: "s", port: 1, daemonPid: 2}
 		out := &critStderr{found: make(chan []string, 1)}
 		out.Write([]byte(line))
 		ended := make(chan struct{})
@@ -800,7 +801,12 @@ func TestReviewWorktree(t *testing.T) {
 	}
 	// its daemon gone mid-round (a crash): crit restarts it, and its comments are followed there
 	old := crash(t, dir)
-	waitUntil(t, "crit restarts its daemon", func() bool { port, _, _ = strings.Cut(fakeFile(dir, "daemon"), " "); return port != old })
+	waitUntil(t, "crit restarts its daemon", func() bool {
+		if p, pid, _ := strings.Cut(fakeFile(dir, "daemon"), " "); pid != "" { // not the file as it is being written
+			port = p
+		}
+		return port != old
+	})
 	c5 := commit(c4, "fix after the restart")
 	git(t, r, "update-ref", "refs/heads/feat", c5)
 	waitUntil(t, "the bridge listens to its comments again", func() bool { return reply() > 0 })
