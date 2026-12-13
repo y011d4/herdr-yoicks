@@ -35,8 +35,13 @@ export function wsConnect(): void {
   if (wsSocket && wsSocket.readyState <= 1 /* OPEN or CONNECTING */) return;
 
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const url = `${proto}//${location.host}/ws?token=${encodeURIComponent(token)}`;
-  const ws = new WebSocket(url);
+  let ws: WebSocket;
+  try {
+    // the token as a subprotocol, never in the URL (a proxy's access log keeps that); the bridge answers 'yoicks'
+    ws = new WebSocket(`${proto}//${location.host}/ws`, ['yoicks', `yoicks.token.${token}`]);
+  } catch {
+    return; // a typed token no protocol can carry (a space) is not the token either: /api/state's 401 says so
+  }
   wsSocket = ws;
 
   ws.addEventListener('open', () => {

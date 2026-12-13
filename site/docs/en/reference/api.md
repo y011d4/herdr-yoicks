@@ -1,7 +1,9 @@
 # API (for scripting)
 
 Every route below and the WebSocket need the bridge's token, the one in the connect URL ([Security
-model](./security)): as `Authorization: Bearer <token>`, else as `?token=<token>` (the WebSocket's way). Without it
+model](./security)): as `Authorization: Bearer <token>` (the WebSocket, which a browser can't give that header: as
+the subprotocol `yoicks.token.<token>`, offered beside `yoicks`, the one the bridge answers with). `?token=<token>`
+is still read, for a page of an older version, but it puts the token where access logs keep it. Without it
 the answer is a 401; `GET /healthz` is the only open route. Bodies are JSON. An error answers its HTTP status with
 `{"error": {"code", "message"}}`, the codes (`conflict`, `invalid_params`…) as each route lists them. Samples of the JSON, written
 from the bridge's code by its tests, are in the repository's `testdata/contract/`.
@@ -55,7 +57,7 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
 
 ## WebSocket {#ws}
 
-- `WS /ws?token=…` — `{"type":"state"}` snapshots and `{"type":"agent_status"}`
+- `WS /ws` (subprotocols `yoicks`, `yoicks.token.<token>`) — `{"type":"state"}` snapshots and `{"type":"agent_status"}`
   transitions, and `{"type":"orchestrator_alert","name","kind","message"}` for an
   orchestrator's new warning (once per session and kind, but never for `worker_version`, its workers on a Claude Code
   version outside the supported list, which is only shown; also to ntfy when `notify_url` is set; `name` `""`

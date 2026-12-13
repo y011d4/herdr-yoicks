@@ -38,7 +38,7 @@ ngrok http 8390                                  # 正当な証明書付きの h
 ```
 
 アドレスが毎回変わるので、`public_url` を毎回更新するか、QR ペインを使わずスマホで
-`<表示された URL>/?token=<token>` を直接開いてください。
+`<表示された URL>/#token=<token>` を直接開いてください。
 
 **VPN** (Tailscale、WireGuard、ZeroTier、…) — スマホとマシンを同じプライベートネットワークに
 入れます。Tailscale は HTTPS の終端もできるため、別途リバースプロキシは不要です:
@@ -47,13 +47,13 @@ ngrok http 8390                                  # 正当な証明書付きの h
 tailscale serve --bg 8390                        # tailnet 内限定の HTTPS、正当な証明書
 ```
 
-その後 `https://<machine>.<tailnet>.ts.net/?token=<token>` を開きます (停止は
+その後 `https://<machine>.<tailnet>.ts.net/#token=<token>` を開きます (停止は
 `tailscale serve reset`。`tailscale funnel` は使わないでください)。プレーンな VPN IP を使う
 場合は、ブリッジがその IP で待ち受ける必要があります。`"public_url": "http://100.x.y.z:8390"` に加えて
 `"host": "100.x.y.z"` も設定してください (既定の `127.0.0.1` にはスマホから届きません)。HTTP では動きますが
 セキュアコンテキストにならないため、上記の PWA 機能は無効のままです。必要ならリバースプロキシを前段に置いてください。
 
-どれを選んでも、スマホで `<public_url>/?token=<token>` を開き (接続 QR ペインはまさにこの
+どれを選んでも、スマホで `<public_url>/#token=<token>` を開き (接続 QR ペインはまさにこの
 リンクを生成します)、Chrome の「ホーム画面に追加」を使います。
 
 ## 通知 {#notifications}

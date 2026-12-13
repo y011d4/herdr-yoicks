@@ -56,6 +56,7 @@ func (s *server) serveUpgrade(w http.ResponseWriter, r *http.Request, pathname s
 		// that rewrites Host (config's public_url). Despite the name this has nothing
 		// to do with TLS.
 		InsecureSkipVerify: true,
+		Subprotocols:       []string{httpapi.WSProtocol}, // the web UI's token rides beside it (httpapi.ExtractToken)
 		// permessage-deflate: pane_output resends the whole screen (~9 KB) on every
 		// change and consecutive screens are near-identical, so context takeover cuts
 		// a busy pane view ~40x.

@@ -226,7 +226,15 @@ func (b *testBridge) dial(t *testing.T, opts *websocket.DialOptions) (*websocket
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	return websocket.Dial(ctx, "ws"+strings.TrimPrefix(b.http.URL, "http")+"/ws?token="+b.token, opts)
+	if opts == nil {
+		opts = &websocket.DialOptions{}
+	}
+	opts.Subprotocols = []string{"yoicks", "yoicks.token." + b.token} // as the web UI sends it: never in the URL
+	c, res, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(b.http.URL, "http")+"/ws", opts)
+	if err == nil && c.Subprotocol() != "yoicks" { // the answer names the app's, never the token's
+		t.Errorf("/ws answered the subprotocol %q, want yoicks", c.Subprotocol())
+	}
+	return c, res, err
 }
 
 // server.bg: a test's Wait may overlap a Go from none in flight, as a Desk's status change, which shows a PC
@@ -295,6 +303,12 @@ func TestEveryAPIRouteAndTheWSNeedTheToken(t *testing.T) {
 	}
 	if status, _, _ := b.do(t, "GET", "/api/state?token="+b.token, "", nil); status != 200 {
 		t.Errorf("/api/state with ?token=: %d", status)
+	}
+	// a page of an older version still dials /ws?token=
+	if c, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(b.http.URL, "http")+"/ws?token="+b.token, nil); err != nil {
+		t.Errorf("/ws?token=: %v", err)
+	} else {
+		c.CloseNow()
 	}
 }
 

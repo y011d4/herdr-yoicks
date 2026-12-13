@@ -9,7 +9,7 @@
 import { useMediaQuery } from '@mantine/hooks';
 import { Fragment, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { apiGet, loadToken, onUnauthorized } from '../shared/api.ts';
+import { apiGet, hashToken, loadToken, onUnauthorized } from '../shared/api.ts';
 import { dismissNotificationsForPane } from '../shared/notify.ts';
 import { go } from './nav.ts';
 import { deskName } from './routes.ts';
@@ -27,7 +27,7 @@ import { SettingsSheet } from '../settings/SettingsSheet.tsx';
 import { Sidebar } from '../desk/Sidebar.tsx';
 import { Toasts } from './Toasts.tsx';
 import { TopicsPane } from '../topics/Topics.tsx';
-import { agentActions, handleRoute, handleWsMessage, markActivePaneSeen, onStateUpdate, renderTokenScreen, routeRendered } from './routing.tsx';
+import { agentActions, handleRoute, handleWsMessage, markActivePaneSeen, onStateUpdate, renderTokenScreen, routeRendered, signIn } from './routing.tsx';
 import { linkUp, sheet, shown, subscribeShell, updateConnBadge, view } from './shell.ts';
 
 const Settings = lazyScreen(() => import('../settings/Settings.tsx').then((m) => m.Settings));
@@ -106,7 +106,11 @@ export function start(): void {
 
   const token = loadToken();
 
-  window.addEventListener('hashchange', handleRoute);
+  window.addEventListener('hashchange', (e) => {
+    // the connect link opened over the app: a fragment's navigation loads no page, so its token is taken here
+    if (hashToken()) signIn(loadToken()!);
+    else handleRoute(e);
+  });
 
   if (!token) {
     renderTokenScreen();

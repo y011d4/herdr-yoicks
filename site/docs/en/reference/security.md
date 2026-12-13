@@ -34,8 +34,11 @@
 - Exposing it through a **public** domain (reverse proxy / Cloudflare Tunnel) makes
   the bridge reachable from the internet at the network layer, so the bearer token is
   then your only line of defense. The token is 128-bit (not brute-forceable), but
-  treat the connect URL as a secret: it also rides in the query string, so it can
-  land in reverse-proxy access logs. A VPN transport avoids that exposure.
+  treat the connect URL as a secret. The token is never in a URL a request carries, so a reverse proxy's access log
+  doesn't keep it: the connect link has it after `#`, which the browser keeps to itself (the app takes it out of the
+  address as it opens), and the app sends it in a header (`Authorization`; the WebSocket's `Sec-WebSocket-Protocol`).
+  The bridge still reads `?token=` from a page of an older version, and an old link with it still works, but that
+  one does reach the proxy's log.
 - No telemetry, no external requests of Yoicks's own (unless you opt into `notify_url`). The Desks' `claude -p`,
   which the bridge runs, talks to Anthropic as any Claude Code does. A Desk's [schedules](../guide/schedules) run the commands you
   give them, in the bridge, as you: what those reach is up to them. A [crit review](../guide/app#crit) of a PR asks your
@@ -81,7 +84,7 @@
 ## crit reviews {#crit}
 
 - A [crit review](../guide/app#crit) is crit's own page, which has no authentication of its own: its port (loopback,
-  random) is never exposed, and the bridge serves it under `/crit/<id>/` only to its cookie, which a one-time link from
+  random) is never exposed to the network (any local account can reach it, as crit's design has it), and the bridge serves it under `/crit/<id>/` only to its cookie, which a one-time link from
   the start trades for (the start needs the token; the link works once, within two minutes, and leaves the address as
   it opens; the cookie is HttpOnly, SameSite=Lax and for that path alone), so it is reached only from the tab the app
   opened for it. Its page shares the app's origin, where the token is kept, so a script made to run there could
