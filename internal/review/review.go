@@ -80,8 +80,9 @@ var (
 	// fetch included)
 	critIdle         = 15 * time.Minute
 	critStartTimeout = 60 * time.Second
-	// crit's first line on stderr: the daemon it started (with its pid) or joined, where it listens, and its session
-	critStartRe = regexp.MustCompile(`(Started|Connected to) crit daemon at https?://[^\s/]+:(\d+) \(session ([0-9A-Za-z_-]+)(?:, PID (\d+))?\)`)
+	// crit's first line on stderr: the daemon it started (with its pid) or joined, where it listens, and its session; a
+	// whole line, never one inside another (a path or a branch crit quotes in a warning)
+	critStartRe = regexp.MustCompile(`(?m)^(Started|Connected to) crit daemon at https?://[^\s/]+:(\d+) \(session ([0-9A-Za-z_-]+)(?:, PID (\d+))?\)$`)
 )
 
 // Review is one running review.
