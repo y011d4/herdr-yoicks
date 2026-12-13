@@ -1,5 +1,6 @@
-/** chat/Message.tsx — a Desk's message as one can reply to it (Repliable: Reply, Add to to-do, Copy), the quote a reply
- *  shows (QuoteText, QuoteRef), and the way back to a quoted message or a to-do item's post (showTodoSource). */
+/** chat/Message.tsx — a chat's message and its menu (Repliable: a Desk's Reply and Add to to-do, Copy, Show raw
+ *  text), the quote a reply shows (QuoteText, QuoteRef), and the way back to a quoted message or a to-do item's post
+ *  (showTodoSource). */
 import { ActionIcon, Menu, Text, UnstyledButton, useMenuContext, usePopoverContext } from '@mantine/core';
 import { cloneElement, useContext, useRef, useState, type HTMLAttributes, type ReactElement, type ReactNode, type SyntheticEvent } from 'react';
 import { DESKTOP_QUERY } from '../shared/composer-keys.ts';
@@ -9,8 +10,8 @@ import { setTopic, store } from '../shared/store.ts';
 import type { Cut } from '../transcript/notices.ts';
 import { originalLine, quoteLine, type Quote, type QuoteOf } from '../transcript/quotes.ts';
 import type { TodoSource } from '../transcript/conversation.ts';
-import { AddTodo, ReplyTo } from './chat-context.ts';
-import { copyAndSay, selectionAsMarkdown } from './Markdown.tsx';
+import { AddTodo, Raw, ReplyTo } from './chat-context.ts';
+import { copyAndSay } from './Markdown.tsx';
 
 const REPLY_ICON = (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -23,57 +24,63 @@ const MORE_ICON = (
   </svg>
 );
 
-/** A message a Desk can reply to (`of`: whose, `text`: its words): Reply puts its quote line into the
- *  composer, Add to to-do (the orchestrator's: `of` you) sends its Add to to-do line, Copy copies `copy` (its Markdown as
- *  written: its words, unless the caller says otherwise; a [yoicks] notice, and one with no words of its own, has Copy only),
- *  and, opened with words of its prose selected, Copy selection as Markdown (selectionAsMarkdown, read as it opens). All
- *  from a tap on a phone (MenuOnTap), a right click on a PC (Mantine's Menu.ContextMenu) or its ⋮ (MoreButton), over its
- *  top-right corner beside the ↩ (Reply at once), both shown on a PC's hover or keyboard focus (inside the message, so the
- *  mouse reaches them without leaving it; on their own background, over the text while shown), on a phone there for a
- *  screen reader only. On a link or a button, or with its text selected, a right click gives the browser's own menu
- *  instead. A phone's long press is the OS's: it selects words, with the OS's handles and Copy (Menu.ContextMenu would
- *  take it: no selection, no callout); a mouse selects as anywhere. Their Copy gives the text as shown; a phone's way to
- *  them as Markdown is the bar over the composer (Markdown.tsx's SelectionCopy).
- *  Its data-quote is that quote line: a reply's QuoteRef finds it by it. `cut` and `mark`: what an interrupt did to it, and
- *  the words for it after its time (its data-cut and data-mark). */
+/** A message of a chat and its menu (`of`: whose, `text`: its words). On a Desk (ReplyTo), Reply puts its quote line into
+ *  the composer and Add to to-do (the orchestrator's: `of` you) sends its Add to to-do line; a pane's chat is read-only.
+ *  Copy copies `copy` (its Markdown as written: its words, unless the caller says otherwise; a [yoicks] notice, and one
+ *  with no words of its own, has Copy only), and, with prose in it (read as the menu opens), Show raw text shows that
+ *  prose as written (Raw, Markdown.tsx), for an ordinary selection to copy as it is, until Show formatted. All from a
+ *  tap on a phone (MenuOnTap), a right click on a PC (Mantine's Menu.ContextMenu) or its ⋮ (MoreButton), over its
+ *  top-right corner beside the ↩ (a Desk's Reply at once), both shown on a PC's hover or keyboard focus (inside the
+ *  message, so the mouse reaches them without leaving it; on their own background, over the text while shown), on a
+ *  phone there for a screen reader only. On a link or a button, or with its text selected, a right click gives the
+ *  browser's own menu instead. A phone's long press is the OS's: it selects words, with the OS's handles and Copy
+ *  (Menu.ContextMenu would take it: no selection, no callout); a mouse selects as anywhere. Their Copy gives the text as
+ *  shown. Its data-quote is that quote line: a reply's QuoteRef finds it by it. `cut` and `mark`: what an interrupt did
+ *  to it, and the words for it after its time (its data-cut and data-mark). */
 export function Repliable({ className, of, text, copy = text, time, cut, mark, children }:
   { className: string; of: Exclude<QuoteOf, 'todo' | 'agent' | 'add'>; text: string; copy?: string; time?: string; cut?: Cut; mark?: string; children: ReactNode }) {
   const reply = useContext(ReplyTo);
   const todo = useContext(AddTodo);
   const [native, setNative] = useState(false);
   const el = useRef<HTMLDivElement>(null);
-  const [selected, setSelected] = useState<string | null>(null); // its words selected as the menu opened, as Markdown
-  if (!reply || !copy.trim()) return <div className={className} data-time={time} data-cut={cut} data-mark={mark}>{children}</div>;
+  const [prose, setProse] = useState(false); // prose in it as the menu opened: Show raw text
+  const opener = useRef<Element | null>(null); // what had the focus as it opened
+  const [raw, setRaw] = useState(false);
+  if (!copy.trim()) return <div className={className} data-time={time} data-cut={cut} data-mark={mark}>{children}</div>;
   const quote = quoteLine(of, text); // a notice's too: an earlier reply to one still finds it
-  const canReply = of !== 'notice' && !!text.trim(); // the bridge's line, or one of context lines alone (an Add to to-do's): Copy only
+  // a Desk's, but the bridge's line or one of context lines alone (an Add to to-do's)
+  const canReply = !!reply && of !== 'notice' && !!text.trim();
   const touch = !matchMedia(DESKTOP_QUERY).matches; // a phone or a tablet (composer-keys.ts): its long press stays the OS's
   // before the menu's own handlers see the press
   const press = (e: SyntheticEvent<HTMLDivElement>): void => {
     const sel = getSelection();
     setNative(!!(e.target as Element).closest('a, button') || (!!sel && !sel.isCollapsed && e.currentTarget.contains(sel.anchorNode)));
   };
-  // the menu closed with the focus in it (Copy, Escape): to its ⋮, not lost with it; a Reply's in the composer stays there
+  // the menu its ⋮ opened (a keyboard's way), closed with the focus in it (Copy, Escape): back to the ⋮, not lost with it;
+  // a Reply's, in the composer, stays there; a right click's or a tap's is left (the ⋮ focused would show it)
   const keepFocus = (): void => {
-    if (document.activeElement?.closest('[role="menu"]')) el.current?.querySelector<HTMLElement>('.chat-more')?.focus({ preventScroll: true });
+    const more = el.current?.querySelector<HTMLElement>('.chat-more');
+    if (more && opener.current === more && document.activeElement?.closest('[role="menu"]')) more.focus({ preventScroll: true });
   };
+  // a Desk's bubble: its flash's outline (QuoteRef) rounded too; a pane's chat's items stay square (a subagent's left rule)
   const msg = (
-    <div ref={el} className={`group/msg relative rounded-[14px] pointer-fine:select-text! data-flash:outline-2 data-flash:outline-offset-2 data-flash:outline-(--color-accent) ${className}`}
+    <div ref={el} className={`group/msg relative ${reply ? 'rounded-[14px]' : ''} pointer-fine:select-text! data-flash:outline-2 data-flash:outline-offset-2 data-flash:outline-(--color-accent) ${className}`}
       data-quote={quote} data-time={time} data-cut={cut} data-mark={mark} onTouchStart={press} onMouseDown={press}>
-      {children}
+      <Raw.Provider value={raw}>{children}</Raw.Provider>
       <div className={`absolute top-1 right-1 flex flex-row-reverse gap-1 ${BESIDE_COPY}`}>
-        {canReply && <ActionIcon className={`chat-reply ${CORNER}`} variant="default" size={28} aria-label="Reply" onClick={() => reply(quote)}>{REPLY_ICON}</ActionIcon>}
+        {canReply && <ActionIcon className={`chat-reply ${CORNER}`} variant="default" size={28} aria-label="Reply" onClick={() => reply!(quote)}>{REPLY_ICON}</ActionIcon>}
         <MoreButton />
       </div>
     </div>
   );
   return (
-    <Menu position="bottom-start" returnFocus={false} onOpen={() => setSelected(selectionAsMarkdown(el.current!))} onClose={keepFocus}>
+    <Menu position="bottom-start" returnFocus={false} onOpen={() => { opener.current = document.activeElement; setProse(!!el.current!.querySelector('.chat-md, .chat-raw')); }} onClose={keepFocus}>
       {touch ? <MenuOnTap>{msg}</MenuOnTap> : <Menu.ContextMenu disabled={native}>{msg}</Menu.ContextMenu>}
       <Menu.Dropdown>
-        {canReply && <Menu.Item className="min-h-11" fz="md" data-action="reply" onClick={() => reply(quote)}>Reply</Menu.Item>}
+        {canReply && <Menu.Item className="min-h-11" fz="md" data-action="reply" onClick={() => reply!(quote)}>Reply</Menu.Item>}
         {of === 'you' && todo && <Menu.Item className="min-h-11" fz="md" data-action="todo" onClick={() => todo(quoteLine('add', text))}>Add to to-do</Menu.Item>}
         <Menu.Item className="min-h-11" fz="md" data-action="copy" onClick={() => copyAndSay(copy)}>Copy</Menu.Item>
-        {selected !== null && <Menu.Item className="min-h-11" fz="md" data-action="copy-selection" onClick={() => copyAndSay(selected)}>Copy selection as Markdown</Menu.Item>}
+        {prose && <Menu.Item className="min-h-11" fz="md" data-action="raw" onClick={() => setRaw(!raw)}>{raw ? 'Show formatted' : 'Show raw text'}</Menu.Item>}
       </Menu.Dropdown>
     </Menu>
   );
@@ -82,8 +89,8 @@ export function Repliable({ className, of, text, copy = text, time, cut, mark, c
 // ↩ and ⋮: shown on a PC's hover of the message or their own keyboard focus; on a phone there for a screen reader only
 const CORNER = 'opacity-0 group-hover/msg:opacity-100 focus-visible:opacity-100 focus-visible:outline-current pointer-coarse:sr-only';
 
-/** A message's ⋮, beside its ↩: its menu, under it (a click with words of it selected, which it keeps, gives it Copy
- *  selection as Markdown). A right click or a tap points the menu elsewhere, so a click here points it back first. */
+/** A message's ⋮, beside its ↩: its menu, under it, a PC's way to it besides a right click. A right click or a tap
+ *  points the menu elsewhere, so a click here points it back first. */
 function MoreButton() {
   const reference = usePopoverContext().reference as (at: Element) => void;
   return (

@@ -1,17 +1,28 @@
-/** chat/Markdown.tsx — a chat message's prose (renderMarkdown's escaped HTML), each code block with its Copy, a
- *  selection in it as Markdown (selectionAsMarkdown; a phone's bar for it, SelectionCopy), and the Copy of a message
- *  (copyAndSay). */
-import { ActionIcon, Button, Typography } from '@mantine/core';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+/** chat/Markdown.tsx — a chat message's prose (renderMarkdown's escaped HTML), each code block with its Copy, or, its
+ *  message's Show raw text chosen, its Markdown as written; and the Copy of a message (copyAndSay). */
+import { ActionIcon, Typography } from '@mantine/core';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DESKTOP_QUERY } from '../shared/composer-keys.ts';
 import { showToast } from '../shared/notify.ts';
 import { renderMarkdown } from '../transcript/markdown.ts';
+import { Raw } from './chat-context.ts';
+
+/** A message's prose, formatted; or, its menu's Show raw text chosen (Raw, Message.tsx), its Markdown as written,
+ *  wrapped: what an ordinary selection and copy then take as it is. Its first lines wrap clear of the message's ↩ and ⋮
+ *  (over its top right, on a PC's hover; a phone has none), so a drag can start anywhere in its words. */
+export function Markdown(props: { className?: string; text: string }) {
+  return useContext(Raw) ? (
+    <div className={`chat-raw whitespace-pre-wrap wrap-anywhere font-mono text-[13px] ${props.className ?? ''}`}>
+      <span className="float-right h-8 w-16 pointer-coarse:hidden" />{props.text}
+    </div>
+  ) : <Prose {...props} />;
+}
 
 // the prose: renderMarkdown's escaped HTML in Mantine's Typography (style.css's .chat-md tunes it for chat). Each code
 // block's box gets its Copy (CodeCopy) through a portal, found once the HTML is in: React sets the HTML anew only when
 // it changes, so the buttons stay.
-export function Markdown({ className = '', text }: { className?: string; text: string }) {
+function Prose({ className = '', text }: { className?: string; text: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const html = renderMarkdown(text);
   const [boxes, setBoxes] = useState<HTMLElement[]>([]);
@@ -25,122 +36,6 @@ export function Markdown({ className = '', text }: { className?: string; text: s
       {boxes.map((box, i) => createPortal(<CodeCopy box={box} />, box, String(i)))}
     </>
   );
-}
-
-/** The selection, wholly inside one message's prose (and in `within`), as Markdown: what a message's Copy selection as
- *  Markdown (Message.tsx) and a phone's bar over the composer (SelectionCopy) copy. Null for one across messages, past
- *  the prose (a quote, a time) or inside a code block (its text as it is). An ordinary copy is the browser's own: the
- *  text as shown. */
-export function selectionAsMarkdown(within: Node = document.body): string | null {
-  const sel = getSelection();
-  const r = sel?.rangeCount === 1 ? inward(sel.getRangeAt(0)) : null;
-  const a = r?.commonAncestorContainer;
-  const at = a instanceof Element ? a : a?.parentElement;
-  const md = at?.closest('.chat-md');
-  if (!md || r!.collapsed || !within.contains(md) || at!.closest('pre')) return null;
-  let root: Node = r!.cloneContents();
-  // what the selection is within (a list, a row, a quote; an item's list too): its items' marks need it
-  for (let n: Node | null = a!; n !== md && n instanceof Element; n = n.tagName === 'LI' ? n.parentNode : null) {
-    const w = n.cloneNode();
-    w.appendChild(root);
-    root = w;
-  }
-  const div = document.createElement('div');
-  div.append(root);
-  return toMarkdown(div).trim();
-}
-
-/** A phone's way to that (a PC's is a message's ⋮): over the chat's bottom edge (Pane.tsx), while words of one message of
- *  this screen's chat are selected (the OS's handles and menu on them, a long press's), a bar whose tap copies them as
- *  Markdown and drops the selection, as the OS's Copy does. The bar stays a moment after the selection goes, with what it
- *  was: a tap that drops the selection before its click (iOS may) still copies it; one that grows past the message drops
- *  it at once. `className`: its distance from the bottom. */
-export function SelectionCopy({ className }: { className: string }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [md, setMd] = useState<string | null>(null);
-  useEffect(() => {
-    if (matchMedia(DESKTOP_QUERY).matches) return; // a PC: the ⋮
-    let gone: ReturnType<typeof setTimeout> | undefined;
-    const look = (): void => {
-      const m = selectionAsMarkdown(ref.current!.closest('#screen-pane') ?? undefined); // a drawer over a Desk: its own chat
-      clearTimeout(gone);
-      if (m || !getSelection()?.isCollapsed) setMd(m);
-      else gone = setTimeout(() => setMd(null), 400); // ponytail: a tap's click comes well within it; a slower one misses the bar
-    };
-    document.addEventListener('selectionchange', look);
-    return () => { document.removeEventListener('selectionchange', look); clearTimeout(gone); };
-  }, []);
-  const copy = (): void => {
-    copyAndSay(md!);
-    getSelection()?.removeAllRanges();
-    setMd(null);
-  };
-  // over the chat's bottom edge, clear of its ↓ (on the right): in the layout it would shrink the chat, which, pinned to
-  // its end, would scroll the words under the OS's handles (Android leaves them where they were)
-  return (
-    <div ref={ref} className="relative z-[1] h-0 shrink-0">
-      {md !== null && (
-        <Button className={`absolute ${className} left-1/2 w-max -translate-x-1/2 shadow-md`} variant="default" radius="xl"
-          data-action="copy-selection" onClick={copy}>Copy selection as Markdown</Button>
-      )}
-    </div>
-  );
-}
-
-// a copy of the range, each end moved in past what shows nothing (a rule shows itself) to the text it selects first and
-// last: Chrome ends a triple click on a list item at the next item's start and starts a drag from past a line's end at
-// that item's end, and an item cut so, empty in cloneContents, would still be given its mark
-function inward(sel: Range): Range {
-  const r = sel.cloneRange(); // the selection itself stays as it is
-  const size = (n: Node): number => (n instanceof Text ? n.length : n.childNodes.length);
-  for (;;) {
-    const n = r.startContainer, c = n.childNodes[r.startOffset];
-    if (r.collapsed || c?.nodeName === 'HR') break;
-    if (c?.textContent) r.setStart(c, 0);
-    else if (c) r.setStartAfter(c);
-    else if (r.startOffset === size(n)) r.setStartAfter(n);
-    else break;
-  }
-  for (;;) {
-    const n = r.endContainer, c = n.childNodes[r.endOffset - 1];
-    if (r.collapsed || c?.nodeName === 'HR') break;
-    if (c?.textContent) r.setEnd(c, size(c));
-    else if (c) r.setEndBefore(c);
-    else if (r.endOffset === 0) r.setEndBefore(n);
-    else break;
-  }
-  return r;
-}
-
-const MARK: Record<string, string> = { STRONG: '**', EM: '*', DEL: '~~', CODE: '`' };
-
-/** renderMarkdown's HTML (a range's copy of it: a partly selected element is there, cut) back to Markdown: each element
- *  renderMarkdown makes given its marks, anything else its text. `pad`: a nested list's indent. */
-function toMarkdown(n: Node, pad = ''): string {
-  if (!(n instanceof Element)) return n.textContent!;
-  const t = n.tagName;
-  const s = n.textContent!;
-  const c = [...n.children];
-  const h = n.getAttribute('href');
-  const kids = (): string => [...n.childNodes].map((k) => toMarkdown(k, pad)).join('');
-  // a fence longer than any run of backticks in the code
-  const f = (): string => '`'.repeat(Math.max(2, ...(s.match(/`+/g) ?? []).map((m) => m.length)) + 1);
-  return t === 'PRE' ? `${f()}${n.getAttribute('data-lang') ?? ''}\n${s}\n${f()}\n\n`
-    : t in MARK ? MARK[t] + kids() + MARK[t]
-    : t === 'A' ? (s === h ? s : `[${kids()}](${h})`)
-    : t === 'BR' ? '\n'
-    : t === 'HR' ? '---\n\n'
-    : /^H\d$/.test(t) ? `${'#'.repeat(+t[1])} ${kids()}\n\n`
-    : t === 'P' ? `${kids()}\n\n`
-    : t === 'TABLE' ? `${kids()}\n` // its rows end their lines
-    : t === 'BLOCKQUOTE' ? `${kids().trim().replace(/^/gm, '> ')}\n\n`
-    // an item's nested list indented to its text, past its marker (`1. `: 3)
-    : t === 'UL' || t === 'OL' ? `${pad && '\n'}${c.map((li, i) => {
-      const m = t === 'OL' ? `${i + 1}. ` : '- ';
-      return pad + m + toMarkdown(li, pad + ' '.repeat(m.length)).trim();
-    }).join('\n')}\n\n`
-    : t === 'TR' ? `|${c.map((d) => ` ${toMarkdown(d)} |`).join('')}\n${n.parentElement?.tagName === 'THEAD' ? `|${' --- |'.repeat(c.length)}\n` : ''}`
-    : kids();
 }
 
 /** A code block's Copy, over its box's top right: the block's text as written, without its ```lang line; a check for

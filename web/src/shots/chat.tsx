@@ -2,7 +2,6 @@
 import { type ReactNode, useEffect, useRef } from 'react';
 import type { Topbar } from '../app/shell.ts';
 import { DeskStatus, deskTopbar, stoppedDeskTopbar } from '../chat/DeskBar.tsx';
-import { SelectionCopy } from '../chat/Markdown.tsx';
 import { setSuggestions } from '../chat/pane-state.ts';
 import { InputBar } from '../chat/Pane.tsx';
 import { NoDesks, StoppedDesk } from '../chat/StoppedDesk.tsx';
@@ -30,10 +29,14 @@ const WAKE = [
   "[yoicks] the user's instruction for it: Start a reviewer for each of these PRs in its repository.", '[yoicks] |',
   "[yoicks] | Don't post on GitHub: tell me the findings, three lines per PR.",
 ].join('\n');
-/** "Merge #7 now" in OPTIONS's message selected, as a long press and its handles (or a mouse) leave it */
-const selectWords = async (): Promise<void> => {
-  const t = (await shown('[data-chat] .chat-md li')).firstChild!;
-  getSelection()!.setBaseAndExtent(t, 0, t, 12);
+/** the menu of OPTIONS's message, from a phone's tap or a PC's right click */
+const openMenu = async (): Promise<void> => {
+  const msg = await shown('[data-chat] .chat-assistant');
+  const { left, top } = msg.getBoundingClientRect();
+  const at = { bubbles: true, cancelable: true, clientX: left + 40, clientY: top + 24 };
+  msg.dispatchEvent(new Event('touchstart', { bubbles: true }));
+  msg.dispatchEvent(new MouseEvent(matchMedia(DESKTOP_QUERY).matches ? 'contextmenu' : 'click', at));
+  await shown('[data-action="todo"]');
 };
 const chat = async (paneId: string, pick: (items: TimelineItem[]) => TimelineItem[]): Promise<ReactNode> => <Chat items={pick(await transcript(paneId))} />;
 const kind = (k: TimelineItem['kind'], f: (it: TimelineItem) => boolean = () => true) => (items: TimelineItem[]) => items.filter((it) => it.kind === k && f(it)).slice(0, 1);
@@ -95,22 +98,16 @@ export const chatShots: Shot[] = [
   // the Desk's orchestrator at work, after the message queued behind its turn: what it does, where its reply will come
   { name: 'chat-typing', sizes: ['phone', 'narrow-phone'], draw: async () =>
     <Chat desk items={conversationItems(await transcript('hl:personal')).slice(-1)} outbox={desk('personal').headless.outbox} typing="agent_read flaky-test" /> },
-  // an orchestrator's message's menu (a phone's tap, a PC's right click): Reply, Add to to-do, Copy
+  // an orchestrator's message's menu (a phone's tap, a PC's right click): Reply, Add to to-do, Copy, Show raw text
   { name: 'chat-menu', sizes: ['phone', 'pc'], draw: () => <Chat desk items={[{ kind: 'assistant', text: OPTIONS, sidechain: false, ts: null }]} />,
+    act: openMenu },
+  // its Show raw text chosen: its Markdown as written, for an ordinary selection and copy
+  { name: 'chat-raw', sizes: ['phone', 'pc'], draw: () => <Chat desk items={[{ kind: 'assistant', text: OPTIONS, sidechain: false, ts: null }]} />,
     act: async () => {
-      const msg = await shown('[data-chat] .chat-assistant');
-      const { left, top } = msg.getBoundingClientRect();
-      const at = { bubbles: true, cancelable: true, clientX: left + 40, clientY: top + 24 };
-      msg.dispatchEvent(new Event('touchstart', { bubbles: true }));
-      msg.dispatchEvent(new MouseEvent(matchMedia(DESKTOP_QUERY).matches ? 'contextmenu' : 'click', at));
-      await shown('[data-action="todo"]');
-    } },
-  // on a PC, words of a message selected and its ⋮ clicked: the same menu, Copy selection as Markdown last
-  { name: 'chat-menu-selection', sizes: ['pc'], draw: () => <Chat desk items={[{ kind: 'assistant', text: OPTIONS, sidechain: false, ts: null }]} />,
-    act: async () => {
-      await selectWords();
-      (await shown('[data-chat] .chat-more')).click();
-      await shown('[data-action="copy-selection"]');
+      await openMenu();
+      (await shown('[data-action="raw"]')).click();
+      await shown('[data-chat] .chat-raw');
+      await until(() => !$('[role="menu"]'), 'the menu gone');
     } },
   // an Add to to-do sent: the message it is for on top of its bubble (a tap scrolls to it)
   { name: 'chat-add-todo', draw: () => <Chat desk items={[{ kind: 'assistant', text: OPTIONS, sidechain: false, ts: null },
@@ -147,9 +144,6 @@ export const chatShots: Shot[] = [
   { name: 'composer-suggestions', before: () => setSuggestions('hl:personal', ['マージした', 'お願い', 'Wait for CI first']),
     draw: () => <InputBar paneId="hl:personal" desk name="personal" locked={false} /> },
   { name: 'composer-locked', draw: () => <InputBar paneId="hl:work" desk name="work" locked /> },
-  // on a phone, words of a message selected (a long press, its handles moved): over the composer, the bar that copies them as Markdown
-  { name: 'composer-selection', draw: () => <><Chat desk items={[{ kind: 'assistant', text: OPTIONS, sidechain: false, ts: null }]} /><SelectionCopy className="bottom-3" /><InputBar paneId="hl:personal" desk name="personal" locked={false} /></>,
-    act: async () => { await selectWords(); await shown('[data-action="copy-selection"]'); } },
   { name: 'composer-pane', draw: () => <InputBar paneId="p3" desk={false} name="" locked={false} /> },
 
   // a Desk's status bar: a running one's (on a phone its usage, model and ⋮), one with warnings (a PC's has those alone:

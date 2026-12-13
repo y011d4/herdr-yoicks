@@ -8,5 +8,7 @@ export const ReplyTo = createContext<((quote: string) => void) | null>(null);
 export const AddTodo = createContext<((line: string) => void) | null>(null);
 // the Desk whose chat the items are of (createChatLog's `deskName`); none: a pane's
 export const DeskOf = createContext<string | null>(null);
+// a message shown as written, its menu's Show raw text chosen (Message.tsx's Repliable): its prose (Markdown.tsx) as its source
+export const Raw = createContext(false);
 // the item drawn (ChatItem): the topics it is in
 export const ItemOf = createContext<TimelineItem | null>(null);
