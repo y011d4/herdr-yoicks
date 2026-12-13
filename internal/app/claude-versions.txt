@@ -3,8 +3,6 @@
 # version that falls out of the last 10 is dropped. The bridge embeds this file (claude_versions.go) and warns on a Desk
 # whose own claude or a worker's isn't listed; the matrix's summary and scripts/claude-canary.sh read it too.
 # Only version lines and whole-line # comments.
-2.1.331
-2.1.332
 2.1.333
 2.1.334
 2.1.335
@@ -13,3 +11,5 @@
 2.1.339
 2.1.340
 2.1.341
+2.1.345
+2.1.346
