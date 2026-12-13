@@ -15,7 +15,7 @@ import { todoQuote } from '../transcript/quotes.ts';
 import type { TodoItem } from '../types.ts';
 import { AgentRow, agentCards, askAbout, orchestratorLabel, useHeldState } from './AgentRow.tsx';
 import { StatusCounts } from '../shared/Status.tsx';
-import { NeedsList, needsYou, useActed, useAwaiting, useMinute } from '../todos/Todos.tsx';
+import { NeedsList, needsYou, useActed, useMinute } from '../todos/Todos.tsx';
 
 const subscribeHash = (fn: () => void): (() => void) => {
   addEventListener('hashchange', fn);
@@ -33,7 +33,6 @@ export function DeskPanel({ name, close }: { name: string | null; close?: (focus
   const [state, hold] = useHeldState();
   const now = useMinute();
   useActed(); // its counts leave out the items acted on
-  useAwaiting(name ?? ''); // and count its posts waiting on a reply
   const o = state?.orchestrators.find((x) => x.name === name);
   const cards = byUrgency(agentCards(state, o), store.seenDone);
   const s = deskSummary(cards, store.seenDone);

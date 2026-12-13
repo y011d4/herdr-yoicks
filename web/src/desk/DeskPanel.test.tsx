@@ -8,7 +8,7 @@ import { modelLabel } from '../shared/dashboard-group.ts';
 import { draftKey, getQuote, setQuote } from '../shared/drafts.ts';
 import { getToasts } from '../shared/notify.ts';
 import { setAppState, setDeskChat } from '../shared/store.ts';
-import { agentQuote, quoteLine, todoQuote } from '../transcript/quotes.ts';
+import { agentQuote, todoQuote } from '../transcript/quotes.ts';
 import { conversationItems } from '../transcript/conversation.ts';
 import type { AppState, OrchestratorView } from '../types.ts';
 import { DeskPanel } from './DeskPanel.tsx';
@@ -81,46 +81,14 @@ describe('DeskPanel', () => {
     assert.match($('[data-panel="agents"]')!.textContent!, /^Agents0 working0 done0 idleNo agents\.$/);
   });
 
-  describe("its chat's posts waiting on your reply", () => {
+  it("counts no reply of its chat's for its suggestions: they are only buttons", async () => {
     const owner = {};
-    let screen: HTMLElement;
-    let post: HTMLElement;
-    let scrolled = vi.fn();
-    const open = (): HTMLElement | null => $('[data-awaiting] [data-action="awaiting-show"]');
-    let ts = 0; // a post of its own per test: a dismissal stays in store.ts's module state
-    beforeEach(async () => {
-      ts += 2;
-      setDeskChat(owner, { desk: 'personal', items: conversationItems([{ kind: 'user', text: 'ship it?', sidechain: false, ts: ts - 1 },
-        { kind: 'assistant', text: '<!-- topic deploy: staging waits on your go-ahead -->\nDeploy now?\n\n<!-- suggest\ngo ahead\n-->', sidechain: false, ts }], new Map()) });
-      screen = document.body.appendChild(document.createElement('div')); // the post, as the chat on show draws it
-      screen.id = 'screen';
-      post = screen.appendChild(document.createElement('div')).appendChild(document.createElement('div'));
-      post.parentElement!.className = 'chat-log';
-      post.dataset.quote = quoteLine('you', 'Deploy now?');
-      scrolled = vi.fn();
-      Element.prototype.scrollIntoView = scrolled;
+    setDeskChat(owner, { desk: 'personal', items: conversationItems([{ kind: 'user', text: 'ship it?', sidechain: false, ts: 1 },
+      { kind: 'assistant', text: '<!-- topic deploy: staging waits on your go-ahead -->\nDeploy now?\n\n<!-- suggest\ngo ahead\n-->', sidechain: false, ts: 2 }], new Map()) });
+    try {
       await show('personal', edited((s) => { s.orchestrators[0].agents = []; }));
-    });
-    afterEach(() => {
-      setDeskChat(owner, null);
-      screen.remove();
-    });
-
-    it('counts them and lists them by their topic summary', () => {
-      assert.deepEqual([head('needs'), open()!.textContent], ['Needs you · 1', 'Personal is waiting for your reply: staging waits on your go-ahead']);
-    });
-
-    it('takes the chat to the post at a tap, marking it', async () => {
-      await fire(() => open()!.click());
-      await fire(() => new Promise((r) => requestAnimationFrame(r)));
-      assert.ok(scrolled.mock.instances[0] === post && post.dataset.flash === '');
-    });
-
-    it('drops one at its ×, on this device', async () => {
-      await fire(() => $('[data-action="awaiting-dismiss"]')!.click());
-      assert.deepEqual([head('needs'), open()], ['Needs you', null]);
-      assert.match(localStorage.getItem('herdr_awaiting_dismissed')!, /Replying to your message: Deploy now\?/);
-    });
+      assert.equal($('[data-panel="needs"]')!.textContent, 'Needs youNothing waits on you.');
+    } finally { setDeskChat(owner, null); }
   });
 
   describe('a stopped Desk', () => {
