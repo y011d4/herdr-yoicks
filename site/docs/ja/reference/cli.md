@@ -49,14 +49,14 @@ orchestrator は同じものをツールとして持っています。
   どのリポジトリにも結びつかない作業 (ちょっとした調べもの) は、`--outside-repo` に理由を書きます (`agent_start` ツールでは `outside_repo`)。
   direnv の `.envrc` がほかのアカウントを指定している場所では断ります。
   `--worktree` を付けると、そこにあるリポジトリの新しい worktree で起動します。worktree はリポジトリの隣に作られます (`<repo>-wt-<branch>`)。
-  herdr は worktree に環境変数を渡せないので、worktree のアカウントはディレクトリから決まる必要があります。
-  リポジトリより上にある `.envrc` (たとえば組織のディレクトリごとに 1 つ) があれば、それが worktree にも効きます。
+  worktree のシェルにも、新しいタブと同じく呼び出し側のアカウントを渡します。
+  新しい worktree は、direnv でディレクトリのアカウントが分からない場所でも断ります。`worktree remove` がそれで確かめるからです。
   起動したエージェントのアカウントは確認され、合わなければまた止めます。
   そのとき、新しい worktree は残します。エージェントがすでに書き込んだかもしれないからです。
   `codex` のプロファイルのワーカーには、アカウントの Codex ホームも必要です (呼び出し側の `CODEX_HOME`、無ければディレクトリの `.envrc`)。[Codex のワーカー](../guide/orchestrators#codex) を参照してください。
   エージェントが終了すると (`/exit` でも、自分から終わっても)、ブリッジはそのエージェントのために開いたタブを閉じます (そのタブのシェルには `YOICKS_WORKER=1` の印があります)。
   そのため、終わったワーカーが idle のシェルを残すことはありません。worktree のタブは `worktree remove` で一緒に閉じます。
-  新しいタブには `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false` も渡します ([理由](../guide/orchestrators#prompt-suggestions))。
+  新しいタブ (と worktree) のシェルには `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false` と `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1` も渡します ([理由](../guide/orchestrators#prompt-suggestions))。
 - `worktree remove <checkout path>` — 終わったワーカーのリンクされた worktree とそのブランチを消します。
   消すのは、そこにエージェントが残っておらず、コミットされていないファイルも追跡されていないファイルもなく、ブランチがマージ済み (`origin/HEAD` の祖先、または squash merge の場合は `gh` で調べたマージ済みの PR の head) のときだけです。
   detached HEAD のまま残った worktree (デプロイしたものをチェックアウトしたワーカーの worktree) は、そのコミットが `origin/HEAD` にあれば消します。

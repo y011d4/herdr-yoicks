@@ -23,7 +23,6 @@ func TestCodexHomeFor(t *testing.T) {
 		own            string
 		defaultAccount bool
 		direnv         read // in the place
-		worktree       bool
 		want, refused  string
 	}{
 		{name: "the Desk's own, no direnv: given as env", own: "/c/work", direnv: unread, want: "/c/work"},
@@ -39,19 +38,9 @@ func TestCodexHomeFor(t *testing.T) {
 		{name: "another account on Codex's default, said so", own: "/home/u/.codex", direnv: none, want: "/home/u/.codex"},
 		{name: "a relative one", own: "codex/work", direnv: none, refused: "absolute path"},
 		{name: "a relative direnv one", direnv: set("codex/work"), refused: "absolute path"},
-
-		{name: "worktree: direnv sets it", direnv: set("/c/work"), worktree: true, want: "/c/work"},
-		{name: "worktree: the Desk's own, direnv agrees", own: "/c/work", direnv: set("/c/work"), worktree: true, want: "/c/work"},
-		{name: "worktree: the Desk's own, direnv sets none (no env reaches it)", own: "/c/work", direnv: none, worktree: true, refused: "export CODEX_HOME=/c/work"},
-		{name: "worktree: the Desk's own, direnv sets another", own: "/c/work", direnv: set("/c/side"), worktree: true, refused: "its direnv CODEX_HOME is /c/side"},
-		{name: "worktree: direnv unreadable", own: "/c/work", direnv: unread, worktree: true, refused: "can't be read"},
-		{name: "worktree: the default account with none anywhere", defaultAccount: true, direnv: none, worktree: true, want: ""},
-		{name: "worktree: the default account, direnv unreadable", defaultAccount: true, direnv: unread, worktree: true, refused: "can't be read"},
-		{name: "worktree: Codex's default said so, direnv sets none", own: "/home/u/.codex", direnv: none, worktree: true, want: "/home/u/.codex"},
-		{name: "worktree: another account with none anywhere", direnv: none, worktree: true, refused: "has no Codex home"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			got, err := CodexHomeFor(c.own, c.defaultAccount, "/place", c.direnv.value, c.direnv.ok, c.worktree)
+			got, err := CodexHomeFor(c.own, c.defaultAccount, "/place", c.direnv.value, c.direnv.ok)
 			switch {
 			case c.refused != "":
 				if err == nil || !strings.HasPrefix(err.Error(), "refused: ") || !strings.Contains(err.Error(), c.refused) {

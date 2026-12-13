@@ -142,14 +142,31 @@ func started(paneID, agent string) obj {
 	}
 }
 
-// worktreeCreated is herdr's worktree_created as it is: the checkout dir is worktree.path.
-func worktreeCreated(checkoutPath, wsID, branch, paneID string) obj {
+// worktreeCreated is herdr's worktree_created as it is (the checkout dir is worktree.path; its first tab wsID:t1, that
+// tab's pane rootPane), and the layout_apply of a one-pane tab put over it: its pane is wsID:p2.
+func worktreeCreated(checkoutPath, wsID, branch, rootPane string) obj {
 	return obj{"worktree.create": obj{
 		"type":      "worktree_created",
 		"worktree":  obj{"path": checkoutPath, "branch": branch, "open_workspace_id": wsID},
 		"workspace": obj{"workspace_id": wsID, "worktree": obj{"checkout_path": checkoutPath}},
-		"root_pane": obj{"pane_id": paneID},
-	}}
+		"tab":       obj{"tab_id": wsID + ":t1"},
+		"root_pane": obj{"pane_id": rootPane},
+	}, "layout.apply": obj{"type": "layout_apply", "layout": obj{"workspace_id": wsID, "tab_id": wsID + ":t2", "zoomed": false,
+		"focused_pane_id": wsID + ":p2", "root": obj{"type": "pane", "pane_id": wsID + ":p2", "cwd": checkoutPath}}}}
+}
+
+// launched is what every shell Start and Clear open gets as env, with extra.
+func launched(extra obj) obj {
+	out := obj{"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "false", "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": "1"}
+	maps.Copy(out, extra)
+	return out
+}
+
+// with is a's answers with b's over them.
+func with(a, b obj) obj {
+	out := maps.Clone(a)
+	maps.Copy(out, b)
+	return out
 }
 
 func TestAgentName(t *testing.T) {
@@ -160,7 +177,7 @@ func TestAgentName(t *testing.T) {
 }
 
 func TestStart(t *testing.T) {
-	off := obj{"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "false"}
+	off := launched(nil)
 	f := fake(started("p1", "claude"))
 	for _, in := range []StartInput{{Profile: "ghost"}, {}, {Profile: "toString"}, {Profile: "constructor"}, {Profile: "__proto__"},
 		{Profile: "hasOwnProperty"}, {Profile: "claude", Cwd: 5.0}, {Profile: "claude", Task: 5.0}, {Profile: "claude", Workspace: 5.0},
@@ -243,28 +260,51 @@ func TestStart(t *testing.T) {
 			in:      StartInput{Profile: "claude", Name: "a", Cwd: "/p", NewWorkspace: true, Env: map[string]string{"CLAUDE_CONFIG_DIR": "/c/work"}},
 			check: func(t *testing.T, f *fakeHerdr, out StartResult) {
 				eq(t, "calls", f.methods(), []string{"workspace.create", "agent.start"})
-				eq(t, "workspace", f.calls[0].params, obj{"cwd": "/p", "focus": false, "env": obj{"CLAUDE_CONFIG_DIR": "/c/work", "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "false"}})
+				eq(t, "workspace", f.calls[0].params, obj{"cwd": "/p", "focus": false, "env": launched(obj{"CLAUDE_CONFIG_DIR": "/c/work"})})
 				eq(t, "pane", out.PaneID, "wN:p1")
 			}},
 		{name: "env goes to the new tab, over suggestions off", in: StartInput{Profile: "claude", Name: "a", Workspace: "w1", Env: map[string]string{"CLAUDE_CONFIG_DIR": "/c/work"}},
 			check: func(t *testing.T, f *fakeHerdr, _ StartResult) {
-				eq(t, "env", f.calls[0].params["env"], obj{"CLAUDE_CONFIG_DIR": "/c/work", "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "false"})
+				eq(t, "env", f.calls[0].params["env"], launched(obj{"CLAUDE_CONFIG_DIR": "/c/work"}))
 			}},
-		{name: "the caller's suggestions setting wins", in: StartInput{Profile: "claude", Name: "a", Env: map[string]string{"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "true"}},
+		{name: "the caller's settings win", in: StartInput{Profile: "claude", Name: "a",
+			Env: map[string]string{"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "true", "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": "0"}},
 			check: func(t *testing.T, f *fakeHerdr, _ StartResult) {
-				eq(t, "env", f.calls[0].params["env"], obj{"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "true"})
+				eq(t, "env", f.calls[0].params["env"], obj{"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "true", "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": "0"})
 			}},
-		{name: "a worktree first, the agent in its root pane", answers: worktreeCreated("/wt/new", "wNEW", "feat/x", "wNEW:p1"),
-			in: StartInput{Profile: "claude", Name: "a", Worktree: &CreateWorktreeInput{Repo: "/proj", Branch: "feat/x"}},
+		{name: "a worktree first, its first tab replaced by one whose shell has the env, the agent there",
+			answers: worktreeCreated("/wt/new", "wNEW", "feat/x", "wNEW:p1"),
+			in:      StartInput{Profile: "claude", Name: "a", Worktree: &CreateWorktreeInput{Repo: "/proj", Branch: "feat/x"}, Env: map[string]string{"CLAUDE_CONFIG_DIR": "/c/work"}},
 			check: func(t *testing.T, f *fakeHerdr, out StartResult) {
-				eq(t, "calls", f.methods(), []string{"worktree.create", "agent.start"})
-				eq(t, "panes", []any{f.calls[1].params["pane_id"], out.PaneID}, []any{"wNEW:p1", "wNEW:p1"})
+				eq(t, "calls", f.methods(), []string{"worktree.create", "layout.apply", "agent.start"})
+				eq(t, "layout", f.find("layout.apply"), obj{"tab_id": "wNEW:t1", "focus": false,
+					"root": obj{"type": "pane", "cwd": "/wt/new", "env": launched(obj{"CLAUDE_CONFIG_DIR": "/c/work"})}})
+				eq(t, "panes", []any{f.find("agent.start")["pane_id"], out.PaneID}, []any{"wNEW:p2", "wNEW:p2"})
 			}},
-		{name: "a failed launch removes the new worktree", answers: obj{"agent.start": errors.New("boom"), "worktree.create": worktreeCreated("/wt/new", "wNEW", "feat/x", "w9:p1")["worktree.create"]},
+		{name: "a failed launch removes the new worktree", answers: with(worktreeCreated("/wt/new", "wNEW", "feat/x", "wNEW:p1"), obj{"agent.start": errors.New("boom")}),
 			in: StartInput{Profile: "claude", Worktree: &CreateWorktreeInput{Repo: "/proj"}}, err: `boom`,
 			check: func(t *testing.T, f *fakeHerdr, _ StartResult) {
 				eq(t, "removed", f.find("worktree.remove"), obj{"workspace_id": "wNEW", "force": true})
 				eq(t, "closed", f.closed(), []any{})
+			}},
+		{name: "a failed layout.apply removes the new worktree, nothing launched",
+			answers: with(worktreeCreated("/wt/new", "wNEW", "feat/x", "wNEW:p1"), obj{"layout.apply": herdrErr("layout_apply_failed")}),
+			in:      StartInput{Profile: "claude", Worktree: &CreateWorktreeInput{Repo: "/proj"}}, err: `layout_apply_failed`,
+			check: func(t *testing.T, f *fakeHerdr, _ StartResult) {
+				eq(t, "calls", f.methods(), []string{"worktree.create", "layout.apply", "worktree.remove"})
+				eq(t, "removed", f.find("worktree.remove"), obj{"workspace_id": "wNEW", "force": true})
+			}},
+		{name: "no tab from worktree.create: the new worktree removed, nothing launched",
+			answers: obj{"worktree.create": obj{"worktree": obj{"path": "/wt/new"}, "workspace": obj{"workspace_id": "wNEW"}, "root_pane": obj{"pane_id": "wNEW:p1"}}},
+			in:      StartInput{Profile: "claude", Worktree: &CreateWorktreeInput{Repo: "/proj"}}, status: 502, err: `no tab`,
+			check: func(t *testing.T, f *fakeHerdr, _ StartResult) {
+				eq(t, "calls", f.methods(), []string{"worktree.create", "worktree.remove"})
+			}},
+		{name: "no pane from layout.apply: the new worktree removed, nothing launched",
+			answers: with(worktreeCreated("/wt/new", "wNEW", "feat/x", "wNEW:p1"), obj{"layout.apply": obj{"type": "layout_apply", "layout": obj{}}}),
+			in:      StartInput{Profile: "claude", Worktree: &CreateWorktreeInput{Repo: "/proj"}}, status: 502, err: `no pane`,
+			check: func(t *testing.T, f *fakeHerdr, _ StartResult) {
+				eq(t, "calls", f.methods(), []string{"worktree.create", "layout.apply", "worktree.remove"})
 			}},
 		{name: "a failed verify stops the agent", in: StartInput{Profile: "claude", Cwd: "/p"}, opts: failVerify, err: `^wrong account: P:new: it was stopped$`,
 			check: func(t *testing.T, f *fakeHerdr, _ StartResult) { eq(t, "closed", f.closed(), []any{"P:new"}) }},
@@ -272,9 +312,9 @@ func TestStart(t *testing.T) {
 			opts: failVerify, err: `wrong account: P:new: its pane P:new could not be closed \(pane_not_found\), so it may still be running`},
 		{name: "a failed verify keeps a new worktree, as the agent may have written to it", answers: worktreeCreated("/wt/new", "wNEW", "feat/x", "wNEW:p1"),
 			in: StartInput{Profile: "claude", Worktree: &CreateWorktreeInput{Repo: "/proj"}}, opts: failVerify,
-			status: 409, err: `wrong account: wNEW:p1: it was stopped; its worktree /wt/new was kept`,
+			status: 409, err: `wrong account: wNEW:p2: it was stopped; its worktree /wt/new was kept`,
 			check: func(t *testing.T, f *fakeHerdr, _ StartResult) {
-				eq(t, "closed", f.closed(), []any{"wNEW:p1"})
+				eq(t, "closed", f.closed(), []any{"wNEW:p2"})
 				eq(t, "removed", f.count("worktree.remove"), 0)
 			}},
 		{name: "a verify that passes", in: StartInput{Profile: "claude"}, opts: StartOptions{Verify: func(id string) error { verified = id; return nil }},
@@ -478,7 +518,7 @@ func TestClear(t *testing.T) {
 		{name: "a split of the old pane at its cwd, the replacement launched, then the old pane closed",
 			check: func(t *testing.T, f *fakeHerdr, out ClearResult) {
 				eq(t, "calls", f.methods(), []string{"agent.get", "pane.split", "agent.start", "pane.close"})
-				eq(t, "split", f.calls[1].params, obj{"target_pane_id": "old:pane", "direction": "right", "focus": false, "cwd": "/home/u/proj", "env": obj{"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "false"}})
+				eq(t, "split", f.calls[1].params, obj{"target_pane_id": "old:pane", "direction": "right", "focus": false, "cwd": "/home/u/proj", "env": launched(nil)})
 				eq(t, "start", []any{f.calls[2].params["kind"], f.calls[2].params["pane_id"]}, []any{"claude", "new:pane"})
 				eq(t, "closed", f.closed(), []any{"old:pane"})
 				eq(t, "out", []any{out.PaneID, out.ClosedOld, out.Profile, out.OldPaneID}, []any{"new:pane", true, "claude", "old:pane"})
@@ -488,7 +528,7 @@ func TestClear(t *testing.T) {
 				return map[string]string{"CLAUDE_CONFIG_DIR": "/c/" + p}, nil
 			}},
 			check: func(t *testing.T, f *fakeHerdr, _ ClearResult) {
-				eq(t, "env", f.find("pane.split")["env"], obj{"CLAUDE_CONFIG_DIR": "/c/old:pane", "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "false"})
+				eq(t, "env", f.find("pane.split")["env"], launched(obj{"CLAUDE_CONFIG_DIR": "/c/old:pane"}))
 			}},
 		{name: "EnvFor's error refuses it before anything opens", err: `^account unknown$`,
 			opts:  ClearOptions{EnvFor: func(string) (map[string]string, error) { return nil, errors.New("account unknown") }},

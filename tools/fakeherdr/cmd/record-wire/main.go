@@ -189,8 +189,12 @@ func (s *session) handler(method string, params json.RawMessage) fakeherdr.Reply
 		return fakeherdr.Reply{Result: map[string]any{
 			"worktree":  map[string]any{"path": path, "branch": str(params, "branch"), "open_workspace_id": "w9"},
 			"workspace": map[string]any{"workspace_id": "w9", "worktree": map[string]any{"checkout_path": path}},
-			"root_pane": map[string]any{"pane_id": "p12"},
+			"tab":       map[string]any{"tab_id": "t9"},
+			"root_pane": map[string]any{"pane_id": "p13"},
 		}}
+	case "layout.apply": // the worktree's first tab replaced by one whose shell has the agent's env
+		return fakeherdr.Reply{Result: map[string]any{"layout": map[string]any{"workspace_id": "w9", "tab_id": "t10",
+			"focused_pane_id": "p12", "zoomed": false, "root": map[string]any{"type": "pane", "pane_id": "p12"}}}}
 	}
 	return fakeherdr.Reply{}
 }

@@ -124,6 +124,12 @@ func TestSchemaResponses(t *testing.T) {
 	} {
 		checkFields(t, def, fields, schemaDef(t, s, "success_response", def))
 	}
+	// internal/worker's worktree start: worktree.create's tab, layout.apply's pane
+	result := schemaDef(t, s, "success_response", "ResponseResult")
+	checkFields(t, "worktree_created", []string{"workspace", "worktree", "tab", "root_pane"}, oneOfByConst(result, "type", "worktree_created"))
+	checkFields(t, "layout_apply", []string{"layout"}, oneOfByConst(result, "type", "layout_apply"))
+	checkFields(t, "LayoutDescription", []string{"root"}, schemaDef(t, s, "success_response", "LayoutDescription"))
+	checkFields(t, "LayoutNode pane", []string{"pane_id"}, oneOfByConst(schemaDef(t, s, "success_response", "LayoutNode"), "type", "pane"))
 }
 
 // Every request the bridge and CLI send: those testdata/wire recorded, per operation, and those no wire recording
@@ -184,6 +190,7 @@ func TestSchemaRequests(t *testing.T) {
 		checkFields(t, c.Method, slices.Collect(maps.Keys(c.Params)), resolveRef(t, s, dig(variant, "properties", "params").(jsonSchema)))
 	}
 	checkFields(t, "agent.prompt wait", []string{"until", "timeout_ms"}, schemaDef(t, s, "request", "AgentPromptWaitOptions"))
+	checkFields(t, "layout.apply root", []string{"type", "cwd", "env"}, oneOfByConst(schemaDef(t, s, "request", "LayoutNode"), "type", "pane"))
 	sounds, _ := schemaDef(t, s, "request", "NotificationShowSound")["enum"].([]any)
 	for _, sound := range []string{"done", "request"} {
 		if !slices.Contains(sounds, any(sound)) {

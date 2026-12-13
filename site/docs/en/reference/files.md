@@ -96,7 +96,7 @@ None of these is for editing. Deleting `token` rotates it ([Security model](./se
 ```
 
 `work` is only an example: any `CLAUDE_CONFIG_DIR` is an account, and Yoicks tells accounts apart
-by their `projects/` directory. It writes none of these files. Before a Desk starts it reads
+by their `projects/` directory. It writes none of these files ([recommended settings](../guide/orchestrators#claude-settings)). Before a Desk starts it reads
 the account's `settings.json`, the orchestrator directory's two and the managed settings
 (`/etc/claude-code/managed-settings.json`), to refuse API billing.
 
@@ -131,8 +131,7 @@ sets `CODEX_HOME` for a Codex worker and checks it in the worker's process.
 ```
 
 The `.envrc` sets the account for everything below it, for example
-`export CLAUDE_CONFIG_DIR=$HOME/.config/claude/work`. A new worktree gets its account from it, as
-herdr can't give a worktree an environment. In `<branch>`, anything
+`export CLAUDE_CONFIG_DIR=$HOME/.config/claude/work`. In `<branch>`, anything
 but letters, digits, `.`, `_` and `-` becomes `-`.
 
 ## systemd {#systemd}

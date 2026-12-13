@@ -94,14 +94,34 @@ orchestrator が見て動かせるのは、自分の Claude アカウントの�
    export CLAUDE_CONFIG_DIR=$HOME/.config/claude/work
    ```
 
-   そこで `direnv allow` します。Desk が起動するワーカーは、新しいタブで Desk のアカウントを受け取りますが、
+   そこで `direnv allow` します。Desk が起動するワーカーは、新しいタブ (または worktree) で Desk のアカウントを受け取りますが、
    ディレクトリの direnv が別のアカウントになると断られます。`CLAUDE_CONFIG_DIR` を設定しないディレクトリは既定の
    アカウントとみなすので、direnv を入れている PC では、2 つ目のアカウントのリポジトリにこの `.envrc` が要ります
    (無ければ `refused: <dir> is not under this Claude account (its direnv CLAUDE_CONFIG_DIR differs)`)。
-   新しい worktree には herdr が環境変数を渡せないので、そこでは
-   `.envrc` だけがワーカーにアカウントを渡します (direnv から分からないときは断られます)。
+   新しい worktree は、direnv でアカウントが分からない場所でも断られます。`worktree remove` がそれで確かめるからです。
 4. 確かめます。どの Desk にも、自分のアカウントのエージェントだけが並びます。PC で **Other** に出るエージェントは、
    どの Desk も持たないアカウントのものです。
+
+### おすすめの Claude Code の設定 {#claude-settings}
+
+ワーカーは herdr のペインで動き、あなたはスマホから見ているだけかもしれません。
+そこで Claude Code が自分から出すダイアログは、だれも押さないキーを待ち続けます。
+アカウントごとに、その `settings.json` (既定のアカウントは `~/.claude/settings.json`、ほかは `$CLAUDE_CONFIG_DIR/settings.json`) に、すでにある設定と合わせて次を書きます。
+Yoicks はこれらのファイルに何も書きません。
+
+```json
+{
+  "env": { "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": "1" },
+  "skipAutoPermissionPrompt": true,
+  "permissions": { "defaultMode": "default" }
+}
+```
+
+- `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY`: 「How is Claude doing this session?」のアンケートを出しません。Yoicks が起動するワーカーには Yoicks が渡すので、これは自分で起動するエージェントのためです。
+- `skipAutoPermissionPrompt`: セッションが auto モードに入るときの、一度だけの案内を出しません。設定できるのはアカウントの設定 (または管理された設定) だけで、リポジトリの設定ではできません。
+- `permissions.defaultMode`: どのセッションも始めるモードを、あなたが決めます (`default` は編集とコマンドの前に確認します。ほかに `acceptEdits`、`auto` など)。書かないと、Claude Code がログインによっては自分で auto モードで始め、ダイアログでそれを知らせることがあります。
+
+orchestrator はどちらでも影響を受けません。Desk はヘッドレスで、自分の権限モードで動きます。
 
 ## Codex のワーカー {#codex}
 
@@ -110,8 +130,8 @@ Codex ホームは `CODEX_HOME` で、既定は `~/.codex` です。
 これが 1 つだけだと、どの Desk の Codex ワーカーも同じ ChatGPT のログインを使い、仕事のリポジトリのコードが個人のアカウントに送られます。
 そこで、Claude アカウントごとに Codex ホームを持たせます。`CLAUDE_CONFIG_DIR` と並べて設定した `CODEX_HOME` がそれです。
 
-- Desk の環境変数 ([`env.json`](../reference/config#env-json)。絶対パスで、先頭の `~` は展開します)。ワーカーの新しいタブやワークスペースに渡します。
-- 起動先のディレクトリに効く direnv の `.envrc`。herdr は worktree に環境変数を渡せないので、新しい worktree にはここからしか渡りません。
+- Desk の環境変数 ([`env.json`](../reference/config#env-json)。絶対パスで、先頭の `~` は展開します)。ワーカーの新しいタブ、ワークスペース、worktree に渡します。
+- 起動先のディレクトリに効く direnv の `.envrc`。
 
 Desk の設定があればそれを、無ければディレクトリの設定を使います。
 次の場合、Codex のワーカーは何も起動せずに断ります。
@@ -121,7 +141,6 @@ Desk の設定があればそれを、無ければディレクトリの設定を
   それでも `~/.codex` を使うなら、`"CODEX_HOME": "~/.codex"` と書いて指定します。
   既定のアカウントの Desk は、設定が無ければこれまでどおり `~/.codex` を使います。
 - ディレクトリの `.envrc` が、Desk のものとは別の Codex ホームを指定している。
-- 新しい worktree で起動するのに、そこの `.envrc` が Desk の Codex ホームを指定していない、または読めない。
 
 起動したあとは、Claude アカウントと同じように、プロセスが実際に使っている Codex ホームを確認します。
 別のものなら、また止めます (新しい worktree は残します)。
@@ -164,7 +183,10 @@ orchestrator がワーカーに送るもの (`agent_prompt` と `agent_start` �
 Claude Code は、ターンの後で、次に送りそうな入力をワーカーの空の入力欄に薄い色で出すことがあります。
 画面をテキストとして読むと入力済みの文字と見分けがつかないので、orchestrator があなたの指示と取り違えるおそれがあります。
 Yoicks は、自分が起動するワーカーではこの候補を止めます。
-新しいタブ (と Clear の新しいペイン) に `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false` を渡します。これは Claude Code の `promptSuggestionEnabled` の設定より優先されます。
-herdr は新しい worktree に環境変数を渡せないので、そこで起動したエージェントでは最初の Clear まで候補が出ます。
-どちらの場合も、orchestrator がワーカーの画面を読むとき (`agent_read`、`overview`) は、入力欄の薄い色の文字を除きます。入力済みの文字と、画面のほかの部分はそのままです。
+ワーカーのために開くシェル (新しいタブ、ワークスペース、worktree と、Clear の新しいペイン) に `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false` を渡します。これは Claude Code の `promptSuggestionEnabled` の設定より優先されます。
+Yoicks が起動していないエージェントのために、orchestrator がワーカーの画面を読むとき (`agent_read`、`overview`) は、入力欄の薄い色の文字を除きます。入力済みの文字と、画面のほかの部分はそのままです。
 設定は要りません。
+
+このシェルには `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1` も渡します。
+Claude Code の「How is Claude doing this session?」というアンケートは、ペインで答えを待ちますが、スマホで見ているだけでは答える人がいません。
+自分で起動するエージェントでは、アカウントの設定で止めてください ([おすすめの Claude Code の設定](#claude-settings))。

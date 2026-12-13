@@ -8,7 +8,8 @@ commands confined to one Claude account: `OwnPane`, `StartOwn`, `RemoveWorktree`
 
 - `lifecycle.go` — pure start/stop/rename/clear/create-worktree orchestration over an
   injected herdr `rpc` (unit-tested, I/O-free). Uses herdr's own
-  `tab.create`/`pane.split`/`agent.start`/`agent.prompt`/`pane.close`/`agent.rename`/`agent.get`/`worktree.create`;
+  `tab.create`/`pane.split`/`agent.start`/`agent.prompt`/`pane.close`/`agent.rename`/`agent.get`/`worktree.create`/
+  `layout.apply`;
   agents launch only from a
   named `launch_profiles` entry (never a caller-supplied command; the profiles are config.json's, which Settings edits
   too). internal/app's agents.go and panes.go wire the routes
@@ -17,12 +18,15 @@ commands confined to one Claude account: `OwnPane`, `StartOwn`, `RemoveWorktree`
   Tier 2 setup. Every new worktree (API, `yoicks agent start --worktree`) goes
   next to its repo as `<repo>-wt-<branch>` (`gitx.PlaceWorktree`), so a
   parent-dir `.envrc` (e.g. the Claude account per org dir) covers it; herdr's own default dir wouldn't.
-  Every shell it opens for an agent (tab, workspace, a Clear's split) has Claude Code's prompt suggestions off
-  (`suggestionsOff`, suggestions.go).
+  Every shell it opens for an agent (tab, workspace, worktree, a Clear's split) gets `launchEnv`: Claude Code's prompt
+  suggestions (suggestions.go) and its session survey (`CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1`) off, under the
+  caller's env. herdr's `worktree.create` takes no env, so `Start` puts a tab over the new worktree's first one with
+  `layout.apply` (`envTab`: one pane at the checkout, with the env; herdr opens it before it closes the old tab, so the
+  workspace never empties) and starts the agent there; a failure there removes the new worktree.
 - `suggestions.go` — Claude Code's prompt suggestions: a greyed next prompt in an empty input line, which a text
-  read shows as typed. `suggestionsOff` puts `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false`
+  read shows as typed. `launchEnv` (lifecycle.go) puts `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false`
   (`promptSuggestionVar`: Claude Code's own variable, over its `promptSuggestionEnabled` setting) under the caller's
-  env; a new worktree's pane gets none (herdr's `worktree.create` takes no env), so its agent has them until a Clear.
+  env.
   `question.DropPromptGhost` takes one out of a screen read: the dim run ending its input line (the last `❯` line
   right under a `──` rule), found in an ANSI read of the screen's bottom; the last line of the text read equal to that
   line, under a rule too, loses it (a past message with the same words stays), all else stays.
@@ -30,10 +34,11 @@ commands confined to one Claude account: `OwnPane`, `StartOwn`, `RemoveWorktree`
   an orchestrator reads of a screen: `agent_read`, `overview`'s `screen:`, a failed start's `screenTail`. The CLI's
   `agent read` is herdr's output as is.
 - The agent commands (the CLI's `overview`, `agent …` and `worktree remove`, and the same as a Desk's MCP tools):
-  `agent start` gives the new tab the caller's account as env (`account.Env`), so workers need no direnv;
-  it refuses only where direnv positively reports another account, and a `--cwd` outside a git checkout (`gitx.Top`)
+  `agent start` gives the new tab (or worktree) the caller's account as env (`account.Env`), so workers need no direnv;
+  it refuses only where direnv positively reports another account (a new worktree also where direnv can't tell:
+  `RemoveWorktree` has only its dir to go by), and a `--cwd` outside a git checkout (`gitx.Top`)
   unless `--outside-repo <why>` says why (the `agent_start` tool's `outside_repo`): a worker's work is in a repository,
-  where its diff and its PR are reviewed (crit), never a folder above repositories. It also marks that tab's shell
+  where its diff and its PR are reviewed (crit), never a folder above repositories. It also marks that shell
   `YOICKS_WORKER=1`: once a marked pane's agent exits and its shell is back in the foreground, the
   bridge closes it (`exit.go`, from `broadcastState`; never an unmarked pane, nor the only pane
   of a linked worktree's workspace, which `worktree remove` closes with the worktree, nor one whose agent

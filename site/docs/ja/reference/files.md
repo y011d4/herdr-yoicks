@@ -94,7 +94,7 @@ Desk を外すと (Settings → **Desks** の **Take out…**)、そのディレ
 
 `work` は例です。
 どの `CLAUDE_CONFIG_DIR` もアカウントで、Yoicks はアカウントを `projects/` ディレクトリで見分けます。
-Yoicks はここのファイルを何も書きません。
+Yoicks はここのファイルを何も書きません ([おすすめの設定](../guide/orchestrators#claude-settings))。
 Desk を起動する前には、API 課金を断るために、アカウントの `settings.json`、orchestrator のディレクトリの 2 つ、管理された設定 (`/etc/claude-code/managed-settings.json`) を読みます。
 
 ## Codex のホーム {#codex-homes}
@@ -129,7 +129,6 @@ Codex のワーカーに `CODEX_HOME` を渡し、ワーカーのプロセスで
 
 `.envrc` は、この下すべてのアカウントを決めます。
 たとえば `export CLAUDE_CONFIG_DIR=$HOME/.config/claude/work` です。
-herdr は worktree に環境変数を渡せないので、新しい worktree のアカウントはこれで決まります。
 `<branch>` の、英数字と `.`、`_`、`-` 以外の文字は `-` になります。
 
 ## systemd {#systemd}
