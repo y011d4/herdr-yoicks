@@ -21,13 +21,14 @@ import { closeOverlay } from './nav.ts';
 import { WIDE_QUERY } from '../theme.ts';
 import { AgentMenu, agentMenuOpen, PaneTitle, ViewToggle, type AgentActions } from '../chat/PaneHeader.tsx';
 import { Pane } from '../chat/Pane.tsx';
+import { messageMenusOpen } from '../chat/Message.tsx';
 import { ownEscape } from './sheet.ts';
 import type { Sheet } from './shell.ts';
 
 // Another layer over the drawer: a dialog of Modals.tsx (Mantine's Modal), or ⋮'s menu while open (its
 // state, not its dropdown in the DOM: that stays through its closing transition, and takes the focus only a
-// moment after it opens), or a menu of its chat's messages (chat/Message.tsx: its dropdown, as a sheet does).
-const otherLayer = (): boolean => agentMenuOpen || !!document.querySelector('[data-modal-backdrop], [role="menu"]');
+// moment after it opens), or a menu of its chat's messages (chat/Message.tsx's, counted so too).
+const otherLayer = (): boolean => agentMenuOpen || messageMenusOpen > 0 || !!document.querySelector('[data-modal-backdrop]');
 
 // The content's one child, in place of Mantine's scroll area (100vh tall): a column the pane fills.
 const Fill = ({ children }: { children?: ReactNode }) => <div className="agent-drawer-fill">{children}</div>;

@@ -2,7 +2,7 @@
  *  text), the quote a reply shows (QuoteText, QuoteRef), and the way back to a quoted message or a to-do item's post
  *  (showTodoSource). */
 import { ActionIcon, Menu, Text, UnstyledButton, useMenuContext, usePopoverContext } from '@mantine/core';
-import { cloneElement, useContext, useRef, useState, type HTMLAttributes, type ReactElement, type ReactNode, type SyntheticEvent } from 'react';
+import { cloneElement, useContext, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactElement, type ReactNode, type SyntheticEvent } from 'react';
 import { DESKTOP_QUERY } from '../shared/composer-keys.ts';
 import { showToast } from '../shared/notify.ts';
 import { isOverlay } from '../app/routes.ts';
@@ -37,6 +37,9 @@ const MORE_ICON = (
  *  (Menu.ContextMenu would take it: no selection, no callout); a mouse selects as anywhere. Their Copy gives the text as
  *  shown. Its data-quote is that quote line: a reply's QuoteRef finds it by it. `cut` and `mark`: what an interrupt did
  *  to it, and the words for it after its time (its data-cut and data-mark). */
+/** How many messages' menus are open: the agent drawer's Escape closes the drawer only while none is (app/AgentDrawer.tsx). */
+export let messageMenusOpen = 0;
+
 export function Repliable({ className, of, text, copy = text, time, cut, mark, children }:
   { className: string; of: Exclude<QuoteOf, 'todo' | 'agent' | 'add'>; text: string; copy?: string; time?: string; cut?: Cut; mark?: string; children: ReactNode }) {
   const reply = useContext(ReplyTo);
@@ -46,6 +49,22 @@ export function Repliable({ className, of, text, copy = text, time, cut, mark, c
   const [prose, setProse] = useState(false); // prose in it as the menu opened: Show raw text
   const opener = useRef<Element | null>(null); // what had the focus as it opened
   const [raw, setRaw] = useState(false);
+  const [opened, setOpened] = useState(false);
+  // the menu its ⋮ opened (a keyboard's way), closed with the focus in it (Copy, Escape): back to the ⋮, not lost with it;
+  // a Reply's, in the composer, stays there; a right click's or a tap's is left (the ⋮ focused would show it)
+  const keepFocus = (): void => {
+    const more = el.current?.querySelector<HTMLElement>('.chat-more');
+    if (more && opener.current === more && document.activeElement?.closest('[role="menu"]')) more.focus({ preventScroll: true });
+  };
+  // open, as PaneHeader's ⋮: counted as it commits (no Escape meanwhile finds it shown and the drawer not told), and any
+  // Escape closes it, the focus in it yet or not
+  useLayoutEffect(() => {
+    if (!opened) return;
+    messageMenusOpen++;
+    const onKey = (e: globalThis.KeyboardEvent): void => { if (e.key === 'Escape' && !e.isComposing) { keepFocus(); setOpened(false); } };
+    addEventListener('keydown', onKey, true);
+    return () => { messageMenusOpen--; removeEventListener('keydown', onKey, true); };
+  }, [opened]);
   if (!copy.trim()) return <div className={className} data-time={time} data-cut={cut} data-mark={mark}>{children}</div>;
   const quote = quoteLine(of, text); // a notice's too: an earlier reply to one still finds it
   // a Desk's, but the bridge's line or one of context lines alone (an Add to to-do's)
@@ -55,12 +74,6 @@ export function Repliable({ className, of, text, copy = text, time, cut, mark, c
   const press = (e: SyntheticEvent<HTMLDivElement>): void => {
     const sel = getSelection();
     setNative(!!(e.target as Element).closest('a, button') || (!!sel && !sel.isCollapsed && e.currentTarget.contains(sel.anchorNode)));
-  };
-  // the menu its ⋮ opened (a keyboard's way), closed with the focus in it (Copy, Escape): back to the ⋮, not lost with it;
-  // a Reply's, in the composer, stays there; a right click's or a tap's is left (the ⋮ focused would show it)
-  const keepFocus = (): void => {
-    const more = el.current?.querySelector<HTMLElement>('.chat-more');
-    if (more && opener.current === more && document.activeElement?.closest('[role="menu"]')) more.focus({ preventScroll: true });
   };
   // a Desk's bubble: its flash's outline (QuoteRef) rounded too; a pane's chat's items stay square (a subagent's left rule)
   const msg = (
@@ -74,7 +87,7 @@ export function Repliable({ className, of, text, copy = text, time, cut, mark, c
     </div>
   );
   return (
-    <Menu position="bottom-start" returnFocus={false} onOpen={() => { opener.current = document.activeElement; setProse(!!el.current!.querySelector('.chat-md, .chat-raw')); }} onClose={keepFocus}>
+    <Menu position="bottom-start" returnFocus={false} opened={opened} onChange={setOpened} onOpen={() => { opener.current = document.activeElement; setProse(!!el.current!.querySelector('.chat-md, .chat-raw')); }} onClose={keepFocus}>
       {touch ? <MenuOnTap>{msg}</MenuOnTap> : <Menu.ContextMenu disabled={native}>{msg}</Menu.ContextMenu>}
       <Menu.Dropdown>
         {canReply && <Menu.Item className="min-h-11" fz="md" data-action="reply" onClick={() => reply!(quote)}>Reply</Menu.Item>}

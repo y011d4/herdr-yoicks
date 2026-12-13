@@ -398,11 +398,12 @@ describe('App', () => {
     await esc(own);
     own.remove();
     assert.equal(location.hash, '#/pane/p1', "an Escape that is another element's own (data-own-escape) doesn't close it");
-    const menu = document.body.appendChild(document.createElement('div')); // a message's menu in its chat (chat/Message.tsx)
-    menu.setAttribute('role', 'menu');
-    await esc();
-    menu.remove();
-    assert.equal(location.hash, '#/pane/p1', "a message's menu open: that Escape is the menu's");
+    await answer('/api/panes/p1/transcript', transcript[0]); // its chat: a message's own menu (chat/Message.tsx)
+    const msg = $('.agent-drawer #chat-log .chat-assistant')!;
+    await act(async () => { msg.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })); });
+    assert.ok($('[role="menu"] [data-action="raw"]'), "the message's menu");
+    await esc(document.body); // as it opens: the focus not in it yet
+    assert.equal(location.hash, '#/pane/p1', "only the message's menu closed (fading out): the next Escape closes the drawer");
     await esc();
     closedTo(BASE);
   });
