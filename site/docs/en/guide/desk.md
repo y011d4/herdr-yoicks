@@ -45,19 +45,14 @@ the composer, to fix and send again); the bubble keeps one width, so ■ stays i
   it as a line, `> Repository: <path>`, after any reply line: the orchestrator does that message's work there. It is
   for that one message: once sent, it is Any again. The chat shows it as a small line over your words. A repository
   of another Claude account is refused by the orchestrator's tools, as any directory of another account is.
-- When a Desk's reply leaves an obvious next message (a go-ahead, "merged" once a PR waits for you, a pick between
-  options it named), up to three of them show as buttons over the composer. A tap sends that one as written (after any
-  reply line and repository, as a message you type); the pencil beside it puts it into the composer instead, after any
-  draft, to change first. They are for the latest reply only, go once you send anything, and hide while the Desk works. The orchestrator writes
+- When a Desk's reply leaves an obvious next message (a go-ahead, "merged" once a PR waits for you), up to
+  three of them show as buttons over the composer. A tap sends that one as written (after any reply line and
+  repository, as a message you type); the pencil beside it puts it into the composer instead, after any draft, to
+  change first. They are for the latest reply only, go once you send anything, and hide while the Desk works. The orchestrator writes
   them at the end of its reply in a hidden block (`<!-- suggest` …), which the chat never shows: one block for the
   whole reply, even one shown as several messages (should it write more, the last block's show). It adds none when the
-  next step isn't obvious, nor with a question (that one has its answer panel).
-- A reply with suggestions waits for you: when the orchestrator added no to-do and asked no question in that turn, it
-  stays under **Needs you** as `<Desk> is waiting for your reply: <its summary, else its first line>`, one per topic (its
-  latest post), newest first. A tap there takes the chat to it; **×** drops it on this device. It goes once you answer
-  it: one of its suggestions, a reply to it (or its Add to to-do), a message under its topic, or, for a post in no
-  topic, any message that names no topic and quotes nothing. A later post on its topic takes its place. It is read
-  from the Desk's chat on show, so it lasts across restarts, and only that Desk's counts have it.
+  next step isn't obvious, nor with a question (that one has its answer panel). They are only shortcuts and never
+  count under **Needs you**: a decision the orchestrator needs from you comes as a question or a to-do item.
 - An orchestrator posts one message per topic: two workers' reports, or two questions that have nothing to do
   with each other, arrive as two messages even when it writes them in one turn, so a **Reply** quotes just the
   one you answer. (Its bundled rules have it write a line of `---` between the topics, a blank line before

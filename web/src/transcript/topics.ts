@@ -1,7 +1,5 @@
-/** transcript/topics.ts — a Desk chat's topics (topicItems) and its posts waiting on the user's reply (awaitingReply). */
+/** transcript/topics.ts — a Desk chat's topics (topicItems). */
 import type { TimelineItem } from '../transcript.ts';
-import { suggested, todoAdded } from './conversation.ts';
-import { oneLine, plain } from './markdown.ts';
 import { COMPACTION, fromTool, isInterrupt, splitNotices, STATUS_NOTICE, WORKER_NOTICE } from './notices.ts';
 import { splitThread } from './posts.ts';
 import { originalLine, parseQuote, parseRepo, parseTopic, quotedWorker, quoteLine } from './quotes.ts';
@@ -98,55 +96,4 @@ export function topicItems(items: TimelineItem[]): Topics {
   const pending: TimelineItem[] = [];
   for (let i = items.length - 1; i >= 0 && isTurn(items[i]); i--) if (!of.get(items[i])!.length) pending.unshift(items[i]); // unanswered, and no topic of its own
   return { of, workers: new Map([...workers].map(([t, ws]) => [t, [...ws]])), pending };
-}
-
-/** A post of the Desk's that waits on the user's reply (awaitingReply). */
-export interface Awaiting {
-  post: TimelineItem;
-  /** its quote line (chat/Message.tsx's data-quote): where the chat shows it */
-  line: string;
-  /** what it is about: its tag's summary, else its first line */
-  text: string;
-}
-
-/**
- * The Desk's posts (`items`, a Desk chat's, conversationItems'; `of`: their topics, topicItems') that wait on the user's
- * reply, newest first: a post its message's suggestions came under, in a turn where the Desk neither added a to-do nor
- * asked a question (those the Desk shows already). One per topic, its latest post's (the untagged ones: their latest with
- * suggestions), so a later post on its topic replaces it, without suggestions clearing it. The user's message after it
- * answers it: one of its suggestions as sent, a reply to it (or its Add to to-do), one answered in its topic; an
- * untagged post's, any sent reading no topic and quoting nothing.
- * ponytail: a turn that adds its to-do after its last post marks the next turn's post (afterTodo)
- */
-export function awaitingReply(items: TimelineItem[], of: Map<TimelineItem, string[]>): Awaiting[] {
-  const turns: number[] = []; // each item's turn
-  const handled = new Set<number>(); // the turns with a to-do added or a question asked
-  const latest = new Map<string, number>(); // each topic's latest post
-  items.forEach((it, i) => {
-    turns.push((turns.at(-1) ?? 0) + (isTurn(it) ? 1 : 0));
-    if (todoAdded.has(it) || (it.kind === 'tool_use' && it.name === 'AskUserQuestion')) handled.add(turns[i]);
-    if (it.kind !== 'assistant') return;
-    const ts = of.get(it) ?? [];
-    for (const t of ts.length ? ts : suggested.has(it) ? [''] : []) latest.set(t, i);
-  });
-  const out: Awaiting[] = [];
-  for (const i of [...new Set(latest.values())].sort((a, b) => b - a)) {
-    const post = items[i], offered = suggested.get(post), ts = of.get(post) ?? [];
-    if (!offered || handled.has(turns[i]) || post.kind !== 'assistant') continue;
-    const line = replyLines(post)[0];
-    let onShow = true; // its suggestions the latest offered: an older post's alike aren't the ones tapped
-    const answered = items.slice(i + 1).some((it) => {
-      onShow &&= !suggested.has(it);
-      const body = isTurn(it) ? splitNotices(it.text).body : '';
-      if (!body.trim()) return false; // not the user's words: a wake-up, the Desk's own
-      const q = parseQuote(body), tp = parseTopic(q ? q.body : body), r = parseRepo(tp ? tp.body : q ? q.body : body);
-      if (onShow && offered.includes((r ? r.body : tp ? tp.body : q ? q.body : body).trim())) return true;
-      if (q && (q.of === 'you' || q.of === 'add') && originalLine(q) === line) return true;
-      return ts.length ? (of.get(it) ?? []).some((t) => ts.includes(t)) : !q && !tp;
-    });
-    if (answered) continue;
-    const { summary, body } = splitThread(post.text);
-    out.push({ post, line, text: summary || (body.split('\n').map((l) => oneLine(plain(l))).find(Boolean) ?? '') });
-  }
-  return out;
 }

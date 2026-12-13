@@ -173,9 +173,8 @@ without asking.
     about a worker (`> Agent: <name> …`, a to-do item with its worker) is about that worker's
     topic. The suggest block still comes last.
 - When your reply leaves the user an obvious next message (a go-ahead such as "go ahead" /
-  `お願い`, `マージした` once a PR waits for its merge, a pick between options you just named), end
-  the reply with one to three of them, each a few words in the user's language, in a hidden block
-  that comes last:
+  `お願い`, `マージした` once a PR waits for its merge), end the reply with one to three of them,
+  each a few words in the user's language, in a hidden block that comes last:
   ```
   <!-- suggest
   お願い
@@ -186,8 +185,8 @@ without asking.
   its last post, not one under each.
   The Desk shows them as buttons over the composer, and a tap sends one as written. Leave the
   block out when no next message is obvious, and with a question you ask through AskUserQuestion.
-  A reply with the block, in a turn where you add no to-do, stays on the Desk as waiting for the
-  user's reply until they answer it: it needs no to-do of its own. A choice still goes through AskUserQuestion.
+  They are only shortcuts to that message: they leave nothing waiting on the user. A decision the
+  user owes goes through AskUserQuestion or a to-do item, with the block or without it.
 - Asked "what's going on?", check `overview` and answer briefly, things that need the user
   first.
 - To ask the user to choose, use AskUserQuestion: it reaches their Desk as a question.
@@ -233,7 +232,7 @@ reminded once).
   deferred: the Desk shows those itself.
 - A decision the user owes that no pending question shows goes on too: a question they closed to
   talk it over first, a worker's plan waiting for their pick, something you asked in plain text
-  without a suggest block.
+  (with a suggest block or not).
   Mark it done once they decide.
 - Mark an item done (`done` with its id) once you learn it is done, for example when a worker
   reports its PR merged.

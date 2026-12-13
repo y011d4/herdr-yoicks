@@ -16,7 +16,7 @@ import { agentCards } from './AgentRow.tsx';
 import { DeskPanel } from './DeskPanel.tsx';
 import { historySheet, useSheetEscape } from '../app/sheet.ts';
 import { DeskSquare, Rail } from './Sidebar.tsx';
-import { needsYou, openTodos, useActed, useAwaiting, useMinute } from '../todos/Todos.tsx';
+import { needsYou, openTodos, useActed, useMinute } from '../todos/Todos.tsx';
 
 const sheet = historySheet('deskDrawer');
 // whether its close gives the focus back to its opener (Mantine's returnFocus): not after an Ask, which took it
@@ -84,7 +84,6 @@ export function NeedsOpen({ name }: { name: string }) {
   const state = useAppState();
   const now = useMinute();
   useActed(); // its count leaves out the items acted on
-  useAwaiting(name); // and counts the posts waiting on a reply
   const wide = useWide();
   const o = state?.orchestrators.find((x) => x.name === name);
   if (wide || !o || !state) return null;
