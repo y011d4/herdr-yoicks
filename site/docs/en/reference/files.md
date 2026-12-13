@@ -51,7 +51,8 @@ periodic check, the public URL and the launch profiles can be changed there too 
     └── <name>-<time>/           one Desk's directory, as it was
 ```
 
-All of a Desk is in its directory (0700; `desk.json`, `env.json` and what is in `state/` 0600): each directory of
+All of a Desk is in its directory (0700, as are the data directory, `desks/`, `removed/` and `orchestrator/`; `desk.json`,
+`env.json`, what is in `state/` and what yoicks writes in `orchestrator/` 0600): each directory of
 `desks/` with a `desk.json` is a Desk, named after it ([The configuration](./config#orchestrators)), and
 [`config.json`](#herdr-dir) has only their order (`desk_order`). Taking a Desk out (Settings → **Desks**, **Take
 out…**) moves its directory to `removed/`, its env, to-dos, session and rules with it: delete it there to be rid of

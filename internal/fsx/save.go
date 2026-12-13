@@ -189,13 +189,13 @@ func pruneBackups(dir string) {
 	}
 }
 
-// MkdirIn makes dir in a dir that is there, never its parents: what goes in a Desk (its state/, its orchestrator's
-// cwd) never makes the Desk again once it was taken out.
-func MkdirIn(dir string, perm fs.FileMode) error {
-	if err := os.Mkdir(dir, perm); err != nil && !errors.Is(err, fs.ErrExist) {
+// MkdirIn makes dir 0700 in a dir that is there, never its parents: what goes in a Desk (its state/, its orchestrator's
+// cwd) never makes the Desk again once it was taken out. One that is there is made 0700 too, as MkdirPrivate does.
+func MkdirIn(dir string) error {
+	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return err
 	}
-	return nil
+	return tightenDir(dir)
 }
 
 // MkdirPrivate makes dir 0700 (a parent it has to make too), and makes a dir that is there 0700 as well: a mode applies
@@ -251,9 +251,7 @@ func WriteIn(path string, b []byte) error {
 	if !filepath.IsAbs(path) { // a def with no Desk (a test's): never a file in the cwd
 		return errors.New("no Desk dir for " + path)
 	}
-	if err := MkdirIn(filepath.Dir(path), 0o700); err != nil {
-		return err
-	} else if err := tightenDir(filepath.Dir(path)); err != nil {
+	if err := MkdirIn(filepath.Dir(path)); err != nil {
 		return err
 	}
 	return WritePrivate(path, b)

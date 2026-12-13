@@ -51,7 +51,7 @@ herdr のプラグインのコマンドの中では、状態のディレクト�
     └── <name>-<時刻>/           Desk 1 つのディレクトリ (そのまま)
 ```
 
-Desk のすべてがそのディレクトリ (0700。`desk.json`、`env.json`、`state/` の中は 0600) にあります。`desks/` の下の、`desk.json` があるディレクトリ 1 つが Desk 1 つで、名前はディレクトリの名前です ([設定](./config#orchestrators))。[`config.json`](#herdr-dir) にあるのは並び順 (`desk_order`) だけです。
+Desk のすべてがそのディレクトリ (0700。データのディレクトリ、`desks/`、`removed/`、`orchestrator/` も 0700 です。`desk.json`、`env.json`、`state/` の中と、yoicks が `orchestrator/` に書くものは 0600) にあります。`desks/` の下の、`desk.json` があるディレクトリ 1 つが Desk 1 つで、名前はディレクトリの名前です ([設定](./config#orchestrators))。[`config.json`](#herdr-dir) にあるのは並び順 (`desk_order`) だけです。
 Desk を外すと (Settings → **Desks** の **Take out…**)、そのディレクトリが環境変数、やることリスト、セッション、規則ごと `removed/` に移ります。
 要らなければそこで消し、また使うときは `desks/` に戻します。ディレクトリを手で消しても Desk は外れます (動いていれば 1 分以内に止まります)。
 ディレクトリの無い名前で追加した Desk は、何も無いところから始まります。
