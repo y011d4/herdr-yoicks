@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -116,6 +117,25 @@ func TestDirs(t *testing.T) {
 	def := OrchestratorDef{Name: "work"}.In("/d")
 	if def.Desk != "/d/desks/work" || def.Dir != "/d/desks/work/orchestrator" || def.StateFile("todos.json") != "/d/desks/work/state/todos.json" {
 		t.Errorf("%+v", def)
+	}
+}
+
+// Fenced is every Desk's account and Codex home, the running ones' and those on disk now (one added since the start),
+// and the plugin's own dirs; no other variable, nor an empty dir.
+func TestFenced(t *testing.T) {
+	data := t.TempDir()
+	writeDesk(t, data, "side", `{}`, `{"CLAUDE_CONFIG_DIR": "/acc/side", "TOKEN": "/not/a/dir"}`)
+	c := Config{File: "/cfg/config.json", StateDir: "/state", DataDir: data, Orchestrators: []OrchestratorDef{
+		{Name: "work", Env: map[string]string{"CLAUDE_CONFIG_DIR": "/acc/work", "CODEX_HOME": "/codex/work", "OTHER": "/x"}},
+		{Name: "default", Env: map[string]string{}},
+	}}
+	got := c.Fenced()
+	slices.Sort(got)
+	if want := []string{"/acc/side", "/acc/work", "/cfg", "/codex/work", "/state", data}; !reflect.DeepEqual(got, slices.Sorted(slices.Values(want))) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	if got := (Config{}).Fenced(); len(got) != 0 { // a test's Config: nothing of a disk, no empty dir
+		t.Errorf("an empty Config: %q", got)
 	}
 }
 

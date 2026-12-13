@@ -38,7 +38,14 @@ commands confined to one Claude account: `OwnPane`, `StartOwn`, `RemoveWorktree`
   it refuses only where direnv positively reports another account (a new worktree also where direnv can't tell:
   `RemoveWorktree` has only its dir to go by), and a `--cwd` outside a git checkout (`gitx.Top`)
   unless `--outside-repo <why>` says why (the `agent_start` tool's `outside_repo`): a worker's work is in a repository,
-  where its diff and its PR are reviewed (crit), never a folder above repositories. It also marks that shell
+  where its diff and its PR are reviewed (crit), never a folder above repositories. The `--cwd` must be an existing
+  dir (herdr's shell opens in `$HOME` for one that isn't), and herdr is given it with its symlinks resolved, as it was
+  checked (a path read per process, `/proc/self/…`, would resolve elsewhere in herdr). Whatever `outside-repo` says, it
+  refuses a dir in, at or above a fenced one (`fencedIn`: each side as written and as the kernel reaches it,
+  `realForms`), and for a new worktree its repository (`gitx.Top`; the checkout goes beside it): the caller's
+  config dir, the default `~/.claude`, the caller's and the default Codex home, and what the caller passes, which is
+  `desk.Config.Fenced` (every Desk's `CLAUDE_CONFIG_DIR` and `CODEX_HOME`, the running config's and the disk's, and
+  the plugin's config, state and data dirs); the refusal never names the dir it hit. It also marks that shell
   `YOICKS_WORKER=1`: once a marked pane's agent exits and its shell is back in the foreground, the
   bridge closes it (`exit.go`, from `broadcastState`; never an unmarked pane, nor the only pane
   of a linked worktree's workspace, which `worktree remove` closes with the worktree, nor one whose agent

@@ -43,10 +43,12 @@ orchestrator は同じものをツールとして持っています。
 - `agent start <name> --cwd <dir> [--profile <launch profile>] [--worktree <branch> [--base <ref>] | --outside-repo <why>]` —
   `launch_profiles` のエージェントを呼び出し元のアカウントで起動します。
   起動先は、すでに `dir` にあるワークスペースの新しいタブです (無ければ新しいワークスペース)。
+  `dir` は存在するディレクトリでなければならず、エージェントはシンボリックリンクをたどった先で開きます。
   `dir` は git のチェックアウトの中、つまり作業するリポジトリでなければなりません。
   差分や PR をそこでレビューできるようにするためです。
   リポジトリより上のフォルダーでは断ります。
   どのリポジトリにも結びつかない作業 (ちょっとした調べもの) は、`--outside-repo` に理由を書きます (`agent_start` ツールでは `outside_repo`)。
+  理由が何であっても、Claude アカウントの設定ディレクトリ、Codex ホーム、Yoicks 自身のディレクトリの中やそれより上では断ります ([何に触れられるか](../guide/orchestrators#what-it-can-reach))。
   direnv の `.envrc` がほかのアカウントを指定している場所では断ります。
   `--worktree` を付けると、そこにあるリポジトリの新しい worktree で起動します。worktree はリポジトリの隣に作られます (`<repo>-wt-<branch>`)。
   worktree のシェルにも、新しいタブと同じく呼び出し側のアカウントを渡します。

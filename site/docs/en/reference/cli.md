@@ -46,9 +46,12 @@ last, is for a schedule's check: it reads a Desk's to-do list, a file of yours.
   the `agent_read` tool leaves it out).
 - `agent start <name> --cwd <dir> [--profile <launch profile>] [--worktree <branch> [--base <ref>] | --outside-repo <why>]` —
   starts a `launch_profiles` agent with the caller's account, in a new tab of the workspace
-  already at `dir` (else a new workspace). `dir` must be in a git checkout, the repository the work is in, so
+  already at `dir` (else a new workspace). `dir` must be an existing directory, and the agent opens where its symbolic
+  links lead. `dir` must be in a git checkout, the repository the work is in, so
   its diff and its PR can be reviewed there: a folder above repositories is refused. Work tied to no repository
-  (a quick lookup) says why with `--outside-repo` (the `agent_start` tool's `outside_repo`). It is refused where a
+  (a quick lookup) says why with `--outside-repo` (the `agent_start` tool's `outside_repo`). Whatever it says, it is
+  refused in or above a Claude account's config dir, a Codex home or Yoicks' own dirs
+  ([What it can reach](../guide/orchestrators#what-it-can-reach)). It is refused where a
   direnv `.envrc` sets another account. With `--worktree`, it starts in a new worktree of the repo there, created next to the
   repo (`<repo>-wt-<branch>`), its shell with the caller's account as a new tab's. A new worktree is also refused
   where direnv can't tell the directory's account, as `worktree remove` goes by it. The

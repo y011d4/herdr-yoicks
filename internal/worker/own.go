@@ -56,8 +56,16 @@ func OwnPane(rpc model.Rpc, target, own string) (string, error) {
 // closes it. A dir outside a git checkout is refused unless opt["outside-repo"] says why.
 // profiles is read only once the checks pass (the CLI reads config.json for it). A Codex one
 // runs on the account's Codex home (ownCodex: the caller's CODEX_HOME; internal/account).
-func StartOwn(rpc model.Rpc, profiles func() map[string]desk.LaunchProfile, own, ownCodex, name string, opt map[string]string) (paneID, started string, err error) {
+func StartOwn(rpc model.Rpc, profiles func() map[string]desk.LaunchProfile, own, ownCodex string, fenced []string, name string, opt map[string]string) (paneID, started string, err error) {
 	dir, _ := filepath.Abs(opt["cwd"])
+	// What is checked below is what herdr is given: the dir as this process reads it, symlinks resolved, so never a
+	// path herdr's own process reads another way (/proc/self/…), and only a dir: herdr's shell opens in $HOME for one
+	// that isn't
+	real, err := filepath.EvalSymlinks(dir)
+	if info, serr := os.Stat(real); err != nil || serr != nil || !info.IsDir() {
+		return "", "", fmt.Errorf("refused: %s is not a directory: start the worker in its repository's checkout", dir)
+	}
+	dir = real
 	profile, ok := opt["profile"]
 	if !ok {
 		profile = "claude"
@@ -79,6 +87,25 @@ func StartOwn(rpc model.Rpc, profiles func() map[string]desk.LaunchProfile, own,
 		in.Worktree = &wt
 		where, _ = placed["path"].(string)
 		places = append(places, filepath.Dir(where))
+	}
+	// Never in or above an account's config dir (its login, its sessions), a Codex home or the plugin's own files,
+	// whatever brought it there (outside_repo's reason included): its shell, and the folder trust its agent asks for,
+	// would reach them. A new worktree's repository neither (its checkout goes beside it, so it is fenced only where the
+	// repository is). Checked before direnv runs there; which dir it hit isn't said, so another account's path stays
+	// out of this one's answers.
+	fence := append([]string{filepath.Dir(account.ForConfigDir("", "")), ownCodex, account.CodexHomeDir("", "")}, fenced...)
+	if own != "" {
+		fence = append(fence, filepath.Dir(own))
+	}
+	checked := []string{dir}
+	if in.Worktree != nil {
+		checked = append(checked, gitx.Top(dir))
+	}
+	for _, p := range checked {
+		if p != "" && fencedIn(p, fence) {
+			return "", "", fmt.Errorf("refused: %s is in or above a Claude account's config dir, a Codex home or yoicks' own files, "+
+				"where no worker starts: start it in the repository its work is in (its checkout, or a new worktree of it)", p)
+		}
 	}
 	// A new tab, workspace or worktree starts with the caller's account (CLAUDE_CONFIG_DIR),
 	// so it needs no direnv; it is refused only where direnv says another account applies.
@@ -295,4 +322,40 @@ func RemoveWorktree(rpc, slow model.Rpc, own, path string) (string, error) {
 		return fmt.Sprintf("removed %s (branch %s kept: %s)", dir, branch, model.JSTrim(stderr.String())), nil
 	}
 	return fmt.Sprintf("removed %s and branch %s", dir, branch), nil
+}
+
+// fencedIn is whether dir is in, at or above one of fence's dirs ("" ones skipped), each side as written and as the
+// kernel reaches it (realForms).
+func fencedIn(dir string, fence []string) bool {
+	within := func(p, d string) bool { return p == d || strings.HasPrefix(p, strings.TrimSuffix(d, "/")+"/") }
+	for _, f := range fence {
+		if f == "" {
+			continue
+		}
+		for _, a := range realForms(dir) {
+			for _, b := range realForms(f) {
+				if within(a, b) || within(b, a) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// realForms is p absolute, and as the kernel reaches it: symlinks resolved, a `..` after one from where it points;
+// one that doesn't exist (yet) from the deepest dir above it that does.
+func realForms(p string) []string {
+	abs, _ := filepath.Abs(p)
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		r, _ = filepath.Abs(r)
+		return []string{abs, r}
+	}
+	for d := filepath.Dir(abs); d != filepath.Dir(d); d = filepath.Dir(d) {
+		if r, err := filepath.EvalSymlinks(d); err == nil {
+			rest, _ := filepath.Rel(d, abs)
+			return []string{abs, filepath.Join(r, rest)}
+		}
+	}
+	return []string{abs}
 }

@@ -671,7 +671,9 @@ func (c cli) agentStart(args []string) int {
 	}
 	// agent.start waits for the agent to come up, and worktree.create runs git: allow time
 	profiles := func() map[string]desk.LaunchProfile { return desk.ParseProfiles(readConfig()["launch_profiles"]) }
-	_, started, err := worker.StartOwn(rpcWithin(60*time.Second), profiles, account.Own(), account.OwnCodexHome(), name, opt)
+	cfg := desk.ConfigFrom(readConfig())
+	cfg.File = filepath.Join(configDir(), "config.json") // where readConfig found it
+	_, started, err := worker.StartOwn(rpcWithin(60*time.Second), profiles, account.Own(), account.OwnCodexHome(), cfg.Fenced(), name, opt)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1

@@ -279,7 +279,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 			if _, err := deskText(in.Task); err != nil { // refused before a worker starts for it (prompt refuses it too)
 				return errResult(err)
 			}
-			pane, started, err := worker.StartOwn(r.slowRPC, func() map[string]desk.LaunchProfile { return r.profiles }, r.account(), r.def.Env["CODEX_HOME"], in.Name, opt)
+			pane, started, err := worker.StartOwn(r.slowRPC, func() map[string]desk.LaunchProfile { return r.profiles }, r.account(), r.def.Env["CODEX_HOME"], r.fenced(), in.Name, opt)
 			if err != nil {
 				return errResult(err)
 			}
