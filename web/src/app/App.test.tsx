@@ -399,11 +399,11 @@ describe('App', () => {
     own.remove();
     assert.equal(location.hash, '#/pane/p1', "an Escape that is another element's own (data-own-escape) doesn't close it");
     await answer('/api/panes/p1/transcript', transcript[0]); // its chat: a message's own menu (chat/Message.tsx)
-    const msg = $('.agent-drawer #chat-log .chat-assistant')!;
-    await act(async () => { msg.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })); });
-    assert.ok($('[role="menu"] [data-action="raw"]'), "the message's menu");
-    await esc(document.body); // as it opens: the focus not in it yet
-    assert.equal(location.hash, '#/pane/p1', "only the message's menu closed (fading out): the next Escape closes the drawer");
+    const more = $('.agent-drawer #chat-log .chat-assistant [aria-label="Message actions"]')!;
+    await click(more);
+    assert.ok($('[role="menu"] [data-action="raw"]') && more.getAttribute('aria-expanded') === 'true', "the message's menu");
+    await esc(more); // as it opens: the focus on its ⋮ yet, which Mantine's own Escape leaves alone
+    assert.ok(more.getAttribute('aria-expanded') === 'false' && location.hash === '#/pane/p1', "only the message's menu closed");
     await esc();
     closedTo(BASE);
   });
