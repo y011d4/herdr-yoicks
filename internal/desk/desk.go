@@ -13,7 +13,7 @@
 //	├── state/              0700, each file 0600: its session (session.json), its child's MCP config (mcp.json), its
 //	│                       to-dos (todos.json: internal/todo) and its schedules' runs (schedules.json)
 //	├── backups/            desk.json/, env.json/ and local.md/: each before a save from the app
-//	└── orchestrator/       its orchestrator's cwd (orchestrator.go): CLAUDE.md, rules.md, local.md, .claude/
+//	└── orchestrator/       0700: its orchestrator's cwd (orchestrator.go): CLAUDE.md, rules.md, local.md, .claude/
 //
 // config.json keeps what is no Desk's, and desk_order, the Desks' order (one it doesn't name comes after, by name).
 // What reads a config sees the Desks as config.json's orchestrators were (WithDesks): ConfigFrom, the schedules and the

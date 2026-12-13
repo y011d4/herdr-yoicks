@@ -11,7 +11,8 @@ as they are.
   `schedules`, `auto_compact`: the tokens past which the bridge compacts it early, `DefaultAutoCompact` when absent or
   under `MinAutoCompact` but 0, off; `AutoCompactOK`) and `env.json`, their order config.json's `desk_order`.
   `orchestrator.go` writes its orchestrator's cwd, `<data>/desks/<name>/orchestrator/` (data = `$XDG_DATA_HOME` or
-  `~/.local/share`, + `herdr-yoicks`: `desk.DataDir`) at bridge start and before each start: CLAUDE.md
+  `~/.local/share`, + `herdr-yoicks`: `desk.DataDir`; 0700, its files written 0600 through `fsx.WritePrivate`, so a symlink in
+  their place is replaced, never written through) at bridge start and before each start: CLAUDE.md
   (imports rules.md, then the user's local.md, which is created once and never overwritten),
   rules.md (the bundled `orchestrator/rules.md`) and `.claude/settings.json` (agent view off, `disableAgentView`; no
   permissions: its tools are on its command line). Each runs as the bridge's own child (internal/app's headless runner), with the entry's

@@ -174,18 +174,22 @@ func TestSaveText(t *testing.T) {
 	}
 }
 
-// MkdirIn makes a dir in one that is there, never its parents, and takes one already there.
+// MkdirIn makes a dir (0700) in one that is there, never its parents, and takes one already there, made 0700 too.
 func TestMkdirIn(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "state")
 	for range 2 {
-		if err := MkdirIn(dir, 0o700); err != nil {
+		if err := MkdirIn(dir); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if info, _ := os.Stat(dir); info == nil || info.Mode().Perm() != 0o700 {
 		t.Errorf("made: %v", info)
 	}
-	if err := MkdirIn(filepath.Join(dir, "gone", "state"), 0o700); err == nil {
+	os.Chmod(dir, 0o755)
+	if err := MkdirIn(dir); err != nil || modeOf(t, dir) != 0o700 {
+		t.Errorf("one there, looser: %v %o", err, modeOf(t, dir))
+	}
+	if err := MkdirIn(filepath.Join(dir, "gone", "state")); err == nil {
 		t.Error("made its parent too")
 	}
 }

@@ -95,6 +95,28 @@ func TestEnsureDir(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(def.Dir, "elsewhere.md")); err == nil {
 		t.Error("the template was written through a dangling link")
 	}
+	// owner-only, a looser dir there before made so; a link in a written file's place is replaced, never written through
+	os.Remove(local)
+	os.Chmod(def.Dir, 0o755)
+	os.Chmod(filepath.Dir(stale), 0o755)
+	outside := filepath.Join(t.TempDir(), "outside.md")
+	os.WriteFile(outside, []byte("theirs\n"), 0o644)
+	os.Remove(filepath.Join(def.Dir, "CLAUDE.md"))
+	os.Symlink(outside, filepath.Join(def.Dir, "CLAUDE.md"))
+	if err := EnsureDir(def, "rules"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(outside); string(b) != "theirs\n" {
+		t.Errorf("written through a link: %q", b)
+	}
+	for path, want := range map[string]os.FileMode{def.Dir: 0o700, filepath.Dir(stale): 0o700, stale: 0o600, local: 0o600,
+		filepath.Join(def.Dir, "CLAUDE.md"): 0o600, filepath.Join(def.Dir, "rules.md"): 0o600} {
+		if info, err := os.Lstat(path); err != nil {
+			t.Error(err)
+		} else if m := info.Mode(); m.Perm() != want || m.Type()&^os.ModeDir != 0 {
+			t.Errorf("%s: %v, want %o", path, m, want)
+		}
+	}
 	// its Desk gone (taken out): not made again
 	if err := EnsureDir(OrchestratorDef{Dir: filepath.Join(t.TempDir(), "gone", "orchestrator")}, "rules"); err == nil {
 		t.Error("made in a Desk that isn't there")

@@ -47,20 +47,21 @@ func orchestratorFiles(def OrchestratorDef, rules string) map[string]string {
 // EnsureDir writes an orchestrator's dir (see the top of this file); local.md only when missing. rules is the bundled
 // orchestrator/rules.md.
 func EnsureDir(def OrchestratorDef, rules string) error {
-	err := fsx.MkdirIn(def.Dir, 0o777) // in its Desk, which is there (Prepare): never one taken out
+	err := fsx.MkdirIn(def.Dir) // in its Desk, which is there (Prepare): never one taken out
 	if err == nil {
-		err = fsx.MkdirIn(filepath.Join(def.Dir, ".claude"), 0o777)
+		err = fsx.MkdirIn(filepath.Join(def.Dir, ".claude"))
 	}
 	if err != nil {
 		return err
 	}
 	for rel, text := range orchestratorFiles(def, rules) {
-		if err := os.WriteFile(filepath.Join(def.Dir, rel), []byte(text), 0o666); err != nil {
+		// 0600 through a temp file and a rename: a link in its place is replaced, never written through
+		if err := fsx.WritePrivate(filepath.Join(def.Dir, rel), []byte(text)); err != nil {
 			return err
 		}
 	}
 	// only when nothing is there, in one step: a save from the Rules sheet at the same moment is never written over
-	f, err := os.OpenFile(filepath.Join(def.Dir, "local.md"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+	f, err := os.OpenFile(filepath.Join(def.Dir, "local.md"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if errors.Is(err, fs.ErrExist) {
 		return nil
 	} else if err != nil {

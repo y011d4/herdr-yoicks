@@ -51,12 +51,14 @@ periodic check, the public URL and the launch profiles can be changed there too 
     └── <name>-<time>/           one Desk's directory, as it was
 ```
 
-All of a Desk is in its directory (0700; `desk.json`, `env.json` and what is in `state/` 0600): each directory of
+All of a Desk is in its directory (0700; `desk.json`, `env.json`, what is in `state/` and what yoicks writes in
+`orchestrator/` 0600): each directory of
 `desks/` with a `desk.json` is a Desk, named after it ([The configuration](./config#orchestrators)), and
 [`config.json`](#herdr-dir) has only their order (`desk_order`). Taking a Desk out (Settings → **Desks**, **Take
 out…**) moves its directory to `removed/`, its env, to-dos, session and rules with it: delete it there to be rid of
 them, or move it back into `desks/` to have the Desk again. Deleting its directory by hand takes it out too (a running
-one is stopped within a minute). A Desk added under a name whose directory isn't there starts afresh.
+one is stopped within a minute). A Desk added under a name whose directory isn't there starts afresh. The data directory, `desks/` and
+`removed/` are 0700 as well.
 
 `CLAUDE.md` imports `rules.md` (the bundled rules), then `local.md`. `.claude/settings.json` only turns
 Claude Code's agent view off (no background sessions); it holds no permissions, since the bridge gives the

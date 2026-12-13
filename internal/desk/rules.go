@@ -76,7 +76,7 @@ func SaveRules(def OrchestratorDef, text, baseRev string) (rev string, current [
 	if _, err := os.Stat(def.Desk); err != nil { // taken out, its dir moved to removed/ (remove), or deleted
 		return "", nil, &model.LifecycleError{Status: 409, Code: "gone", Message: "its directory " + def.Desk + " is gone: restart the bridge"}
 	}
-	if err := fsx.MkdirIn(def.Dir, 0o777); err != nil { // as EnsureDir makes it
+	if err := fsx.MkdirIn(def.Dir); err != nil { // as EnsureDir makes it
 		return "", nil, &model.LifecycleError{Status: 500, Code: "error", Message: err.Error()}
 	}
 	current, err = fsx.SaveText(rulesPath(def), filepath.Join(def.Desk, "backups", "local.md"), baseRev, []byte(text), time.Now())

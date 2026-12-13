@@ -169,14 +169,17 @@ func configFilePath() string {
 	return ""
 }
 
-// Tighten takes group's and others' access to config.json and to each Desk's dir, desk.json and env.json away,
-// with a log line: env.json holds the Desk's secrets, and one made by hand, or replaced by a script, is 0644 under the
-// usual umask. A save from the app writes 0600 already (fsx.SaveText); this is the bridge's start and each minute. Only a
-// regular file or dir: a symlink's target is the user's own, as for a save. A chmod that fails (a file of another
-// user's, a filesystem that refuses it) is told once, not each minute: again only for another error or another file
-// in its place, or after the file was tight.
+// Tighten takes group's and others' access to config.json, the data dir, its desks/ and removed/, and each Desk's dir,
+// desk.json and env.json away, with a log line: env.json holds the Desk's secrets, and one made by hand, or replaced by a
+// script, is 0644 under the usual umask (a dir made before the bridge made them 0700, 0755). A save from the app writes
+// 0600 already (fsx.SaveText); this is the bridge's start and each minute. Only a regular file or dir: a symlink's
+// target is the user's own, as for a save. A chmod that fails (a file of another user's, a filesystem that refuses it)
+// is told once, not each minute: again only for another error or another file in its place, or after the file was tight.
 func Tighten(configFile, data string) {
 	paths := []string{configFile}
+	if data != "" {
+		paths = append(paths, data, filepath.Join(data, "desks"), filepath.Join(data, "removed"))
+	}
 	for _, d := range readDesks(data, nil) {
 		dir := filepath.Join(data, "desks", d.name)
 		paths = append(paths, dir, filepath.Join(dir, "desk.json"), filepath.Join(dir, "env.json"))

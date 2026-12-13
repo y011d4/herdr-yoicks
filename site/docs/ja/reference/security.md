@@ -55,6 +55,7 @@
   `CLAUDE_CONFIG_DIR` と `CODEX_HOME` だけを表示します (ほかの変数は名前だけ。値は入力中も伏せます)。トークンをアプリに送り返すことはありません。
   Desk の環境変数には秘密が入ることがあるので、`config.json` にも `desk.json` にも置かず、その Desk のディレクトリの [`env.json`](./config#env-json) に置きます。`config.json` と `desk.json` はそのまま共有できます。
   Desk のディレクトリはモード 0700、これらのファイルとバックアップは 0600 です (ほかのユーザーも読めるものは、ブリッジの起動時と 1 分ごとにそうします)。
+  データのディレクトリ、その `desks/` と `removed/`、各 orchestrator のディレクトリも 0700 です (ゆるければブリッジの起動時と 1 分ごとに、orchestrator のディレクトリはその Desk を起動するたびに直します)。yoicks が orchestrator のディレクトリに書くファイルは 0600 で、新しいファイルを作って置き換えるので、シンボリックリンクの先には書きません。
   アプリが書けるのは次のものです。orchestrator の `local.md` (経路が指すのは orchestrator で、パスではありません)、
   Desk の `desk.json` (表示名、リポジトリ、スケジュール) と `env.json` の環境変数 (`CLAUDE_CONFIG_DIR`、`CODEX_HOME`、ほかの変数。値は新しく設定するか取り除くだけで、読み戻しません)、
   `canary`、`public_url`、起動プロファイルです。

@@ -213,6 +213,7 @@ func TestLoad(t *testing.T) {
 func TestTighten(t *testing.T) {
 	log := logged(t)
 	dir, data := t.TempDir(), t.TempDir()
+	os.Chmod(data, 0o700) // t.TempDir's is 0755 under the usual umask
 	path := filepath.Join(dir, "config.json")
 	Tighten(path, data) // none: nothing to do
 	os.WriteFile(path, []byte("{}\n"), 0o644)
@@ -222,21 +223,27 @@ func TestTighten(t *testing.T) {
 	for _, f := range []string{"desk.json", "env.json"} {
 		os.Chmod(filepath.Join(desk, f), 0o644)
 	}
+	removed := filepath.Join(data, "removed")
+	os.Mkdir(removed, 0o755)
+	for _, d := range []string{data, filepath.Join(data, "desks"), removed} { // made before the bridge made them 0700
+		os.Chmod(d, 0o755)
+	}
 	Tighten(path, data)
 	Tighten(path, data) // already tight: no second line
-	for p, want := range map[string]os.FileMode{path: 0o600, desk: 0o700, filepath.Join(desk, "desk.json"): 0o600, filepath.Join(desk, "env.json"): 0o600} {
+	for p, want := range map[string]os.FileMode{path: 0o600, desk: 0o700, filepath.Join(desk, "desk.json"): 0o600, filepath.Join(desk, "env.json"): 0o600,
+		data: 0o700, filepath.Join(data, "desks"): 0o700, removed: 0o700} {
 		if info, _ := os.Stat(p); info.Mode().Perm() != want {
 			t.Errorf("%s: %v", p, info.Mode())
 		}
 	}
-	if !strings.HasPrefix(log.String(), "[config] "+path+" was 0644: now 0600 (it may hold a Desk's secrets)\n") || strings.Count(log.String(), "\n") != 4 {
+	if !strings.HasPrefix(log.String(), "[config] "+path+" was 0644: now 0600 (it may hold a Desk's secrets)\n") || strings.Count(log.String(), "\n") != 7 {
 		t.Errorf("log: %q", log.String())
 	}
 	target, link := filepath.Join(dir, "elsewhere.json"), filepath.Join(dir, "linked.json")
 	os.WriteFile(target, []byte("{}\n"), 0o644)
 	os.Chmod(target, 0o644)
 	os.Symlink(target, link)
-	if Tighten(link, ""); strings.Count(log.String(), "\n") != 4 {
+	if Tighten(link, ""); strings.Count(log.String(), "\n") != 7 {
 		t.Errorf("a symlink: %q", log.String())
 	}
 
