@@ -108,7 +108,7 @@ func TestCritRoutes(t *testing.T) {
 	var seen map[string]any
 	b0, _ := os.ReadFile(filepath.Join(dir, "seen.json"))
 	json.Unmarshal(b0, &seen)
-	if seen["cwd"] != repo || fmt.Sprint(seen["args"]) != "[--no-open]" || seen["CLAUDE_CONFIG_DIR"] != nil {
+	if seen["cwd"] != repo || !strings.HasPrefix(fmt.Sprint(seen["args"]), "[--no-open --output ") || seen["CLAUDE_CONFIG_DIR"] != nil {
 		t.Errorf("crit ran as %v", seen)
 	}
 	if again := postCrit(t, b, `{"paneId":"p9"}`); again != id {

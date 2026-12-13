@@ -210,8 +210,8 @@ func randomHex(n int) string {
 }
 
 // critEnv is the bridge's environment for crit: none of crit's own settings (where it listens, a share or public
-// url), sharing off, no update or integration check (no request out), and account's CLAUDE_CONFIG_DIR (an agent crit
-// runs for a comment runs under it).
+// url), any free port (CRIT_PORT beats a checkout's .crit.config.json port: critOutput), sharing off, no update or
+// integration check (no request out), and account's CLAUDE_CONFIG_DIR (an agent crit runs for a comment runs under it).
 func critEnv(acct string) []string {
 	var env []string
 	for _, kv := range os.Environ() {
@@ -219,11 +219,24 @@ func critEnv(acct string) []string {
 			env = append(env, kv)
 		}
 	}
-	env = append(env, "CRIT_HOST=127.0.0.1", "CRIT_PUBLIC_URL=", "CRIT_SHARE_URL=", "CRIT_NO_UPDATE_CHECK=1", "CRIT_NO_INTEGRATION_CHECK=1")
+	env = append(env, "CRIT_HOST=127.0.0.1", "CRIT_PORT=0", "CRIT_PUBLIC_URL=", "CRIT_SHARE_URL=", "CRIT_NO_UPDATE_CHECK=1", "CRIT_NO_INTEGRATION_CHECK=1")
 	for k, v := range account.Env(acct, "") {
 		env = append(env, k+"="+v)
 	}
 	return env
+}
+
+// critOutput is where crit keeps its reviews for a user whose home is home: their own config's (~/.crit.config.json)
+// output, else crit's ~/.crit. yoicks passes it as --output, as crit takes a reviewed checkout's .crit.config.json
+// output over the user's own (and its port, hence CRIT_PORT in critEnv), with no trust asked: a PR would choose them.
+func critOutput(home string) string {
+	var own struct {
+		Output string `json:"output"`
+	}
+	if b, err := os.ReadFile(filepath.Join(home, ".crit.config.json")); err == nil && json.Unmarshal(b, &own) == nil && own.Output != "" {
+		return own.Output
+	}
+	return filepath.Join(home, ".crit")
 }
 
 // critStderr watches crit's stderr for its first line (where it listens) and keeps the end of it (why it failed).
@@ -331,10 +344,12 @@ func (c *Reviews) running(desk, url string) *Review {
 	return nil
 }
 
-// client is a round's `crit` client for rv, with args: it waits for Finish Review.
+// client is a round's `crit` client for rv, with args and the user's own --output (critOutput): it waits for Finish
+// Review.
 func (c *Reviews) client(rv *Review, args ...string) (*exec.Cmd, *critStderr) {
 	stderr := &critStderr{found: make(chan []string, 1)}
-	cmd := exec.Command(c.Bin, args...)
+	home, _ := os.UserHomeDir()
+	cmd := exec.Command(c.Bin, append(slices.Clip(args), "--output", critOutput(home))...)
 	cmd.Dir, cmd.Env = rv.Dir, critEnv(rv.Account)
 	// its Finish Review prompt (a template a user may have changed): the comments are read as JSON instead (finished)
 	cmd.Stdout = io.Discard
@@ -400,8 +415,14 @@ func (c *Reviews) start(rv *Review) {
 		for round, out := cmd, stderr; c.nextRound(rv, round, out); {
 			c.moveReview(rv) // a review worktree: on its branch's latest, which the round re-reads and moves the comments onto
 			rv.noteServed()  // what the round reads
-			// ponytail: a daemon gone since nextRound looked has this client start another, on a port the page doesn't
-			// reach; idle then stops the review (its SIGTERM stops that daemon too)
+			// a daemon gone during the agent's turn ends the review: this client would start another, from what crit
+			// stored (no --output: the checkout's .crit.config.json output again), on a port the page doesn't reach
+			// ponytail: one gone between this look and the start still does; idle then stops the review (its SIGTERM
+			// stops that daemon too)
+			if !daemonUp(rv) {
+				critLogf("review %s: its daemon is gone", rv.ID)
+				break
+			}
 			round, out = c.client(rv, "--session", rv.session, "--no-open")
 			if err := round.Start(); err != nil {
 				critLogf("review %s: its next round could not start: %s", rv.ID, err)
@@ -533,14 +554,22 @@ func (c *Reviews) nextRound(rv *Review, cmd *exec.Cmd, stderr *critStderr) bool 
 		return false
 	}
 	// its daemon gone before Finish Review (`crit stop`, a crash): crit's client ends with 0 then too
+	if !daemonUp(rv) {
+		return false
+	}
+	c.handOver(rv, c.finished(rv), true)
+	return rv.ctx.Err() == nil
+}
+
+// daemonUp is whether rv's daemon still answers.
+func daemonUp(rv *Review) bool {
 	probe := &http.Client{Timeout: 2 * time.Second}
 	resp, err := probe.Get(fmt.Sprintf("http://127.0.0.1:%d/api/session", rv.port))
 	if err != nil {
 		return false
 	}
 	resp.Body.Close()
-	c.handOver(rv, c.finished(rv), true)
-	return rv.ctx.Err() == nil
+	return true
 }
 
 // ended is rv over (an Approve, a stop, a crash): the daemon its first client started is stopped, and rv forgotten.
