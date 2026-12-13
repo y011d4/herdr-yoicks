@@ -497,6 +497,30 @@ describe('read-only chat', () => {
     assert.equal(bar().style.display, 'none');
   });
 
+  // a message's menu (in #modal-root, the theme's portal): Copy and its Markdown as written (no Reply, no ↩: a pane's
+  // chat is read-only)
+  const actions = () => [...document.querySelectorAll<HTMLElement>('#modal-root [data-action]')].map((e) => e.dataset.action);
+  beforeEach(() => { document.body.insertAdjacentHTML('beforeend', '<div id="modal-root"></div>'); });
+  afterEach(() => { document.querySelector('#modal-root')?.remove(); });
+
+  it("a message's menu, from a right click on a PC, has Copy and Show raw text", async () => {
+    await onChat();
+    const msg = $('#chat-log .chat-assistant');
+    assert.ok(msg.querySelector('.chat-reply') === null, 'no ↩');
+    await fire(() => { msg.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })); });
+    assert.deepEqual(actions(), ['copy', 'raw']);
+    await fire(() => document.querySelector<HTMLElement>('#modal-root [data-action="raw"]')!.click());
+    assert.equal(msg.querySelector('.chat-raw')!.textContent, 'Done: fixed it.');
+  });
+
+  it("a message's menu, from a tap on a phone, too", async () => {
+    desktop = false;
+    await onChat();
+    const msg = $('#chat-log .chat-assistant');
+    await fire(() => { msg.dispatchEvent(new Event('touchstart', { bubbles: true })); msg.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    assert.deepEqual(actions(), ['copy', 'raw']);
+  });
+
   it("■ Interrupt in a working pane's chat sends Esc", async () => {
     await onChat();
     await fire(() => $('#btn-pane-interrupt').click());

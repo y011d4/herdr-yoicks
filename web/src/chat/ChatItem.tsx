@@ -138,10 +138,12 @@ function ItemBody({ item, desk = false, today, cut, note, waiting = false, compa
           </Repliable>
         );
       }
+      // a pane's: its menu has Copy and Show raw text
       return (
-        <div className={`chat-item chat-assistant self-stretch ${sub} ${cutOff ? TIME_UNDER : ''}`} data-cut={cutOff ? cut : undefined} data-mark={mark}>
+        <Repliable className={`chat-item chat-assistant self-stretch ${sub} ${cutOff ? TIME_UNDER : ''}`} of="you" text={item.text}
+          cut={cutOff ? cut : undefined} mark={mark}>
           {tag}<Markdown className={cutOff ? CUT : ''} text={item.text} />
-        </div>
+        </Repliable>
       );
     }
     case 'thinking':

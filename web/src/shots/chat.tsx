@@ -29,6 +29,15 @@ const WAKE = [
   "[yoicks] the user's instruction for it: Start a reviewer for each of these PRs in its repository.", '[yoicks] |',
   "[yoicks] | Don't post on GitHub: tell me the findings, three lines per PR.",
 ].join('\n');
+/** the menu of OPTIONS's message, from a phone's tap or a PC's right click */
+const openMenu = async (): Promise<void> => {
+  const msg = await shown('[data-chat] .chat-assistant');
+  const { left, top } = msg.getBoundingClientRect();
+  const at = { bubbles: true, cancelable: true, clientX: left + 40, clientY: top + 24 };
+  msg.dispatchEvent(new Event('touchstart', { bubbles: true }));
+  msg.dispatchEvent(new MouseEvent(matchMedia(DESKTOP_QUERY).matches ? 'contextmenu' : 'click', at));
+  await shown('[data-action="todo"]');
+};
 const chat = async (paneId: string, pick: (items: TimelineItem[]) => TimelineItem[]): Promise<ReactNode> => <Chat items={pick(await transcript(paneId))} />;
 const kind = (k: TimelineItem['kind'], f: (it: TimelineItem) => boolean = () => true) => (items: TimelineItem[]) => items.filter((it) => it.kind === k && f(it)).slice(0, 1);
 
@@ -89,15 +98,16 @@ export const chatShots: Shot[] = [
   // the Desk's orchestrator at work, after the message queued behind its turn: what it does, where its reply will come
   { name: 'chat-typing', sizes: ['phone', 'narrow-phone'], draw: async () =>
     <Chat desk items={conversationItems(await transcript('hl:personal')).slice(-1)} outbox={desk('personal').headless.outbox} typing="agent_read flaky-test" /> },
-  // an orchestrator's message's menu (a phone's tap, a PC's right click): Reply, Add to to-do, Copy
+  // an orchestrator's message's menu (a phone's tap, a PC's right click): Reply, Add to to-do, Copy, Show raw text
   { name: 'chat-menu', sizes: ['phone', 'pc'], draw: () => <Chat desk items={[{ kind: 'assistant', text: OPTIONS, sidechain: false, ts: null }]} />,
+    act: openMenu },
+  // its Show raw text chosen: its Markdown as written, for an ordinary selection and copy
+  { name: 'chat-raw', draw: () => <Chat desk items={[{ kind: 'assistant', text: OPTIONS, sidechain: false, ts: null }]} />,
     act: async () => {
-      const msg = await shown('[data-chat] .chat-assistant');
-      const { left, top } = msg.getBoundingClientRect();
-      const at = { bubbles: true, cancelable: true, clientX: left + 40, clientY: top + 24 };
-      msg.dispatchEvent(new Event('touchstart', { bubbles: true }));
-      msg.dispatchEvent(new MouseEvent(matchMedia(DESKTOP_QUERY).matches ? 'contextmenu' : 'click', at));
-      await shown('[data-action="todo"]');
+      await openMenu();
+      (await shown('[data-action="raw"]')).click();
+      await shown('[data-chat] .chat-raw');
+      await until(() => !$('[role="menu"]'), 'the menu gone');
     } },
   // an Add to to-do sent: the message it is for on top of its bubble (a tap scrolls to it)
   { name: 'chat-add-todo', draw: () => <Chat desk items={[{ kind: 'assistant', text: OPTIONS, sidechain: false, ts: null },

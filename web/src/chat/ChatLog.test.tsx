@@ -111,104 +111,17 @@ describe("a code block's Copy", () => {
   });
 });
 
-describe('a selection copied', () => {
-  let view: Awaited<ReturnType<typeof render>>;
-  // a Desk's messages, each its prose (.chat-md)
-  const draw = async (...texts: string[]): Promise<HTMLElement[]> => {
-    view = await render(createElement(Fragment, null, ...texts.map((t, i) => createElement(ChatItem, { key: i, item: said(t), desk: true, today: 0 }))));
-    return [...view.container.querySelectorAll<HTMLElement>('.chat-md')];
-  };
-  afterEach(async () => { getSelection()!.removeAllRanges(); await view.unmount(); });
-  const range = (from: Node, fromAt: number, to: Node, toAt: number): Range => {
-    const r = document.createRange();
-    r.setStart(from, fromAt);
-    r.setEnd(to, toAt);
-    return r;
-  };
-  const text = (el: Element, s: string): Text => {
-    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    while (w.nextNode()) if (w.currentNode.textContent === s) return w.currentNode as Text;
-    throw new Error(`no text ${s}`);
-  };
-  // `r` selected and copied, the event at its start as a browser has it: what went on the clipboard, null where the
-  // browser's own copy goes on
-  const copied = (r: Range): { md: string; html: string } | null => {
-    getSelection()!.removeAllRanges();
-    getSelection()!.addRange(r);
-    const clipboardData = new DataTransfer();
-    const ev = new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData });
-    (r.startContainer instanceof Element ? r.startContainer : r.startContainer.parentElement!).dispatchEvent(ev);
-    return ev.defaultPrevented ? { md: clipboardData.getData('text/plain'), html: clipboardData.getData('text/html') } : null;
-  };
-  const all = (md: HTMLElement): string => copied(range(md, 0, md, md.childNodes.length))!.md;
+describe('a selection', () => {
+  afterEach(() => { getSelection()!.removeAllRanges(); });
 
-  it.each([
-    ['headings', '# Title\n\n## Part\n\nwords'],
-    ['nested and numbered lists', '- one\n  - inner\n    - deepest\n- two\n\n1. first\n   - under it\n2. second'],
-    ['bold, italic, struck and code', 'Some **bold**, *em*, ~~old~~ and `a <b>` code.\nA second line.'],
-    ['links, a bare one as it is', 'See [the docs](https://example.com/a?b=1&c=2) or https://example.com/x.'],
-    ['a code block as written, its fence longer than one in it', 'Run:\n\n```sh\n  ls -a\n```\n\nthen\n\n````md\n```js\nx\n```\n````'],
-    ['a quote', '> quoted **words**\n> \n> more'],
-    ['a table', '| a | b |\n| --- | --- |\n| `1` | 2 |\n\nafter'],
-    ['a rule', 'above\n\n---\n\nbelow', '***'],
-  ])('copies a whole message with %s as its Markdown', async (_what, want, written = '---') => {
-    const [md] = await draw(want.replace('---\n\nbelow', `${written}\n\nbelow`));
-    assert.equal(all(md), want);
-  });
-
-  it('puts its HTML beside it, for a rich paste', async () => {
-    const [md] = await draw('Some **bold** text');
-    assert.equal(copied(range(md, 0, md, 1))!.html, '<p class="chat-p">Some <strong>bold</strong> text</p>');
-  });
-
-  it("keeps a partly selected element's marks", async () => {
-    const [md] = await draw('Some **bold** text and [a link](https://example.com/)');
-    assert.equal(copied(range(text(md, 'bold'), 2, text(md, 'a link'), 1))!.md, '**ld** text and [a](https://example.com/)');
-  });
-
-  it("copies items of one list, a nested one's, rows of a table and lines of a quote with their marks", async () => {
-    const [list, nested, table, quote] = await draw('- one\n- two\n- three', '1. one\n   - inner', '| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |', '> one\n>\n> two');
-    assert.deepEqual([
-      copied(range(text(list, 'one'), 1, text(list, 'two'), 3))!.md,
-      copied(range(text(nested, 'one'), 0, text(nested, 'inner'), 5))!.md,
-      copied(range(text(table, '1'), 0, text(table, '4'), 1))!.md,
-      copied(range(text(quote, 'one'), 0, text(quote, 'two'), 3))!.md,
-    ], ['- ne\n- two', '1. one\n   - inner', '| 1 | 2 |\n| 3 | 4 |', '> one\n> \n> two']);
-  });
-
-  // where Chrome puts the ends: a triple click on an item ends at the next item's start, a drag from past a line's end
-  // starts at that item's end; an item touched only so is left out, its mark too (a rule is kept: it shows itself)
-  it('leaves out an item it only touches at an end', async () => {
-    const [list, nested, rule] = await draw('- one\n- two\n- three', '1. one\n   - inner\n2. two', 'above\n\n***\n\nbelow');
-    const third = list.querySelectorAll('li')[2];
-    assert.deepEqual([
-      copied(range(text(list, 'two'), 0, third, 0))!.md,
-      copied(range(text(list, 'one'), 3, text(list, 'two'), 2))!.md,
-      copied(range(text(list, 'one'), 1, third, 0))!.md,
-      copied(range(text(nested, 'one'), 3, text(nested, 'inner'), 5))!.md,
-      copied(range(text(rule, 'above'), 5, text(rule, 'below'), 3))!.md,
-    ], ['two', 'tw', '- ne\n- two', 'inner', '---\n\nbel']);
-  });
-
-  it('copies a part of a line as its text', async () => {
-    const [md] = await draw('plain words here');
-    assert.equal(copied(range(text(md, 'plain words here'), 6, text(md, 'plain words here'), 11))!.md, 'words');
-  });
-
-  it('shows no hidden tag', async () => {
-    const [md] = await draw('<!-- topic pr-7 (w-a): PR opened -->\nThe PR is ready.\n<!-- a note -->\nMerge it?');
-    const got = copied(range(md, 0, md, md.childNodes.length))!;
-    assert.equal(got.md, 'The PR is ready.\n\nMerge it?');
-    assert.ok(!got.html.includes('<!--'));
-  });
-
-  it("leaves the browser's own copy inside a code block (its text as it is), across messages, and past the prose", async () => {
-    const [code, other] = await draw('```\n  indented\n```', 'next');
-    assert.deepEqual([
-      copied(range(text(code, '  indented'), 0, text(code, '  indented'), 5)),
-      copied(range(text(code, '  indented'), 4, text(other, 'next'), 2)),
-      copied(range(text(code, '  indented'), 4, other.parentElement!, 0)),
-    ], [null, null, null]);
+  it('copies as the browser does: the text as shown', async () => {
+    const view = await render(createElement(ChatItem, { item: said('Some **bold** text'), desk: true, today: 0 }));
+    const md = view.container.querySelector<HTMLElement>('.chat-md')!;
+    getSelection()!.selectAllChildren(md);
+    const ev = new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData: new DataTransfer() });
+    md.querySelector('strong')!.dispatchEvent(ev);
+    assert.equal(ev.defaultPrevented, false);
+    await view.unmount();
   });
 });
 
@@ -553,7 +466,7 @@ describe('a reply', () => {
     assert.deepEqual([b.querySelector('.chat-quote-ref')!.tagName, b.querySelector('.chat-quote-ref')!.textContent], ['DIV', 'To-dolog in']);
   });
 
-  it('offers no Reply where the log is given none', () => assert.ok(d().querySelector('[data-quote]') === null));
+  it('offers no Reply where the log is given none: no ↩', () => assert.ok(d().querySelector('.chat-reply') === null && d().querySelector('.chat-more') !== null));
 });
 
 describe("a schedule's instruction", () => {
