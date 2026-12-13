@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httputil"
@@ -59,7 +60,7 @@ var (
 )
 
 // critPagePolicy is the CSP of crit's page, which runs in the app's origin, beside its token: only crit's own scripts
-// run (its files, and the inline ones the page came with, by hash: no other inline script, handler or javascript: url),
+// run (its files, and the inline ones crit's page started with, by hash: no other inline script, handler or javascript: url),
 // so what it shows of a repository or a PR can't run code there. Of other sites' images (crit shows a Markdown file's,
 // a comment's and the PR description's as written) only GitHub's load: github.com and *.githubusercontent.com, both
 // ends of a blob's ?raw=true and an attachment's redirect; any other site's would learn who looked, and when.
@@ -104,11 +105,32 @@ func (rv *Review) useCode(code string) bool {
 	return false
 }
 
-// newProxy is rv's page from crit at target, under /crit/<id>.
-func (rv *Review) newProxy(target *url.URL) *httputil.ReverseProxy {
+// withShim is crit's page with critShim and critHeadBar first in its <head>.
+func withShim(page []byte) []byte {
+	return bytes.Replace(page, []byte("<head>"), []byte("<head>"+critShim+critHeadBar), 1)
+}
+
+// pagePolicy is critPagePolicy of crit's page at target (its root url), as the proxy serves it.
+func pagePolicy(cl *http.Client, target string) (string, error) {
+	resp, err := cl.Get(target + "/")
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	if err == nil && resp.StatusCode != http.StatusOK {
+		err = errors.New(resp.Status)
+	}
+	return critPagePolicy(withShim(b)), err
+}
+
+// newProxy is rv's page from its crit (where its daemon listens now), under /crit/<id>.
+func (rv *Review) newProxy() *httputil.ReverseProxy {
 	prefix := "/crit/" + rv.ID
 	return &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
+			port, _ := rv.daemon()
+			target := &url.URL{Scheme: "http", Host: "127.0.0.1:" + strconv.Itoa(port)}
 			r.SetURL(target)
 			r.Out.URL.Path = strings.TrimPrefix(r.In.URL.Path, prefix)
 			r.Out.URL.RawPath = strings.TrimPrefix(r.In.URL.RawPath, prefix)
@@ -152,8 +174,9 @@ func (rv *Review) newProxy(target *url.URL) *httputil.ReverseProxy {
 			if err != nil {
 				return err
 			}
-			b = bytes.Replace(b, []byte("<head>"), []byte("<head>"+critShim+critHeadBar), 1)
-			resp.Header.Set("Content-Security-Policy", critPagePolicy(b))
+			b = withShim(b)
+			// its scripts as crit's page started with them (pagePolicy): a page whose differ (another crit on its port) runs none
+			resp.Header.Set("Content-Security-Policy", rv.policy)
 			resp.Body = io.NopCloser(bytes.NewReader(b))
 			resp.ContentLength = int64(len(b))
 			resp.Header.Set("Content-Length", strconv.Itoa(len(b)))
@@ -232,6 +255,11 @@ func (c *Reviews) Serve(w http.ResponseWriter, r *http.Request, pathname string)
 		rv.last.Store(model.NowMs())
 		rv.busy.Add(-1)
 	}()
+	// its daemon gone (a crash): whatever answers on its port now isn't its crit, never proxied to, till crit is started again
+	if _, ok := rv.live(); !ok {
+		http.Error(w, "crit has stopped: the review goes on once crit has started again (reload then)", http.StatusServiceUnavailable)
+		return
+	}
 	w.Header().Del("Content-Security-Policy") // crit's answers get theirs (newProxy's ModifyResponse)
 	rv.proxy.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callerHeaders{}, w.Header().Clone())))
 }

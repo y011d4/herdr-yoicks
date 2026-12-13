@@ -92,15 +92,17 @@
   the start trades for (the start needs the token; the link works once, within two minutes, and leaves the address as
   it opens; the cookie is HttpOnly, SameSite=Lax, Secure when the tab came over https, and for that path alone), so it is reached only from the tab the app
   opened for it. Its page shares the app's origin, where the token is kept, so a script made to run there could
-  read the token: the bridge serves it with a Content-Security-Policy that lets only crit's own scripts run (no other
-  inline script, event handler or `javascript:` URL), so what it shows of a repository or a PR can't run code; and a
-  repository's file it serves is never a script there, and opened as a page is sandboxed. A flaw in crit's own scripts
+  read the token: the bridge serves it with a Content-Security-Policy that lets only crit's own scripts run (its files,
+  and the inline scripts its page had when the review started; no other inline script, event handler or `javascript:`
+  URL), so what it shows of a repository or a PR can't run code; and a repository's file it serves is never a script
+  there, and opened as a page is sandboxed. While crit's daemon is down (a crash), the bridge passes nothing on to its
+  port, which another local account could take, until it has started crit again for the review. A flaw in crit's own scripts
   would still reach the token: review untrusted PRs knowing that. crit's sharing to its cloud is off (`CRIT_SHARE_URL` empty; its share and sign-in routes refused), and
   so is its update check.
 - A repository can carry crit settings of its own (`.crit.config.json`, `.crit/`), so a PR can change them. The bridge
   doesn't let them choose where crit listens or keeps its reviews: crit gets a random port and your own `output` (from
-  `~/.crit.config.json`, else `~/.crit`), and a review ends if its crit stops between rounds, as crit would restart
-  with the repository's settings. A repository's hooks (commands crit runs when a review finishes) and prompts are
+  `~/.crit.config.json`, else `~/.crit`), and if crit stops (a crash), the bridge starts it again with those
+  settings, never through crit's own restart of the session, which would take the repository's. A repository's hooks (commands crit runs when a review finishes) and prompts are
   gated by crit itself: **Finish** waits until you choose in its **Trust project prompts?** dialog, and **Use Crit
   defaults** ignores them. Trusting runs the branch's hook commands as you. crit's diff doesn't show `.crit/`, and a
   repository's settings can hide other files from it or change the base it diffs against, so read a PR's

@@ -11,9 +11,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,6 +23,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -439,38 +440,145 @@ func TestStop(t *testing.T) {
 	}
 }
 
-// A round's comments no one can take stay for the app, across a restart, until dismissed; the review goes on to its
-// next round at once.
-// A daemon gone during the agent's turn (a crash, `crit stop`) ends the review: a next round's client would start
-// another from what crit stored, which reads the checkout's .crit.config.json output again.
-func TestDaemonGone(t *testing.T) {
+// A daemon gone during the agent's turn (a crash): its page is never what answers on its port meanwhile, and the next
+// round's crit restarts it from what crit stored, on a port of its own, where the review goes on.
+func TestDaemonRestarts(t *testing.T) {
 	c, srv, dir := fake(t, nil)
-	deliverTo(c, func(context.Context) bool {
-		port, pid, _ := strings.Cut(fakeFile(dir, "daemon"), " ")
-		n, _ := strconv.Atoi(pid)
-		if p, err := os.FindProcess(n); err == nil {
-			p.Kill()
-		}
-		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
-			if _, err := http.Get("http://127.0.0.1:" + port + "/api/session"); err != nil {
-				break
-			}
-		}
-		return true
-	})
+	turn, back := make(chan struct{}), make(chan struct{})
+	deliverTo(c, func(context.Context) bool { turn <- struct{}{}; <-back; return true })
 	rv, path, ck := opened(t, c, srv, agentJob(repo(t)))
 	waitUntil(t, "the round waits for Finish Review", func() bool { return critCycles(dir) == 1 })
 	get(t, "POST", srv+path+"api/finish", ck)
+	<-turn
+	port := crash(t, dir)
+	// another listens there now: never proxied to
+	var hits atomic.Int32
+	ln, err := net.Listen("tcp", "127.0.0.1:"+port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		fmt.Fprint(w, "<!DOCTYPE html><html><head></head><body>other</body></html>")
+	})}
+	go other.Serve(ln)
+	defer other.Close()
+	if code, page, h := get(t, "GET", srv+path, ck); code != http.StatusServiceUnavailable || h.Get("Content-Security-Policy") != "sandbox" || hits.Load() != 0 {
+		t.Errorf("its daemon gone: %d %q, CSP %q, the port's other listener reached %d times", code, page, h.Get("Content-Security-Policy"), hits.Load())
+	}
+	close(back)
+	waitUntil(t, "crit restarts its daemon and the next round waits for Finish Review", func() bool {
+		p, _, _ := strings.Cut(fakeFile(dir, "daemon"), " ")
+		return p != port && critCycles(dir) == 2
+	})
+	if code, page, _ := get(t, "GET", srv+path, ck); code != 200 || !strings.Contains(page, "review") || hits.Load() != 0 {
+		t.Errorf("restarted: %d %q, the old port's listener reached %d times", code, page, hits.Load())
+	}
+	if runs := critRuns(dir); len(runs) != 2 || runs[1] != runs[0] { // started again as it first was, not by crit's restart of the session
+		t.Errorf("crit ran as %q", runs)
+	}
+	logs.Lock()
+	logged := logs.String()
+	logs.Unlock()
+	if !regexp.MustCompile(`review ` + rv.ID + `: its crit started again: port \d+, daemon pid \d+`).MatchString(logged) {
+		t.Errorf("logged %q", logged)
+	}
 	select {
 	case <-rv.done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("it didn't end")
-	}
-	if runs := critRuns(dir); len(runs) != 1 {
-		t.Errorf("crit ran as %q", runs)
+		t.Error("it ended")
+	default:
 	}
 }
 
+// Its daemon gone mid-round (crit's client ends with 1): restarted at once, the round goes on there to its Finish.
+func TestDaemonRestartsMidRound(t *testing.T) {
+	c, srv, dir := fake(t, nil)
+	got := deliverTo(c, taken)
+	rv, path, ck := opened(t, c, srv, agentJob(repo(t)))
+	waitUntil(t, "the round waits for Finish Review", func() bool { return critCycles(dir) == 1 })
+	port := crash(t, dir)
+	waitUntil(t, "crit restarts its daemon and the round waits for Finish Review", func() bool {
+		p, _, _ := strings.Cut(fakeFile(dir, "daemon"), " ")
+		return p != port && critCycles(dir) == 2
+	})
+	if runs := critRuns(dir); len(runs) != 2 || runs[1] != runs[0] {
+		t.Errorf("crit ran as %q", runs)
+	}
+	if code, page, _ := get(t, "GET", srv+path, ck); code != 200 || !strings.Contains(page, "review") {
+		t.Errorf("restarted: %d %q", code, page)
+	}
+	get(t, "POST", srv+path+"api/finish", ck)
+	if h := recv(t, got); !strings.Contains(h.text, "[c_1]") || !h.turn {
+		t.Errorf("handed over %+v", h)
+	}
+	select {
+	case <-rv.done:
+		t.Error("it ended")
+	default:
+	}
+}
+
+// Its page's scripts are the ones its crit started with: a page that comes later with others (another crit on its port,
+// one changed since) runs only those it started with.
+func TestPagePolicyPinned(t *testing.T) {
+	c, srv, dir := fake(t, nil)
+	_, path, ck := opened(t, c, srv, agentJob(repo(t)))
+	os.WriteFile(filepath.Join(dir, "page"), []byte("<!DOCTYPE html><html><head></head><body><script>other()</script></body></html>"), 0o600)
+	code, page, h := get(t, "GET", srv+path, ck)
+	csp := h.Get("Content-Security-Policy")
+	if code != 200 || !strings.Contains(page, "other()") {
+		t.Fatalf("the page: %d %q", code, page)
+	}
+	if strings.Contains(csp, scriptHash("other()")) || !strings.Contains(csp, scriptHash("var boot = 1;")) {
+		t.Errorf("the page's policy %q: not the first page's scripts", csp)
+	}
+}
+
+// A round's client is followed where it says its daemon is: one it started (crit started again), the review's own; never
+// crit's own restart of the session (it drops --output: a checkout's config would choose where the review is kept), another
+// session, nor another daemon.
+func TestFollow(t *testing.T) {
+	for line, want := range map[string]struct {
+		ok        bool
+		port, pid int
+	}{
+		"Started crit daemon at http://localhost:5 (session s, PID 9)\n":   {true, 5, 9},
+		"Connected to crit daemon at http://localhost:1 (session s)\n":     {true, 1, 2},
+		"Connected to crit daemon at http://localhost:7 (session s)\n":     {false, 1, 2},
+		"Restarted crit daemon at http://localhost:5 (session s, PID 9)\n": {false, 1, 2},
+		"Started crit daemon at http://localhost:5 (session t, PID 9)\n":   {false, 1, 2},
+		"Error: no review found for session s\n":                           {false, 1, 2},
+	} {
+		rv := &Review{ID: "x", session: "s", port: 1, daemonPid: 2}
+		out := &critStderr{found: make(chan []string, 1)}
+		out.Write([]byte(line))
+		ended := make(chan struct{})
+		close(ended)
+		ok := rv.follow(out, ended)
+		if port, pid := rv.daemon(); ok != want.ok || port != want.port || pid != want.pid {
+			t.Errorf("%q: %v, port %d, pid %d; want %+v", line, ok, port, pid, want)
+		}
+	}
+}
+
+// crash kills crit's daemon as a crash would and waits until it is gone: the port it listened on.
+func crash(t *testing.T, dir string) string {
+	t.Helper()
+	port, pid, _ := strings.Cut(fakeFile(dir, "daemon"), " ")
+	n, _ := strconv.Atoi(pid)
+	syscall.Kill(n, syscall.SIGKILL)
+	waitUntil(t, "its daemon is gone", func() bool { return syscall.Kill(n, 0) != nil })
+	return port
+}
+
+// scriptHash is an inline script's CSP hash source.
+func scriptHash(s string) string {
+	x := sha256.Sum256([]byte(s))
+	return "'sha256-" + base64.StdEncoding.EncodeToString(x[:]) + "'"
+}
+
+// A round's comments no one can take stay for the app, across a restart, until dismissed; the review goes on to its
+// next round at once.
 func TestNoOneTakesIt(t *testing.T) {
 	c, srv, dir := fake(t, nil)
 	deliverTo(c, func(context.Context) bool { return false })
@@ -691,6 +799,18 @@ func TestReviewWorktree(t *testing.T) {
 	if code, _, _ := get(t, "GET", srv+page+".yoicks/head", ""); code != 404 {
 		t.Errorf("without its cookie: %d", code)
 	}
+	// its daemon gone mid-round (a crash): crit restarts it, and its comments are followed there
+	old := crash(t, dir)
+	waitUntil(t, "crit restarts its daemon", func() bool {
+		if p, pid, _ := strings.Cut(fakeFile(dir, "daemon"), " "); pid != "" { // not the file as it is being written
+			port = p
+		}
+		return port != old
+	})
+	c5 := commit(c4, "fix after the restart")
+	git(t, r, "update-ref", "refs/heads/feat", c5)
+	waitUntil(t, "the bridge listens to its comments again", func() bool { return reply() > 0 })
+	waitUntil(t, "it moves to the commit", func() bool { return at() == c5 })
 	c.Dismiss(rv.ID)
 	waitUntil(t, "its worktree is gone and unlisted", gone(wt))
 
@@ -770,7 +890,7 @@ func TestViewsDesk(t *testing.T) {
 
 // crit gone mid-request (no answer from its port): the proxy's own 502 runs no script either, as Serve took its CSP off
 func TestProxyErrorSandboxed(t *testing.T) {
-	p := (&Review{ID: "x"}).newProxy(&url.URL{Scheme: "http", Host: "127.0.0.1:1"})
+	p := (&Review{ID: "x", port: 1}).newProxy()
 	p.Transport = gone{}
 	rec := httptest.NewRecorder()
 	p.ServeHTTP(rec, httptest.NewRequest("GET", "/crit/x/", nil))

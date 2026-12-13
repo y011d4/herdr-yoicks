@@ -48,7 +48,6 @@ import (
 	"log"
 	"net/http"
 	"net/http/httputil"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -80,9 +79,9 @@ var (
 	// fetch included)
 	critIdle         = 15 * time.Minute
 	critStartTimeout = 60 * time.Second
-	// crit's first line on stderr: the daemon it started (with its pid) or joined, where it listens, and its session; a
-	// whole line, never one inside another (a path or a branch crit quotes in a warning)
-	critStartRe = regexp.MustCompile(`(?m)^(Started|Connected to) crit daemon at https?://[^\s/]+:(\d+) \(session ([0-9A-Za-z_-]+)(?:, PID (\d+))?\)$`)
+	// crit's first line on stderr: the daemon it started or restarted (with its pid) or joined, where it listens, and its
+	// session; a whole line, never one inside another (a path or a branch crit quotes in a warning)
+	critStartRe = regexp.MustCompile(`(?m)^(Started|Restarted|Connected to) crit daemon at https?://[^\s/]+:(\d+) \(session ([0-9A-Za-z_-]+)(?:, PID (\d+))?\)$`)
 )
 
 // Review is one running review.
@@ -92,9 +91,14 @@ type Review struct {
 	secret, key string
 	ready       chan struct{} // closed once it listens (port) or failed to (err)
 	err         error
-	port        int
-	daemonPid   int    // the daemon its first client started (0: it joined one)
-	session     string // crit's session, its comments' (crit comments --session) and its next round's
+	session     string   // crit's session, its comments' (crit comments --session) and its next round's
+	policy      string   // its page's CSP, with the inline scripts of crit's page as it started (critPagePolicy)
+	args        []string // its first client's, which a daemon gone (a crash) is started again with
+	// where its daemon listens, and the daemon's pid (0: one it joined), as its crit last said: crit started again (a
+	// crash) moves them (daemon, live)
+	dmu       sync.Mutex
+	port      int
+	daemonPid int
 	// done once stopped (Stop, idle, its own stop): no Finish Review to hand over, no next round
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -392,10 +396,11 @@ func (c *Reviews) start(rv *Review) {
 			return
 		}
 	}
-	args := rv.Args
+	args := rv.Args // its first client's, and a start again's (rv.args)
 	if base != "" {
 		args = append(slices.Clip(args), "--base-branch", base)
 	}
+	rv.args = args
 	cmd, stderr := c.client(rv, args...)
 	started := make(chan error, 1)
 	exited := make(chan struct{})
@@ -413,18 +418,32 @@ func (c *Reviews) start(rv *Review) {
 		rv.client.Store(nil)
 		close(exited)
 		<-rv.ready // what start found (the port, the daemon it started) is set before a round's end reads it
-		for round, out := cmd, stderr; c.nextRound(rv, round, out); {
+		restarts := 0
+		for round, out := cmd, stderr; ; {
+			// its daemon gone (a crash: mid-round, crit's client ends with 1; or during the agent's turn) has crit started
+			// again as the review first was (rv.args): crit's own restart of the session (its next_command's) drops
+			// --output, and a checkout's .crit.config.json would choose where it keeps the review (critOutput)
+			again := rv.crashed(round)
+			if !again {
+				if !c.nextRound(rv, round, out) {
+					break
+				}
+				_, up := rv.live()
+				again = !up
+			}
+			args := []string{"--session", rv.session, "--no-open"} // crit's next_command
+			if again {
+				// ponytail: critRestarts in all, then it ends: a crit that crashes at each start isn't started forever
+				if restarts++; restarts > critRestarts {
+					critLogf("review %s: its crit stopped again: %s", rv.ID, out.lastLine())
+					break
+				}
+				critLogf("review %s: its crit stopped (%s): starting it again", rv.ID, out.lastLine())
+				args = rv.args
+			}
 			c.moveReview(rv) // a review worktree: on its branch's latest, which the round re-reads and moves the comments onto
 			rv.noteServed()  // what the round reads
-			// a daemon gone during the agent's turn ends the review: this client would start another, from what crit
-			// stored (no --output: the checkout's .crit.config.json output again), on a port the page doesn't reach
-			// ponytail: one gone between this look and the start still does; idle then stops the review (its SIGTERM
-			// stops that daemon too)
-			if !daemonUp(rv) {
-				critLogf("review %s: its daemon is gone", rv.ID)
-				break
-			}
-			round, out = c.client(rv, "--session", rv.session, "--no-open")
+			round, out = c.client(rv, args...)
 			if err := round.Start(); err != nil {
 				critLogf("review %s: its next round could not start: %s", rv.ID, err)
 				break
@@ -434,8 +453,17 @@ func (c *Reviews) start(rv *Review) {
 				syscall.Kill(-round.Process.Pid, syscall.SIGTERM)
 			}
 			critLogf("review %s: next round", rv.ID)
-			round.Wait()
+			waited := make(chan struct{})
+			go func() { round.Wait(); close(waited) }()
+			ok := rv.follow(out, waited)
+			if !ok {
+				syscall.Kill(-round.Process.Pid, syscall.SIGTERM)
+			}
+			<-waited
 			rv.client.Store(nil)
+			if !ok {
+				break
+			}
 		}
 		c.ended(rv)
 	}()
@@ -449,7 +477,7 @@ func (c *Reviews) start(rv *Review) {
 	where := func(m []string) {
 		rv.port, _ = strconv.Atoi(m[1])
 		rv.session = m[2]
-		if m[0] == "Started" {
+		if m[3] != "" { // a daemon it started (its pid), not one it joined
 			rv.daemonPid, _ = strconv.Atoi(m[3])
 		}
 	}
@@ -469,7 +497,7 @@ func (c *Reviews) start(rv *Review) {
 		fail(fmt.Errorf("crit didn't start within %s", c.StartTimeout))
 		return
 	}
-	target := &url.URL{Scheme: "http", Host: "127.0.0.1:" + strconv.Itoa(rv.port)}
+	target := "http://127.0.0.1:" + strconv.Itoa(rv.port)
 	// ready once its review is (a PR's is fetched first): crit's /api/session answers 503 until then. A crit that ends
 	// meanwhile (a PR it couldn't fetch) is its error, not a page that is gone as it opens.
 	probe := &http.Client{Timeout: 5 * time.Second}
@@ -483,24 +511,32 @@ func (c *Reviews) start(rv *Review) {
 			fail(fmt.Errorf("crit didn't start within %s", c.StartTimeout))
 			return
 		case <-time.After(100 * time.Millisecond):
-			if resp, err := probe.Get(target.String() + "/api/session"); err == nil {
+			if resp, err := probe.Get(target + "/api/session"); err == nil {
 				resp.Body.Close()
 				ready = resp.StatusCode == http.StatusOK
 			}
 		}
 	}
-	rv.proxy = rv.newProxy(target)
+	// the scripts its page starts with, by hash: those alone run there, whatever answers on its port later
+	policy, err := pagePolicy(probe, target)
+	if err != nil {
+		syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
+		fail(fmt.Errorf("crit's page couldn't be read: %w", err))
+		return
+	}
+	rv.policy, rv.proxy = policy, rv.newProxy()
 	rv.last.Store(model.NowMs())
 	close(rv.ready)
+	port, pid := rv.daemon()
 	daemon := "joined a daemon running there"
-	if rv.daemonPid != 0 {
-		daemon = "daemon pid " + strconv.Itoa(rv.daemonPid)
+	if pid != 0 {
+		daemon = "daemon pid " + strconv.Itoa(pid)
 	}
-	critLogf("review %s started in %s: session %s, port %d, %s", rv.ID, rv.Dir, rv.session, rv.port, daemon)
+	critLogf("review %s started in %s: session %s, port %d, %s", rv.ID, rv.Dir, rv.session, port, daemon)
 	rv.noteServed()
 	c.OnChange()
 	go c.watchIdle(rv)
-	if rv.WtRepo != "" && rv.daemonPid != 0 { // not a daemon it joined: another's review
+	if rv.WtRepo != "" && pid != 0 { // not a daemon it joined: another's review
 		go c.followComments(rv)
 	}
 }
@@ -523,7 +559,7 @@ func (c *Reviews) watchIdle(rv *Review) {
 	}
 }
 
-// Stop ends rv: its round's client (SIGTERM: the first one stops the daemon it started), killed if it is still there 2 s
+// Stop ends rv: its round's client (SIGTERM: one that started the daemon stops it), killed if it is still there 2 s
 // on, and the wait for an agent's turn between two rounds; ended stops the daemon. Nothing is handed over: the user
 // didn't finish it (what was written stays in crit's review, for its next opening).
 func (rv *Review) Stop() {
@@ -547,14 +583,14 @@ func (rv *Review) Stop() {
 // once that agent's turn on it has ended; or no one took it (kept for the app). An Approve's message goes too, and ends it.
 func (c *Reviews) nextRound(rv *Review, cmd *exec.Cmd, stderr *critStderr) bool {
 	// a failed start, a joined daemon's review (its own crit gets it), a stop, a crash
-	if rv.err != nil || rv.daemonPid == 0 || rv.port == 0 || rv.ctx.Err() != nil || !cmd.ProcessState.Success() {
+	if port, pid := rv.daemon(); rv.err != nil || pid == 0 || port == 0 || rv.ctx.Err() != nil || !cmd.ProcessState.Success() {
 		return false
 	}
 	if stderr.approved() { // crit's client stops its daemon itself
 		c.handOver(rv, critApproved(rv.Job, pushBranch(rv.Job)), false)
 		return false
 	}
-	// its daemon gone before Finish Review (`crit stop`, a crash): crit's client ends with 0 then too
+	// its daemon stopped before Finish Review (`crit stop`): crit's client ends with 0 then
 	if !daemonUp(rv) {
 		return false
 	}
@@ -562,10 +598,77 @@ func (c *Reviews) nextRound(rv *Review, cmd *exec.Cmd, stderr *critStderr) bool 
 	return rv.ctx.Err() == nil
 }
 
+// critRestarts is how many times a review's crit is restarted after its client ended mid-round.
+const critRestarts = 3
+
+// crashed is whether round's client ended mid-round (crit 0.23.2's ends with 1 once its daemon is gone), the review
+// neither stopped nor failed to start: crit is started again. One it joined isn't its to start.
+func (rv *Review) crashed(round *exec.Cmd) bool {
+	_, pid := rv.daemon()
+	return rv.err == nil && pid != 0 && rv.ctx.Err() == nil && !round.ProcessState.Success()
+}
+
+// follow is whether the review goes on with a round's client, once it said where its daemon is (out): one it started
+// (its own gone, a crash: on a port and pid of its own) is where the page goes from now on, the one it had changes
+// nothing. False: it ended first, is another session, joined a daemon elsewhere, or had crit restart the session itself (a daemon gone since
+// the look: crit's restart drops --output, critOutput).
+func (rv *Review) follow(out *critStderr, ended <-chan struct{}) bool {
+	var m []string
+	select {
+	case m = <-out.found:
+	case <-ended:
+		select { // it may have said where before it ended
+		case m = <-out.found:
+		default:
+		}
+	}
+	if m == nil {
+		critLogf("review %s: its next round ended before it started: %s", rv.ID, out.lastLine())
+		return false
+	}
+	port, _ := strconv.Atoi(m[1])
+	pid, _ := strconv.Atoi(m[3])
+	was, _ := rv.daemon()
+	switch {
+	case m[0] == "Restarted":
+		critLogf("review %s: crit restarted its daemon itself, without the review's settings", rv.ID)
+		return false
+	case m[2] != rv.session: // not the review crit keeps the comments of
+		critLogf("review %s: its next round is another session, %s", rv.ID, m[2])
+		return false
+	case pid == 0 && port != was:
+		critLogf("review %s: its next round joined another daemon, on port %d", rv.ID, port)
+		return false
+	case pid != 0:
+		rv.dmu.Lock()
+		rv.port, rv.daemonPid = port, pid
+		rv.dmu.Unlock()
+		critLogf("review %s: its crit started again: port %d, daemon pid %d", rv.ID, port, pid)
+	}
+	return true
+}
+
+// daemon is where rv's daemon listens, and its pid (0: one it joined).
+func (rv *Review) daemon() (port, pid int) {
+	rv.dmu.Lock()
+	defer rv.dmu.Unlock()
+	return rv.port, rv.daemonPid
+}
+
+// live is where rv's daemon listens, while it runs: its own while its pid lives (once it is gone, whatever answers on its
+// port isn't its crit, until it is started again), one it joined while the review does.
+func (rv *Review) live() (int, bool) {
+	port, pid := rv.daemon()
+	// ponytail: a pid that lives, not the port's listener: a daemon gone but not yet reaped (its client ends a moment
+	// later, then init reaps it) passes for that moment; the listener's uid (/proc/net/tcp, Linux only) would close it
+	return port, port != 0 && (pid == 0 || syscall.Kill(pid, 0) == nil)
+}
+
 // daemonUp is whether rv's daemon still answers.
 func daemonUp(rv *Review) bool {
+	port, _ := rv.daemon()
 	probe := &http.Client{Timeout: 2 * time.Second}
-	resp, err := probe.Get(fmt.Sprintf("http://127.0.0.1:%d/api/session", rv.port))
+	resp, err := probe.Get(fmt.Sprintf("http://127.0.0.1:%d/api/session", port))
 	if err != nil {
 		return false
 	}
@@ -573,7 +676,7 @@ func daemonUp(rv *Review) bool {
 	return true
 }
 
-// ended is rv over (an Approve, a stop, a crash): the daemon its first client started is stopped, and rv forgotten.
+// ended is rv over (an Approve, a stop, a crash): the daemon its clients started is stopped, and rv forgotten.
 func (c *Reviews) ended(rv *Review) {
 	rv.cancel()
 	c.mu.Lock()
@@ -582,10 +685,11 @@ func (c *Reviews) ended(rv *Review) {
 		delete(c.byID, rv.ID)
 	}
 	c.mu.Unlock()
-	if rv.daemonPid != 0 && rv.port != 0 {
+	port, pid := rv.daemon()
+	if pid != 0 && port != 0 {
 		// as `crit stop` asks it: no Origin, and the pid it must be (a port since taken by another is left alone)
 		cl := &http.Client{Timeout: 2 * time.Second}
-		if resp, err := cl.Post(fmt.Sprintf("http://127.0.0.1:%d/api/shutdown?pid=%d", rv.port, rv.daemonPid), "application/json", nil); err == nil {
+		if resp, err := cl.Post(fmt.Sprintf("http://127.0.0.1:%d/api/shutdown?pid=%d", port, pid), "application/json", nil); err == nil {
 			resp.Body.Close()
 		}
 	}
@@ -593,7 +697,7 @@ func (c *Reviews) ended(rv *Review) {
 	c.releaseWorktree(rv)
 	rv.moveMu.Unlock()
 	close(rv.done)
-	if rv.port != 0 {
+	if port != 0 {
 		critLogf("review %s ended", rv.ID)
 	}
 	c.OnChange()

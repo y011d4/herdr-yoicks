@@ -104,6 +104,7 @@ in a tab of its own, so the app stays as it was: comment on lines, then **Finish
   review, in a new tab) and **Stop review** (it ends, between rounds too; nothing is sent). The bridge also stops a review no page has
   looked at for 15 minutes, and all of them when it stops. A checkout has one review at a time: another agent's in it
   (or another item's of its PR) is refused until that one is stopped; one whose agent or to-do item is gone gives way.
+  If crit itself stops (a crash), the bridge starts it again for the review, its comments kept: reload its page.
 - **Finish Review** sends the comments still open, each with its file and lines, its id and its replies, as a message to
   the agent the review was started on; a PR's go to the worker its to-do item names while that one runs, else to the
   Desk while it runs; only ever to an agent of the review's Claude account. The comments are never posted to GitHub. The message
