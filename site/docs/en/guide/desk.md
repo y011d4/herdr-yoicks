@@ -202,6 +202,9 @@ write about it instead, or leave it for later:
   **Dismiss** drops the question unanswered and tells the orchestrator no answer will come.
 - While another question is open, one put off waits as its line: answer the open one (or put it
   off) first.
+- Claude Code can also stop waiting on its own: after the computer has slept for a long while, it
+  gives up the question as it wakes. The panel then closes, and the orchestrator, told the question
+  failed, goes on from there (it usually asks again or adds a to-do item).
 
 Several questions asked at once come one at a time, a step for each above them (its short header, ticked once it has
 an answer): **Back**, or a tap on a step, returns to an earlier one to change its answer, and no answer is sent

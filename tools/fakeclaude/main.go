@@ -25,6 +25,8 @@
 //	asklong   ask 4, each header at its twelve characters, full-width (the widest a question's step gets)
 //	askstdio  the same through a can_use_tool control_request instead (the route yoicks warns about)
 //	asknoroute an AskUserQuestion tool_use that never reaches the permission tool
+//	askabort  ask 1 whose permission call Claude Code gives up on at a SIGUSR1 (its MCP idle limit's error as the
+//	          tool_result, then the reply), the call left open as the bridge never hears of it
 //	tool      call the yoicks overview tool; call <tool> <json args> any one: its text is the reply
 //	deaf      stop reading stdin (what's written to it backs up)
 //	suggest   the reply "echo: suggest", ending with suggestions for the user's next message (rules.md's block)
@@ -388,6 +390,8 @@ func (f *fake) turn(q queued) {
 		f.emit(map[string]any{"type": "mystery_event", "session_id": f.id})
 	case "ask", "askhold", "asklong":
 		f.askMCP(ctx, seconds, word == "askhold", word == "asklong")
+	case "askabort":
+		f.askAbandoned(ctx)
 	case "asknoroute": // the question in the stream, never through the permission tool
 		f.emit(assistant([]any{map[string]any{"type": "tool_use", "id": "toolu_lost", "name": "AskUserQuestion", "input": map[string]any{"questions": []any{}}}}))
 	case "askstdio":
