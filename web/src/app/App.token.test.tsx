@@ -73,4 +73,14 @@ describe('App without a token', () => {
     assert.equal(location.hash, '#/desk/work');
     assert.ok($('#screen #screen-desk-stopped'));
   });
+
+  it("only takes the token out of the address when the link's is the one signed in with: no sign-in again", async () => {
+    const n = reqs.length;
+    const changed = new Promise((r) => addEventListener('hashchange', r, { once: true }));
+    location.hash = '#token=tok-link';
+    await act(async () => { vi.advanceTimersByTime(1); await changed; });
+    assert.ok(!location.href.includes('tok-link'), location.href);
+    assert.equal(reqs.length, n);
+    assert.equal(store.appState === null, false);
+  });
 });

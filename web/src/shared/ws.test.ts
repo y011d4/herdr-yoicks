@@ -101,10 +101,12 @@ describe('ws — open and close', () => {
     assert.deepEqual(last().protocols, ['yoicks', 'yoicks.token.tok-en']);
   });
 
-  it("opens no socket, and doesn't throw, for a typed token that can't be a protocol (nor the token: /api/state's 401 says so)", () => {
+  it("opens no socket, and doesn't throw, for a token that can't be a protocol, but polls /api/state (its 401 signs out)", async () => {
     api.setToken('tok en');
     ws.wsConnect();
     assert.equal(sockets().length, 0);
+    await vi.advanceTimersByTimeAsync(10_000);
+    assert.equal(fetchMock.mock.calls.length, 1);
   });
 
   it('reports the link up as it opens and down as it drops, with an emit each', () => {

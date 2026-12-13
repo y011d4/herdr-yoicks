@@ -14,6 +14,11 @@ describe('loadToken', () => {
     assert.equal(address(), '/');
   });
 
+  it('trims what the link carries, as the token screen does', () => {
+    history.replaceState(null, '', '/#token=abc%20');
+    assert.equal(loadToken(), 'abc');
+  });
+
   it("still reads an older link's ?token=, the rest of the address left as it was", () => {
     history.replaceState(null, '', '/?token=old&x=1#/desk/a');
     assert.equal(loadToken(), 'old');
@@ -21,6 +26,7 @@ describe('loadToken', () => {
   });
 
   it("reads a route as no token: the stored one, the route left as it was", () => {
+    localStorage.setItem('herdr_token', 'old');
     history.replaceState(null, '', '/#/desk/a');
     assert.equal(loadToken(), 'old');
     assert.equal(address(), '/#/desk/a');

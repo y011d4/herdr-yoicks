@@ -34,11 +34,12 @@
 - Exposing it through a **public** domain (reverse proxy / Cloudflare Tunnel) makes
   the bridge reachable from the internet at the network layer, so the bearer token is
   then your only line of defense. The token is 128-bit (not brute-forceable), but
-  treat the connect URL as a secret. The token is never in a URL a request carries, so a reverse proxy's access log
-  doesn't keep it: the connect link has it after `#`, which the browser keeps to itself (the app takes it out of the
-  address as it opens), and the app sends it in a header (`Authorization`; the WebSocket's `Sec-WebSocket-Protocol`).
-  The bridge still reads `?token=` from a page of an older version, and an old link with it still works, but that
-  one does reach the proxy's log.
+  treat the connect URL as a secret. The token is never in a URL a request carries, so an access log that keeps
+  the URL (most do) doesn't keep it: the connect link has it after `#`, which the browser never sends (the app takes
+  it out of the address as it opens; the browser's history may still list the link), and the app sends it in a header
+  (`Authorization`; the WebSocket's `Sec-WebSocket-Protocol`). A proxy that logs request headers (Caddy's access log
+  hides `Authorization` and cookies, not that one) does keep the WebSocket's. The bridge still reads `?token=` from a
+  page of an older version, and an old link with it still works, but that one does reach the proxy's log.
 - No telemetry, no external requests of Yoicks's own (unless you opt into `notify_url`). The Desks' `claude -p`,
   which the bridge runs, talks to Anthropic as any Claude Code does. A Desk's [schedules](../guide/schedules) run the commands you
   give them, in the bridge, as you: what those reach is up to them. A [crit review](../guide/app#crit) of a PR asks your

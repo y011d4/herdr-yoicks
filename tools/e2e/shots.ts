@@ -109,7 +109,9 @@ async function fixtureServer(): Promise<{ url: string; use: (dist: string) => vo
   });
   server.on('upgrade', (req, sock) => { // the handshake, then the State once; what the page sends is read and dropped
     const accept = createHash('sha1').update(`${req.headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64');
-    sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+    // the subprotocol the app offers (its token rides beside it) named back, as the bridge does, or the browser drops the socket
+    const proto = String(req.headers['sec-websocket-protocol'] ?? '').split(',').some((p) => p.trim() === 'yoicks') ? 'Sec-WebSocket-Protocol: yoicks\r\n' : '';
+    sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n${proto}\r\n`);
     const body = Buffer.from(js({ type: 'state', state }));
     const n = body.length;
     const head = n < 126 ? [0x81, n] : n < 65536 ? [0x81, 126, n >> 8, n & 255] : [0x81, 127, 0, 0, 0, 0, n >>> 24, (n >> 16) & 255, (n >> 8) & 255, n & 255];

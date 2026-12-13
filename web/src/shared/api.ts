@@ -14,7 +14,7 @@ let unauthorized: () => void = () => {};
 export function loadToken(): string | null {
   const params = new URLSearchParams(window.location.search);
   const fromHash = hashToken();
-  const urlToken = fromHash || params.get('token');
+  const urlToken = (fromHash || params.get('token'))?.trim(); // as the token screen's
   if (urlToken) {
     localStorage.setItem(STORAGE_TOKEN, urlToken);
     params.delete('token');

@@ -9,7 +9,7 @@
 import { useMediaQuery } from '@mantine/hooks';
 import { Fragment, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { apiGet, hashToken, loadToken, onUnauthorized } from '../shared/api.ts';
+import { apiGet, getToken, hashToken, loadToken, onUnauthorized } from '../shared/api.ts';
 import { dismissNotificationsForPane } from '../shared/notify.ts';
 import { go } from './nav.ts';
 import { deskName } from './routes.ts';
@@ -107,8 +107,11 @@ export function start(): void {
   const token = loadToken();
 
   window.addEventListener('hashchange', (e) => {
-    // the connect link opened over the app: a fragment's navigation loads no page, so its token is taken here
-    if (hashToken()) signIn(loadToken()!);
+    // the connect link opened over the app: a fragment's navigation loads no page, so its token is taken here (and
+    // signed in with, unless it is the one the app has)
+    const was = getToken();
+    const t = hashToken() && loadToken();
+    if (t && t !== was) signIn(t);
     else handleRoute(e);
   });
 

@@ -40,7 +40,8 @@ export function wsConnect(): void {
     // the token as a subprotocol, never in the URL (a proxy's access log keeps that); the bridge answers 'yoicks'
     ws = new WebSocket(`${proto}//${location.host}/ws`, ['yoicks', `yoicks.token.${token}`]);
   } catch {
-    return; // a typed token no protocol can carry (a space) is not the token either: /api/state's 401 says so
+    startStatePoll(); // a token no protocol can carry (a space): polled instead, whose 401 signs out
+    return;
   }
   wsSocket = ws;
 
