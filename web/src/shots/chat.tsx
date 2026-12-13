@@ -102,7 +102,7 @@ export const chatShots: Shot[] = [
   { name: 'chat-menu', sizes: ['phone', 'pc'], draw: () => <Chat desk items={[{ kind: 'assistant', text: OPTIONS, sidechain: false, ts: null }]} />,
     act: openMenu },
   // its Show raw text chosen: its Markdown as written, for an ordinary selection and copy
-  { name: 'chat-raw', sizes: ['phone', 'pc'], draw: () => <Chat desk items={[{ kind: 'assistant', text: OPTIONS, sidechain: false, ts: null }]} />,
+  { name: 'chat-raw', draw: () => <Chat desk items={[{ kind: 'assistant', text: OPTIONS, sidechain: false, ts: null }]} />,
     act: async () => {
       await openMenu();
       (await shown('[data-action="raw"]')).click();
