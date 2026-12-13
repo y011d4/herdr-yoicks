@@ -1,7 +1,7 @@
 /** chat/ChatItem.tsx — one item of a chat log (ChatItem): a user turn, the assistant's words, a thinking block, a tool
  *  call or its result, and a compaction's divider. */
 import { Box, Code, Divider, Group, Image, Paper, Text, UnstyledButton } from '@mantine/core';
-import { Fragment, memo, useState, type ReactNode, type Ref } from 'react';
+import { Component, Fragment, memo, useState, type ReactNode, type Ref } from 'react';
 import { dueLabel } from '../todos/todos.ts';
 import { COMPACTION, INSTRUCTION, isInterrupt, splitNotices, WORKER_NOTICE, type Cut } from '../transcript/notices.ts';
 import { inlineMarkdown, oneLine } from '../transcript/markdown.ts';
@@ -48,8 +48,21 @@ const ToolName = ({ children }: { children: string }) => <Text span className="c
  *  its notices (by position: splitNotices' before, then after) a worker's card of what it waits on goes under (WorkerAsks).
  *  A worker's name in it filters the chat to the topic it is in here (ItemOf). */
 export const ChatItem = memo(function ChatItem(props: ItemProps) {
-  return <ItemOf value={props.item}><ItemBody {...props} /></ItemOf>;
+  return <ItemOf value={props.item}><Fallback item={props.item}><ItemBody {...props} /></Fallback></ItemOf>;
 });
+
+// An item that fails to draw (a reader of its text throwing) is its text alone, as written, the rest of the chat drawn as
+// ever: one message never takes the chat down with it. React still tells the error (the console).
+class Fallback extends Component<{ item: TimelineItem; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError(): { failed: boolean } { return { failed: true }; }
+  render(): ReactNode {
+    const { item, children } = this.props;
+    return this.state.failed
+      ? <div className="chat-item self-stretch whitespace-pre-wrap wrap-anywhere" data-failed="">{'text' in item ? item.text : item.name}</div>
+      : children;
+  }
+}
 
 interface ItemProps { item: TimelineItem; desk?: boolean; today: number; cut?: Cut; note?: string; waiting?: boolean; compaction?: HeadlessCompaction; asks?: number[] }
 

@@ -1,6 +1,7 @@
 import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
 import { renderMarkdown } from './markdown.ts';
+import { quick } from '../../test/chat.ts';
 
 // renderMarkdown must be XSS-safe: all text escaped before formatting
 describe('renderMarkdown', () => {
@@ -73,6 +74,29 @@ describe('renderMarkdown', () => {
     const md = Array.from({ length: 30 }, (_, d) => `${'  '.repeat(d)}- $\`\n`.repeat(2)).join('');
     assert.equal(renderMarkdown(md).split('$`').length - 1, 60);
   });
+
+  // long text that once took the renderer seconds (a regex backtracking over it), or all of its stack
+  it.each([
+    ['a heading of spaces with a line break in it', `# a${' '.repeat(2048)}\rx`],
+    ["a bare URL's tail of brackets", `https://a.example/${')'.repeat(16384)}`],
+    ["a bare URL's tail of punctuation", `https://a.example/${'.'.repeat(65536)}x`],
+    ['a run of [', '['.repeat(65536)],
+    ['a run of link starts', '[a]('.repeat(16384)],
+    ['a list item of spaces with a line break in it', `-${' '.repeat(65536)}a\rb`],
+    ["a table's separator with spaces after it", `a|b\n|-|-${' '.repeat(65536)}x`],
+    ['a run of backticks with one after it', `${'`'.repeat(65536)}a\``],
+  ])('renders %s at once', (_, md) => quick(() => renderMarkdown(md)));
+
+  it('renders quotes nested past its depth, the rest as text', () => {
+    const html = renderMarkdown(`${'>'.repeat(5000)} x`);
+    assert.equal(html.split('<blockquote').length - 1, 10);
+    assert.ok(html.includes(`<p class="chat-p">${'&gt;'.repeat(4990)} x</p>`));
+  });
+
+  it.each([
+    ['# a #', 'a'], ['# a ##  ', 'a'], ['#  a b  ', 'a b'], ['# #', ''], ['# a#', 'a'], ['# # #', '#'], ['#\ta\u2028', 'a'],
+  ])('renders the heading %j as %j', (md, text) => assert.equal(renderMarkdown(md), `<h1 class="chat-h chat-h1">${text}</h1>`));
+  it.each(['# a\rb', '# a\u2028b  #', '#a'])('renders %j as no heading', (md) => assert.doesNotMatch(renderMarkdown(md), /<h1/));
 
   it.each(['[mail](mailto:a@b.com)', '[x](javascript:alert(1))'])('leaves the markdown link %s as text, no href', (md) => {
     assert.doesNotMatch(renderMarkdown(md), /<a |href=/);

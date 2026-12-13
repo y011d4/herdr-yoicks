@@ -83,12 +83,19 @@ export function parseTopic(text: string): { slug: string; body: string } | null 
 // An older app's reply in a worker's thread that its Desk's chat showed too: one line after its agent quote, never shown
 const ALSO_RE = /^> Also in the Desk chat(?:\n\n|\n?$)/;
 
+// `s` without its last group, ` (id …)` or ` (pane …)` (`open`), as / \(id [^)]*\)$/ cut it: the first `open` after
+// the `)` before the last. Found so in one pass: that regex read the rest of a long line again from each `open` in it.
+const cutGroup = (s: string, open: string): string => {
+  const i = s.endsWith(')') ? s.indexOf(open, s.lastIndexOf(')', s.length - 2) + 1) : -1;
+  return i < 0 ? s : s.slice(0, i);
+};
+
 /** The quote a message starts with, or null. */
 export function parseQuote(text: string): Quote | null {
   const m = QUOTE_RE.exec(text);
   if (!m) return null;
   const of = QUOTE_OF.get(m[1])!;
-  const excerpt = of === 'todo' ? m[2].replace(/ \(id [^)]*\)$/, '') : of === 'agent' ? m[2].replace(/ \(pane [^)]*\)$/, '') : m[2];
+  const excerpt = of === 'todo' ? cutGroup(m[2], ' (id ') : of === 'agent' ? cutGroup(m[2], ' (pane ') : m[2];
   const body = text.slice(m[0].length);
   return { of, line: `> ${m[1]}: ${m[2]}`, excerpt, body: of === 'agent' ? body.replace(ALSO_RE, '') : body };
 }
