@@ -182,8 +182,10 @@ func (c *Reviews) Serve(w http.ResponseWriter, r *http.Request, pathname string)
 			http.Error(w, "this link has been used or is too old: open the review again from the app", http.StatusNotFound)
 			return
 		}
-		// Lax, not Strict: the tab an installed app opens may come to it as a navigation from another site
-		http.SetCookie(w, &http.Cookie{Name: critCookie, Value: rv.secret, Path: "/crit/" + id + "/", HttpOnly: true, SameSite: http.SameSiteLaxMode})
+		// Lax, not Strict: the tab an installed app opens may come to it as a navigation from another site. Secure where the
+		// tab came over https (tailscale serve's X-Forwarded-Proto): not over plain http, where a browser wouldn't send it back
+		secure := r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+		http.SetCookie(w, &http.Cookie{Name: critCookie, Value: rv.secret, Path: "/crit/" + id + "/", HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode})
 		w.Header().Set("Cache-Control", "no-store")
 		http.Redirect(w, r, "/crit/"+id+"/", http.StatusSeeOther)
 		return

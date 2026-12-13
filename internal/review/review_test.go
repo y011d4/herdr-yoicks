@@ -792,6 +792,12 @@ func TestStartLine(t *testing.T) {
 		"Started crit daemon at http://localhost:39829 (session b74b5dfc421b, PID 3804970)\n": {"Started", "39829", "b74b5dfc421b", "3804970"},
 		"Connected to crit daemon at http://localhost:4100 (session b74b5dfc421b)\n":          {"Connected to", "4100", "b74b5dfc421b", ""},
 		"Error: not in a version-controlled repository\n":                                     nil,
+		// a line of its own, after another
+		"warning: x\nStarted crit daemon at http://localhost:4100 (session s1, PID 7)\n": {"Started", "4100", "s1", "7"},
+		// never one inside another line (a path or a branch crit quotes) nor one with more after it
+		"warning: x Started crit daemon at http://localhost:4100 (session s1, PID 7)\n":          nil,
+		"Started crit daemon at http://localhost:4100 (session s1, PID 7) and more\n":            nil,
+		"warning: x Connected to crit daemon at http://localhost:4100 (session s1)\nnext line\n": nil,
 	} {
 		e := &critStderr{found: make(chan []string, 1)}
 		// in two writes, cut mid-line
@@ -805,6 +811,42 @@ func TestStartLine(t *testing.T) {
 		if !slices.Equal(got, want) {
 			t.Errorf("%q: %q, want %q", line, got, want)
 		}
+	}
+}
+
+// the cookie is Secure where the tab came over https (tailscale serve's X-Forwarded-Proto, or TLS of the bridge's own),
+// and not over plain http (a bridge used on the PC as is), where a browser wouldn't send it back
+func TestCookieSecure(t *testing.T) {
+	c, srv, _ := fake(t, nil)
+	rv, err := c.Open(context.Background(), agentJob(repo(t)))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	for proto, want := range map[string]bool{"": false, "http": false, "https": true} {
+		req, _ := http.NewRequest("GET", srv+"/crit/"+rv.ID+"/?code="+rv.Code(), nil)
+		if proto != "" {
+			req.Header.Set("X-Forwarded-Proto", proto)
+		}
+		resp, err := noRedirect.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if cks := resp.Cookies(); len(cks) != 1 || cks[0].Secure != want {
+			t.Errorf("X-Forwarded-Proto %q: %v, want Secure %v", proto, resp.Header.Values("Set-Cookie"), want)
+		}
+	}
+	tlsSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { c.Serve(w, r, r.URL.EscapedPath()) }))
+	defer tlsSrv.Close()
+	cl := tlsSrv.Client()
+	cl.CheckRedirect = noRedirect.CheckRedirect
+	resp, err := cl.Get(tlsSrv.URL + "/crit/" + rv.ID + "/?code=" + rv.Code())
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if cks := resp.Cookies(); len(cks) != 1 || !cks[0].Secure {
+		t.Errorf("over TLS: %v, want Secure", resp.Header.Values("Set-Cookie"))
 	}
 }
 

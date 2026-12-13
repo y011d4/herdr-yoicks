@@ -42,14 +42,15 @@ A diff review in crit, over model, account, fsx and gitx, its own `Logf`: `revie
   output over the user's own unasked, so a PR's would choose them (checked live, `project_config`). A project's hooks and
   prompts crit gates itself: its Finish is a 403 until a choice in its "Trust project prompts?" dialog (Use Crit defaults
   ignores them), kept per folder (a PR's review worktree: per PR). crit's first stderr line says where it listens
-  and whether it `Started` a daemon (its pid) or joined one (`critStartRe`). Its page is proxied under `/crit/<id>/`
+  and whether it `Started` a daemon (its pid) or joined one (`critStartRe`: a whole line, never one inside another). Its page is proxied under `/crit/<id>/`
   (review's `Serve`, before the static files): Host rewritten to crit's (its DNS-rebinding check), our cookie and the
   bearer dropped, `/api/share*`, `/api/auth/*` and `/api/shutdown` refused, and `critShim` put first in its page's
   `<head>`, as crit's UI fetches `/api/…` from the root (fetch, XHR, EventSource; an `<img>` it writes with a root path
   isn't covered). The app opens it in a tab of its own, which can't carry the bearer (and an installed app's tab may be the
   browser's, another cookie jar): the POST answers `{id, open}`, `open` the page with a one-time code (`rv.Code`, two
   minutes, used once), which the tab's first GET trades for a cookie (`yoicks_crit`, HttpOnly, SameSite=Lax: that GET
-  may come as a cross-site navigation, Path `/crit/<id>/`) and a 303 to the page without it. The page shares the app's origin, beside the token in
+  may come as a cross-site navigation, Path `/crit/<id>/`, Secure where the tab came over https: TLS or `X-Forwarded-Proto`,
+  tailscale serve's; not over plain http, where a browser wouldn't send it back) and a 303 to the page without it. The page shares the app's origin, beside the token in
   localStorage (no other origin reaches the phone: tailscale serve gives one), so it is served with `critPagePolicy`, a
   CSP where only crit's own scripts run (`'self'`, and its page's inline scripts and the shim by hash: no other inline
   script, handler or `javascript:` url); what crit serves of a repository (`/files/`, `/api/`) is never a script type
