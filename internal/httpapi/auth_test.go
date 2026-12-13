@@ -56,23 +56,32 @@ func TestVerifyToken(t *testing.T) {
 	}
 }
 
-// The token of Authorization: Bearer (as Node's latin1 header value, trimmed), else the first token query pair as
-// URLSearchParams reads it.
+// The token of Authorization: Bearer (as Node's latin1 header value, trimmed), else of a WebSocket's yoicks.token.
+// protocol, else the first token query pair as URLSearchParams reads it (a page of an older version).
 func TestExtractToken(t *testing.T) {
-	for _, c := range []struct{ header, url, want string }{
-		{"Bearer mytoken123", "/api/state", "mytoken123"},
-		{"", "/ws?token=mytoken123", "mytoken123"},
-		{"Bearer headertoken", "/api/state?token=querytoken", "headertoken"},
-		{"", "/api/state", ""},
-		{"", "/ws?token=%zz&token=abc", "%zz"},
-		{"", "/ws?token=a+b%41%2", "a bA%2"},
-		{"", "/ws?token=abc#frag", "abc"},
-		{"", "/ws?token=", ""},
-		{"Bearer abc\xa0", "/", "abc"},
+	for _, c := range []struct{ header, url, proto, want string }{
+		{"Bearer mytoken123", "/api/state", "", "mytoken123"},
+		{"", "/ws?token=mytoken123", "", "mytoken123"},
+		{"Bearer headertoken", "/api/state?token=querytoken", "", "headertoken"},
+		{"", "/api/state", "", ""},
+		{"", "/ws?token=%zz&token=abc", "", "%zz"},
+		{"", "/ws?token=a+b%41%2", "", "a bA%2"},
+		{"", "/ws?token=abc#frag", "", "abc"},
+		{"", "/ws?token=", "", ""},
+		{"Bearer abc\xa0", "/", "", "abc"},
+		{"", "/ws", "yoicks, yoicks.token.prototoken", "prototoken"},
+		{"", "/ws", "yoicks.token.first,yoicks", "first"},
+		{"Bearer headertoken", "/ws", "yoicks, yoicks.token.prototoken", "headertoken"},
+		{"", "/ws?token=querytoken", "yoicks, yoicks.token.prototoken", "prototoken"},
+		{"", "/ws", "yoicks", ""},
+		{"", "/ws", "yoicks, yoicks.token.", ""},
 	} {
 		req := httptest.NewRequest("GET", c.url, nil)
 		if c.header != "" {
 			req.Header.Set("Authorization", c.header)
+		}
+		if c.proto != "" {
+			req.Header.Set("Sec-WebSocket-Protocol", c.proto)
 		}
 		got := ExtractToken(req)
 		if c.want == "" && got != nil || c.want != "" && (got == nil || *got != c.want) {

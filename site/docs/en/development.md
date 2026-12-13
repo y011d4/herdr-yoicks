@@ -30,7 +30,7 @@ pnpm test --coverage                # the same, with each source file's coverage
 pnpm run check:tests                # the tests type-checked (Vitest runs them untyped)
 ./bin/yoicks run                    # run against your live herdr in the foreground (config: see Configuration)
 YOICKS_DEV_BRIDGE=http://127.0.0.1:8390 pnpm run dev  # the web UI from source on :5174 (hot reload),
-                                    # /api and /ws proxied to a running bridge; open ?token=<its token>
+                                    # /api and /ws proxied to a running bridge; open #token=<its token>
 ```
 
 > When you run the bridge directly for development (`./bin/yoicks run`),

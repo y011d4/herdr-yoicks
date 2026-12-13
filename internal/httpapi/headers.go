@@ -12,7 +12,7 @@ const AppPolicy = "script-src 'self'; object-src 'none'; base-uri 'none'; frame-
 var Security = map[string]string{
 	"Content-Security-Policy": AppPolicy,
 	"X-Content-Type-Options":  "nosniff",
-	"Referrer-Policy":         "no-referrer", // nor the connect link's ?token= nor the tailnet's name to another site
+	"Referrer-Policy":         "no-referrer", // nor an old connect link's ?token= nor the tailnet's name to another site
 }
 
 // Secure sets Security's headers on h.

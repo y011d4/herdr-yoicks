@@ -7,15 +7,19 @@ const STORAGE_TOKEN = 'herdr_token';
 let token: string | null = null;
 let unauthorized: () => void = () => {};
 
-/** The token from ?token= (stored, and stripped from the URL without a reload), else the stored one. */
+/**
+ * The token from the connect link's #token= (a fragment never goes to the server) or an older link's ?token=, stored
+ * and stripped from the URL without a reload; else the stored one.
+ */
 export function loadToken(): string | null {
   const params = new URLSearchParams(window.location.search);
-  const urlToken = params.get('token');
+  const fromHash = hashToken();
+  const urlToken = (fromHash || params.get('token'))?.trim(); // as the token screen's
   if (urlToken) {
     localStorage.setItem(STORAGE_TOKEN, urlToken);
     params.delete('token');
     const newSearch = params.toString();
-    const newUrl = window.location.pathname + (newSearch ? '?' + newSearch : '') + window.location.hash;
+    const newUrl = window.location.pathname + (newSearch ? '?' + newSearch : '') + (fromHash ? '' : window.location.hash);
     history.replaceState(null, '', newUrl);
     token = urlToken;
   } else {
@@ -23,6 +27,9 @@ export function loadToken(): string | null {
   }
   return token;
 }
+
+/** The connect link's #token= ("": none). */
+export const hashToken = (): string => new URLSearchParams(window.location.hash.slice(1)).get('token') ?? '';
 
 export const getToken = (): string | null => token;
 

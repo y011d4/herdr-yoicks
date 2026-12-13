@@ -75,7 +75,7 @@ const (
 )
 
 // publicURLError is why s can't be config's public_url ("" = it can; empty is "none"): the connect QR appends
-// "/?token=…" to it and sends the token there, and Settings shows it as it is.
+// "/#token=…" to it and sends the token there, and Settings shows it as it is.
 func publicURLError(s string) string {
 	if s == "" {
 		return ""
@@ -89,7 +89,7 @@ func publicURLError(s string) string {
 	case u.User != nil:
 		return "no user or password in it: Settings shows it as it is"
 	case u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.Contains(s, "#"):
-		return "no ? or # in it: the connect link adds /?token=… to it"
+		return "no ? or # in it: the connect link adds /#token=… to it"
 	}
 	return ""
 }

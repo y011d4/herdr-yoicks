@@ -1,7 +1,9 @@
 # API (スクリプト用)
 
 以下のどのルートも WebSocket も、ブリッジのトークン (接続 URL に入っているもの。[セキュリティモデル](./security))
-が要ります。`Authorization: Bearer <token>` で、無ければ `?token=<token>` で渡します (WebSocket はこちら)。無いと 401
+が要ります。`Authorization: Bearer <token>` で渡します。ブラウザはこのヘッダーを WebSocket に付けられないため、
+WebSocket ではサブプロトコル `yoicks.token.<token>` として、`yoicks` と並べて渡します (ブリッジは `yoicks` で答えます)。
+`?token=<token>` も旧バージョンのページのために読みますが、トークンがアクセスログに残る場所に入ります。無いと 401
 です。開いているのは `GET /healthz` だけです。本文は JSON です。エラーは HTTP のステータスと
 `{"error": {"code", "message"}}` で答え、コード (`conflict`、`invalid_params` など) は各ルートに書いてあります。
 JSON の例は、ブリッジのテストがコードから書き出したものが、リポジトリの `testdata/contract/` にあります。
@@ -47,7 +49,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
 
 ## WebSocket {#ws}
 
-- `WS /ws?token=…` — `{"type":"state"}` のスナップショットと `{"type":"agent_status"}`
+- `WS /ws` (サブプロトコル `yoicks`、`yoicks.token.<token>`) — `{"type":"state"}` のスナップショットと `{"type":"agent_status"}`
   の遷移、それに orchestrator の新しい警告を伝える `{"type":"orchestrator_alert","name","kind","message"}` を送ります
   (セッションと種類ごとに 1 回。ただし、ワーカーが対応する一覧にない版の Claude Code で動いていることを伝える `worker_version` は表示だけで、送りません。`notify_url` があれば ntfy にも送ります。`name` が `""` で
   `kind` が `"canary"` のものは Claude Code の確認の失敗で、1 回だけです。`kind` が `"todo"` のものは期限が来たやることリストの項目で、各項目

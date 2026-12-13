@@ -30,7 +30,7 @@ pnpm test --coverage                # 同じテストを、ソースファイル
 pnpm run check:tests                # テストの型チェック (Vitest は型を見ずに実行します)
 ./bin/yoicks run                    # ライブの herdr に対しフォアグラウンドで実行 (config は「設定 (config)」のページを参照)
 YOICKS_DEV_BRIDGE=http://127.0.0.1:8390 pnpm run dev  # ソースの web UI を :5174 で (ホットリロード)。
-                                    # /api と /ws は動いているブリッジへ中継。?token=<そのトークン> で開く
+                                    # /api と /ws は動いているブリッジへ中継。#token=<そのトークン> で開く
 ```
 
 > 開発用に bridge を直接実行する場合 (`./bin/yoicks run`)、`config.json` が読み込まれるのは

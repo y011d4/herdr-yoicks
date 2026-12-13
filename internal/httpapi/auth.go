@@ -60,8 +60,17 @@ func VerifyToken(candidate *string) bool {
 	return subtle.ConstantTimeCompare(c, authToken) == 1
 }
 
-// ExtractToken is the token of `Authorization: Bearer …`, else the token query
-// parameter, else nil.
+// WSProtocol is the WebSocket subprotocol /ws answers with. The web UI offers it beside
+// WSTokenProtocol + the token: a browser's WebSocket can set no Authorization header, and a
+// URL's query string ends up in a proxy's access log. The answer names WSProtocol alone,
+// never the token.
+const (
+	WSProtocol      = "yoicks"
+	WSTokenProtocol = "yoicks.token."
+)
+
+// ExtractToken is the token of `Authorization: Bearer …`, else of a WSTokenProtocol
+// subprotocol, else the token query parameter (a page of an older version), else nil.
 func ExtractToken(r *http.Request) *string {
 	// the header value read as latin1, so the trim below also drops a 0xA0 (no-break space)
 	h := r.Header.Get("Authorization")
@@ -71,6 +80,13 @@ func ExtractToken(r *http.Request) *string {
 	}
 	if a := auth.String(); strings.HasPrefix(a, "Bearer ") {
 		return new(model.JSTrim(a[7:]))
+	}
+	for _, v := range r.Header.Values("Sec-WebSocket-Protocol") {
+		for p := range strings.SplitSeq(v, ",") {
+			if tok, ok := strings.CutPrefix(strings.TrimSpace(p), WSTokenProtocol); ok && tok != "" {
+				return &tok
+			}
+		}
 	}
 	if tok := QueryParam(r.URL.RawQuery, "token"); tok != "" {
 		return &tok

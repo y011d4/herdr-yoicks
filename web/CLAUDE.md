@@ -193,7 +193,7 @@ dev bridge:
 ```bash
 STATE=$(mktemp -d)   # the bridge's state (token, bridge.log) and data (the Desks' dirs)
 HERDR_PLUGIN_STATE_DIR=$STATE XDG_DATA_HOME=$STATE HERDR_YOICKS_PORT=8392 ./bin/yoicks start   # stop: the same, with stop
-echo "http://localhost:5174/?token=$(cat "$STATE/token")"   # the URL to open (this throwaway bridge's token only)
+echo "http://localhost:5174/#token=$(cat "$STATE/token")"   # the URL to open (this throwaway bridge's token only)
 YOICKS_DEV_BRIDGE=http://127.0.0.1:8392 pnpm run dev         # /api and /ws proxied to that bridge
 ```
 

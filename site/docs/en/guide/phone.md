@@ -43,7 +43,7 @@ ngrok http 8390                                  # prints an https URL with a va
 ```
 
 Because the address is ephemeral, either update `public_url` each run, or skip the QR
-pane and just open `<printed-url>/?token=<token>` on the phone.
+pane and just open `<printed-url>/#token=<token>` on the phone.
 
 **VPN** (Tailscale, WireGuard, ZeroTier, …) — put the phone and the machine on the
 same private network. Tailscale can also terminate HTTPS for you, so it needs no
@@ -53,13 +53,13 @@ separate reverse proxy:
 tailscale serve --bg 8390                        # tailnet-only HTTPS, valid cert
 ```
 
-Then open `https://<machine>.<tailnet>.ts.net/?token=<token>` (stop with `tailscale
+Then open `https://<machine>.<tailnet>.ts.net/#token=<token>` (stop with `tailscale
 serve reset`; don't use `tailscale funnel`). With a plain VPN IP instead, the bridge must listen on it: set
 `"host": "100.x.y.z"` as well as `"public_url": "http://100.x.y.z:8390"` (the default `127.0.0.1` isn't
 reachable from the phone). It works over HTTP but without a secure context, so the PWA features above stay
 off; front it with a reverse proxy if you want them.
 
-Whichever you pick, open `<public_url>/?token=<token>` on the phone (the connect QR
+Whichever you pick, open `<public_url>/#token=<token>` on the phone (the connect QR
 pane builds exactly this link) and use Chrome's "Add to Home screen".
 
 ## Notifications {#notifications}

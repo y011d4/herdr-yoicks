@@ -482,16 +482,16 @@ func (c cli) qr() int {
 	}
 	var url, hint string
 	if publicURL != "" {
-		url = publicURL + "/?token=" + token
+		url = publicURL + "/#token=" + token
 	} else {
 		dns, ip, serveActive := tailscaleInfo(p)
 		switch {
 		case serveActive && dns != "":
-			url = "https://" + dns + "/?token=" + token
+			url = "https://" + dns + "/#token=" + token
 		case ip != "":
-			url = "http://" + ip + ":" + p + "/?token=" + token
+			url = "http://" + ip + ":" + p + "/#token=" + token
 		default:
-			url = baseURL(cfg) + "?token=" + token
+			url = baseURL(cfg) + "#token=" + token
 		}
 		if !serveActive {
 			hint = `hint: set "public_url" in config.json (herdr plugin config-dir y011d4.yoicks) to your reverse-proxy / tunnel / VPN address (Cloudflare Tunnel, Caddy, ngrok, ...). Tailscale is auto-detected; for tailnet HTTPS run: tailscale serve --bg ` + p

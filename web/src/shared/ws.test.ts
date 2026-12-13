@@ -10,11 +10,15 @@ class FakeWebSocket extends EventTarget {
   static readonly CLOSED = 3;
   static all: FakeWebSocket[] = [];
   url: string;
+  protocols: string[];
   readyState = 0;
   sent: Array<{ type: string; paneId?: string }> = [];
-  constructor(url: string) {
+  constructor(url: string, protocols: string[] = []) {
     super();
+    // as a browser: a protocol that isn't an HTTP token is a SyntaxError
+    if (protocols.some((p) => !/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(p))) throw new SyntaxError(`bad protocol in ${protocols.join(',')}`);
     this.url = url;
+    this.protocols = protocols;
     FakeWebSocket.all.push(this);
   }
   send(data: string) { this.sent.push(JSON.parse(data)); }
@@ -61,7 +65,7 @@ beforeEach(async () => {
   ws.onWsMessage((m) => received.push(m));
   emits = 0;
   store.subscribe(() => { emits++; });
-  api.setToken('tok en');
+  api.setToken('tok-en');
 });
 
 afterEach(() => {
@@ -89,11 +93,20 @@ async function failAttempts(delays: number[]): Promise<void> {
 }
 
 describe('ws — open and close', () => {
-  it('connects once, with the token in its URL', () => {
+  it('connects once, the token in its protocols and never in its URL', () => {
     ws.wsConnect();
     ws.wsConnect();
     assert.equal(sockets().length, 1);
-    assert.equal(last().url, 'ws://bridge:8390/ws?token=tok%20en');
+    assert.equal(last().url, 'ws://bridge:8390/ws');
+    assert.deepEqual(last().protocols, ['yoicks', 'yoicks.token.tok-en']);
+  });
+
+  it("opens no socket, and doesn't throw, for a token that can't be a protocol, but polls /api/state (its 401 signs out)", async () => {
+    api.setToken('tok en');
+    ws.wsConnect();
+    assert.equal(sockets().length, 0);
+    await vi.advanceTimersByTimeAsync(10_000);
+    assert.equal(fetchMock.mock.calls.length, 1);
   });
 
   it('reports the link up as it opens and down as it drops, with an emit each', () => {
@@ -127,7 +140,7 @@ describe('ws — open and close', () => {
     await vi.advanceTimersByTimeAsync(10_000); // the reconnect attempt (at 1s) is still connecting
     assert.equal(sockets().length, 2);
     assert.deepEqual(fetchMock.mock.calls.map((c) => c[0]), ['/api/state']);
-    assert.equal((fetchMock.mock.calls[0][1] as { headers: Record<string, string> }).headers.Authorization, 'Bearer tok en');
+    assert.equal((fetchMock.mock.calls[0][1] as { headers: Record<string, string> }).headers.Authorization, 'Bearer tok-en');
     assert.deepEqual(received, [{ type: 'state', state: { polled: true } }]);
     await vi.advanceTimersByTimeAsync(10_000);
     assert.equal(fetchMock.mock.calls.length, 2);

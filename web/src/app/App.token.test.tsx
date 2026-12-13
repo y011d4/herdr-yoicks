@@ -62,4 +62,25 @@ describe('App without a token', () => {
   });
 
   it('shows the banner off the token screen while the link is down', () => assert.equal(banner(), true));
+
+  it('signs in afresh with the connect link opened over the app, its token out of the address at once (a fragment loads no page)', async () => {
+    const changed = new Promise((r) => addEventListener('hashchange', r, { once: true })); // after the app's own listener
+    location.hash = '#token=tok-link';
+    await act(async () => { vi.advanceTimersByTime(1); await changed; });
+    assert.equal(localStorage.getItem('herdr_token'), 'tok-link');
+    assert.ok(!location.href.includes('tok-link'), location.href);
+    await answer('/api/state', state);
+    assert.equal(location.hash, '#/desk/work');
+    assert.ok($('#screen #screen-desk-stopped'));
+  });
+
+  it("only takes the token out of the address when the link's is the one signed in with: no sign-in again", async () => {
+    const n = reqs.length;
+    const changed = new Promise((r) => addEventListener('hashchange', r, { once: true }));
+    location.hash = '#token=tok-link';
+    await act(async () => { vi.advanceTimersByTime(1); await changed; });
+    assert.ok(!location.href.includes('tok-link'), location.href);
+    assert.equal(reqs.length, n);
+    assert.equal(store.appState === null, false);
+  });
 });

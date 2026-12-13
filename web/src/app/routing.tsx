@@ -317,7 +317,7 @@ export function renderTokenScreen(message?: string): void {
   show('token', <Token message={message} onToken={signIn} />);
 }
 
-function signIn(token: string): void {
+export function signIn(token: string): void {
   setToken(token);
   setAppState(null); // drop pre-expiry state, so whichever of WS / HTTP lands first wins
   wsConnect();

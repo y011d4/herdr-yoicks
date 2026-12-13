@@ -155,10 +155,11 @@ export async function p12(c: Ctx) {
 export async function p13(c: Ctx) {
   const { pg } = c;
   await pg.ev(`localStorage.removeItem('herdr_token')`);
+  await pg.load('about:blank'); // the connect link (the QR's) opens a page afresh: from the app's own page it would only move the fragment
   const t = Date.now();
-  await pg.S('Page.navigate', { url: `${c.base}/?token=${enc(c.token)}${BASE}` });
-  const s = await pg.until(`location.search === '' && localStorage.getItem('herdr_token') === ${js(c.token)}`, 1000 - (Date.now() - t), 20);
-  result(c, !s.timeout, 'P13.strip', `in=${s.timeout ? 'timeout' : `${Date.now() - t}ms`}`, "within 1s ?token= is gone from the URL and stored in localStorage");
+  await pg.S('Page.navigate', { url: `${c.base}/#token=${enc(c.token)}` });
+  const s = await pg.until(`!location.hash.includes('token') && localStorage.getItem('herdr_token') === ${js(c.token)}`, 1000 - (Date.now() - t), 20);
+  result(c, !s.timeout, 'P13.strip', `in=${s.timeout ? 'timeout' : `${Date.now() - t}ms`}`, "within 1s the connect link's #token= is gone from the URL and stored in localStorage");
 
   await pg.load(`${c.base}/?token=wc-invalid-token${BASE}`);
   const bad = await pg.until(`(() => { const s = document.querySelector('#screen-login .login-subtitle')?.textContent ?? ''; return /invalid|expired|could not/i.test(s) && s; })()`, 5000);
