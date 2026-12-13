@@ -62,7 +62,13 @@ func foreground() {
 	if len(os.Args) > 2 && os.Args[1] == "--session" {
 		b, _ := os.ReadFile(filepath.Join(dir, "daemon"))
 		port, pid, _ = strings.Cut(string(b), " ")
-		fmt.Fprintf(os.Stderr, "Connected to crit daemon at http://localhost:%s (session fake)\n", port)
+		if n, _ := strconv.Atoi(pid); syscall.Kill(n, 0) == nil {
+			fmt.Fprintf(os.Stderr, "Connected to crit daemon at http://localhost:%s (session fake)\n", port)
+		} else { // its daemon's pid gone (a crash): crit starts another from what it stored, on a port of its own, never
+			// asking what answers on the old one (crit 0.23.2)
+			port, pid = startDaemon(dir)
+			fmt.Fprintf(os.Stderr, "Restarted crit daemon at http://localhost:%s (session fake, PID %s)\n", port, pid)
+		}
 	} else {
 		seen := map[string]any{"args": os.Args[1:], "cwd": cwd}
 		for _, k := range []string{"CRIT_SHARE_URL", "CRIT_HOST", "CRIT_PORT", "CRIT_PUBLIC_URL", "CRIT_NO_UPDATE_CHECK", "CLAUDE_CONFIG_DIR"} {
@@ -76,36 +82,19 @@ func foreground() {
 			fmt.Fprintln(os.Stderr, "Error: not in a version-controlled repository and no files specified")
 			os.Exit(1)
 		}
-		d := exec.Command(os.Args[0])
-		d.Env = append(os.Environ(), "YOICKS_TEST_FAKE_CRIT=daemon")
-		d.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-		out, _ := d.StdoutPipe()
-		if err := d.Start(); err != nil {
-			os.Exit(2)
-		}
-		port, _ = bufio.NewReader(out).ReadString('\n')
-		port, pid = strings.TrimSpace(port), strconv.Itoa(d.Process.Pid)
-		os.WriteFile(filepath.Join(dir, "daemon"), []byte(port+" "+pid), 0o600)
-		sig := make(chan os.Signal, 1)
-		signal.Notify(sig, syscall.SIGTERM)
-		go func() {
-			<-sig
-			d.Process.Signal(syscall.SIGTERM)
-			if os.Getenv("FAKE_CRIT_TERM_EXIT0") != "" { // as a crit may end on a SIGTERM
-				os.Exit(0)
-			}
-			os.Exit(143)
-		}()
-		fmt.Fprintf(os.Stderr, "Started crit daemon at http://localhost:%s (session fake, PID %d)\n", port, d.Process.Pid)
+		port, pid = startDaemon(dir)
+		fmt.Fprintf(os.Stderr, "Started crit daemon at http://localhost:%s (session fake, PID %s)\n", port, pid)
 		if os.Getenv("FAKE_CRIT_FAIL_AFTER_START") != "" { // a PR it can't fetch: its daemon left to whom started it
 			fmt.Fprintln(os.Stderr, "Error: could not fetch the pull request")
 			os.Exit(1)
 		}
 	}
-	res, err := http.Get("http://127.0.0.1:" + port + "/api/review-cycle") // until Finish Review (or its daemon's end)
-	if err == nil {
-		io.Copy(os.Stdout, res.Body)
+	res, err := http.Get("http://127.0.0.1:" + port + "/api/review-cycle") // until Finish Review
+	if err != nil {                                                        // its daemon gone meanwhile (a crash): crit 0.23.2 ends so
+		fmt.Fprintf(os.Stderr, "Error: could not reach crit daemon on port %s: %s\n", port, err)
+		os.Exit(1)
 	}
+	io.Copy(os.Stdout, res.Body)
 	if _, err := os.Stat(filepath.Join(dir, "approve")); err == nil {
 		fmt.Fprintln(os.Stderr, "approved: true")
 		if res, err := http.Post("http://127.0.0.1:"+port+"/api/shutdown?pid="+pid, "", nil); err == nil {
@@ -115,6 +104,32 @@ func foreground() {
 	}
 	fmt.Fprintln(os.Stderr, "approved: false")
 	os.Exit(0)
+}
+
+// startDaemon starts the daemon in a session of its own, which the client that started it stops at a SIGTERM (as crit's
+// does): where it listens, and its pid.
+func startDaemon(dir string) (port, pid string) {
+	d := exec.Command(os.Args[0])
+	d.Env = append(os.Environ(), "YOICKS_TEST_FAKE_CRIT=daemon")
+	d.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	out, _ := d.StdoutPipe()
+	if err := d.Start(); err != nil {
+		os.Exit(2)
+	}
+	port, _ = bufio.NewReader(out).ReadString('\n')
+	port, pid = strings.TrimSpace(port), strconv.Itoa(d.Process.Pid)
+	os.WriteFile(filepath.Join(dir, "daemon"), []byte(port+" "+pid), 0o600)
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGTERM)
+	go func() {
+		<-sig
+		d.Process.Signal(syscall.SIGTERM)
+		if os.Getenv("FAKE_CRIT_TERM_EXIT0") != "" { // as a crit may end on a SIGTERM
+			os.Exit(0)
+		}
+		os.Exit(143)
+	}()
+	return port, pid
 }
 
 func daemon() {
@@ -146,6 +161,10 @@ func daemon() {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Referrer-Policy", "origin") // the bridge's stands, not a second value
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		if b, err := os.ReadFile(filepath.Join(dir, "page")); err == nil { // another page than the one it started with
+			w.Write(b)
+			return
+		}
 		fmt.Fprint(w, "<!DOCTYPE html><html><head><title>fake</title><script>var boot = 1;</script></head><body>review<script src=\"app.js\"></script></body></html>")
 	})
 	mux.HandleFunc("/app.js", func(w http.ResponseWriter, r *http.Request) {

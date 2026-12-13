@@ -42,7 +42,8 @@ A diff review in crit, over model, account, fsx and gitx, its own `Logf`: `revie
   output over the user's own unasked, so a PR's would choose them (checked live, `project_config`). A project's hooks and
   prompts crit gates itself: its Finish is a 403 until a choice in its "Trust project prompts?" dialog (Use Crit defaults
   ignores them), kept per folder (a PR's review worktree: per PR). crit's first stderr line says where it listens
-  and whether it `Started` a daemon (its pid) or joined one (`critStartRe`: a whole line, never one inside another). Its page is proxied under `/crit/<id>/`
+  and whether it `Started` a daemon (its pid) or joined one (`critStartRe`: a whole line, never one inside another; `Restarted`:
+  crit's own restart of a session, below). Its page is proxied under `/crit/<id>/`
   (review's `Serve`, before the static files): Host rewritten to crit's (its DNS-rebinding check), our cookie and the
   bearer dropped, `/api/share*`, `/api/auth/*` and `/api/shutdown` refused, and `critShim` put first in its page's
   `<head>`, as crit's UI fetches `/api/…` from the root (fetch, XHR, EventSource; an `<img>` it writes with a root path
@@ -52,8 +53,9 @@ A diff review in crit, over model, account, fsx and gitx, its own `Logf`: `revie
   may come as a cross-site navigation, Path `/crit/<id>/`, Secure where the tab came over https: TLS or `X-Forwarded-Proto`,
   tailscale serve's; not over plain http, where a browser wouldn't send it back) and a 303 to the page without it. The page shares the app's origin, beside the token in
   localStorage (no other origin reaches the phone: tailscale serve gives one), so it is served with `critPagePolicy`, a
-  CSP where only crit's own scripts run (`'self'`, and its page's inline scripts and the shim by hash: no other inline
-  script, handler or `javascript:` url); what crit serves of a repository (`/files/`, `/api/`) is never a script type
+  CSP where only crit's own scripts run (`'self'`, and the inline scripts and the shim of crit's page as it started, by
+  hash: `pagePolicy`, read once at the start, `rv.policy`, so a page that comes later with others, another listener on its
+  port or a crit since changed, runs none of them; no other inline script, handler or `javascript:` url); what crit serves of a repository (`/files/`, `/api/`) is never a script type
   (one naming a script, javascript, ecmascript…, or none: text/plain, nosniff), and any other response opened as a page is `sandbox`ed. Every
 answer under `/crit/` keeps its caller's headers (the app's `httpapi.Secure`: `nosniff`, `Referrer-Policy: no-referrer`),
 crit's too: the proxy drops crit's values of those the answer already has (`callerHeaders`, in the request's context:
@@ -81,9 +83,16 @@ kept beside: the proxy adds crit's headers to the answer's, and two CSPs both ap
   review's account (`worker.OwnPane`). An agent's comes back once its turn on it has ended (`promptTurn`: agent.prompt's
   edge wait until done/idle on `herdr.Client.Wait`; a stall, `worker.TakeUp`; no answer after it went out, `herdr.ErrNoAnswer`, as herdr
   restarts: the agent looked at, taken if working, at a question or past the completion read before), a Desk's at once (no shell: a worker answers);
-  then the bridge runs crit's next_command, `crit --session <it> --no-open`, if its daemon still answers (`daemonUp`: one
-  gone during the turn ends the review, as crit would restart it from what it stored, the checkout's output again) (round-complete: the page shows the new
-  round, threads carried forward with their replies), on the same locked thread (Pdeathsig). One no one takes is
+  then the bridge runs crit's next_command, `crit --session <it> --no-open`, while its daemon lives (`live`) (round-complete:
+  the page shows the new round, threads carried forward with their replies), on the same locked thread (Pdeathsig). Its
+  daemon gone (a crash: mid-round crit's client ends with 1, `crashed`; or during the agent's turn) has crit started again
+  as the review first was (`rv.args`, its `--output` with it; `critRestarts` times at most): crit keeps the review by
+  session, its comments with it, and the page goes to the port and pid that start says (`follow`), once reloaded;
+  `followComments` listens there again. Never crit's own restart of the session (its next_command's `Restarted`, on a
+  daemon gone since the look), which drops `--output`, so a checkout's `.crit.config.json` would choose where the review
+  is kept: `follow` ends the review on one. While the daemon it knows is gone (its pid, `live`; one it joined: as long as
+  the review runs), nothing is proxied, a 503: whatever answers on its old port, which another local account can take, isn't
+  its crit. All checked live on 0.23.2 (`crash_restart`). One no one takes is
   `undelivered` (an id of its own: the review runs on, its next round at once), in the State and
   `<state>/crit-undelivered.json`, until `DELETE /api/crit/<id>` dismisses
   it. It ends at an Approve (`approved: true`: crit's client stops its daemon itself; the agent is told, `critApproved`,
@@ -108,4 +117,5 @@ kept beside: the proxy adds crit's headers to the answer's, and two CSPs both ap
   `~/.crit`), the worker being the test inside the handover, and prints `PASS|FAIL <item> <detail>`: a review worktree
   moved to the worker's unpushed commit at its reply and the comments moved by crit's diff, kept so at the next round,
   origin's commit when ahead, the page bar's `heads` and its button on a push mid-round, the worktree gone at the end, a checkout's commit at its next round, each stacked PR its
-  own diff, a checkout's `.crit.config.json` port and output unused. Run it when crit changes.
+  own diff, a checkout's `.crit.config.json` port and output unused, and a daemon killed mid-round started again there, its
+  comment kept and that output still unused. Run it when crit changes.

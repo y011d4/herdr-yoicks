@@ -75,7 +75,7 @@ func (c *Reviews) releaseWorktree(rv *Review) {
 	if rv.WtRepo == "" {
 		return
 	}
-	if rv.port == 0 || rv.daemonPid != 0 {
+	if port, pid := rv.daemon(); port == 0 || pid != 0 {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if ownWorktree(ctx, rv.Job, c.owner) {
@@ -118,11 +118,11 @@ var oidRe = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
 // followComments moves a review worktree (moveReview) once a change to its review's comments has settled for c.settle:
 // above all an agent's replies in crit, which come once its fixes are committed (critNext), so they show over the code
 // they answer and not at the next round. crit's event stream says when (a reply from any dir is one, checked live on
-// 0.23.2); it ends with the review.
+// 0.23.2), and from a daemon started again after a crash; it ends with the review.
 func (c *Reviews) followComments(rv *Review) {
 	changed := make(chan struct{}, 1)
-	go func() {
-		req, _ := http.NewRequestWithContext(rv.ctx, http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d/api/events", rv.port), nil)
+	listen := func(port int) {
+		req, _ := http.NewRequestWithContext(rv.ctx, http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d/api/events", port), nil)
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			return
@@ -136,6 +136,17 @@ func (c *Reviews) followComments(rv *Review) {
 				case changed <- struct{}{}:
 				default:
 				}
+			}
+		}
+	}
+	go func() {
+		for rv.ctx.Err() == nil {
+			if port, ok := rv.live(); ok {
+				listen(port)
+			}
+			select { // its daemon gone: listened to again once crit has started again
+			case <-rv.ctx.Done():
+			case <-time.After(time.Second):
 			}
 		}
 	}()

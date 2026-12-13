@@ -23,6 +23,9 @@ package review
 //	stacked_*        each stacked PR shows only its own diff: in review worktrees, and the upper one's checkout against its base
 //	project_config   a checkout's .crit.config.json port and output (a PR's) are not used: crit listens and keeps its
 //	                 reviews where the user's own config says
+//	crash_restart    then its daemon killed mid-round: crit is started again as the review was (not crit's own restart,
+//	                 which drops --output), a port and pid of its own, the review followed there, its comment kept, the
+//	                 project's output still unused
 
 import (
 	"bytes"
@@ -37,6 +40,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -115,7 +119,8 @@ func TestCritLive(t *testing.T) {
 			b, _ := json.Marshal(body)
 			rd = bytes.NewReader(b)
 		}
-		req, _ := http.NewRequest(method, fmt.Sprintf("http://127.0.0.1:%d%s", rv.port, path), rd)
+		port, _ := rv.daemon() // where it listens now (a restart moves it)
+		req, _ := http.NewRequest(method, fmt.Sprintf("http://127.0.0.1:%d%s", port, path), rd)
 		req.Header.Set("Content-Type", "application/json")
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
@@ -304,14 +309,25 @@ func TestCritLive(t *testing.T) {
 	out := filepath.Join(tmp, "project-output")
 	write(filepath.Join(work, ".crit.config.json"), fmt.Sprintf(`{"port": %d, "output": %q}`, port, out))
 	rv := open(Job{Dir: work, Args: []string{"--no-open"}, Base: "feat", PaneID: "p3", Desk: "d"})
-	add(rv, "b.txt", 1, "kept where?")
+	kw := add(rv, "b.txt", 1, "kept where?")
 	kept := waitFor(10*time.Second, func() bool { // crit writes the review a moment after the comment
 		b, _ := os.ReadFile(filepath.Join(home, ".crit", "reviews", rv.session, "review.json"))
 		return strings.Contains(string(b), "kept where?")
 	})
 	_, outErr := os.Stat(out)
-	item("project_config", rv.daemonPid != 0 && rv.port != port && kept && os.IsNotExist(outErr), "daemon %d, port %d (the project's %d), in ~/.crit %v, %s: %v",
-		rv.daemonPid, rv.port, port, kept, out, outErr)
+	listens, pid := rv.daemon()
+	item("project_config", pid != 0 && listens != port && kept && os.IsNotExist(outErr), "daemon %d, port %d (the project's %d), in ~/.crit %v, %s: %v",
+		pid, listens, port, kept, out, outErr)
+	// its daemon killed mid-round (a crash): crit is started again as the review first was, never by crit's own restart of
+	// the session (it drops --output: the project's would be used), on a port of its own, the review and its comment kept
+	syscall.Kill(pid, syscall.SIGKILL)
+	restarted := waitFor(30*time.Second, func() bool { p, q := rv.daemon(); return p != listens && q != pid && q != 0 && daemonUp(rv) })
+	_, commented := comments(rv, "b.txt")[kw]
+	_, live := rv.live()
+	_, outErr = os.Stat(out)
+	now, npid := rv.daemon()
+	item("crash_restart", restarted && commented && live && os.IsNotExist(outErr), "port %d → %d, pid %d → %d, comment kept %v, live %v, %s: %v",
+		listens, now, pid, npid, commented, live, out, outErr)
 	stop(rv)
 	os.Remove(filepath.Join(work, ".crit.config.json"))
 }
