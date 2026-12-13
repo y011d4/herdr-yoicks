@@ -204,7 +204,7 @@ func TestStartOwn(t *testing.T) {
 			}
 			opt := map[string]string{"cwd": dir}
 			maps.Copy(opt, c.opt)
-			pane, started, err := StartOwn(rpc, profiles, c.own, c.ownCodex, "w-x", opt)
+			pane, started, err := StartOwn(rpc, profiles, c.own, c.ownCodex, nil, "w-x", opt)
 			if len(calls) > 0 != c.started {
 				t.Errorf("herdr calls %v", calls)
 			}
@@ -229,6 +229,116 @@ func TestStartOwn(t *testing.T) {
 				eq(t, "tab", []any{params["tab.create"]["workspace_id"], params["tab.create"]["env"]}, []any{"w7", launchEnv(c.wantEnv)})
 			default:
 				eq(t, "workspace's env", params["workspace.create"]["env"], launchEnv(c.wantEnv))
+			}
+		})
+	}
+}
+
+// No worker starts in or above a Claude account's config dir (the caller's, the default one, the fenced ones: every
+// Desk's), a Codex home or the plugin's own dirs, however its dir is spelled, whatever reason outside_repo gives; nor
+// a new worktree of a repository that is. A repository beside them, its worktree and a lookup elsewhere start.
+func TestStartOwnFence(t *testing.T) {
+	needsAccounts(t)
+	tmp := t.TempDir()
+	home := filepath.Join(tmp, "home")
+	fakeDirenv(t, home)
+	t.Setenv("CODEX_HOME", "")
+	other, mine, data := filepath.Join(tmp, "accounts", "other"), filepath.Join(tmp, "accounts", "mine"), filepath.Join(tmp, "data")
+	codex, deep, dots, code := filepath.Join(tmp, "codex-mine"), filepath.Join(tmp, "elsewhere", "deep"), filepath.Join(tmp, "dots"), filepath.Join(tmp, "code")
+	for _, d := range []string{filepath.Join(home, ".claude"), filepath.Join(home, ".codex"), filepath.Join(other, "plugins"), filepath.Join(mine, "sub"),
+		filepath.Join(data, "desks", "work", "orchestrator"), codex, deep, filepath.Join(tmp, "elsewhere", "other2"), filepath.Join(tmp, "notes"),
+		filepath.Join(tmp, "accounts", "other-notes"), code, filepath.Join(dots, "zsh"), filepath.Join(dots, "claude")} {
+		os.MkdirAll(d, 0o755)
+	}
+	for _, r := range []string{filepath.Join(other, "plugins", "market"), filepath.Join(code, "app"), dots} {
+		gitT(t, "init", "-q", "-b", "main", r)
+		gitT(t, "-C", r, "commit", "-q", "--allow-empty", "-m", "init")
+	}
+	os.Symlink(filepath.Join(other, "plugins"), filepath.Join(code, "into-other"))
+	os.Symlink(deep, filepath.Join(tmp, "lnk"))
+	os.Symlink(filepath.Join(code, "app"), filepath.Join(code, "to-app"))
+	os.MkdirAll(filepath.Join(tmp, "real2"), 0o755)
+	os.Symlink(filepath.Join(tmp, "real2"), filepath.Join(tmp, "lnk2"))
+	os.WriteFile(filepath.Join(tmp, "notes", "todo.txt"), nil, 0o644)
+	os.WriteFile(filepath.Join(mine, "sub", ".envrc"), []byte("export CLAUDE_CONFIG_DIR="+mine+"\n"), 0o644)
+	// as a Desk's config gives them: another account, one spelled through a link and `..` (the kernel's reading:
+	// elsewhere/other2), one not made yet behind a link, a dotfiles repository's account dir, the plugin's data
+	fenced := []string{other, tmp + "/lnk/../other2", tmp + "/lnk2/newacc", filepath.Join(dots, "claude"), data}
+	defaultAccount := account.ForConfigDir("", "")
+	pid := standIn(t, "HOME="+home)
+	const fence = "is in or above a Claude account's config dir, a Codex home or yoicks' own files"
+
+	for _, c := range []struct {
+		name, cwd, own string
+		opt            map[string]string
+		refused        string // the error has it
+		chdir, herdrAt string // the test's own cwd; the dir herdr is given (default cwd)
+	}{
+		{name: "in another account's config dir, with a reason", cwd: filepath.Join(other, "plugins"), opt: map[string]string{"outside-repo": "a lookup"}, refused: fence},
+		{name: "a checkout in another account's config dir", cwd: filepath.Join(other, "plugins", "market"), refused: fence},
+		{name: "a link into another account's config dir", cwd: filepath.Join(code, "into-other"), opt: map[string]string{"outside-repo": "a lookup"}, refused: fence},
+		{name: "a dir written with ..", cwd: filepath.Join(code, "..", "accounts", "other"), opt: map[string]string{"outside-repo": "a lookup"}, refused: fence},
+		{name: "a fenced dir written through a link and ..", cwd: filepath.Join(tmp, "elsewhere", "other2"), opt: map[string]string{"outside-repo": "a lookup"}, refused: fence},
+		{name: "above the default account's (home)", cwd: home, opt: map[string]string{"outside-repo": "a lookup"}, refused: fence},
+		{name: "the default account's", cwd: filepath.Join(home, ".claude"), opt: map[string]string{"outside-repo": "a lookup"}, refused: fence},
+		{name: "the caller's own", cwd: filepath.Join(mine, "sub"), own: account.ForConfigDir(mine, ""), opt: map[string]string{"outside-repo": "a lookup"}, refused: fence},
+		{name: "the caller's Codex home", cwd: codex, opt: map[string]string{"outside-repo": "a lookup"}, refused: fence},
+		{name: "Codex's default home", cwd: filepath.Join(home, ".codex"), opt: map[string]string{"outside-repo": "a lookup"}, refused: fence},
+		{name: "the plugin's data (a Desk's dir)", cwd: filepath.Join(data, "desks", "work", "orchestrator"), opt: map[string]string{"outside-repo": "a lookup"}, refused: fence},
+		{name: "above every account", cwd: filepath.Join(tmp, "accounts"), opt: map[string]string{"outside-repo": "a lookup"}, refused: fence},
+		{name: "a worktree of a repository holding an account's dir", cwd: filepath.Join(dots, "zsh"), opt: map[string]string{"worktree": "feat"}, refused: fence},
+		{name: "a worktree of a repository in an account's dir", cwd: filepath.Join(other, "plugins", "market"), opt: map[string]string{"worktree": "feat"}, refused: fence},
+		{name: "a repository beside them", cwd: filepath.Join(code, "app")},
+		{name: "its new worktree", cwd: filepath.Join(code, "app"), opt: map[string]string{"worktree": "feat"}},
+		{name: "a lookup elsewhere", cwd: filepath.Join(tmp, "notes"), opt: map[string]string{"outside-repo": "a lookup"}},
+		{name: "a dir whose name only begins like an account's", cwd: filepath.Join(tmp, "accounts", "other-notes"), opt: map[string]string{"outside-repo": "a lookup"}},
+		{name: "a dotfiles repository's other dir, in place", cwd: filepath.Join(dots, "zsh")},
+		// herdr opens the shell in what was checked: never a path its own process reads another way, nor one that is
+		// no dir (its shell would open in $HOME, above the default account's)
+		{name: "a link to a repository: herdr is given where it points", cwd: filepath.Join(code, "to-app"), herdrAt: filepath.Join(code, "app")},
+		{name: "a path read per process: herdr is given this one's reading", cwd: "/proc/self/cwd", chdir: filepath.Join(code, "app"), herdrAt: filepath.Join(code, "app")},
+		{name: "a dir that doesn't exist", cwd: filepath.Join(tmp, "nowhere"), opt: map[string]string{"outside-repo": "a lookup"}, refused: "is not a directory"},
+		{name: "a file", cwd: filepath.Join(tmp, "notes", "todo.txt"), opt: map[string]string{"outside-repo": "a lookup"}, refused: "is not a directory"},
+		{name: "above a fenced dir not made yet, written through a link", cwd: filepath.Join(tmp, "real2"), opt: map[string]string{"outside-repo": "a lookup"}, refused: fence},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if c.chdir != "" {
+				t.Chdir(c.chdir)
+			}
+			var calls []string
+			herdrAt := ""
+			rpc := func(method string, p map[string]any) (json.RawMessage, error) {
+				calls = append(calls, method)
+				switch method {
+				case "session.snapshot":
+					return json.RawMessage(`{"snapshot":{"workspaces":[],"panes":[]}}`), nil
+				case "workspace.create":
+					herdrAt, _ = p["cwd"].(string)
+				case "worktree.create":
+					return json.RawMessage(`{"worktree":{"path":"` + c.cwd + `-wt-feat"},"workspace":{"workspace_id":"w9"},"tab":{"tab_id":"t9"},"root_pane":{"pane_id":"n0"}}`), nil
+				case "layout.apply":
+					return json.RawMessage(`{"layout":{"root":{"type":"pane","pane_id":"n1"}}}`), nil
+				case "agent.start", "agent.get":
+					return json.RawMessage(`{"agent":{"pane_id":"n1","agent":"x"}}`), nil
+				case "pane.process_info":
+					return processInfo(pid), nil
+				}
+				return json.RawMessage(`{"root_pane":{"pane_id":"n1"}}`), nil
+			}
+			opt := map[string]string{"cwd": c.cwd}
+			maps.Copy(opt, c.opt)
+			_, _, err := StartOwn(rpc, func() map[string]desk.LaunchProfile { return desk.ParseProfiles(nil) }, model.FirstNonEmpty(c.own, defaultAccount), codex, fenced, "w-x", opt)
+			if c.refused != "" {
+				if err == nil || !strings.Contains(err.Error(), c.refused) || len(calls) > 0 {
+					t.Errorf("got %v, herdr %v; want a refusal with %q and no herdr call", err, calls, c.refused)
+				}
+				return
+			}
+			if err != nil {
+				t.Errorf("refused: %v", err)
+			}
+			if want := model.FirstNonEmpty(c.herdrAt, c.cwd); c.opt["worktree"] == "" && herdrAt != want {
+				t.Errorf("herdr was given %q, want %q", herdrAt, want)
 			}
 		})
 	}

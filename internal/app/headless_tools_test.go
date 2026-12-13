@@ -377,6 +377,11 @@ func TestHeadlessStartWithABlankTask(t *testing.T) {
 	if err != nil || !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "is not in a git checkout") || len(calls) != 0 {
 		t.Fatalf("%v %+v %v", err, res, calls)
 	}
+	// and, whatever outside_repo says, one in the plugin's own data (its own Desk's dir; worker.StartOwn has the rest)
+	res, err = cs.CallTool(ctx, &mcp.CallToolParams{Name: "agent_start", Arguments: map[string]any{"name": "w-x", "cwd": h.def.Dir, "outside_repo": "a quick lookup"}})
+	if err != nil || !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "is in or above a Claude account's config dir") || len(calls) != 0 {
+		t.Fatalf("%v %+v %v", err, res, calls)
+	}
 	// unless outside_repo says why
 	res, err = cs.CallTool(ctx, &mcp.CallToolParams{Name: "agent_start", Arguments: map[string]any{"name": "w-x", "cwd": t.TempDir(), "outside_repo": "a quick lookup", "task": "  \n", "purpose": " ログインを直す "}})
 	if err != nil || res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "started w-x") || strings.Contains(res.Content[0].(*mcp.TextContent).Text, "deliver") {

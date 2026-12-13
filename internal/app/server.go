@@ -153,6 +153,7 @@ func newServer(cfg desk.Config, client *herdr.Client, web fs.FS, rules string) *
 		h := newHeadlessRunner(d, rules)
 		h.rpc, h.waitRPC, h.profiles, h.todos, h.purposes, h.leftOpen = s.rpc, client.Wait, cfg.LaunchProfiles, s.todos, s.purposes, &s.leftOpen
 		h.activity = s.activity
+		h.fenced = cfg.Fenced
 		h.slowRPC = func(method string, params map[string]any) (json.RawMessage, error) {
 			return herdr.Call(context.Background(), cfg.SocketPath, method, params, 60*time.Second)
 		}

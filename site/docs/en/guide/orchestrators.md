@@ -194,6 +194,13 @@ What it sends a worker (`agent_prompt`, `agent_start`'s first task) reaches it o
 are taken out (line breaks and tabs stay), and a text starting with `!` (which Claude Code would run as a shell
 command) or with `/` (a slash command) other than `/exit` is refused, the orchestrator told why.
 
+Nor does it start a worker in or above a Claude account's config dir (its own, the default `~/.claude`, every Desk's
+`CLAUDE_CONFIG_DIR`), a Codex home (`~/.codex`, every Desk's `CODEX_HOME`) or Yoicks' own config, state and data dirs,
+whatever `outside_repo` says, and a new worktree of a repository that is in or above one neither: the worker's shell,
+and the folder trust it asks you for, would reach that account's login and sessions. Paths are compared with their
+symbolic links resolved, and the worker opens in the directory that was checked. The refusal doesn't say which dir it
+hit.
+
 ### Claude Code's prompt suggestions {#prompt-suggestions}
 
 After a turn, Claude Code can grey a suggested next prompt into a worker's empty input box. Read as

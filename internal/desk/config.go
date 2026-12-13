@@ -355,3 +355,17 @@ func ConfigFrom(file map[string]any) Config {
 		Orchestrators:  orchestrators,
 	}
 }
+
+// Fenced is where no worker starts (internal/worker's StartOwn): every Desk's CLAUDE_CONFIG_DIR and CODEX_HOME, c's and
+// those on disk now (one added since the bridge started), and the plugin's own config, state and data dirs.
+func (c Config) Fenced() []string {
+	var out []string
+	file, _, _, _ := DiskConfig(c.File, c.DataDir)
+	for _, d := range append(c.Orchestrators, parseOrchestrators(file["orchestrators"], account.Home(), c.DataDir)...) {
+		out = append(out, d.Env["CLAUDE_CONFIG_DIR"], d.Env["CODEX_HOME"])
+	}
+	if c.File != "" {
+		out = append(out, filepath.Dir(c.File))
+	}
+	return slices.DeleteFunc(append(out, c.StateDir, c.DataDir), func(s string) bool { return s == "" })
+}

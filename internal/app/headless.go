@@ -56,6 +56,7 @@ type headlessRunner struct {
 	rpc, slowRPC model.Rpc
 	waitRPC      func(ctx context.Context, method string, params map[string]any) (json.RawMessage, error)
 	profiles     map[string]desk.LaunchProfile // agent_start's
+	fenced       func() []string               // agent_start's: where no worker starts (desk.Config.Fenced)
 	todos        *todo.Store                   // the to-do lists: its todo tool writes its own
 	purposes     *worker.PurposeStore          // what each worker is for: agent_start and agent_prompt set it
 	activity     *activity.Log                 // its Desk's activity log: what it learns of is noted there
@@ -169,6 +170,7 @@ func newUUID() string {
 func newHeadlessRunner(def desk.OrchestratorDef, rules string) *headlessRunner {
 	r := &headlessRunner{def: def, rules: rules,
 		onChange: func() {}, onAlert: func(string, string) {}, onStatus: func(string, string) {},
+		fenced:        func() []string { return nil },
 		log:           func(f string, a ...any) { logf("[headless "+def.Name+"] "+f, a...) },
 		tools:         os.Getenv("YOICKS_HEADLESS_NO_TOOLS") != "1",
 		clock:         realClock{},
