@@ -22,8 +22,11 @@ vendor-neutrality is preserved.
   on this host (remote/containerized, alternate `CLAUDE_CONFIG_DIR`) → the endpoint
   returns `available:false` and the client keeps the terminal. Never guess a
   wrong session by mtime.
-- Reads are confined to `~/.claude/projects` (sessionId regex + path containment);
-  the client only sends a paneId — sessionId/cwd come from herdr. The `session`
+- Reads are confined to the projects roots the caller passes `Resolve` (sessionId regex + path containment), never
+  others: an account's own (`CLAUDE_CONFIG_DIR/projects`) for a caller confined to one (`Overview`, a Desk's
+  transcript), `DefaultRoots` (`~/.claude/projects` and each `~/.config/claude/<name>/projects`) for the web UI's,
+  which is no account's (then the pane's claude's own root, read via /proc).
+  The client only sends a paneId — sessionId/cwd come from herdr. The `session`
   query param is an equality gate only, never used to build a path.
 - **A message sent while the agent is working may never become a `user` line.**
   Claude Code queues it (`queue-operation` enqueue). If it is taken in mid-turn at a

@@ -290,9 +290,9 @@ func (s *server) resolvePaneTranscript(paneID string) (sessionID, file string, e
 		return "", "", nil
 	}
 	cwd := model.FirstNonEmpty(p.ForegroundCwd, p.Cwd)
-	// the safe filesystem roots first (default + ~/.config/claude/*): no process
+	// the safe filesystem roots first (default + ~/.config/claude/*; the web UI is no account's): no process
 	// environment read in the common case
-	file = transcript.Resolve(sessionID, cwd, nil)
+	file = transcript.Resolve(sessionID, cwd, transcript.DefaultRoots())
 	// last resort: follow the pane's claude to a non-standard CLAUDE_CONFIG_DIR via /proc
 	if file == "" {
 		roots, err := s.claudeConfigRoots(paneID)
@@ -401,7 +401,7 @@ func (s *server) paneModel(paneID string) (string, error) {
 
 // claudeReply is the model and the Claude Code version of a Claude pane's newest reply (transcript.LastReply; "" when it
 // has no transcript here or no reply yet, or isn't a Claude pane): its session and cwd are the State's and its account's
-// projects root (acct, nil: not known) the accounts cache's, so it asks herdr nothing.
+// projects root (acct, nil: not known, so the default roots) the accounts cache's, so it asks herdr nothing.
 func (s *server) claudeReply(st *model.State, paneID string, acct *string) (modelID, version string) {
 	p := st.Pane(paneID)
 	if p == nil || p.Agent == nil || p.Agent.Session == "" || account.IsCodex(p.Agent) {
@@ -410,6 +410,8 @@ func (s *server) claudeReply(st *model.State, paneID string, acct *string) (mode
 	var roots []string
 	if acct != nil {
 		roots = []string{*acct}
+	} else {
+		roots = transcript.DefaultRoots()
 	}
 	cwd := "" // none: the session is looked for in every project dir
 	if p.Cwd != nil {

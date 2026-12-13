@@ -2,8 +2,8 @@
 // (Resolve), its recent tail and what was appended since (ReadTail, ReadFrom), and each line as TimelineItems
 // (NormalizeLine, pure).
 //
-// Reads are confined to the Claude Code projects roots (~/.claude/projects, ~/.config/claude/<name>/projects and the
-// roots a caller passes). The session id comes from herdr (pane.agent_session.value) and the cwd from the pane, never
+// Reads are confined to the projects roots a caller passes: an account's own (CLAUDE_CONFIG_DIR/projects) for a caller
+// confined to one, DefaultRoots for the web UI. The session id comes from herdr (pane.agent_session.value) and the cwd from the pane, never
 // from a client, so a client can't steer these reads; the containment checks are defence in depth.
 package transcript
 
@@ -46,9 +46,9 @@ func absPath(p string) string {
 	return filepath.Clean(p)
 }
 
-// projectsRoots is the default root plus any ~/.config/claude/<name>/projects (other CLAUDE_CONFIG_DIRs), looked up
-// at each resolve so a new config dir is picked up live.
-func projectsRoots() []string {
+// DefaultRoots is the default root plus any ~/.config/claude/<name>/projects (other CLAUDE_CONFIG_DIRs), looked up
+// at each call so a new config dir is picked up live: every account's, for a caller confined to none (the web UI).
+func DefaultRoots() []string {
 	roots := []string{absPath(filepath.Join(Home, ".claude", "projects"))}
 	base := absPath(filepath.Join(Home, ".config", "claude"))
 	entries, _ := os.ReadDir(base)
@@ -109,23 +109,17 @@ func safeRealFile(candidate, root string) string {
 }
 
 // Resolve is the transcript file of a claude session (sessionID: herdr's agent_session.value; cwd: the pane's), an
-// absolute path under extraRoots (first) or the default roots, or "" when it isn't on this host (a remote or
-// containerized claude).
-func Resolve(sessionID, cwd string, extraRoots []string) string {
+// absolute path under one of given (in its order) and no other root, or "" when it isn't there (a remote or
+// containerized claude, or another account's session).
+func Resolve(sessionID, cwd string, given []string) string {
 	if sessionID == "" || !IsSessionID(sessionID) {
 		return ""
 	}
 	fileName := sessionID + ".jsonl"
 	seen := map[string]bool{}
 	var roots []string
-	for _, r := range extraRoots {
+	for _, r := range given {
 		r = absPath(r)
-		if !seen[r] {
-			seen[r] = true
-			roots = append(roots, r)
-		}
-	}
-	for _, r := range projectsRoots() {
 		if !seen[r] {
 			seen[r] = true
 			roots = append(roots, r)

@@ -72,6 +72,7 @@ func TestResolve(t *testing.T) {
 	real := write(t, filepath.Join(proj, "sessone.jsonl"), "{}\n")
 	moved := write(t, filepath.Join(root, "-w-launched", "sessmoved.jsonl"), "{}\n")
 	other := write(t, filepath.Join(Home, ".config", "claude", "acct", "projects", Slug("/w/proj"), "sessacct.jsonl"), "{}\n")
+	def := write(t, filepath.Join(Home, ".claude", "projects", Slug("/w/proj"), "sessdefault.jsonl"), "{}\n")
 	for _, err := range []error{
 		os.Symlink(real, filepath.Join(proj, "sessin.jsonl")),
 		os.Symlink(write(t, filepath.Join(outside, "secret.jsonl"), "{}\n"), filepath.Join(proj, "sessout.jsonl")),
@@ -90,13 +91,20 @@ func TestResolve(t *testing.T) {
 		{"a dir, not a file", "sessdir", "/w/proj", ""},
 		{"launched elsewhere: found by its id", "sessmoved", "/w/proj", realOf(moved)},
 		{"no cwd: found by its id", "sessmoved", "", realOf(moved)},
-		{"under another CLAUDE_CONFIG_DIR of ~/.config/claude", "sessacct", "/w/proj", realOf(other)},
+		{"under another account's root, not given", "sessacct", "/w/proj", ""},
+		{"under the default root, not given", "sessdefault", "/w/proj", ""},
 		{"not a session id", "../proj/sessone", "/w/proj", ""},
 		{"none", "", "/w/proj", ""},
 		{"not there", "sessnone", "/w/proj", ""},
 	} {
 		if got := Resolve(c.session, c.cwd, []string{root, root + "/"}); got != c.want {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+	// the default roots, given: ~/.claude/projects and each ~/.config/claude/<name>/projects
+	for session, want := range map[string]string{"sessdefault": realOf(def), "sessacct": realOf(other), "sessone": ""} {
+		if got := Resolve(session, "/w/proj", DefaultRoots()); got != want {
+			t.Errorf("DefaultRoots, %s: got %q, want %q", session, got, want)
 		}
 	}
 }
