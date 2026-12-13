@@ -128,6 +128,7 @@ type hlStep struct {
 	Ask      string // the tool_use id of an AskUserQuestion it asked
 	CanUse   *hlCanUse
 	Results  []hlToolResult // the yoicks tools' results it carries
+	Ended    []string       // the tool_use ids of every tool_result it carries
 	Command  *hlCommand     // a command_lifecycle: what Claude Code did with a message written with a uuid
 	Persist  bool           // the model's saved part changed (Compactions): save it
 	// what its message says of its workers (activity.Reports), for its Desk's activity log
@@ -254,8 +255,12 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 		for _, b := range content {
 			b, _ := b.(map[string]any)
 			id, _ := b["tool_use_id"].(string)
+			if b["type"] != "tool_result" {
+				continue
+			}
+			st.Ended = append(st.Ended, id)
 			tool, ours := m.yoicksUses[id]
-			if b["type"] != "tool_result" || !ours {
+			if !ours {
 				continue
 			}
 			delete(m.yoicksUses, id)

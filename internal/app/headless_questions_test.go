@@ -295,6 +295,30 @@ func TestHeadlessInterruptEndsAQuestionNotReachingTheDesk(t *testing.T) {
 	}
 }
 
+// Claude Code can give up a question's permission call on its own (its MCP idle limit, a machine
+// waking from a sleep longer than it) without the bridge hearing of it: the AskUserQuestion's
+// tool_result in the stream ends the Desk's question and the call, so a late answer is a 409, not
+// an answer gone nowhere with the Desk working and no turn.
+func TestHeadlessQuestionAbandonedByClaudeCode(t *testing.T) {
+	b := runningHeadless(t)
+	p := b.ask(t, "askabort")
+	b.release(t) // Claude Code's idle limit: the error as the tool_result, the turn goes on
+	v := b.waitStatus(t, "done")
+	if v.Headless.Pending != nil {
+		t.Fatalf("the question outlived its call: %+v", v.Headless.Pending)
+	}
+	if status, body := b.post(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"apple"}}`); status != 409 {
+		t.Errorf("a late answer: %d %s", status, body)
+	}
+	if v := b.view(t); v.Headless.Status != "done" || len(v.Headless.Deferred) != 0 {
+		t.Errorf("after the late answer: %+v", v.Headless)
+	}
+	waitUntil(t, 10*time.Second, "the abandoned call's end", func() bool {
+		log, _ := os.ReadFile(b.log)
+		return strings.Contains(string(log), `"abandoned":`)
+	})
+}
+
 // A question from a child replaced since (a call admitted before a restart that reaches
 // approve after it) is denied, and the current child's pending question stays as it was.
 func TestHeadlessQuestionFromAReplacedChild(t *testing.T) {

@@ -19,7 +19,7 @@ import { addDesk } from '../app/nav.ts';
 import { DeskPanel } from './DeskPanel.tsx';
 import { PANELS, ResizeHandle } from '../shared/Resize.tsx';
 import { StatusDot } from '../shared/Status.tsx';
-import { NeedsBadge, needsYou, useActed, useAwaiting, useMinute } from '../todos/Todos.tsx';
+import { NeedsBadge, needsYou, useActed, useMinute } from '../todos/Todos.tsx';
 
 // a Desk's square, and "+"'s
 const SQUARE = 'relative grid size-10 shrink-0 place-items-center rounded-xl';
@@ -73,7 +73,6 @@ export function DeskSquare({ o, n, on, status }: { o: OrchestratorView; n: numbe
 // A Desk on the rail: its square, its name under it; a link that opens it
 function RailDesk({ o, state, now, on, pick }: { o: OrchestratorView; state: AppState; now: number; on: boolean; pick?: (name: string) => void }) {
   const label = orchestratorLabel(o);
-  useAwaiting(o.name); // its count: its posts waiting on a reply too
   const n = needsYou(o, state, now);
   const onClick = pick && ((e: MouseEvent): void => { e.preventDefault(); pick(o.name); });
   return (

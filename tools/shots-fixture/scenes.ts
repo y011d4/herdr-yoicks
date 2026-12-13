@@ -21,7 +21,7 @@ export const scenes: Scene[] = [
   { name: 'screen-home', hash: '#/desk/personal', ready: `${items('')} && ${asked} && ${chatAsked}` },
   // a pane over the Desk it was opened from: a PC's in the middle, the rail beside it, the Desk and its panel dimmed
   // around it. The drawer opens once the Desk has given its topics: it suspends the Desk's view, which then drops a
-  // transcript read still on its way (no topics, no post waiting on a reply)
+  // transcript read still on its way (no topics)
   { name: 'screen-pane', hash: '#/desk/personal', sizes: ['pc'], ready: `${items('#screen')} && ${topics} && (${items('.agent-drawer')} || void (location.hash = '#/pane/p5')) && ${asked}` },
   // Settings over the Desk: a PC's dialog
   { name: 'screen-settings', hash: '#/desk/personal', sizes: ['pc'], ready: `${items('#screen')} && (!!document.querySelector('#screen-settings [data-desk-editor]') || void (location.hash = '#/settings')) && ${asked} && ${chatAsked}` },

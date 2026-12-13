@@ -34,10 +34,6 @@ const TASK_SHOWN = 50; // characters of a sent task's first line
 // the orchestrator's to-do list: the items a call adds keep its tool_use id (their `source`), and the post after it is theirs
 const TODO_TOOL = 'mcp__yoicks__todo';
 const todoPosts = new WeakMap<TimelineItem, string[]>();
-// the posts after a `todo` call that added items, and the last post of a message that ended with suggestions (its
-// suggestions): what awaitingReply reads
-export const todoAdded = new WeakSet<TimelineItem>();
-export const suggested = new WeakMap<TimelineItem, string[]>();
 
 export type ToolUse = Extract<TimelineItem, { kind: 'tool_use' }>;
 
@@ -71,10 +67,9 @@ export function conversationItems(items: TimelineItem[], calls = new Map<string,
     if (it.sidechain) continue;
     const call = it.kind === 'tool_result' && it.forId !== null ? calls.get(it.forId) : undefined;
     if (it.kind === 'assistant') {
-      const { text: said, suggestions } = splitSuggestions(it.text); // its suggestions are the composer's, not the chat's
+      const said = splitSuggestions(it.text).text; // its suggestions are the composer's, not the chat's
       // a post that shows nothing (a tag alone, without a summary): none
       const posts = said.trim() ? splitPosts(said).filter(shows).map((text) => afterTodo(text === it.text ? it : { ...it, text }, calls)) : [];
-      if (posts.length && suggestions.length) suggested.set(posts.at(-1)!, suggestions); // the block comes last (rules.md)
       out.push(...posts);
     }
     else if (it.kind === 'user' && (it.images?.length || !INJECTED_USER_TURN.test(it.text))) out.push(it); // an image's caption is the user's
@@ -103,8 +98,6 @@ export function conversationItems(items: TimelineItem[], calls = new Map<string,
 // `post`, the first post after `todo` calls (in `calls`, across appends): theirs, and the calls placed
 function afterTodo(post: TimelineItem, calls: Map<string, ToolUse>): TimelineItem {
   const ids = [...calls.values()].flatMap((c) => (c.name === TODO_TOOL ? c.id : []));
-  // a call that adds items: its summary is its input's keys (internal/transcript/normalize.go's generic one), `add` among them
-  if (ids.some((id) => calls.get(`todo:${id}`)?.summary.split(', ').includes('add'))) todoAdded.add(post);
   for (const id of ids) calls.delete(`todo:${id}`);
   if (ids.length) todoPosts.set(post, ids);
   return post;

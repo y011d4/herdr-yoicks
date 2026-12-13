@@ -139,6 +139,26 @@ func (f *fake) askMCP(ctx context.Context, n int, hold, long bool) {
 	f.toolResult("toolu_ask", result, false)
 }
 
+// askAbandoned (`askabort`): an AskUserQuestion whose permission call Claude Code gives up on its own, as its
+// MCP idle limit does once a machine wakes from a sleep longer than it: on a SIGUSR1 the tool_result is that
+// error and the turn goes on, while the call itself stays open, as the bridge never hears of it. Its end, once
+// the bridge answers it all the same, is logged ("abandoned").
+func (f *fake) askAbandoned(ctx context.Context) {
+	input := askQuestions(1, false)
+	use := []any{map[string]any{"type": "tool_use", "id": "toolu_ask", "name": "AskUserQuestion", "input": input}}
+	f.emit(assistant(use))
+	f.record(map[string]any{"type": "assistant", "message": map[string]any{"role": "assistant", "model": "fake", "content": use}})
+	go func() {
+		res, _, err := f.call(context.WithoutCancel(ctx), "approve", "toolu_ask", map[string]any{"tool_name": "AskUserQuestion", "input": input, "tool_use_id": "toolu_ask"})
+		if err != nil {
+			res = err.Error()
+		}
+		logLine(map[string]any{"abandoned": res})
+	}()
+	<-release
+	f.toolResult("toolu_ask", `<tool_use_error>Error calling tool (AskUserQuestion): MCP server "yoicks" tool "approve" sent no response or progress for 39063s; aborting.</tool_use_error>`, true)
+}
+
 // toolResult emits a tool_result and writes it to the transcript.
 func (f *fake) toolResult(id, text string, isError bool) {
 	msg := map[string]any{"role": "user", "content": []any{map[string]any{"type": "tool_result", "tool_use_id": id, "content": text, "is_error": isError}}}

@@ -38,9 +38,7 @@ Desk's column (`DeskPanel.tsx`) and an agent's row (`AgentRow.tsx`).
   no square, no drawer and no Needs you in the topbar (the sidebar has the rail and the column) and the topbar is the
   Desk's header, its state alone (`DeskState`: its name is the Desk's column's), then `DeskTools`; the bar keeps
   only its warnings (no bar without any). The Desk's column (`desk/DeskPanel.tsx`, the PC's sidebar's and the phone's
-  drawer's: its needs, `NeedsList`, the blocked agents as `AgentRow`s, its question's line, its posts waiting on a reply
-  (`transcript/topics.ts`'s `awaitingReply`, over the chat on show: store.ts's `awaiting`; a tap is `showTodoSource`, × a
-  dismissal in localStorage), and its to-do list; then its
+  drawer's: its needs, `NeedsList`, the blocked agents as `AgentRow`s, its question's line and its to-do list; then its
   other agents by urgency). Its to-do list is `web/src/todos/` (its CLAUDE.md).
 - `agentCards` (`desk/AgentRow.tsx`) feeds the
   rows and `deskSummary`. There is no list of every agent: each Desk lists its own.

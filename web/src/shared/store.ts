@@ -7,7 +7,7 @@ import { markSeen } from './dashboard-group.ts';
 import { pruneDrafts } from './drafts.ts';
 import { stored } from './storage.ts';
 import type { SeenDone } from './dashboard-group.ts';
-import { awaitingReply, topicItems, type Awaiting, type Topics } from '../transcript/topics.ts';
+import { topicItems, type Topics } from '../transcript/topics.ts';
 import { splitThread } from '../transcript/posts.ts';
 import type { TimelineItem } from '../transcript.ts';
 import type { AgentStatus, AppState, PaneNode, WorkspaceNode } from '../types.ts';
@@ -116,7 +116,7 @@ export interface TopicInfo { slug: string; workers: string[]; summary: string; n
 
 /** The Desk chat on show's topics (topicItems), `list` newest first, `none` the items in no topic; null: no chat on show.
  *  The same object while the chat doesn't change. */
-interface DeskTopics extends Topics { desk: string; items: TimelineItem[]; list: TopicInfo[]; none: number; awaiting: Awaiting[] }
+interface DeskTopics extends Topics { desk: string; items: TimelineItem[]; list: TopicInfo[]; none: number }
 
 let topics: { chat: DeskChat | null; v: DeskTopics | null } = { chat: null, v: null };
 export function deskTopics(): DeskTopics | null {
@@ -134,35 +134,10 @@ export function deskTopics(): DeskTopics | null {
         by.set(slug, { ...x, n: x.n + 1, last: it.ts ?? x.last, at, summary: (it.kind === 'assistant' && splitThread(it.text).summary) || x.summary });
       }
     });
-    v = { ...t, desk: deskChat.desk, items: deskChat.items, list: [...by.values()].sort((a, b) => b.at - a.at), none, awaiting: awaitingReply(deskChat.items, t.of) };
+    v = { ...t, desk: deskChat.desk, items: deskChat.items, list: [...by.values()].sort((a, b) => b.at - a.at), none };
   }
   topics = { chat: deskChat, v };
   return v;
-}
-
-// the posts waiting on a reply the user dismissed on this device (Needs you's ×), by Desk, time and quote line: the newest 200
-const STORAGE_DISMISSED = 'herdr_awaiting_dismissed';
-let dismissed: string[] = stored(STORAGE_DISMISSED, []);
-const dismissKey = (desk: string, w: Awaiting): string => `${desk}\n${w.post.ts}\n${w.line}`;
-const NONE: Awaiting[] = [];
-let waits = { v: null as DeskTopics | null, dismissed, list: NONE };
-
-/** Desk `desk`'s posts waiting on the user's reply (transcript/topics.ts's awaitingReply) but those dismissed here: [] while its
- *  chat isn't on show. The same array while neither changes.
- *  ponytail: from the chat on show alone, so another Desk's count leaves them out; the bridge reading its transcript
- *  would count them everywhere */
-export function awaiting(desk: string): Awaiting[] {
-  const v = deskTopics();
-  if (v?.desk !== desk) return NONE;
-  if (waits.v !== v || waits.dismissed !== dismissed) waits = { v, dismissed, list: v.awaiting.filter((w) => !dismissed.includes(dismissKey(desk, w))) };
-  return waits.list;
-}
-
-/** Takes post `w` of Desk `desk` off what waits on the user, on this device. */
-export function dismissAwaiting(desk: string, w: Awaiting): void {
-  dismissed = [...dismissed, dismissKey(desk, w)].slice(-200);
-  try { localStorage.setItem(STORAGE_DISMISSED, JSON.stringify(dismissed)); } catch { /* memory-only */ }
-  emit();
 }
 
 /** Filters Desk `desk`'s chat to topic `slug` (null: shows all of it again). */
