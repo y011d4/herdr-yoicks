@@ -50,15 +50,16 @@ last, is for a schedule's check: it reads a Desk's to-do list, a file of yours.
   its diff and its PR can be reviewed there: a folder above repositories is refused. Work tied to no repository
   (a quick lookup) says why with `--outside-repo` (the `agent_start` tool's `outside_repo`). It is refused where a
   direnv `.envrc` sets another account. With `--worktree`, it starts in a new worktree of the repo there, created next to the
-  repo (`<repo>-wt-<branch>`). herdr can't hand a worktree an environment, so the worktree's account
-  must come from the directory: an `.envrc` above the repo (one per org dir, say) covers it. The
+  repo (`<repo>-wt-<branch>`), its shell with the caller's account as a new tab's. A new worktree is also refused
+  where direnv can't tell the directory's account, as `worktree remove` goes by it. The
   started agent's account is checked; a mismatch stops it again. A new worktree is then kept,
   since the agent may already have written to it. A `codex` profile's worker also needs the
   account's Codex home (the caller's `CODEX_HOME`, else the directory's `.envrc`): see
   [Codex workers](../guide/orchestrators#codex). Once the agent exits (`/exit`, or on its own),
   the bridge closes the tab it opened for it (marked `YOICKS_WORKER=1` in that tab's shell), so
-  finished workers leave no idle shells behind; a worktree's tab goes with `worktree remove`. The new tab
-  also gets `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false` ([why](../guide/orchestrators#prompt-suggestions)).
+  finished workers leave no idle shells behind; a worktree's tab goes with `worktree remove`. The new tab's
+  (or worktree's) shell also gets `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false` and `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1`
+  ([why](../guide/orchestrators#prompt-suggestions)).
 - `worktree remove <checkout path>` — removes a finished worker's linked worktree and its branch,
   only when no agent is left in it, it has no uncommitted or untracked files, and the branch is
   merged (an ancestor of `origin/HEAD`, or the head of a merged PR per `gh`, for squash merges).

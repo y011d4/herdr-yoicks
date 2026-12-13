@@ -106,13 +106,38 @@ so a work Desk and a personal one stay apart. To set one up for a second account
    export CLAUDE_CONFIG_DIR=$HOME/.config/claude/work
    ```
 
-   and `direnv allow` it. A worker the Desk starts gets the Desk's account in its new tab, but is refused where the
+   and `direnv allow` it. A worker the Desk starts gets the Desk's account in its new tab (or worktree), but is refused where the
    directory's direnv comes to another account, and a directory that sets no `CLAUDE_CONFIG_DIR` counts as the default
    one: with direnv installed, a second account's repositories need this `.envrc` (else `refused: <dir> is not under
-   this Claude account (its direnv CLAUDE_CONFIG_DIR differs)`). A new worktree gets no environment from herdr, so
-   there the `.envrc` is the only way its worker gets the account (it is refused where direnv can't tell).
+   this Claude account (its direnv CLAUDE_CONFIG_DIR differs)`). A new worktree is refused where direnv can't tell its
+   account too, as `worktree remove` goes by it.
 4. Check it: each Desk lists only its own account's agents. On a PC, an agent under **Other** is on an account no Desk
    has.
+
+### Recommended Claude Code settings {#claude-settings}
+
+A worker runs in a herdr pane that you may be watching only from a phone, where a dialog Claude Code opens by itself
+waits for a key nobody presses. For each account, put these in its `settings.json` (`~/.claude/settings.json` for the
+default one, `$CLAUDE_CONFIG_DIR/settings.json` for another), merged into what it already has; Yoicks writes none of
+these files:
+
+```json
+{
+  "env": { "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": "1" },
+  "skipAutoPermissionPrompt": true,
+  "permissions": { "defaultMode": "default" }
+}
+```
+
+- `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY`: no "How is Claude doing this session?" survey. Yoicks sets it for the
+  workers it starts; this covers the agents you start yourself.
+- `skipAutoPermissionPrompt`: no one-time notice when a session enters auto mode. Only an account's settings (or
+  managed settings) can set it, not a repository's.
+- `permissions.defaultMode`: the mode every session starts in, your choice (`default` asks before edits and
+  commands; `acceptEdits`, `auto`…). Left unset, Claude Code may start some logins in auto mode by itself and say so
+  in a dialog.
+
+An orchestrator isn't affected either way: a Desk runs headless, in a permission mode of its own.
 
 ## Codex workers {#codex}
 
@@ -122,9 +147,8 @@ would share one ChatGPT login, and a work repository's code would go to a person
 Claude account has its own Codex home, the `CODEX_HOME` set beside its `CLAUDE_CONFIG_DIR`:
 
 - in the Desk's env ([`env.json`](../reference/config#env-json); an absolute path, a leading `~` is expanded), which the
-  worker's new tab or workspace gets; or
-- in the direnv `.envrc` over the directory it starts in. A new worktree gets it only from there,
-  as herdr can't hand a worktree an environment.
+  worker's new tab, workspace or worktree gets; or
+- in the direnv `.envrc` over the directory it starts in.
 
 The Desk's own wins, else the directory's. A Codex worker is refused, before anything starts, where:
 
@@ -133,7 +157,6 @@ The Desk's own wins, else the directory's. A Codex worker is refused, before any
   anyway, say so: `"CODEX_HOME": "~/.codex"`. A Desk on the default account with none set uses
   `~/.codex`, as before.
 - the directory's `.envrc` sets another Codex home than the Desk's.
-- it would start in a new worktree and the `.envrc` there doesn't set the Desk's, or can't be read.
 
 Once it is up, the Codex home its process runs on is checked, as its Claude account is: on another
 one it is stopped again (a new worktree is kept). **Clear** keeps the old agent's Codex home. Which
@@ -175,8 +198,11 @@ command) or with `/` (a slash command) other than `/exit` is refused, the orches
 
 After a turn, Claude Code can grey a suggested next prompt into a worker's empty input box. Read as
 text, it looks typed, so an orchestrator could take it for something you asked. Yoicks turns them off for
-the workers it starts: the new tab (and a Clear's new pane) gets `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false`,
-which wins over Claude Code's `promptSuggestionEnabled` setting. herdr can't hand a new worktree an
-environment, so an agent started in one keeps them until its first Clear. Either way, what an orchestrator
-reads of a worker's screen (`agent_read`, `overview`) leaves the greyed text out of the input line; typed text
-and anything else on the screen stay. There is nothing to configure.
+the workers it starts: the shell it opens for one (a new tab, workspace or worktree, and a Clear's new pane) gets
+`CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false`, which wins over Claude Code's `promptSuggestionEnabled` setting. For
+the agents it didn't start, what an orchestrator reads of a worker's screen (`agent_read`, `overview`) leaves the
+greyed text out of the input line; typed text and anything else on the screen stay. There is nothing to configure.
+
+That shell also gets `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1`: Claude Code's "How is Claude doing this session?"
+survey waits in the pane for an answer nobody watching from a phone gives. For the agents you start yourself, set it
+in the account's settings ([Recommended Claude Code settings](#claude-settings)).

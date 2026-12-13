@@ -153,14 +153,20 @@ func TestStartOwn(t *testing.T) {
 		{name: "a dir that is no git checkout is refused", own: defaultAccount, notGit: true, refused: "is not in a git checkout"},
 		{name: "a dir that is no git checkout, with a reason", own: defaultAccount, notGit: true, opt: map[string]string{"outside-repo": "notes"},
 			wantEnv: map[string]string{Mark: "1"}, started: true},
-		// a new worktree's Codex home is what direnv sets where its checkout goes (next to the repo), whatever the
-		// repo's own dir sets: herdr gives a worktree no env
+		// a new worktree's shell gets the env a new tab's does (layout.apply over its first tab); its account and Codex home
+		// are checked where its checkout goes (next to the repo), whatever the repo's own dir sets
 		{name: "a worktree on its org's Codex home", own: defaultAccount, opt: map[string]string{"profile": "codex", "worktree": "feat"},
-			orgEnvrc: "export CODEX_HOME=" + codexWork + "\n", agent: []string{"CODEX_HOME=" + codexWork}, started: true},
-		{name: "a worktree whose shell loaded no .envrc is stopped, the worktree kept", own: defaultAccount, opt: map[string]string{"profile": "codex", "worktree": "feat"},
+			orgEnvrc: "export CODEX_HOME=" + codexWork + "\n", agent: []string{"CODEX_HOME=" + codexWork}, wantEnv: map[string]string{Mark: "1", "CODEX_HOME": codexWork}, started: true},
+		{name: "a worktree gets the account and the Desk's Codex home as env, where direnv sets no Codex home", own: workAccount, ownCodex: codexWork,
+			opt: map[string]string{"profile": "codex", "worktree": "feat"}, envrc: inWork, orgEnvrc: inWork, agent: workCodex,
+			wantEnv: map[string]string{Mark: "1", "CLAUDE_CONFIG_DIR": work, "CODEX_HOME": codexWork}, started: true},
+		{name: "a worktree agent on another Codex home is stopped, the worktree kept", own: defaultAccount, opt: map[string]string{"profile": "codex", "worktree": "feat"},
 			orgEnvrc: "export CODEX_HOME=" + codexWork + "\n", refused: "the agent came up on another Codex home (" + home + "/.codex) than this account's (" + codexWork + "): it was stopped; its worktree", started: true},
 		{name: "a worktree of a dir of another account starts nothing", own: workAccount, opt: map[string]string{"worktree": "feat"}, envrc: inWork,
 			refused: "is not under this Claude account (its direnv CLAUDE_CONFIG_DIR differs, or can't be read)"},
+		// worktree remove has only the checkout's dir to tell whose it is, so a worktree is made only where direnv can tell
+		{name: "a worktree where direnv can't tell the account starts nothing", own: workAccount, opt: map[string]string{"worktree": "feat"}, envrc: inWork,
+			orgEnvrc: "exit 1\n", refused: "(its direnv CLAUDE_CONFIG_DIR differs, or can't be read)"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			org := t.TempDir()
@@ -186,7 +192,9 @@ func TestStartOwn(t *testing.T) {
 				case "workspace.create", "tab.create":
 					return json.RawMessage(`{"root_pane":{"pane_id":"n1"}}`), nil
 				case "worktree.create":
-					return json.RawMessage(`{"worktree":{"path":"` + dir + `-wt-feat"},"workspace":{"workspace_id":"w9"},"root_pane":{"pane_id":"n1"}}`), nil
+					return json.RawMessage(`{"worktree":{"path":"` + dir + `-wt-feat"},"workspace":{"workspace_id":"w9"},"tab":{"tab_id":"t9"},"root_pane":{"pane_id":"n0"}}`), nil
+				case "layout.apply":
+					return json.RawMessage(`{"layout":{"root":{"type":"pane","pane_id":"n1"}}}`), nil
 				case "agent.start", "agent.get":
 					return json.RawMessage(`{"agent":{"pane_id":"n1","agent":"x"}}`), nil
 				case "pane.process_info":
@@ -215,10 +223,12 @@ func TestStartOwn(t *testing.T) {
 			switch {
 			case c.opt["worktree"] != "":
 				eq(t, "worktree", []any{params["worktree.create"]["path"], params["worktree.create"]["env"], started}, []any{dir + "-wt-feat", nil, "started w-x (pane n1) in " + dir + "-wt-feat"})
+				eq(t, "its tab", params["layout.apply"], map[string]any{"tab_id": "t9", "focus": false,
+					"root": map[string]any{"type": "pane", "cwd": dir + "-wt-feat", "env": launchEnv(c.wantEnv)}})
 			case c.existing:
-				eq(t, "tab", []any{params["tab.create"]["workspace_id"], params["tab.create"]["env"]}, []any{"w7", suggestionsOff(c.wantEnv)})
+				eq(t, "tab", []any{params["tab.create"]["workspace_id"], params["tab.create"]["env"]}, []any{"w7", launchEnv(c.wantEnv)})
 			default:
-				eq(t, "workspace's env", params["workspace.create"]["env"], suggestionsOff(c.wantEnv))
+				eq(t, "workspace's env", params["workspace.create"]["env"], launchEnv(c.wantEnv))
 			}
 		})
 	}

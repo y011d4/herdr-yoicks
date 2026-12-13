@@ -80,14 +80,12 @@ func StartOwn(rpc model.Rpc, profiles func() map[string]desk.LaunchProfile, own,
 		where, _ = placed["path"].(string)
 		places = append(places, filepath.Dir(where))
 	}
-	// A new tab/workspace starts with the caller's account (CLAUDE_CONFIG_DIR), so it
-	// needs no direnv; it is refused only where direnv says another account applies. A
-	// worktree gets no env from herdr, so its account must come from the dir itself.
-	// Mark lets the bridge close the pane once the agent exits (exit.go).
-	if in.Worktree == nil {
-		in.Env = map[string]string{Mark: "1"}
-		maps.Copy(in.Env, account.Env(own, ""))
-	}
+	// A new tab, workspace or worktree starts with the caller's account (CLAUDE_CONFIG_DIR),
+	// so it needs no direnv; it is refused only where direnv says another account applies.
+	// A worktree is refused where direnv can't tell too: RemoveWorktree has only its dir to
+	// go by. Mark lets the bridge close the pane once the agent exits (exit.go).
+	in.Env = map[string]string{Mark: "1"}
+	maps.Copy(in.Env, account.Env(own, ""))
 	for _, p := range places {
 		theirs := account.OfDir(p)
 		if own == "" || theirs != own && (theirs != "" || in.Worktree != nil) {
@@ -110,13 +108,13 @@ func StartOwn(rpc model.Rpc, profiles func() map[string]desk.LaunchProfile, own,
 	if argv := launch[profile].Argv; len(argv) > 0 && argv[0] == "codex" {
 		place := places[len(places)-1] // where its shell opens: the dir, or the one a new checkout goes into
 		set, read := account.DirenvVar(place, "CODEX_HOME")
-		if ownCodex, err = account.CodexHomeFor(ownCodex, own == account.ForConfigDir("", ""), place, set, read, in.Worktree != nil); err != nil {
+		if ownCodex, err = account.CodexHomeFor(ownCodex, own == account.ForConfigDir("", ""), place, set, read); err != nil {
 			return "", "", err
 		}
 		codexHome = account.CodexHomeDir(ownCodex, "")
 	}
 	// any worker's new tab gets it: a codex it runs itself (a review tool's, say) is on that login too
-	if ownCodex != "" && in.Worktree == nil {
+	if ownCodex != "" {
 		in.Env["CODEX_HOME"] = ownCodex
 	}
 

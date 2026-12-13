@@ -10,8 +10,8 @@ answer cache re-checked each ttl, the State's accounts and its panes' models); a
   (a launch profile's `argv[0]`) runs on, one per Claude account: the caller's `CODEX_HOME` (a Desk's `env`;
   the CLI: its nearest `claude` ancestor's environ, as `account.Own`), else what direnv exports in the dir
   (`account.CodexHomeFor`, pure). With neither, only the default Claude account starts Codex (on `~/.codex`); any other is
-  refused rather than left on that login. Refused too where direnv sets another one, and for a new worktree whose
-  direnv doesn't set it (herdr gives a worktree no env). `worker.StartOwn` passes it as the new tab's env and, once the
+  refused rather than left on that login. Refused too where direnv sets another one. `worker.StartOwn` passes it as
+  the new tab's (or worktree's) env and, once the
   agent is up, compares the process's (`account.PaneHomes`: account and Codex home from one `pane.process_info`); a worker
   of another kind gets the caller's in its new tab too, unchecked (for a `codex` it runs itself); Clear
   carries the old agent's over (`account.WithCodexHome`). A pane's account stays its `CLAUDE_CONFIG_DIR`'s, whatever agent

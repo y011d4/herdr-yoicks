@@ -5,9 +5,12 @@
 // closed (exit.go), and Claude Code's prompt suggestions kept out of both (suggestions.go).
 //
 // herdr's agent.start spawns no pane: it launches an agent kind into an existing idle shell pane, so that pane is
-// opened first (tab.create / pane.split / worktree.create's root pane):
-//   - tab.create  { cwd?, workspace_id?, label?, focus } → { root_pane: { pane_id } }
-//   - pane.split  { target_pane_id, direction, cwd?, focus } → { pane: { pane_id } }
+// opened first, its shell with the env the agent gets (tab.create / pane.split / layout.apply over worktree.create's
+// first tab, as worktree.create takes no env):
+//   - tab.create  { cwd?, workspace_id?, label?, focus, env } → { root_pane: { pane_id } }
+//   - pane.split  { target_pane_id, direction, cwd?, focus, env } → { pane: { pane_id } }
+//   - layout.apply{ tab_id, focus, root: { type: "pane", cwd, env } } → { layout: { root: { pane_id } } }
+//     (the tab replaced by a new one, opened before the old one closes)
 //   - agent.start { name, kind, pane_id, args? } → { agent: { pane_id, ... } }
 //     (agent_pane_busy while the new pane's shell is still starting)
 //   - pane.close  { pane_id }
@@ -28,6 +31,7 @@ package worker
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
 	"sort"
 	"strconv"
@@ -89,6 +93,18 @@ func autoName(profile string) string {
 }
 
 // ── herdr calls ──────────────────────────────────────────────────────────────
+
+// Claude Code's switch for its session survey ("How is Claude doing this session?"): "1" turns it off
+// (code.claude.com/docs/en/env-vars). It waits in the pane for an answer that nobody watching a worker from a phone gives.
+const feedbackSurveyVar = "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY"
+
+// launchEnv is env over what every shell the bridge opens for an agent gets (Start's tab, workspace or worktree tab,
+// Clear's split): Claude Code's prompt suggestions (suggestions.go) and its session survey off. env's own values win.
+func launchEnv(env map[string]string) map[string]string {
+	out := map[string]string{promptSuggestionVar: "false", feedbackSurveyVar: "1"}
+	maps.Copy(out, env)
+	return out
+}
 
 // launchInPane launches profile into the idle shell pane paneID (agent.start). A
 // pane we just opened reports agent_pane_busy until its shell is up, so retry that
@@ -153,8 +169,8 @@ type StartInput struct {
 	Worktree *CreateWorktreeInput
 	// open a new workspace at cwd instead of a tab in Workspace (or the focused one)
 	NewWorkspace bool
-	// environment for the new tab/workspace's shell, and so the agent (not for a
-	// worktree), over suggestionsOff's
+	// environment for the new tab/workspace/worktree's shell, and so the agent, over
+	// launchEnv's
 	Env map[string]string
 }
 
@@ -213,8 +229,9 @@ func Start(rpc model.Rpc, profiles map[string]desk.LaunchProfile, in StartInput,
 		if err != nil {
 			return StartResult{}, err
 		}
-		if wt.PaneID != nil {
-			paneID = *wt.PaneID
+		if paneID, err = envTab(rpc, wt, launchEnv(in.Env)); err != nil {
+			rollbackWorktree(rpc, wt.WorkspaceID)
+			return StartResult{}, err
 		}
 		rollback = func(launched bool) string {
 			if !launched {
@@ -226,7 +243,7 @@ func Start(rpc model.Rpc, profiles map[string]desk.LaunchProfile, in StartInput,
 			return stopStarted(rpc, paneID) + "; its worktree " + wt.CheckoutPath + " was kept"
 		}
 	} else {
-		params := map[string]any{"label": name, "focus": false, "env": suggestionsOff(in.Env)}
+		params := map[string]any{"label": name, "focus": false, "env": launchEnv(in.Env)}
 		if cwd, ok := in.Cwd.(string); ok {
 			params["cwd"] = cwd
 		}
@@ -449,7 +466,7 @@ func Clear(rpc model.Rpc, profiles map[string]desk.LaunchProfile, target string,
 			return ClearResult{}, err
 		}
 	}
-	splitParams["env"] = suggestionsOff(env)
+	splitParams["env"] = launchEnv(env)
 	raw, err = rpc("pane.split", splitParams)
 	if err != nil {
 		return ClearResult{}, err
@@ -521,6 +538,8 @@ type CreateWorktreeResult struct {
 	Branch       *string `json:"branch"`
 	// the worktree's root shell pane
 	PaneID *string `json:"paneId"`
+	// the tab it is in ("": herdr said none)
+	tabID string
 }
 
 func CreateWorktree(rpc model.Rpc, in CreateWorktreeInput) (CreateWorktreeResult, error) {
@@ -579,6 +598,9 @@ func CreateWorktree(rpc model.Rpc, in CreateWorktreeInput) (CreateWorktreeResult
 				CheckoutPath string `json:"checkout_path"`
 			} `json:"worktree"`
 		} `json:"workspace"`
+		Tab struct {
+			TabID string `json:"tab_id"`
+		} `json:"tab"`
 		RootPane struct {
 			PaneID *string `json:"pane_id"`
 		} `json:"root_pane"`
@@ -588,7 +610,8 @@ func CreateWorktree(rpc model.Rpc, in CreateWorktreeInput) (CreateWorktreeResult
 	if checkoutPath == "" {
 		return CreateWorktreeResult{}, &model.LifecycleError{Status: 502, Code: "error", Message: "worktree created but herdr returned no checkout path"}
 	}
-	out := CreateWorktreeResult{WorkspaceID: res.Workspace.WorkspaceID, CheckoutPath: checkoutPath, Branch: res.Worktree.Branch, PaneID: res.RootPane.PaneID}
+	out := CreateWorktreeResult{WorkspaceID: res.Workspace.WorkspaceID, CheckoutPath: checkoutPath, Branch: res.Worktree.Branch,
+		PaneID: res.RootPane.PaneID, tabID: res.Tab.TabID}
 	if out.WorkspaceID == nil {
 		out.WorkspaceID = res.Worktree.OpenWorkspaceID
 	}
@@ -596,6 +619,29 @@ func CreateWorktree(rpc model.Rpc, in CreateWorktreeInput) (CreateWorktreeResult
 		out.Branch = model.Strp(branch)
 	}
 	return out, nil
+}
+
+// envTab replaces a new worktree's first tab, whose shell herdr opened with no env (worktree.create takes none), with
+// one at its checkout whose shell has env (layout.apply opens it before it closes the old one, so the workspace never
+// empties), and is that tab's pane ("": herdr said none).
+func envTab(rpc model.Rpc, wt CreateWorktreeResult, env map[string]string) (string, error) {
+	if wt.tabID == "" {
+		return "", &model.LifecycleError{Status: 502, Code: "error", Message: "worktree created but herdr returned no tab"}
+	}
+	raw, err := rpc("layout.apply", map[string]any{"tab_id": wt.tabID, "focus": false,
+		"root": map[string]any{"type": "pane", "cwd": wt.CheckoutPath, "env": env}})
+	if err != nil {
+		return "", err
+	}
+	var res struct {
+		Layout struct {
+			Root struct {
+				PaneID string `json:"pane_id"`
+			} `json:"root"`
+		} `json:"layout"`
+	}
+	json.Unmarshal(raw, &res)
+	return res.Layout.Root.PaneID, nil
 }
 
 // rollbackWorktree removes a worktree we just created (rollback). It never fails: a

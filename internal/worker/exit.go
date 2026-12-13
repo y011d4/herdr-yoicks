@@ -5,14 +5,13 @@ package worker
 // close-on-exit), so a worker that ended (an orchestrator's /exit, or one that exited
 // on its own) left its tab behind with an idle shell.
 //
-// StartOwn marks the shell of each tab or workspace it opens for a worker with
-// Mark in herdr's tab.create/workspace.create env. Once a pane that had an agent
+// StartOwn marks the shell of each tab, workspace or worktree it opens for a worker with
+// Mark in its env (Start: herdr's tab.create/workspace.create/layout.apply). Once a pane that had an agent
 // has none, the bridge closes it when its shell carries the mark and is back in the
 // foreground: the agent's process is gone, not just its hooks' report. Nothing else is
-// marked: panes the user opens, POST /api/agents' agents, and a new worktree's root pane
-// (worktree.create takes no env), which worktree_remove closes with its workspace. The last pane of a linked worktree's
-// workspace stays too: closing it would close the workspace, and worktree_remove needs
-// that open.
+// marked: panes the user opens and POST /api/agents' agents. The last pane of a linked worktree's
+// workspace stays even when marked (a worker's in its new worktree, say): closing it would close the workspace, and
+// worktree_remove, which closes it with the worktree, needs that open.
 
 import (
 	"context"

@@ -1,11 +1,10 @@
 package worker
 
 // Claude Code's prompt suggestions: a greyed next prompt in an empty input line, which herdr's text read shows as
-// typed. The agents the bridge starts have them off (suggestionsOff), and what an orchestrator reads of a screen goes
+// typed. The agents the bridge starts have them off (launchEnv), and what an orchestrator reads of a screen goes
 // without them (GhostFree).
 
 import (
-	"maps"
 	"strings"
 
 	"github.com/y011d4/herdr-yoicks/internal/model"
@@ -20,15 +19,6 @@ const promptSuggestionVar = "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION"
 // the screen's bottom GhostFree reads in ANSI: Claude Code's input line and, under it, its
 // status lines (4-6 of them seen)
 const ghostReadLines = 20
-
-// suggestionsOff is env with promptSuggestionVar=false under it, for every shell the bridge
-// opens for an agent (Start's tab or workspace, Clear's split); env's own value wins.
-// herdr's worktree.create takes no env, so a new worktree's agent has them until a Clear.
-func suggestionsOff(env map[string]string) map[string]string {
-	out := map[string]string{promptSuggestionVar: "false"}
-	maps.Copy(out, env)
-	return out
-}
 
 // GhostFree is text, a read of pane's screen, without Claude Code's greyed prompt suggestion
 // (question.DropPromptGhost), which only an ANSI read of the screen's bottom shows: one more small read,

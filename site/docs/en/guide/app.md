@@ -68,9 +68,8 @@ terminal scrollback, giving you the smooth local scrolling path everywhere.
 
 Built in, with no key to turn it off. Once a worker's agent exits and its shell is back in the
 foreground, the bridge closes the tab `yoicks agent start` (or the `agent_start` tool) opened for it
-(that tab's shell carries `YOICKS_WORKER=1`). It never closes a pane you opened. A worker started in a new worktree isn't closed this way either (herdr gives a new
-worktree no environment, so its shell has no mark), nor is the last pane of a linked worktree's
-workspace: `yoicks worktree remove` closes those with the worktree.
+(that tab's shell carries `YOICKS_WORKER=1`). It never closes a pane you opened, nor the last pane of a linked worktree's workspace (a worker
+started in a new worktree, say): `yoicks worktree remove` closes that with the worktree.
 
 A worker whose agent exits as the `agent_start` tool sends its first task (a startup prompt of the
 agent took the task's Enter, say) isn't closed either. That start fails: the tool's answer says so
