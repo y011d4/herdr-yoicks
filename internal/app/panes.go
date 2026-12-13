@@ -407,9 +407,11 @@ func (s *server) claudeReply(st *model.State, paneID string, acct *string) (mode
 	if p == nil || p.Agent == nil || p.Agent.Session == "" || account.IsCodex(p.Agent) {
 		return "", ""
 	}
-	roots := transcript.DefaultRoots()
+	var roots []string
 	if acct != nil {
 		roots = []string{*acct}
+	} else {
+		roots = transcript.DefaultRoots()
 	}
 	cwd := "" // none: the session is looked for in every project dir
 	if p.Cwd != nil {
