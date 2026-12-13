@@ -65,7 +65,7 @@ func foreground() {
 		fmt.Fprintf(os.Stderr, "Connected to crit daemon at http://localhost:%s (session fake)\n", port)
 	} else {
 		seen := map[string]any{"args": os.Args[1:], "cwd": cwd}
-		for _, k := range []string{"CRIT_SHARE_URL", "CRIT_HOST", "CRIT_PUBLIC_URL", "CRIT_NO_UPDATE_CHECK", "CLAUDE_CONFIG_DIR"} {
+		for _, k := range []string{"CRIT_SHARE_URL", "CRIT_HOST", "CRIT_PORT", "CRIT_PUBLIC_URL", "CRIT_NO_UPDATE_CHECK", "CLAUDE_CONFIG_DIR"} {
 			if v, ok := os.LookupEnv(k); ok {
 				seen[k] = v
 			}

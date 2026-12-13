@@ -90,6 +90,16 @@
   repository's file it serves is never a script there, and opened as a page is sandboxed. A flaw in crit's own scripts
   would still reach the token: review untrusted PRs knowing that. crit's sharing to its cloud is off (`CRIT_SHARE_URL` empty; its share and sign-in routes refused), and
   so is its update check.
+- A repository can carry crit settings of its own (`.crit.config.json`, `.crit/`), so a PR can change them. The bridge
+  doesn't let them choose where crit listens or keeps its reviews: crit gets a random port and your own `output` (from
+  `~/.crit.config.json`, else `~/.crit`), and a review ends if its crit stops between rounds, as crit would restart
+  with the repository's settings. A repository's hooks (commands crit runs when a review finishes) and prompts are
+  gated by crit itself: **Finish** waits until you choose in its **Trust project prompts?** dialog, and **Use Crit
+  defaults** ignores them. Trusting runs the branch's hook commands as you. crit's diff doesn't show `.crit/`, and a
+  repository's settings can hide other files from it or change the base it diffs against, so read a PR's
+  `.crit.config.json` and `.crit/` on GitHub (its **Files changed**) before you trust it. crit keeps the choice per
+  folder: **Always trust this project** also covers whatever is checked out or committed there later, another PR's
+  branch in the same checkout included.
 - crit shows the images of a Markdown file, a comment or the PR's description as they are written, and an image on
   another site would load from that site as the page opens, telling it your IP address and when you looked. So the
   review's page loads other sites' images from GitHub alone (`github.com` and `*.githubusercontent.com`, where a PR's

@@ -37,7 +37,11 @@ A diff review in crit, over model, account, fsx and gitx, its own `Logf`: `revie
   review per checkout, as a second crit there would only join it; one whose pane has no agent or whose PR left its Desk's
   to-do list, `critOrphaned`, gives way, `GiveWay`, to the new one). It runs under the pane's
   (the Desk's) account (`account.Env`), refused where `account.OfDir` says another, with none of crit's own `CRIT_*`
-  (loopback, no public or share url, no update or integration check). crit's first stderr line says where it listens
+  (loopback, any free port: `CRIT_PORT=0`, no public or share url, no update or integration check) and the user's own
+  `--output` (`critOutput`: `~/.crit.config.json`'s, else `~/.crit`): crit takes a checkout's `.crit.config.json` port and
+  output over the user's own unasked, so a PR's would choose them (checked live, `project_config`). A project's hooks and
+  prompts crit gates itself: its Finish is a 403 until a choice in its "Trust project prompts?" dialog (Use Crit defaults
+  ignores them), kept per folder (a PR's review worktree: per PR). crit's first stderr line says where it listens
   and whether it `Started` a daemon (its pid) or joined one (`critStartRe`). Its page is proxied under `/crit/<id>/`
   (review's `Serve`, before the static files): Host rewritten to crit's (its DNS-rebinding check), our cookie and the
   bearer dropped, `/api/share*`, `/api/auth/*` and `/api/shutdown` refused, and `critShim` put first in its page's
@@ -76,7 +80,8 @@ kept beside: the proxy adds crit's headers to the answer's, and two CSPs both ap
   review's account (`worker.OwnPane`). An agent's comes back once its turn on it has ended (`promptTurn`: agent.prompt's
   edge wait until done/idle on `herdr.Client.Wait`; a stall, `worker.TakeUp`; no answer after it went out, `herdr.ErrNoAnswer`, as herdr
   restarts: the agent looked at, taken if working, at a question or past the completion read before), a Desk's at once (no shell: a worker answers);
-  then the bridge runs crit's next_command, `crit --session <it> --no-open` (round-complete: the page shows the new
+  then the bridge runs crit's next_command, `crit --session <it> --no-open`, if its daemon still answers (`daemonUp`: one
+  gone during the turn ends the review, as crit would restart it from what it stored, the checkout's output again) (round-complete: the page shows the new
   round, threads carried forward with their replies), on the same locked thread (Pdeathsig). One no one takes is
   `undelivered` (an id of its own: the review runs on, its next round at once), in the State and
   `<state>/crit-undelivered.json`, until `DELETE /api/crit/<id>` dismisses
@@ -102,4 +107,4 @@ kept beside: the proxy adds crit's headers to the answer's, and two CSPs both ap
   `~/.crit`), the worker being the test inside the handover, and prints `PASS|FAIL <item> <detail>`: a review worktree
   moved to the worker's unpushed commit at its reply and the comments moved by crit's diff, kept so at the next round,
   origin's commit when ahead, the page bar's `heads` and its button on a push mid-round, the worktree gone at the end, a checkout's commit at its next round, each stacked PR its
-  own diff. Run it when crit changes.
+  own diff, a checkout's `.crit.config.json` port and output unused. Run it when crit changes.

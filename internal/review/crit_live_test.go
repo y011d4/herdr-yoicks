@@ -21,6 +21,8 @@ package review
 //	pr_removed       the review worktree goes with the review
 //	dir_round        an agent's own checkout's review shows its commit at the next round
 //	stacked_*        each stacked PR shows only its own diff: in review worktrees, and the upper one's checkout against its base
+//	project_config   a checkout's .crit.config.json port and output (a PR's) are not used: crit listens and keeps its
+//	                 reviews where the user's own config says
 
 import (
 	"bytes"
@@ -28,6 +30,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -293,4 +296,22 @@ func TestCritLive(t *testing.T) {
 		item(k.name, slices.Equal(got, []string{k.want}), "files %v", got)
 		stop(rv)
 	}
+
+	// a checkout's own .crit.config.json (a PR's) chooses neither where crit listens nor where it keeps its reviews
+	l, _ := net.Listen("tcp", "127.0.0.1:0")
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+	out := filepath.Join(tmp, "project-output")
+	write(filepath.Join(work, ".crit.config.json"), fmt.Sprintf(`{"port": %d, "output": %q}`, port, out))
+	rv := open(Job{Dir: work, Args: []string{"--no-open"}, Base: "feat", PaneID: "p3", Desk: "d"})
+	add(rv, "b.txt", 1, "kept where?")
+	kept := waitFor(10*time.Second, func() bool { // crit writes the review a moment after the comment
+		b, _ := os.ReadFile(filepath.Join(home, ".crit", "reviews", rv.session, "review.json"))
+		return strings.Contains(string(b), "kept where?")
+	})
+	_, outErr := os.Stat(out)
+	item("project_config", rv.daemonPid != 0 && rv.port != port && kept && os.IsNotExist(outErr), "daemon %d, port %d (the project's %d), in ~/.crit %v, %s: %v",
+		rv.daemonPid, rv.port, port, kept, out, outErr)
+	stop(rv)
+	os.Remove(filepath.Join(work, ".crit.config.json"))
 }

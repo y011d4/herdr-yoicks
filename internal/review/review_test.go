@@ -55,6 +55,7 @@ func fake(t *testing.T, tune func(*Reviews)) (c *Reviews, srv, dir string) {
 	dir = t.TempDir()
 	t.Setenv("YOICKS_TEST_FAKE_CRIT", "fg")
 	t.Setenv("FAKE_CRIT_DIR", dir)
+	t.Setenv("HOME", t.TempDir()) // the user's own crit config (~/.crit.config.json): none
 	c = New(t.TempDir())
 	c.Bin = os.Args[0]
 	if tune != nil {
@@ -219,10 +220,13 @@ func TestReview(t *testing.T) {
 	} else if _, err := time.Parse(time.RFC3339, started[1]); err != nil {
 		t.Errorf("its time: %v", err)
 	}
+	// where it listens and keeps its reviews is the user's own crit's, never the checkout's .crit.config.json (crit takes
+	// a project's port and output over the user's own): a PR's would choose them
+	data := filepath.Join(os.Getenv("HOME"), ".crit")
 	var seen map[string]any
 	json.Unmarshal([]byte(fakeFile(dir, "seen.json")), &seen)
-	if seen["cwd"] != r || fmt.Sprint(seen["args"]) != "[--no-open]" || seen["CRIT_SHARE_URL"] != "" || seen["CRIT_PUBLIC_URL"] != "" ||
-		seen["CRIT_HOST"] != "127.0.0.1" || seen["CRIT_NO_UPDATE_CHECK"] != "1" || seen["CLAUDE_CONFIG_DIR"] != nil {
+	if seen["cwd"] != r || fmt.Sprint(seen["args"]) != "[--no-open --output "+data+"]" || seen["CRIT_SHARE_URL"] != "" || seen["CRIT_PUBLIC_URL"] != "" ||
+		seen["CRIT_HOST"] != "127.0.0.1" || seen["CRIT_PORT"] != "0" || seen["CRIT_NO_UPDATE_CHECK"] != "1" || seen["CLAUDE_CONFIG_DIR"] != nil {
 		t.Errorf("crit ran as %v", seen)
 	}
 
@@ -353,7 +357,7 @@ func TestReview(t *testing.T) {
 		t.Errorf("comments read as %v", cs)
 	}
 	waitUntil(t, "the next round waits for Finish Review", func() bool { return critCycles(dir) == 2 })
-	if got := critRuns(dir); !slices.Equal(got, []string{"--no-open", "--session fake --no-open"}) {
+	if got := critRuns(dir); !slices.Equal(got, []string{"--no-open --output " + data, "--session fake --no-open --output " + data}) {
 		t.Errorf("crit ran as %q", got)
 	}
 	if stopped(dir)() {
@@ -437,6 +441,36 @@ func TestStop(t *testing.T) {
 
 // A round's comments no one can take stay for the app, across a restart, until dismissed; the review goes on to its
 // next round at once.
+// A daemon gone during the agent's turn (a crash, `crit stop`) ends the review: a next round's client would start
+// another from what crit stored, which reads the checkout's .crit.config.json output again.
+func TestDaemonGone(t *testing.T) {
+	c, srv, dir := fake(t, nil)
+	deliverTo(c, func(context.Context) bool {
+		port, pid, _ := strings.Cut(fakeFile(dir, "daemon"), " ")
+		n, _ := strconv.Atoi(pid)
+		if p, err := os.FindProcess(n); err == nil {
+			p.Kill()
+		}
+		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+			if _, err := http.Get("http://127.0.0.1:" + port + "/api/session"); err != nil {
+				break
+			}
+		}
+		return true
+	})
+	rv, path, ck := opened(t, c, srv, agentJob(repo(t)))
+	waitUntil(t, "the round waits for Finish Review", func() bool { return critCycles(dir) == 1 })
+	get(t, "POST", srv+path+"api/finish", ck)
+	select {
+	case <-rv.done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("it didn't end")
+	}
+	if runs := critRuns(dir); len(runs) != 1 {
+		t.Errorf("crit ran as %q", runs)
+	}
+}
+
 func TestNoOneTakesIt(t *testing.T) {
 	c, srv, dir := fake(t, nil)
 	deliverTo(c, func(context.Context) bool { return false })
@@ -588,7 +622,7 @@ func TestReviewWorktree(t *testing.T) {
 	}
 	var seen map[string]any
 	json.Unmarshal([]byte(fakeFile(dir, "seen.json")), &seen)
-	if seen["cwd"] != wt || fmt.Sprint(seen["args"]) != "[--no-open --base-branch "+main+"]" {
+	if seen["cwd"] != wt || fmt.Sprint(seen["args"]) != "[--no-open --base-branch "+main+" --output "+filepath.Join(os.Getenv("HOME"), ".crit")+"]" {
 		t.Fatalf("crit ran in %v as %v", seen["cwd"], seen["args"])
 	}
 	at := func() string {
@@ -771,5 +805,18 @@ func TestStartLine(t *testing.T) {
 		if !slices.Equal(got, want) {
 			t.Errorf("%q: %q, want %q", line, got, want)
 		}
+	}
+}
+
+// crit keeps its reviews where the user's own config (~/.crit.config.json) says, else in ~/.crit: what yoicks passes as
+// its --output, so a reviewed checkout's .crit.config.json can't choose it.
+func TestCritOutput(t *testing.T) {
+	home := t.TempDir()
+	if got := critOutput(home); got != filepath.Join(home, ".crit") {
+		t.Errorf("no config: %q", got)
+	}
+	os.WriteFile(filepath.Join(home, ".crit.config.json"), []byte(`{"port": 7, "output": "/the/user's"}`), 0o600)
+	if got := critOutput(home); got != "/the/user's" {
+		t.Errorf("the user's own: %q", got)
 	}
 }
