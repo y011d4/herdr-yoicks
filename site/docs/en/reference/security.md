@@ -55,7 +55,8 @@
   hold secrets, so it is kept in its own [`env.json`](./config#env-json), in its directory, never in `config.json` or
   its `desk.json`, which can then be shared as they are; its directory is 0700, these files and their backups 0600 (a
   looser one is tightened at the bridge's start and each minute). The data directory, its `desks/` and `removed/`, and each
-  orchestrator's directory are 0700 too (a looser one tightened at the bridge's start), and the files yoicks writes in
+  orchestrator's directory are 0700 too (a looser one tightened at the bridge's start and each minute; an
+  orchestrator's at each start of its Desk), and the files yoicks writes in
   an orchestrator's directory 0600, through a new file renamed into place, never through a symbolic link. What the app can write: an orchestrator's `local.md`,
   through a route that names the orchestrator, never a path; a Desk's `desk.json` (label, repositories, schedules) and
   in its `env.json` its env
