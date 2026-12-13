@@ -398,6 +398,11 @@ describe('App', () => {
     await esc(own);
     own.remove();
     assert.equal(location.hash, '#/pane/p1', "an Escape that is another element's own (data-own-escape) doesn't close it");
+    const menu = document.body.appendChild(document.createElement('div')); // a message's menu in its chat (chat/Message.tsx)
+    menu.setAttribute('role', 'menu');
+    await esc();
+    menu.remove();
+    assert.equal(location.hash, '#/pane/p1', "a message's menu open: that Escape is the menu's");
     await esc();
     closedTo(BASE);
   });
