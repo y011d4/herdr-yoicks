@@ -2,7 +2,7 @@ import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
 import { renderMarkdown } from './markdown.ts';
 import { splitPosts, splitSuggestions, splitThread } from './posts.ts';
-import { rules } from '../../test/chat.ts';
+import { quick, rules } from '../../test/chat.ts';
 
 describe('splitPosts', () => {
   it('cuts at a --- after a closed code block', () => assert.deepEqual(splitPosts('a\n```\n\n---\n\n```\n\n---\n\nb'), ['a\n```\n\n---\n\n```', 'b']));
@@ -31,6 +31,13 @@ describe('splitSuggestions', () => {
 
   it.each(['no block', '<!-- a comment -->', '```\n<!-- suggest\na\n```', '<!-- suggest\na'])('leaves %j as it is', (t) => {
     assert.deepEqual(splitSuggestions(t), { text: t, suggestions: [] });
+  });
+
+  it.each([['spaces', `${' '.repeat(32768)}x`], ['blocks never ended', '<!-- suggest\n'.repeat(20000)]])('reads a long run of %s at once', (_, text) => {
+    quick(() => assert.equal(splitSuggestions(text).suggestions.length, 0));
+  });
+  it('takes the last block that ends off, one never ended after it left as it is', () => {
+    assert.deepEqual(splitSuggestions('ok\n<!-- suggest\na\n-->  \t \n<!-- suggest\nb'), { text: 'ok\n\n<!-- suggest\nb', suggestions: ['a'] });
   });
 });
 

@@ -31,8 +31,9 @@ export function splitPosts(text: string): string[] {
 // Desk offers them over its composer. At most 3, each one line of at most SUGGESTION_MAX characters. Forgiving where a
 // reply has more than one (a block under each of its posts): each ends at its own first `-->`, every one is hidden, and
 // the last one's are offered, as rules.md has the block come last (a union cut at 3 could halve the pick it ends on).
-// One inside a code block is the code's (fenceRuns).
-const SUGGEST_RE = /[ \t]*<!--[ \t]*suggest[ \t]*\n([\s\S]*?)-->[ \t]*/g;
+// One inside a code block is the code's (fenceRuns). The spaces before it are taken from their first ((?<![ \t])):
+// tried from each of a long run, each read to its end, it took seconds.
+const SUGGEST_RE = /(?<![ \t])[ \t]*<!--[ \t]*suggest[ \t]*\n([\s\S]*?)-->[ \t]*/g;
 const NOT_A_SUGGESTION = /^(?:<!--|[-*_=<>!\s]*$)/; // a blank line, a rule (`---`), an arrow, a comment's opening
 const SUGGESTION_MAX = 60;
 
@@ -42,8 +43,11 @@ export function splitSuggestions(text: string): { text: string; suggestions: str
   const rest = fenceRuns(text).map(({ open, lines }) => {
     const run = lines.join('\n');
     if (open) return run;
-    last = [...run.matchAll(SUGGEST_RE)].at(-1) ?? last;
-    return run.replace(SUGGEST_RE, '');
+    // up to its last `-->` (and the spaces after it): no block ends past it, so none is looked for there (each opening
+    // past it, read to the end, took seconds over a long run of them)
+    const head = /^[\s\S]*-->[ \t]*/.exec(run)?.[0] ?? '';
+    last = [...head.matchAll(SUGGEST_RE)].at(-1) ?? last;
+    return head.replace(SUGGEST_RE, '') + run.slice(head.length);
   }).join('\n');
   if (!last) return { text, suggestions: [] };
   const lines = last[1].split('\n').map((l) => l.replace(/^\s*[-*]\s+/, '').trim()).filter((l) => !NOT_A_SUGGESTION.test(l) && [...l].length <= SUGGESTION_MAX);

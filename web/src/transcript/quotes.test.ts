@@ -1,7 +1,7 @@
 import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
 import { agentQuote, originalLine, parseQuote, parseRepo, parseTopic, quotedWorker, quoteLine, repoLine, todoQuote, topicLine } from './quotes.ts';
-import { rules } from '../../test/chat.ts';
+import { quick, rules } from '../../test/chat.ts';
 
 describe('quotes (a Reply on a message, Ask on a to-do item)', () => {
   const long = quoteLine('me', 'あ'.repeat(150));
@@ -68,6 +68,15 @@ describe('quotes (a Reply on a message, Ask on a to-do item)', () => {
   // a plain quote, one not on its own line, one not at the start, an empty one, one with no space
   it.each(['> just a quote\n\nhi', '> Replying to your message: x\nhi', 'hi\n\n> Replying to your message: x', '> Replying to your message: ', '> To-do:x'])(
     'reads no quote from %j', (t) => assert.equal(parseQuote(t), null));
+
+  it.each([
+    ['To-do', ' (id ', 'a (id x (id y)', 'a'], ['To-do', ' (id ', 'a (id x) (id y)', 'a (id x)'], ['To-do', ' (id ', 'a (id x', 'a (id x'],
+    ['Agent', ' (pane ', 'w-a (pane x (pane y)', 'w-a'], ['Agent', ' (pane ', 'w-a) (pane x', 'w-a) (pane x'],
+  ])("reads the %s quote's excerpt without its last%sgroup: %j as %j", (head, _, line, excerpt) => assert.equal(parseQuote(`> ${head}: ${line}`)?.excerpt, excerpt));
+
+  it.each([['To-do', ' (id '], ['Agent', ' (pane ']])("reads the %s quote's long line of%sat once", (head, open) => {
+    quick(() => parseQuote(`> ${head}: ${open.repeat(131072 / open.length)}`));
+  });
 });
 
 describe('repoLine / parseRepo', () => {

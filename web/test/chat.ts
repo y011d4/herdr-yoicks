@@ -1,4 +1,5 @@
 // What the chat's tests build: transcript items, as the bridge sends them.
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { TimelineItem } from '../src/transcript.ts';
 
@@ -15,5 +16,12 @@ export const asking = (question: string, ts: number | null = null): TimelineItem
 export const texts = (items: TimelineItem[]): string[] => items.map((i) => (i as { text: string }).text);
 export const PNG = 'data:image/png;base64,AA==';
 export const STOP = '[Request interrupted by user]';
+/** Runs `f`, failing past 100 ms: a reader of a message's text on a long one that once took it seconds. */
+export const quick = (f: () => unknown): void => {
+  const t = performance.now();
+  f();
+  const ms = performance.now() - t;
+  assert.ok(ms < 100, `took ${Math.round(ms)} ms`);
+};
 /** The bundled orchestrator/rules.md (read on call: under happy-dom the module's URL is Vite's /@fs/<path>). */
 export const rules = (): string => readFileSync(new URL('../../orchestrator/rules.md', import.meta.url), 'utf8');

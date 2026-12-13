@@ -24,14 +24,18 @@ function safeUrl(url: string): string | null {
 const BARE_URL_RE = /https?:\/\/(?:&amp;|[\x21-\x25\x27-\x5b\x5d-\x7e])+/gi;
 
 // GFM's autolink tail: trailing punctuation, a trailing `&`, and a `)`/`]` the URL
-// doesn't open itself aren't part of it ("(see https://a.b/c).", "**https://a.b**").
+// doesn't open itself aren't part of it ("(see https://a.b/c).", "**https://a.b**"). Cut one by one from its end,
+// the brackets counted once: a regex and a count per cut went over a long tail again for each.
 function trimUrlTail(url: string): string {
+  const n = (c: string): number => url.split(c).length - 1;
+  const unopened: Record<string, number> = { ')': n(')') - n('('), ']': n(']') - n('[') };
+  let end = url.length;
   for (;;) {
-    const t = url.replace(/(?:[.,:;!?*_~']|&amp;)+$/, '');
-    const close = t.slice(-1);
-    const open = close === ')' ? '(' : close === ']' ? '[' : '';
-    if (!open || t.split(close).length <= t.split(open).length) return t;
-    url = t.slice(0, -1);
+    const c = url[end - 1];
+    if (url.endsWith('&amp;', end)) end -= 5;
+    else if (".,:;!?*_~'".includes(c)) end--;
+    else if (unopened[c] > 0) { unopened[c]--; end--; }
+    else return url.slice(0, end);
   }
 }
 
@@ -57,8 +61,11 @@ function renderInline(raw: string): string {
     put(`<a class="chat-link" href="${href}" target="_blank" rel="noopener noreferrer">${html}</a>`);
   const s = escapeHtml(raw.replace(/\u0000/g, ''))
     .replace(/(?<!`)(`+)(?!`)([^\n]+?)(?<!`)\1(?!`)/g, (_m, _run, c) => put(`<code>${c}</code>`)) // closed by a run as long (CommonMark)
-    .replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (m, text, url) => {
-      const href = safeUrl(url);
+    // [text](url). Where it doesn't read, as much is taken as no other `[` there could start one (up to the `]` its text
+    // ends at, or after an unclosed `(url` its last `]`) and given back as it was, so none of it is read again: the
+    // `[`s of a long run, each read to its end, took seconds
+    .replace(/\[([^\]\n]+)(?:\]\(([^)\s]+)\)|\]\((?:[^)\s]*\])?)?/g, (m, text, url) => {
+      const href = url && safeUrl(url);
       return href ? link(href, emphasis(text)) : m;
     })
     .replace(BARE_URL_RE, (m) => {
@@ -80,7 +87,8 @@ export function inlineMarkdown(s: string): string {
   return renderInline(s).replace(/\n/g, '<br>');
 }
 
-export const LIST_RE = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+// its marker's white space taken whole ((?!\s)): no other share of it with what follows is tried, over a long line
+export const LIST_RE = /^(\s*)([-*+]|\d+[.)])\s+(?!\s)(.*)$/;
 export const HR_RE = /^ {0,3}([-*_])[ \t]*(\1[ \t]*){2,}$/;
 
 interface ListItem { indent: number; ordered: boolean; content: string; }
@@ -117,7 +125,8 @@ function splitRow(line: string): string[] {
 // separator doesn't line up, so the caller falls back to paragraph rendering.
 function renderTable(lines: string[], start: number): { html: string; next: number } | null {
   const sep = lines[start + 1];
-  if (!/^ {0,3}\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)+\|?[ \t]*$/.test(sep)) return null;
+  // the spaces at its end are its last cell's: never shared with a pattern after it, over a long line
+  if (!/^ {0,3}\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)+(?:\|[ \t]*)?$/.test(sep)) return null;
   const header = splitRow(lines[start]);
   const align = splitRow(sep).map((c) => {
     const l = c.startsWith(':'), r = c.endsWith(':');
@@ -136,9 +145,12 @@ function renderTable(lines: string[], start: number): { html: string; next: numb
   return { html: `<div class="chat-table-wrap"><table class="chat-table"><thead><tr>${th}</tr></thead><tbody>${body}</tbody></table></div>`, next: i };
 }
 
+// A quote in this many is text, its `>`s shown: each is a call deeper, and a long run of `>` took all of the stack.
+const QUOTE_DEPTH = 10;
+
 // Parse a fence-free text region into block-level HTML: headings, lists,
-// blockquotes (recursive), tables, horizontal rules, and paragraphs.
-function renderBlocks(text: string): string {
+// blockquotes (recursive, in `depth` of them), tables, horizontal rules, and paragraphs.
+function renderBlocks(text: string, depth: number): string {
   const lines = text.split('\n');
   let html = '';
   let i = 0;
@@ -146,23 +158,31 @@ function renderBlocks(text: string): string {
     const line = lines[i];
     if (/^\s*$/.test(line)) { i++; continue; }
 
-    const h = /^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
+    // a heading's text: without the white space around it and a closing run of `#`s, and none with a line break (\r,
+    // U+2028) in it. Cut by hand: a regex of its end tried each share of a long run of spaces, for seconds
+    const h = /^ {0,3}(#{1,6})\s/.exec(line);
     if (h) {
-      const lvl = h[1].length;
-      html += `<h${lvl} class="chat-h chat-h${lvl}">${renderInline(h[2])}</h${lvl}>`;
-      i++;
-      continue;
+      const t = line.slice(h[0].length).trim();
+      let end = t.length;
+      while (t[end - 1] === '#') end--;
+      const title = t.slice(0, end).trimEnd();
+      if (!/[\r\u2028\u2029]/.test(title)) {
+        const lvl = h[1].length;
+        html += `<h${lvl} class="chat-h chat-h${lvl}">${renderInline(title)}</h${lvl}>`;
+        i++;
+        continue;
+      }
     }
 
     if (HR_RE.test(line)) { html += '<hr class="chat-hr">'; i++; continue; }
 
-    if (/^ {0,3}>/.test(line)) {
+    if (depth < QUOTE_DEPTH && /^ {0,3}>/.test(line)) {
       const quote: string[] = [];
       while (i < lines.length && /^ {0,3}>/.test(lines[i])) {
         quote.push(lines[i].replace(/^ {0,3}>[ \t]?/, ''));
         i++;
       }
-      html += `<blockquote class="chat-quote">${renderMarkdown(quote.join('\n'))}</blockquote>`;
+      html += `<blockquote class="chat-quote">${renderMarkdown(quote.join('\n'), depth + 1)}</blockquote>`;
       continue;
     }
 
@@ -211,8 +231,9 @@ function renderBlocks(text: string): string {
 
 // A fenced code block's opening line, as CommonMark's: three or more backticks or tildes (indented any amount, or after
 // a list item's marker: in a list item), a backtick one's info string without a backtick. [1] what comes before it (its
-// indent: the list item's), [2] the fence, [3] the info string
-const FENCE = /^([ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?)(`{3,}(?!.*`)|~{3,})(.*)$/s;
+// indent: the list item's), [2] the fence, whole ((?!`): its info string read once, not again for each shorter share
+// of a long run), [3] the info string
+const FENCE = /^([ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?)(`{3,}(?!`)(?!.*`)|~{3,})(.*)$/s;
 // only a line of the fence's own character, at least as many and nothing else, closes it, indented at most 3 more
 const closes = (open: RegExpExecArray, line: string): boolean => {
   const t = line.trim();
@@ -237,14 +258,14 @@ export function fenceRuns(text: string): { open: RegExpExecArray | null; lines: 
 
 // Full-ish markdown for chat prose: fenced code blocks are kept verbatim in
 // <pre>, in a box of their own (the chat puts their Copy in it, shown on its hover: group/code); every other region is block-parsed. Dependency-free and XSS-safe (all
-// text is escaped before formatting; only http(s) links become anchors).
-export function renderMarkdown(src: string): string {
+// text is escaped before formatting; only http(s) links become anchors). `depth`: the quotes it is in.
+export function renderMarkdown(src: string, depth = 0): string {
   let html = '';
   let text = ''; // what comes before the next code block
   for (const { open, lines } of fenceRuns(src)) {
     if (!open) { text += lines.join('\n'); continue; }
     // a list item's marker before it is its bullet, in that list (as before)
-    html += renderBlocks(text + (open[1].trim() ? `\n${open[1]}` : ''));
+    html += renderBlocks(text + (open[1].trim() ? `\n${open[1]}` : ''), depth);
     text = '';
     // without its fences' lines (one never closed has no closing one)
     let body = lines.slice(1, lines.length > 1 && closes(open, lines.at(-1)!) ? -1 : undefined).join('\n');
@@ -255,7 +276,7 @@ export function renderMarkdown(src: string): string {
     const lang = /^[\w+.-]+$/.test(first) ? ` data-lang="${escapeHtml(first)}"` : '';
     html += `<div class="chat-code-box group/code"><pre class="chat-code"${lang}><code>${escapeHtml(body)}</code></pre></div>`;
   }
-  return html + renderBlocks(text);
+  return html + renderBlocks(text, depth);
 }
 
 /** `s` on one line: each run of white space, line breaks included, a space */

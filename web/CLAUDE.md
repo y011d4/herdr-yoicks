@@ -136,7 +136,10 @@ embeds. This file has the shell (`app/`) and what the features share; `chat`, `d
 ## Touch/DOM rules in the web UI (regression-prone)
 
 Per component and engine (the feature dirs' CLAUDE.md have theirs). innerHTML (and `dangerouslySetInnerHTML`) takes only escaped HTML:
-`ansiToHtml`'s and `renderMarkdown`'s / `inlineMarkdown`'s output.
+`ansiToHtml`'s and `renderMarkdown`'s / `inlineMarkdown`'s output. The transcript readers (`transcript/`) take any
+text, long or odd: each in time linear in it (no regex that tries each share of a long run, nor reads from each of
+its starts to the end: test/chat.ts's `quick` on such a text), a quote nested at most `QUOTE_DEPTH` (the rest its text),
+and a chat item that throws all the same is its text alone (`ChatItem.tsx`'s `Fallback`), the chat drawn on.
 
 - **`app/App.tsx`: `#topbar`, `#reconnect-banner` and `#screen` stay the same elements** for the
   app's life (e2e observes `#screen`); a route render swaps what is inside them only.
