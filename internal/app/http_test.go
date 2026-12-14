@@ -264,8 +264,8 @@ func TestBgWaitDuringGo(t *testing.T) {
 	g.Wait()
 }
 
-// Every route of the table needs the token (a path filled in for its pattern), and one that isn't there, and /ws;
-// /healthz and the web UI don't.
+// Every route of the table needs the token (a path filled in for its pattern), and one that isn't there, and /ws, never in
+// the query string; /healthz and the web UI don't.
 func TestEveryAPIRouteAndTheWSNeedTheToken(t *testing.T) {
 	b := startBridge(t, desk.Config{}, nil, nil)
 	n := len(b.fake.Requests())
@@ -301,14 +301,12 @@ func TestEveryAPIRouteAndTheWSNeedTheToken(t *testing.T) {
 	if status, _, _ := b.do(t, "GET", "/api/state", b.token, nil); status != 200 {
 		t.Errorf("/api/state with the token: %d", status)
 	}
-	if status, _, _ := b.do(t, "GET", "/api/state?token="+b.token, "", nil); status != 200 {
-		t.Errorf("/api/state with ?token=: %d", status)
+	// the token in the query string is no token: it is where access logs keep it
+	if status, _, _ := b.do(t, "GET", "/api/state?token="+b.token, "", nil); status != 401 {
+		t.Errorf("/api/state with ?token=: %d, want 401", status)
 	}
-	// a page of an older version still dials /ws?token=
-	if c, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(b.http.URL, "http")+"/ws?token="+b.token, nil); err != nil {
-		t.Errorf("/ws?token=: %v", err)
-	} else {
-		c.CloseNow()
+	if _, res, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(b.http.URL, "http")+"/ws?token="+b.token, nil); err == nil || res == nil || res.StatusCode != 401 {
+		t.Errorf("/ws?token=: %v %v, want a 401", res, err)
 	}
 }
 

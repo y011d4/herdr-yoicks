@@ -3,7 +3,7 @@
 以下のどのルートも WebSocket も、ブリッジのトークン (接続 URL に入っているもの。[セキュリティモデル](./security))
 が要ります。`Authorization: Bearer <token>` で渡します。ブラウザはこのヘッダーを WebSocket に付けられないため、
 WebSocket ではサブプロトコル `yoicks.token.<token>` として、`yoicks` と並べて渡します (ブリッジは `yoicks` で答えます)。
-`?token=<token>` も旧バージョンのページのために読みますが、トークンがアクセスログに残る場所に入ります。無いと 401
+URL の `?token=<token>` は読みません。URL はアクセスログに残るためです。トークンが無いと 401
 です。開いているのは `GET /healthz` だけです。本文は JSON です。エラーは HTTP のステータスと
 `{"error": {"code", "message"}}` で答え、コード (`conflict`、`invalid_params` など) は各ルートに書いてあります。
 JSON の例は、ブリッジのテストがコードから書き出したものが、リポジトリの `testdata/contract/` にあります。
