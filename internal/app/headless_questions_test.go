@@ -288,7 +288,7 @@ func TestHeadlessInterruptEndsAQuestionNotReachingTheDesk(t *testing.T) {
 	b.send(t, "asknoroute")
 	waitUntil(t, 5*time.Second, "the question in the stream", onItsWay)
 	b.ok(t, "interrupt", "")
-	b.send(t, "hello") // not held by it (409 question_pending)
+	b.send(t, "hello")            // not held by it (409 question_pending)
 	b.clock.Advance(askReachWait) // its check
 	if v := b.view(t); hasWarning(v, "question_route") {
 		t.Errorf("warned of a question interrupted before its check: %+v", v.Headless.Warnings)
