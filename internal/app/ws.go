@@ -30,7 +30,6 @@ import (
 	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/notify"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
-	"github.com/y011d4/herdr-yoicks/internal/worker"
 )
 
 const (
@@ -130,23 +129,6 @@ func (s *server) broadcastState() {
 		}
 	}
 	s.models.Refresh(modelPanes)
-	var gone []string
-	s.agentPanes, gone = worker.AgentsGone(s.agentPanes, st)
-	for _, id := range gone { // a worker's agent exited: close its idle shell
-		s.bg.Go(func() {
-			s.closeMu.Lock() // one at a time (worker.CloseFinished)
-			defer s.closeMu.Unlock()
-			left := func(id string) bool {
-				_, ok := s.leftOpen.Load(id)
-				return ok
-			}
-			if closed, err := worker.CloseFinished(s.rpc, st, id, worker.IsWorker, left, func() { <-s.clock.After(worker.WaitAfterExit) }); closed {
-				logf("[yoicks] closed pane %s: its worker's agent exited", id)
-			} else if err != nil {
-				logf("[yoicks] pane %s: its worker's agent exited, but it could not be closed: %s", id, err)
-			}
-		})
-	}
 	s.noteEnded(st, accounts)
 	for _, h := range s.headless { // a worker gone ends its watch; a Desk past its threshold may compact itself
 		h.dropGone(st)

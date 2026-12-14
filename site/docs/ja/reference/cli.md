@@ -56,7 +56,7 @@ orchestrator は同じものをツールとして持っています。
   起動したエージェントのアカウントは確認され、合わなければまた止めます。
   そのとき、新しい worktree は残します。エージェントがすでに書き込んだかもしれないからです。
   `codex` のプロファイルのワーカーには、アカウントの Codex ホームも必要です (呼び出し側の `CODEX_HOME`、無ければディレクトリの `.envrc`)。[Codex のワーカー](../guide/orchestrators#codex) を参照してください。
-  エージェントが終了すると (`/exit` でも、自分から終わっても)、ブリッジはそのエージェントのために開いたタブを閉じます (そのタブのシェルには `YOICKS_WORKER=1` の印があります)。
+  エージェントが終了し (`/exit` でも、自分から終わっても)、シェルで何も動いていない状態が 10 分続くと、ブリッジはそのエージェントのために開いたタブを閉じます (そのタブのシェルには `YOICKS_WORKER=1` の印があります。[終わったペインを閉じる](../guide/app#auto-close))。
   そのため、終わったワーカーが idle のシェルを残すことはありません。worktree のタブは `worktree remove` で一緒に閉じます。
   新しいタブ (と worktree) のシェルには `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false` と `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1` も渡します ([理由](../guide/orchestrators#prompt-suggestions))。
 - `worktree remove <checkout path>` — 終わったワーカーのリンクされた worktree とそのブランチを消します。

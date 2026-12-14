@@ -66,10 +66,12 @@ terminal scrollback, giving you the smooth local scrolling path everywhere.
 
 ## Closing finished panes {#auto-close}
 
-Built in, with no key to turn it off. Once a worker's agent exits and its shell is back in the
-foreground, the bridge closes the tab `yoicks agent start` (or the `agent_start` tool) opened for it
-(that tab's shell carries `YOICKS_WORKER=1`). It never closes a pane you opened, nor the last pane of a linked worktree's workspace (a worker
-started in a new worktree, say): `yoicks worktree remove` closes that with the worktree.
+Built in, with no key to turn it off. Once a worker's agent has exited and its shell has been back in
+the foreground, with nothing running in it, for 10 minutes, the bridge closes the tab `yoicks agent start` (or the
+`agent_start` tool) opened for it (that tab's shell carries `YOICKS_WORKER=1`). It looks once a minute, so an agent
+that exited while the bridge was restarting is caught too. It never closes a pane you opened, nor the last pane of a
+linked worktree's workspace (a worker started in a new worktree, say): `yoicks worktree remove` closes that with the
+worktree. Once that worktree's directory is gone (removed some other way), the pane is closed too.
 
 A worker whose agent exits as the `agent_start` tool sends its first task (a startup prompt of the
 agent took the task's Enter, say) isn't closed either. That start fails: the tool's answer says so
