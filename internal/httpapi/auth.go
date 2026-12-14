@@ -70,7 +70,7 @@ const (
 )
 
 // ExtractToken is the token of `Authorization: Bearer …`, else of a WSTokenProtocol
-// subprotocol, else the token query parameter (a page of an older version), else nil.
+// subprotocol, else nil. Never a query parameter: a URL is what access logs keep.
 func ExtractToken(r *http.Request) *string {
 	// the header value read as latin1, so the trim below also drops a 0xA0 (no-break space)
 	h := r.Header.Get("Authorization")
@@ -87,9 +87,6 @@ func ExtractToken(r *http.Request) *string {
 				return &tok
 			}
 		}
-	}
-	if tok := QueryParam(r.URL.RawQuery, "token"); tok != "" {
-		return &tok
 	}
 	return nil
 }

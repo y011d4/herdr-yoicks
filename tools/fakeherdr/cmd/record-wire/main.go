@@ -809,7 +809,7 @@ func recordAll(r *recorder, pick func(op string) bool) error {
 func (r *recorder) ws(rec *record, start, stop string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	c, _, err := websocket.Dial(ctx, "ws://127.0.0.1:"+r.port+"/ws?token="+r.token, nil)
+	c, _, err := websocket.Dial(ctx, "ws://127.0.0.1:"+r.port+"/ws", &websocket.DialOptions{Subprotocols: []string{"yoicks", "yoicks.token." + r.token}})
 	if err != nil {
 		return err
 	}

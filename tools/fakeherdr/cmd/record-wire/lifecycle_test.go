@@ -120,7 +120,7 @@ func TestGoLifecycleCommands(t *testing.T) {
 	if err != nil || len(token) < 32 {
 		t.Fatalf("token: %v", err)
 	}
-	// the token in query strings, as the phone's first load and its /ws carry it, right or wrong
+	// the token in query strings, as an old connect link or an older page carries it, right or wrong: refused, never logged
 	for _, p := range []string{"/?token=", "/ws?token=", "/api/state?token=", "/api/nope?token=", "/api/state?x=y&token=x"} {
 		if res, err := http.Get("http://127.0.0.1:" + port + p + token); err == nil {
 			res.Body.Close()

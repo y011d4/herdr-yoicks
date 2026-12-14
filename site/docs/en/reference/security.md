@@ -38,8 +38,9 @@
   the URL (most do) doesn't keep it: the connect link has it after `#`, which the browser never sends (the app takes
   it out of the address as it opens; the browser's history may still list the link), and the app sends it in a header
   (`Authorization`; the WebSocket's `Sec-WebSocket-Protocol`). A proxy that logs request headers (Caddy's access log
-  hides `Authorization` and cookies, not that one) does keep the WebSocket's. The bridge still reads `?token=` from a
-  page of an older version, and an old link with it still works, but that one does reach the proxy's log.
+  hides `Authorization` and cookies, not that one) does keep the WebSocket's. The bridge reads no token from a query
+  string: a request with only `?token=` gets a 401. An old link with `?token=` still signs the app in (the app reads
+  it as it reads `#token=`), but that request does reach the proxy's log: open a fresh link instead.
 - No telemetry, no external requests of Yoicks's own (unless you opt into `notify_url`). The Desks' `claude -p`,
   which the bridge runs, talks to Anthropic as any Claude Code does. A Desk's [schedules](../guide/schedules) run the commands you
   give them, in the bridge, as you: what those reach is up to them. A [crit review](../guide/app#crit) of a PR asks your

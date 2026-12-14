@@ -57,17 +57,14 @@ func TestVerifyToken(t *testing.T) {
 }
 
 // The token of Authorization: Bearer (as Node's latin1 header value, trimmed), else of a WebSocket's yoicks.token.
-// protocol, else the first token query pair as URLSearchParams reads it (a page of an older version).
+// protocol; never a token query pair (a URL is what access logs keep).
 func TestExtractToken(t *testing.T) {
 	for _, c := range []struct{ header, url, proto, want string }{
 		{"Bearer mytoken123", "/api/state", "", "mytoken123"},
-		{"", "/ws?token=mytoken123", "", "mytoken123"},
+		{"", "/ws?token=mytoken123", "", ""},
+		{"", "/api/state?token=mytoken123", "", ""},
 		{"Bearer headertoken", "/api/state?token=querytoken", "", "headertoken"},
 		{"", "/api/state", "", ""},
-		{"", "/ws?token=%zz&token=abc", "", "%zz"},
-		{"", "/ws?token=a+b%41%2", "", "a bA%2"},
-		{"", "/ws?token=abc#frag", "", "abc"},
-		{"", "/ws?token=", "", ""},
 		{"Bearer abc\xa0", "/", "", "abc"},
 		{"", "/ws", "yoicks, yoicks.token.prototoken", "prototoken"},
 		{"", "/ws", "yoicks.token.first,yoicks", "first"},
@@ -86,6 +83,15 @@ func TestExtractToken(t *testing.T) {
 		got := ExtractToken(req)
 		if c.want == "" && got != nil || c.want != "" && (got == nil || *got != c.want) {
 			t.Errorf("%q %q: got %v, want %q", c.header, c.url, got, c.want)
+		}
+	}
+}
+
+// QueryParam reads a query as URLSearchParams does: the first pair of the name, a bad escape kept, + a space, no fragment.
+func TestQueryParam(t *testing.T) {
+	for q, want := range map[string]string{"lines=%zz&lines=abc": "%zz", "lines=a+b%41%2": "a bA%2", "lines=abc#frag": "abc", "lines=": "", "x=1": ""} {
+		if got := QueryParam(q, "lines"); got != want {
+			t.Errorf("%q: %q, want %q", q, got, want)
 		}
 	}
 }
