@@ -115,7 +115,8 @@ The detail of a domain's routes is in its package's CLAUDE.md: the question rout
   adds to it, `extraEnv`), and its argv
   never has `--bare` or `--dangerously-skip-permissions`. An entry env with `ANTHROPIC_*`,
   `CLAUDE_CODE_USE_*` or `AWS_BEARER_TOKEN_BEDROCK` is refused, and so is one with `HOME` or
-  `XDG_CONFIG_HOME` (the checks, the account and the chat read the bridge's home); before each start `claude auth status
+  `XDG_CONFIG_HOME` (the checks, the account and the chat read the bridge's home) or a relative `CLAUDE_CONFIG_DIR` (the
+  child would take it from its dir, the bridge from its own); before each start `claude auth status
   --json` must say `authMethod: claude.ai` with a subscription (only those two fields are read or
   logged: the output has the account's email), and no settings file it reads (the account's, the
   dir's `settings.json`/`settings.local.json`, the managed one) may set such an env or `apiKeyHelper`

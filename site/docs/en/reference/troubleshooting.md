@@ -46,7 +46,8 @@ The app says why. The usual ones:
   (`/exit` in its pane).
 
 A Desk's env can't set what would bill an API key or move its home (`ANTHROPIC_*`, `CLAUDE_CODE_USE_*`,
-`AWS_BEARER_TOKEN_BEDROCK`, `HOME`, `XDG_CONFIG_HOME`): see [Security model](./security).
+`AWS_BEARER_TOKEN_BEDROCK`, `HOME`, `XDG_CONFIG_HOME`), nor a relative `CLAUDE_CONFIG_DIR`
+(`its CLAUDE_CONFIG_DIR is a relative path`: write it from `/` or `~/`): see [Security model](./security).
 
 ### A Desk stopped by itself, with a warning {#crashed}
 

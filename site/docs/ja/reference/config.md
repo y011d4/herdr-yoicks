@@ -147,7 +147,7 @@ Desk の並び順 (名前の並び) です。ここに無い Desk は、その�
 そこにある、`desk.json` があるディレクトリ 1 つが Desk 1 つで、名前はディレクトリの名前です (無ければ `default` が 1 つ)。
 `desk.json` は `{ "label", "repos", "schedules", "auto_compact" }` で、`label` はスマホでの
 表示名です。起動するときの環境変数は、その隣の [`env.json`](#env-json) にあります。ふつうは `CLAUDE_CONFIG_DIR` で Claude アカウントを選びます
-(`"~/.config/claude/work"`。先頭の `~` は展開します)。これで、たとえば仕事用と個人用の orchestrator を
+(`"~/.config/claude/work"`。先頭の `~` は展開します。相対パスは断ります)。これで、たとえば仕事用と個人用の orchestrator を
 分けておけます。どれもブリッジ自身の `claude -p` として動きます ([Desk](../guide/desk))。
 `schedules` は、決めた時刻に、あるいはコマンドが新しいものを見つけたときに、その Desk を起こします ([スケジュール](../guide/schedules))。
 毎分読み直すので、再起動は要りません。

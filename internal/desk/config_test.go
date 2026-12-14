@@ -95,6 +95,8 @@ func TestRefused(t *testing.T) {
 		{OrchestratorDef{Env: map[string]string{"CLAUDE_CODE_USE_BEDROCK": "1", "ANTHROPIC_API_KEY": "sk", "HOME": "/h"}}, "billing", "its env sets ANTHROPIC_API_KEY, CLAUDE_CODE_USE_BEDROCK: "},
 		{OrchestratorDef{Env: map[string]string{"XDG_CONFIG_HOME": "/x", "HOME": "/h"}}, "env", "its env sets HOME, XDG_CONFIG_HOME: a headless orchestrator runs in the bridge's home"},
 		{OrchestratorDef{Problem: "its env.json can't be read", Env: map[string]string{"ANTHROPIC_API_KEY": "sk"}}, "env", "its env.json can't be read"},
+		// Claude Code would take it from the Desk's dir, the bridge (its account, transcript, checks) from its own cwd
+		{OrchestratorDef{Env: map[string]string{"CLAUDE_CONFIG_DIR": "claude/work"}}, "env", "its CLAUDE_CONFIG_DIR is a relative path: "},
 	} {
 		if kind, msg := c.def.Refused(); kind != c.kind || !strings.Contains(msg, c.contains) || (c.contains == "") != (msg == "") {
 			t.Errorf("%v: %s %q", c.def, kind, msg)

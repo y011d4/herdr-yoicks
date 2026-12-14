@@ -45,7 +45,8 @@ Settings → **General** → **Enable notifications** をオンにし、ブラ�
   終わらせてください (そのペインで `/exit`)。
 
 Desk の環境変数には、API キーの課金になるものや、desk を動かすもの (`ANTHROPIC_*`、`CLAUDE_CODE_USE_*`、
-`AWS_BEARER_TOKEN_BEDROCK`、`HOME`、`XDG_CONFIG_HOME`) を設定できません。[セキュリティモデル](./security) を参照してください。
+`AWS_BEARER_TOKEN_BEDROCK`、`HOME`、`XDG_CONFIG_HOME`) を設定できません。`CLAUDE_CONFIG_DIR` は
+`/` か `~/` から書きます (相対パスは `its CLAUDE_CONFIG_DIR is a relative path` で断ります)。[セキュリティモデル](./security) を参照してください。
 
 ### Desk が警告を出して勝手に止まった {#crashed}
 
