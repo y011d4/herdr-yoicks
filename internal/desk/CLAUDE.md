@@ -95,7 +95,7 @@ as they are.
   where the connect link sends the token: only an http(s) address, and its save is told on the PC with the address. A
   Desk's env is in its env.json (0600, in its 0700 dir, never config.json or desk.json), its other variables write-only from the app: `GET /api/config` has their names, a save sets one anew or
   takes one out (typed in a password field), and no answer, log line or notification ever carries a value; what a Start refuses (billing variables,
-  a home of its own) can't be set there, and a Desk's env is still checked at each Start. **The token is the boundary**
+  a home of its own, a relative `CLAUDE_CONFIG_DIR`: the app takes only paths from / or ~/) can't be set there, and a Desk's env is still checked at each Start. **The token is the boundary**
   (the user's decision): whoever has it can already make a Desk or a worker run anything and type into any pane, so
   the app holds back nothing that would only matter once the token is out (a profile's program, `PATH`, a proxy);
   what it keeps is for mistakes (the masked values, the backups, the rev check, the restart that can't lock out).

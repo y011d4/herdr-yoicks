@@ -79,9 +79,10 @@ func BillingVar(k string) bool {
 	return strings.HasPrefix(k, "ANTHROPIC_") || strings.HasPrefix(k, "CLAUDE_CODE_USE_") || k == "AWS_BEARER_TOKEN_BEDROCK"
 }
 
-// Refused is why d's env can't run headless ("" = it can): a billing variable, or a home of its own (the child would
+// Refused is why d's env can't run headless ("" = it can): a billing variable, a home of its own (the child would
 // read that home's settings and keep its transcripts there, while the checks, the account and the chat read the
-// bridge's). kind is its warning's: billing or env.
+// bridge's), or a relative CLAUDE_CONFIG_DIR (the same split: the child takes it from its dir, the bridge from its
+// own; the app writes only paths from / or ~/). kind is its warning's: billing or env.
 func (d OrchestratorDef) Refused() (kind, message string) {
 	if d.Problem != "" { // its Desk's files can't be read: its env (its account) unknown
 		return "env", d.Problem
@@ -101,6 +102,9 @@ func (d OrchestratorDef) Refused() (kind, message string) {
 		return "billing", fmt.Sprintf("its env sets %s: a headless orchestrator never runs with billing or auth variables", strings.Join(billing, ", "))
 	case len(home) > 0:
 		return "env", fmt.Sprintf("its env sets %s: a headless orchestrator runs in the bridge's home (pick its account with CLAUDE_CONFIG_DIR)", strings.Join(home, ", "))
+	case d.Env["CLAUDE_CONFIG_DIR"] != "" && !filepath.IsAbs(d.Env["CLAUDE_CONFIG_DIR"]):
+		// the child would take it from its own dir, the bridge (its account, transcript and checks) from the bridge's
+		return "env", "its CLAUDE_CONFIG_DIR is a relative path: give a directory's path starting with / or ~/"
 	}
 	return "", ""
 }
