@@ -6,16 +6,21 @@ package worker
 // on its own) left its tab behind with an idle shell.
 //
 // StartOwn marks the shell of each tab, workspace or worktree it opens for a worker with
-// Mark in its env (Start: herdr's tab.create/workspace.create/layout.apply). Once a pane that had an agent
-// has none, the bridge closes it when its shell carries the mark and is back in the
-// foreground: the agent's process is gone, not just its hooks' report. Nothing else is
-// marked: panes the user opens and POST /api/agents' agents. The last pane of a linked worktree's
-// workspace stays even when marked (a worker's in its new worktree, say): closing it would close the workspace, and
-// worktree_remove, which closes it with the worktree, needs that open.
+// Mark in its env (Start: herdr's tab.create/workspace.create/layout.apply). Each minute the bridge looks at the
+// panes without an agent and closes one whose shell carries the mark and has been back in the foreground, nothing
+// running in it, at every look for CloseAfter: the agent's process is gone, not just its hooks' report, and one that
+// ended while the bridge was down (a redeploy) goes too. Nothing else is marked: panes the user opens and
+// POST /api/agents' agents. The last pane of a linked worktree's workspace stays even when marked (a worker's in
+// its new worktree, say): closing it would close the workspace, and worktree_remove, which closes it with the
+// worktree, needs that open; once that checkout is gone (removed outside herdr), nothing does, and it goes too.
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
 	"os/exec"
 	"strconv"
 	"time"
@@ -26,69 +31,59 @@ import (
 
 const Mark = "YOICKS_WORKER"
 
-// how many times a finished worker's shell is looked at, WaitAfterExit apart, before
-// it is left as it is: an agent's hooks can report its end before its process is gone
-const (
-	exitChecks    = 10
-	WaitAfterExit = 500 * time.Millisecond
-)
+// CloseAfter is how long a worker's pane is seen finished before it is closed: far past a start's moment between its
+// tab and its agent
+const CloseAfter = 10 * time.Minute
 
-// AgentsGone is the panes of st with an agent (nil when st isn't connected, so a
-// reconnect starts afresh: what changed meanwhile is unknown), and those of had that
-// st still has, without an agent. had nil = nothing seen yet.
-func AgentsGone(had map[string]bool, st *model.State) (now map[string]bool, gone []string) {
-	if st.Connected {
-		now = map[string]bool{}
+// SweepFinished closes the panes of st that have been a finished worker's for CloseAfter: no agent, and a shell that
+// is a worker's (marked) and in the foreground, nothing running in it, at each look since. since is when each was
+// first seen so; this look's are returned with theirs, so one seen otherwise starts again (none while st isn't
+// connected: what went on meanwhile is unknown). A due pane is closed right after its look, unless it is left open
+// (left: agent_start's first task) or its linked worktree workspace's last pane while that checkout is there. One at a
+// time, so two closing in one workspace can't both see the other's pane.
+func SweepFinished(rpc model.Rpc, st *model.State, since map[string]time.Time, now time.Time, marked func(pid int) bool, left func(paneID string) bool) (map[string]time.Time, []string, error) {
+	if !st.Connected {
+		return nil, nil, nil
 	}
-	for id, p := range st.Panes() {
-		if p.Agent != nil {
-			if now != nil {
-				now[id] = true
-			}
-		} else if had[id] && now != nil {
-			gone = append(gone, id)
-		}
-	}
-	return now, gone
-}
-
-// CloseFinished closes paneID (in st, without its agent) when it is a worker's
-// pane (marked: its shell's environment has Mark) whose shell is back in the
-// foreground within exitChecks looks (wait between them), unless it is its linked
-// worktree workspace's last pane, or left open (left: agent_start sends its first task, or
-// its agent ended on that one, and what it said there is why; asked last, right before the
-// close, so a mark made or dropped during the looks counts); true when it closed it. Callers
-// run one at a time, so two closing in one workspace can't both see the other's pane.
-func CloseFinished(rpc model.Rpc, st *model.State, paneID string, marked func(pid int) bool, left func(paneID string) bool, wait func()) (bool, error) {
-	ws := ""
+	seen := map[string]time.Time{}
+	var closed []string
+	var errs []error
 	for _, w := range st.Workspaces {
 		for _, t := range w.Tabs {
 			for _, p := range t.Panes {
-				if p.PaneID == paneID {
-					ws = w.WorkspaceID
+				if p.Agent != nil {
+					continue
+				}
+				fg, shell, err := account.ProcessInfo(rpc, p.PaneID)
+				if err == nil && shell != 0 && fg == shell && marked(shell) {
+					first, ok := since[p.PaneID]
+					if !ok {
+						first = now
+					}
+					seen[p.PaneID] = first
+					if now.Sub(first) < CloseAfter || left(p.PaneID) {
+						continue
+					}
+					var keep bool
+					if keep, err = lastOfWorktree(rpc, w.WorkspaceID); err == nil && !keep {
+						if _, err = rpc("pane.close", map[string]any{"pane_id": p.PaneID}); err == nil {
+							closed = append(closed, p.PaneID)
+							delete(seen, p.PaneID)
+						}
+					}
+				}
+				if err != nil && model.HerdrCode(err) != "pane_not_found" {
+					errs = append(errs, fmt.Errorf("pane %s: %w", p.PaneID, err))
 				}
 			}
 		}
 	}
-	if ws == "" {
-		return false, nil
-	}
-	var fg, shell int
-	var err error
-	for i := 0; ; i++ {
-		if fg, shell, err = account.ProcessInfo(rpc, paneID); err == nil && shell != 0 {
-			if !marked(shell) {
-				return false, nil
-			}
-			if fg == shell {
-				break
-			}
-		}
-		if model.HerdrCode(err) == "pane_not_found" || i == exitChecks-1 {
-			return false, err
-		}
-		wait()
-	}
+	return seen, closed, errors.Join(errs...)
+}
+
+// lastOfWorktree is whether workspace ws has one pane left and is a linked worktree's whose checkout is there
+// (herdr's path for it, when it gives none, is taken as there)
+func lastOfWorktree(rpc model.Rpc, ws string) (bool, error) {
 	raw, err := rpc("workspace.get", map[string]any{"workspace_id": ws})
 	if err != nil {
 		return false, err
@@ -97,18 +92,18 @@ func CloseFinished(rpc model.Rpc, st *model.State, paneID string, marked func(pi
 		Workspace struct {
 			PaneCount int `json:"pane_count"`
 			Worktree  *struct {
-				IsLinkedWorktree bool `json:"is_linked_worktree"`
+				IsLinkedWorktree bool   `json:"is_linked_worktree"`
+				CheckoutPath     string `json:"checkout_path"`
 			} `json:"worktree"`
 		} `json:"workspace"`
 	}
 	json.Unmarshal(raw, &got)
-	if w := got.Workspace; w.Worktree != nil && w.Worktree.IsLinkedWorktree && w.PaneCount <= 1 || left(paneID) {
+	w := got.Workspace
+	if w.Worktree == nil || !w.Worktree.IsLinkedWorktree || w.PaneCount > 1 {
 		return false, nil
 	}
-	if _, err := rpc("pane.close", map[string]any{"pane_id": paneID}); err != nil {
-		return false, err
-	}
-	return true, nil
+	_, err = os.Stat(w.Worktree.CheckoutPath)
+	return w.Worktree.CheckoutPath == "" || !errors.Is(err, fs.ErrNotExist), nil
 }
 
 // IsWorker is whether process pid started with Mark set, read by grep like

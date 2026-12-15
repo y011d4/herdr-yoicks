@@ -69,12 +69,11 @@ type server struct {
 	bmu       sync.Mutex
 	clients   map[*wsClient]struct{}
 	lastState []byte
-	// the panes with an agent at the last push (worker.AgentsGone), and the named ones' names (noteEnded)
-	agentPanes map[string]bool
+	// the named agents' names at the last push (noteEnded)
 	agentNames map[string]string
-	closeMu    sync.Mutex // closing finished workers' panes
-	leftOpen   sync.Map   // pane id → true: not closed as a finished worker's (agent_start's first task)
-	answering  sync.Map   // pane id → true: an answer is being typed into it (question_answer.go, /input's press)
+	finished   map[string]time.Time // finished workers' panes, since when (worker.SweepFinished; the minute's tick only)
+	leftOpen   sync.Map             // pane id → true: not closed as a finished worker's (agent_start's first task)
+	answering  sync.Map             // pane id → true: an answer is being typed into it (question_answer.go, /input's press)
 }
 
 // bgGroup is the goroutines a server has going on its own (server.bg). Unlike a sync.WaitGroup's,
@@ -201,6 +200,7 @@ func newServer(cfg desk.Config, client *herdr.Client, web fs.FS, rules string) *
 				s.stopGoneDesks()
 				s.checkConfig()
 				s.remindTodos(model.NowMs())
+				s.closeFinished()
 				for _, h := range s.headless { // a local.md edited by hand: its Desk says so
 					h.noteRules()
 				}
@@ -212,6 +212,27 @@ func newServer(cfg desk.Config, client *herdr.Client, web fs.FS, rules string) *
 		}
 	}()
 	return s
+}
+
+// closeFinished closes the panes of workers finished for worker.CloseAfter, at the minute's tick
+func (s *server) closeFinished() {
+	st := s.state()
+	if st == nil {
+		return
+	}
+	left := func(id string) bool {
+		_, ok := s.leftOpen.Load(id)
+		return ok
+	}
+	var closed []string
+	var err error
+	s.finished, closed, err = worker.SweepFinished(s.rpc, st, s.finished, s.clock.Now(), worker.IsWorker, left)
+	for _, id := range closed {
+		logf("[yoicks] closed pane %s: its worker's agent had ended", id)
+	}
+	if err != nil {
+		logf("[yoicks] finished workers' panes: %s", err)
+	}
 }
 
 // close ends the server's own work: the minute's tick (a tick under way is waited for), the MCP listener, the reviews.

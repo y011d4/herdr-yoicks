@@ -3,7 +3,7 @@
 The agents in herdr's panes, over model, account, desk, gitx, question and transcript: `lifecycle.go` (`Start`, `Stop`,
 `Rename`, `Clear`, `CreateWorktree`), `deliver.go` (a task delivered: `PromptTaken`, `TakeUp`), `own.go` (the agent
 commands confined to one Claude account: `OwnPane`, `StartOwn`, `RemoveWorktree`), `overview.go` (`Overview`),
-`exit.go` (`CloseFinished`), `purpose.go` (`PurposeStore`), `profiles.go` (`PaneProfileStore`) and `suggestions.go`
+`exit.go` (`SweepFinished`), `purpose.go` (`PurposeStore`), `profiles.go` (`PaneProfileStore`) and `suggestions.go`
 (`GhostFree`).
 
 - `lifecycle.go` — pure start/stop/rename/clear/create-worktree orchestration over an
@@ -46,9 +46,11 @@ commands confined to one Claude account: `OwnPane`, `StartOwn`, `RemoveWorktree`
   config dir, the default `~/.claude`, the caller's and the default Codex home, and what the caller passes, which is
   `desk.Config.Fenced` (every Desk's `CLAUDE_CONFIG_DIR` and `CODEX_HOME`, the running config's and the disk's, and
   the plugin's config, state and data dirs); the refusal never names the dir it hit. It also marks that shell
-  `YOICKS_WORKER=1`: once a marked pane's agent exits and its shell is back in the foreground, the
-  bridge closes it (`exit.go`, from `broadcastState`; never an unmarked pane, nor the only pane
-  of a linked worktree's workspace, which `worktree remove` closes with the worktree, nor one whose agent
+  `YOICKS_WORKER=1`: once a marked pane has had no agent and its shell back in the foreground (nothing running in it)
+  at every minute's look for `CloseAfter` (10 min), the bridge closes it (`exit.go`'s `SweepFinished`, the minute's
+  tick; the count is in memory, so an agent that ended while the bridge was down goes 10 min after the bridge's
+  start; never an unmarked pane, nor the only pane of a linked worktree's workspace while its checkout is there, which
+  `worktree remove` closes with the worktree, nor one whose agent
   ended as the `agent_start` tool sent its first task: `leftOpen`, a failed start, told with the end of
   the screen from before the send, `screenTail`). All of them are
   confined to the caller's Claude account (`internal/account`: an account = the agent process's

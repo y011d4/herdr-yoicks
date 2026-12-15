@@ -58,8 +58,9 @@ last, is for a schedule's check: it reads a Desk's to-do list, a file of yours.
   started agent's account is checked; a mismatch stops it again. A new worktree is then kept,
   since the agent may already have written to it. A `codex` profile's worker also needs the
   account's Codex home (the caller's `CODEX_HOME`, else the directory's `.envrc`): see
-  [Codex workers](../guide/orchestrators#codex). Once the agent exits (`/exit`, or on its own),
-  the bridge closes the tab it opened for it (marked `YOICKS_WORKER=1` in that tab's shell), so
+  [Codex workers](../guide/orchestrators#codex). Once the agent has exited (`/exit`, or on its own) and its
+  shell has been idle for 10 minutes, the bridge closes the tab it opened for it (marked `YOICKS_WORKER=1` in that
+  tab's shell; [Closing finished panes](../guide/app#auto-close)), so
   finished workers leave no idle shells behind; a worktree's tab goes with `worktree remove`. The new tab's
   (or worktree's) shell also gets `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false` and `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1`
   ([why](../guide/orchestrators#prompt-suggestions)).
