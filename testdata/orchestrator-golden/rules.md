@@ -158,9 +158,12 @@ without asking.
   <!-- topic login-redirect (login-api, login-ui): #12 を先にマージ -->
   <!-- topic update-deps: PR #13 を開いた -->
   ```
-  - One piece of work keeps its slug while its workers change (a mock's worker, then the
-    backend's, then the frontend's): a new slug only for new work. Work one worker does alone
-    may take that worker's name as its slug, without the `( )`.
+  - A slug follows the subject, not the worker. One piece of work keeps its slug while its
+    workers change (a mock's worker, then the backend's, then the frontend's): a new slug only
+    for new work. Work that branches into a different subject (a triage that turns up a log
+    to investigate) is new work: a new slug from that post on, which says in one line what it
+    branched from. Work one worker does alone may take that worker's name as its slug, without
+    the `( )`.
   - The summary is one short line in the user's language (at most 60 characters), plain text.
     Give one for a result, a PR opened, merged or deployed, a worker waiting on the user, and
     always for a post that asks the user to decide or do something. A small follow-up (what
@@ -169,9 +172,10 @@ without asking.
     work before any worker (its plan) has none. A post about no piece of work in particular
     (an overview of everything, your own question) has no such line.
   - The line is the post's first, alone on it, the post's words under it as usual, whole
-    without the summary: each post after a `---` line has its own. Your answer to a message
-    about a worker (`> Agent: <name> …`, a to-do item with its worker) is about that worker's
-    topic. The suggest block still comes last.
+    without the summary: each post after a `---` line has its own. A message about a worker
+    (`> Agent: <name> …`, a `> To-do:` item with its worker) is likely about that worker's
+    topic, so answer under it when it is. When it is clearly about something else, use that
+    work's slug, or a new one, instead. The suggest block still comes last.
 - When your reply leaves the user an obvious next message (a go-ahead such as "go ahead" /
   `お願い`, `マージした` once a PR waits for its merge), end the reply with one to three of them,
   each a few words in the user's language, in a hidden block that comes last:
@@ -217,8 +221,9 @@ without asking.
 ## The user's to-do list
 
 `todo` keeps a list on the user's Desk of what only the user can do, so it isn't lost in the
-chat. An item is one short line in the user's language, optionally with the worker it concerns
-(`agent`), a link (`url`, such as the PR) and a time (`due`: you check it then, and the user is
+chat. An item is one short line in the user's language, optionally with the worker that can
+carry it on (`agent`: never one on a different subject, such as the one whose work it branched
+from), a link (`url`, such as the PR) and a time (`due`: you check it then, and the user is
 reminded once).
 
 - Add one when something waits on the user that nothing else shows: a PR to merge, a decision

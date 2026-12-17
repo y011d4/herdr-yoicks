@@ -66,7 +66,9 @@ the composer, to fix and send again); the bubble keeps one width, so ■ stays i
   on the name filters the chat to the worker's [topic](#topics)), then the summary on one line (in full where it is all the message says). A message about one worker without a summary reads as any other.
   Every message shows in full. Its bundled rules have the orchestrator write, in its place,
   a topic line on each message about a piece of work, `<!-- topic <slug>[ (<name>, …)][: <summary>] -->`: a short English
-  slug it keeps for that work while its workers change (a mock's worker, then the backend's, then the frontend's), the workers
+  slug that follows the subject, not the worker (kept for that work while its workers change: a mock's worker, then the
+  backend's, then the frontend's; a new one, with a line saying what it branched from, where the work branches into a
+  different subject), the workers
   it is about by their herdr names (none for its plan), and a summary of one short line in your language for what you must
   know (a result, a PR opened, merged or deployed, a worker waiting on you, anything you must decide or do), without one
   for a small follow-up; a message about no work in particular has none. A thread line, as older rules wrote, still reads. A line whose names can't be herdr names (a space or a
@@ -108,7 +110,8 @@ orchestrator, the composer as ever.
   composer (its × sends that one message without it), and the message carries it as a line,
   `> Reading: <slug> — <its latest summary>`, after any reply line, shown as a small line `reading #<slug>` over your
   words. It is a hint, not the message's topic: the orchestrator answers under that topic when the message is about that
-  work, and under another (or a new one) when it is clearly about something else.
+  work, and under another (or a new one) when it is clearly about something else. The same goes for a message quoting an agent
+  or a to-do item of a worker: it answers under that worker's topic only when the message is about that work.
 - Your messages are not tagged: the chat files them, one sent reading a topic too. One quoting an agent or a to-do item of a worker goes to that
   worker's topic, a reply to the topic of the message it quotes, and any other (a wake-up too) to the topics of what
   answers it, each of them where they are several. An answer with no line of its own goes to the topic of the message it
@@ -343,7 +346,8 @@ What decides what about it:
   waking the orchestrator when you tick an item off (a stopped one isn't told).
 - **The bundled rules** say what goes on it: what only you can do, such as a PR to merge, a login or
   a decision you owe; never a blocked worker or its own question (open or put off), which the Desk shows anyway. They
-  also say what an **Add to to-do** adds, and that each item gets a note.
+  also say what an **Add to to-do** adds, that each item gets a note, and that an item's worker is one that can carry it
+  on, never one on a different subject.
 - **Your `local.md`** can add to that.
 - **You** tick items off on the Desk.
 
