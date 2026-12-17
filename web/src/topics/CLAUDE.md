@@ -2,8 +2,8 @@
 
 - **Topics** (`Topics.tsx`): the Desk's chat log (`createChatLog`'s `deskName`) publishes its items (`store.ts`'s `setDeskChat`, one at a time,
   emit), `transcript/topics.ts`'s pure `topicItems` files every item (a thread tag's workers are topics too: each the one a topic tag
-  last put it under, else its own name; the user's messages by their quote, else by what answers them; `pending`:
-  unanswered), `store.ts`'s `deskTopics` once per items, `store.topic` the filter (in memory; the Desk's composer says it was
+  last put it under, else its own name; the user's messages by the post they quote, else by what answers them, one quoting a
+  worker in its topic while no answer gives one; `pending`: unanswered, no worker quoted), `store.ts`'s `deskTopics` once per items, `store.topic` the filter (in memory; the Desk's composer says it was
   read, `> Reading: <slug> — <summary>` after the quote, `topicLine`/`parseTopic` (an older `> Topic:` line read alike): a
   hint rules.md has the Desk weigh, never the message's topic, which its answer gives; its `#composer-topic`,
   `reading #<slug>`, × leaving the next message out); a chip on a tagged post (`TopicChip`) filters the chat in place (`Items`: a `Gap` line per run of the rest),

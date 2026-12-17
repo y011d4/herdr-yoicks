@@ -100,7 +100,7 @@ export function parseQuote(text: string): Quote | null {
   return { of, line: `> ${m[1]}: ${m[2]}`, excerpt, body: of === 'agent' ? body.replace(ALSO_RE, '') : body };
 }
 
-/** The worker a message's quote names (an agent's, a to-do item's that has one), if any: the topic it goes to (topicItems). */
+/** The worker a message's quote names (an agent's, a to-do item's that has one), if any: its topic until an answer gives one (topicItems). */
 export function quotedWorker(q: Quote | null): string | undefined {
   return q?.of === 'agent' ? q.excerpt.split(' — ')[0] : q?.of === 'todo' ? TODO_WORKER.exec(q.line)?.[1] : undefined;
 }
