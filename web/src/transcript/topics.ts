@@ -39,10 +39,11 @@ export interface Topics { of: Map<TimelineItem, string[]>; workers: Map<string, 
  * files it). A worker's topic is the one a topic tag last put it under before that item (none yet: the first one after
  * it), else its own name, so a thread tag's workers are topics as they are. In order:
  * 1. what an item says itself: a tagged post its topic (a thread tag: its workers'); a notice of a worker's its worker's;
- *    the user's message what its quote names (an agent, a to-do item's worker);
  * 2. a turn that says nothing (the user's message, a wake-up): what it quotes (a post or message replied to, a post added
  *    to the to-do list), else what answers it, the items after it up to the next turn (posts, the Desk's call notices):
- *    several, each; none yet, none (`pending` while nothing came after it at all);
+ *    several, each; none yet, none (`pending` while nothing came after it at all); the user's message quoting a worker (an
+ *    agent, a to-do item's) is in that worker's topic while its answer gives none (none yet, or untagged), as the Desk may
+ *    answer it under another;
  * 3. an untagged item within a turn (a post, a question): that turn's topic, when it has exactly one.
  * Wrong, it loses nothing: an item in no topic, or in an extra one, is in the whole chat as ever.
  */
@@ -59,6 +60,7 @@ export function topicItems(items: TimelineItem[]): Topics {
   };
   const of = new Map<TimelineItem, string[]>();
   const set = (it: TimelineItem, ts: string[]): void => { of.set(it, [...new Set(ts)]); };
+  const quoting = new Set<TimelineItem>(); // the user's messages in the topic of the worker they quote, until an answer gives one
   items.forEach((it, i) => {
     const t = tags[i];
     if (t?.topic) for (const w of t.names) now.set(w, t.topic);
@@ -71,6 +73,7 @@ export function topicItems(items: TimelineItem[]): Topics {
       return m && (m[1] !== '[yoicks] ' || STATUS_NOTICE.test(l)) ? m[2] : TICKED_OFF.exec(l)?.[1] ?? [];
     });
     const w = quotedWorker(parseQuote(body));
+    if (!named.length && w) quoting.add(it);
     // a call's notice (a start, a task sent): the topic the Desk's tag after it in the same turn puts its worker under, if
     // any (a worker given new work comes before the post that names its new topic)
     const next = (n: string): string | undefined => {
@@ -85,13 +88,13 @@ export function topicItems(items: TimelineItem[]): Topics {
       return;
     }
     turn = it;
-    if (of.get(it)!.length) return;
+    if (of.get(it)!.length && !quoting.has(it)) return;
     const q = parseQuote(splitNotices(it.text).body);
     const line = q && q.of !== 'todo' && q.of !== 'agent' ? originalLine(q) : null;
     let ts: string[] = [];
     for (let j = i - 1; line && j >= 0; j--) if (replyLines(items[j]).includes(line)) { ts = of.get(items[j])!; break; }
     if (!ts.length) for (let j = i + 1; j < items.length && !isTurn(items[j]); j++) ts = [...ts, ...of.get(items[j])!];
-    set(it, ts);
+    set(it, ts.length ? ts : of.get(it)!);
   });
   const pending: TimelineItem[] = [];
   for (let i = items.length - 1; i >= 0 && isTurn(items[i]); i--) if (!of.get(items[i])!.length) pending.unshift(items[i]); // unanswered, and no topic of its own

@@ -1,6 +1,6 @@
 import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
-import { quoteLine, topicLine } from './quotes.ts';
+import { agentQuote, quoteLine, todoQuote, topicLine } from './quotes.ts';
 import { topicItems, type Topics } from './topics.ts';
 import type { TimelineItem } from '../transcript.ts';
 import { said, user } from '../../test/chat.ts';
@@ -43,6 +43,24 @@ describe("topicItems (a Desk's chat by topic)", () => {
       const t = topicItems([ask, plan, start, pr, docs, sent, dpost, done]);
       assert.deepEqual([start, docs, sent, done].map((it) => t.of.get(it)), [['img'], ['docs'], ['docs'], ['docs']]);
     });
+  });
+
+  describe('a message quoting a worker (an agent, a to-do item of one)', () => {
+    const plan = said('<!-- topic img (api): plan -->\nplan'), docs = said('<!-- topic docs: on it -->\nOn it.'), img = said('<!-- topic img (api): ok -->\nok');
+    const quotes = [
+      agentQuote({ name: 'api', purpose: 'the API', paneId: 'p1', status: 'idle' }),
+      todoQuote({ id: 't1', text: 'Look at the cache', agent: 'api', url: null }),
+    ];
+    const of = (quote: string, ...answer: TimelineItem[]): [string[] | undefined, TimelineItem[]] => {
+      const msg = user(`${quote}\n\nand the docs?`), t = topicItems([plan, msg, ...answer]);
+      return [t.of.get(msg), t.pending];
+    };
+
+    it.each(quotes)("is filed under the topic its answer gives, not the worker's (%s)", (q) => assert.deepEqual(of(q, docs), [['docs'], []]));
+
+    it.each(quotes)("is filed under the worker's topic when its answer gives that (%s)", (q) => assert.deepEqual(of(q, img), [['img'], []]));
+
+    it.each(quotes)("is filed under the worker's topic, not pending, until an answer comes (%s)", (q) => assert.deepEqual(of(q), [['img'], []]));
   });
 
   describe('a message sent reading a topic (a hint for the Desk, not its topic)', () => {

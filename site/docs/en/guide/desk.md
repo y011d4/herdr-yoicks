@@ -112,12 +112,13 @@ orchestrator, the composer as ever.
   words. It is a hint, not the message's topic: the orchestrator answers under that topic when the message is about that
   work, and under another (or a new one) when it is clearly about something else. The same goes for a message quoting an agent
   or a to-do item of a worker: it answers under that worker's topic only when the message is about that work.
-- Your messages are not tagged: the chat files them, one sent reading a topic too. One quoting an agent or a to-do item of a worker goes to that
-  worker's topic, a reply to the topic of the message it quotes, and any other (a wake-up too) to the topics of what
-  answers it, each of them where they are several. An answer with no line of its own goes to the topic of the message it
-  answers, when that has one. A message no answer has come to yet stays at the end while the chat is filtered (**Not in
-  a topic until the Desk replies**) and goes to its topic once the answer comes. Nothing is lost: whatever is filed
-  wrong is in the whole chat still.
+- Your messages are not tagged: the chat files them, one sent reading a topic too. A reply goes to the topic of the
+  message it quotes, and any other (a wake-up too) to the topics of what answers it, each of them where they are several.
+  An answer with no line of its own goes to the topic of the message it answers, when that has one. A message no answer
+  has come to yet stays at the end while the chat is filtered (**Not in a topic until the Desk replies**) and goes to its
+  topic once the answer comes; but one quoting an agent or a to-do item of a worker is in that worker's topic until then,
+  and stays there when its answer has no line of its own. Nothing is lost: whatever is filed wrong is in the whole chat
+  still.
 - A worker's name (on top of a message, in a `[yoicks]` line, on a to-do item) filters
   the chat to that worker's topic: the one the message is in, else its latest. With the chat filtered to it already, it
   opens the agent itself (in herdr on a PC, its drawer on a phone).
