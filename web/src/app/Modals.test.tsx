@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, onTestFinished, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { act } from 'react';
 import { clearToasts, getToasts } from '../shared/notify.ts';
@@ -114,15 +114,22 @@ describe('Confirm', () => {
   });
 
   it('gives the focus back to the ⋮ when opened from its item, gone once picked', async () => {
+    // Mantine's timers run out before the answer, as they do before a person's: the menu's focus return (10ms after it
+    // closes, onto what had the focus as it opened, if the focus is still where it was at the close) would else land
+    // after the Cancel, which puts the focus back where it was at that close (9.9.1 focuses ⋮ as an item closes it)
+    vi.useFakeTimers();
+    onTestFinished(() => { vi.useRealTimers(); });
     const { unmount } = await render(<AgentMenu actions={{ rename: vi.fn(), clear: vi.fn(), openInHerdr: vi.fn(), stop: () => { void confirmModal('a', 'b', 'Stop', true); } }} />);
+    onTestFinished(unmount); // even when an assert fails: a menu left behind is what the later tests would click
+    const timersRun = (): Promise<void> => act(async () => { await vi.runAllTimersAsync(); });
     await fire(() => $('#btn-agent-menu').click());
     $('#am-stop').focus(); // a click focuses the button it lands on (Chrome)
     await fire(() => $('#am-stop').click());
-    await settle();
+    await timersRun();
     assert.ok(open() && !$('#am-stop'));
     await fire(() => $('#cf-cancel').click());
+    await timersRun();
     assert.ok(document.activeElement === $('#btn-agent-menu'));
-    await unmount();
   });
 });
 
