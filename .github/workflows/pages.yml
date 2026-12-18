@@ -7,12 +7,24 @@ name: Pages
 # Only from main (a push, or by hand): no pull_request trigger, so a PR's code never deploys and never holds the
 # pages/id-token permissions. PRs build the same site read-only in ci.yml's `docs` job.
 #
+# A push deploys only when it changes what the build reads (`paths`): site/, and outside it only the root package.json
+# (pnpm's and Node's versions), pnpm-lock.yaml and pnpm-workspace.yaml (the site's install), and this file. Nothing in
+# site/ reaches further (no include, code snippet or data loader; the landing's screenshots are committed in
+# site/static/, the VRT viewer loads its PNGs from raw.githubusercontent.com in the browser). A file outside site/ that
+# the build starts reading goes into the list. Anything else (a newer Node 26.x, a failed deploy) is a run by hand.
+#
 # Once, in the repo's settings: Pages → Source: GitHub Actions, Custom domain: yoicks.y011d4.com (a CNAME file is
 # not used with this source), Enforce HTTPS. GitHub then creates the github-pages environment, which admits only
 # the default branch.
 on:
   push:
     branches: [main]
+    paths:
+      - site/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .github/workflows/pages.yml
   workflow_dispatch:
 
 permissions: {}

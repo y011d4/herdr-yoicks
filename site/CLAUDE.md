@@ -1,7 +1,8 @@
 # site
 
 - `site/` — the public site, https://yoicks.y011d4.com/, which `.github/workflows/pages.yml` deploys from main
-  (PRs only build it, in ci.yml's `docs` job). `pnpm run build` there makes all of it in `site/dist`: the landing at
+  when a push changes what the build reads (its `paths`: `site/` and three root files; a file outside `site/` the build
+  starts reading goes there too). PRs only build it, in ci.yml's `docs` job. `pnpm run build` there makes all of it in `site/dist`: the landing at
   `/` (`static/index.html`, hand-written, both languages in one page: `?lang=en|ja`, else the last choice, else the
   browser's), the docs (`docs/`, VitePress, base `/docs/`: `en/` and `ja/` with the same pages, which the config
   checks; the language menu, hreflang and `sitemap.xml` pair them), `static/` copied as is (`screens/`: the landing's screenshots, which `sh site/screens.sh` makes from
