@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -53,7 +54,7 @@ func (s *server) serveDesk(w http.ResponseWriter, r *http.Request, name, pathnam
 		return
 	case r.Method == "GET" && deskTranscriptPath.MatchString(pathname):
 		if id, ok := httpapi.DecodePathSegment(deskTranscriptPath.FindStringSubmatch(pathname)[1]); ok && s.deskReads(name, id) {
-			s.paneTranscript(w, r, id)
+			s.paneTranscript(w, r, id, s.deskResolve(name))
 			return
 		}
 	case r.Method == "POST" && send != nil:
@@ -62,9 +63,12 @@ func (s *server) serveDesk(w http.ResponseWriter, r *http.Request, name, pathnam
 			if raw == nil {
 				return
 			}
-			// text alone: no images, and no answer to its open question (question, answers), which is the user's
+			// text alone: no images, and no answer to its open question (question, answers), which is the user's; and a
+			// message, not a command (a slash command, /compact say, or a ! line), as deskText has it for a Desk's agents
 			var body map[string]json.RawMessage
-			if json.Unmarshal(raw, &body) == nil && len(body) == 1 && body["text"] != nil {
+			var text string
+			if json.Unmarshal(raw, &body) == nil && len(body) == 1 && json.Unmarshal(body["text"], &text) == nil &&
+				!strings.HasPrefix(strings.TrimSpace(text), "/") && !strings.HasPrefix(strings.TrimSpace(text), "!") {
 				r.Body = io.NopCloser(bytes.NewReader(raw))
 				s.headlessRoute(w, r, send)
 				return
@@ -116,6 +120,20 @@ func (s *server) deskReads(name, paneID string) bool {
 	own := s.headless[name].account()
 	theirs, _ := account.OfPane(s.rpc, paneID)
 	return own != "" && theirs == own
+}
+
+// deskResolve is resolvePaneTranscript for Desk name's scoped token: a transcript found outside its account's projects
+// is none, whichever process the pane's account was told by (deskReads goes by the pane's foreground process, which a
+// wrapper script may stand in for).
+func (s *server) deskResolve(name string) func(string) (string, string, error) {
+	root := s.headless[name].account() + string(filepath.Separator)
+	return func(paneID string) (string, string, error) {
+		sessionID, file, err := s.resolvePaneTranscript(paneID)
+		if err != nil || !strings.HasPrefix(file, root) {
+			return "", "", err
+		}
+		return sessionID, file, nil
+	}
 }
 
 // dropRevoked closes the WS of each Desk-scoped token no longer valid (a new one made, or revoked), at the minute's

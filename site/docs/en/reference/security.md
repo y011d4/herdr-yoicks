@@ -28,12 +28,15 @@
     Claude account;
   - the status changes and alerts of that Desk and those agents;
   - the transcripts of that Desk and those agents (an agent's account is looked up at each read, as the Desk's own tools
-    do);
-  - `POST /api/orchestrators/<desk>/send` with a `text` alone.
+    do, and a transcript found outside that account's projects is none);
+  - `POST /api/orchestrators/<desk>/send` with a `text` alone, a message rather than a command (one starting with `/`
+    or `!` is refused).
 
   Any other route, method or body field is refused with 403 before it does anything, and its WebSocket watches no
   pane's screen ([API](./api)).
-- Its send still reaches whatever that Desk can do under its account, so keep the file as private as the full token.
+- It guards against mistakes, not against a hostile holder. Its send reaches the Desk, and through the Desk's workers,
+  whose shells run as your user, whatever your user can, the full token included. Keep the file as private as the full
+  token, and give it only to a program you trust.
 - The token goes only to the file you name, mode 0600. The bridge keeps its SHA-256 alone, in the Desk's
   `state/desk-token.sha256` (0600). Running the command again makes a new token, and the old one stops working.
   `yoicks desk-token <desk> --revoke` removes the hash. Both hold from the next request. An open WebSocket of an old

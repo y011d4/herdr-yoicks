@@ -490,12 +490,30 @@ func (c cli) deskToken() int {
 		fmt.Println("revoked: no token scoped to " + c.arg(0) + " works now")
 		return 0
 	}
+	// never into yoicks' own dirs: the state dir's token file is the full token's, which a bridge would read it as
+	if inside(c.arg(1), stateDir()) || inside(c.arg(1), desk.DataDir(account.Home())) {
+		fmt.Fprintln(os.Stderr, "yoicks desk-token: refused: "+c.arg(1)+" is in yoicks' own state or data dir; write it where its program reads it")
+		return 1
+	}
 	if err := httpapi.NewDeskToken(c.arg(1), hash); err != nil {
 		fmt.Fprintln(os.Stderr, "yoicks desk-token: "+err.Error())
 		return 1
 	}
 	fmt.Println("wrote a token scoped to " + c.arg(0) + " to " + c.arg(1) + " (0600); the one before, if any, no longer works")
 	return 0
+}
+
+// inside is whether file would be written in dir or under it, each as the kernel reaches it (symlinks resolved).
+func inside(file, dir string) bool {
+	real := func(p string) string {
+		p, _ = filepath.Abs(p)
+		if r, err := filepath.EvalSymlinks(p); err == nil {
+			return r
+		}
+		return p
+	}
+	f, d := real(filepath.Dir(file)), real(dir)
+	return f == d || strings.HasPrefix(f, d+string(filepath.Separator))
 }
 
 // qr shows the connect link as a QR code (pane "connect", or by hand). Unlike start

@@ -14,7 +14,7 @@ A [Desk-scoped token](./security#desk-token) is passed the same ways, and reache
   their tabs and workspaces, with their `purposes` and `models`. There is no `focused` pane, `configStale` and
   `critReviews` are empty, `claudeCheck` is null and `crit` is false.
 - `GET /api/panes/<id>/transcript` for `hl:<desk>`, and for an agent running under the Desk's Claude account.
-- `POST /api/orchestrators/<desk>/send` with `{"text"}` alone.
+- `POST /api/orchestrators/<desk>/send` with `{"text"}` alone, a text that doesn't start with `/` or `!` (a command).
 - `WS /ws`: that slice in each `state`, the `agent_status` and `orchestrator_alert` of that Desk and its agents, and
   `watch_transcript` for the same panes (another pane's comes back `available: false`). `watch_pane` is ignored.
 

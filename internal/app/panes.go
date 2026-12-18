@@ -42,7 +42,7 @@ func (s *server) paneRoute(w http.ResponseWriter, r *http.Request, m []string) {
 	case action == "scroll" && method == "POST":
 		s.scrollPane(w, r, paneID)
 	case action == "transcript" && method == "GET":
-		s.paneTranscript(w, r, paneID)
+		s.paneTranscript(w, r, paneID, s.resolvePaneTranscript)
 	case action == "question" && method == "GET":
 		s.paneQuestion(w, paneID)
 	case action == "answer" && method == "POST":
@@ -343,9 +343,10 @@ func (s *server) claudeConfigRoots(paneID string) ([]string, error) {
 // paneTranscript is the structured chat view: the pane's Claude Code JSONL transcript
 // as TimelineItems. ?session=<id>&after=<cursor> fetches only the items past a byte
 // cursor of the same session (HTTP-fallback polling); otherwise the recent tail, with
-// reset. available=false: not a claude pane, or its transcript isn't on this host.
-func (s *server) paneTranscript(w http.ResponseWriter, r *http.Request, paneID string) {
-	sessionID, file, err := s.resolvePaneTranscript(paneID)
+// reset. available=false: not a claude pane, or its transcript isn't on this host. resolve finds it (resolvePaneTranscript,
+// or a Desk-scoped token's deskResolve).
+func (s *server) paneTranscript(w http.ResponseWriter, r *http.Request, paneID string, resolve func(string) (string, string, error)) {
+	sessionID, file, err := resolve(paneID)
 	if err != nil {
 		// transient: an error, NOT available:false, so the client retries and keeps its view
 		httpapi.HerdrFailure(w, err)

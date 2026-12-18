@@ -13,8 +13,8 @@ The detail of a domain's routes is in its package's CLAUDE.md: the question rout
   over it; the tests' `headerCheck` wraps `startBridge`'s handler and fails any answer without them, or with two values;
   a Desk-scoped token (`yoicks desk-token`: httpapi's `NewDeskToken`, its hash in the Desk's state/ read at each request)
   goes to `desktoken.go` instead, whose `serveDesk` lists all it reaches (its Desk's slice of `/api/state`, `deskSlice`;
-  the transcripts of `hl:<desk>` and of agents `account.OfPane` puts under its account, `deskReads`; its send, `text`
-  alone) and refuses the rest with a 403 before any handler runs; over WS the client's `desk` gets that slice (deduped
+  the transcripts of `hl:<desk>` and of agents `account.OfPane` puts under its account, `deskReads`, a file found
+  outside that account's projects none, `deskResolve`; its send, `text` alone and no `/` or `!` command) and refuses the rest with a 403 before any handler runs; over WS the client's `desk` gets that slice (deduped
   per client), its Desk's and agents' `agent_status` and alerts (`deskSees`, the account cache), transcript watches
   checked again at each resolve, no `watch_pane`; `dropRevoked`, at the minute's tick, closes the WS of a token
   replaced or revoked), each handler in its domain's file (`panes.go`, `agents.go`,

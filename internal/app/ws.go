@@ -423,8 +423,10 @@ func (c *wsClient) pollTranscript(gen int, paneID string, tw *transcriptWatch) b
 		// a Desk-scoped token's, each time: a transcript it may not read (any more) is one not there
 		var sessionID, file string
 		var err error
-		if c.desk == "" || c.srv.deskReads(c.desk, paneID) {
+		if c.desk == "" {
 			sessionID, file, err = c.srv.resolvePaneTranscript(paneID)
+		} else if c.srv.deskReads(c.desk, paneID) {
+			sessionID, file, err = c.srv.deskResolve(c.desk)(paneID)
 		}
 		c.mu.Lock()
 		defer c.mu.Unlock()

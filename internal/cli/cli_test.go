@@ -199,6 +199,15 @@ func TestDeskTokenCommand(t *testing.T) {
 	if _, err := os.Stat(file); err == nil {
 		t.Error("an unknown Desk's token written")
 	}
+	// never into yoicks' own dirs: over the full token's file, say, or into a Desk's
+	for _, own := range []string{filepath.Join(os.Getenv("HERDR_PLUGIN_STATE_DIR"), "token"), filepath.Join(deskDir, "token")} {
+		if code, _ := run("desk-token", "side", own); code != 1 {
+			t.Errorf("%s: %d", own, code)
+		}
+		if _, err := os.Stat(own); err == nil {
+			t.Errorf("%s written", own)
+		}
+	}
 	var tokens []string
 	for range 2 {
 		code, out := run("desk-token", "side", file)

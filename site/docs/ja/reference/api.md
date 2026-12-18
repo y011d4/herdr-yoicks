@@ -14,7 +14,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   だけが、タブとワークスペースの中に、`purposes` と `models` と一緒に入ります。`focused` のペインは無く、`configStale` と
   `critReviews` は空、`claudeCheck` は null、`crit` は false です。
 - `hl:<desk>` と、その Desk の Claude アカウントで動くエージェントの `GET /api/panes/<id>/transcript`。
-- `{"text"}` だけを持つ `POST /api/orchestrators/<desk>/send`。
+- `{"text"}` だけを持つ `POST /api/orchestrators/<desk>/send`。text が `/` や `!` で始まるもの (コマンド) は断ります。
 - `WS /ws`: 各 `state` にはその部分が入ります。その Desk とエージェントの `agent_status` と `orchestrator_alert`、同じペインの
   `watch_transcript` が届きます (ほかのペインは `available: false` が返ります)。`watch_pane` は無視します。
 

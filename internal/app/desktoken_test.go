@@ -146,13 +146,27 @@ func TestDeskTokenReachesOnlyItsDesk(t *testing.T) {
 			t.Errorf("GET %s: %d %s, want %d", path, status, body, want)
 		}
 	}
+	// a pane its account's by its foreground process (a wrapper, say), whose transcript is in another account's
+	// projects (the default one's): none served
+	dir := filepath.Join(transcript.Home, ".claude", "projects", transcript.Slug("/work/x1")) // startDeskTokens' own home
+	os.MkdirAll(dir, 0o700)
+	os.WriteFile(filepath.Join(dir, "5e55-x1.jsonl"), []byte(`{"type":"user","timestamp":"2026-11-24T00:00:00.000Z","message":{"role":"user","content":"the task of x1"}}`+"\n"), 0o600)
+	b.world.Add(fakeherdr.Pane{ID: "x1", Tab: "tx1", Workspace: "wx1", Agent: "claude", Status: "idle", Name: "w-x1", Cwd: "/work/x1",
+		Session: "5e55-x1", Pid: standIn(t, "CLAUDE_CONFIG_DIR="+b.defs["h1"].Env["CLAUDE_CONFIG_DIR"])})
+	if status, body, _ := b.do(t, "GET", "/api/panes/x1/transcript", b.token, nil); status != 200 || !strings.Contains(body, "the task of x1") {
+		t.Fatalf("x1's transcript with the full token: %d %s", status, body)
+	}
+	if status, body, _ := b.do(t, "GET", "/api/panes/x1/transcript", tok, nil); status != 200 || strings.Contains(body, "the task of") {
+		t.Errorf("x1's transcript: %d %s, want none", status, body)
+	}
 
 	// its Desk's send, text only, answered as the full token's is (its Desk is stopped)
 	wantStatus, wantBody, _ := b.do(t, "POST", "/api/orchestrators/h1/send", b.token, []byte(`{"text":"a note"}`))
 	if status, body, _ := b.do(t, "POST", "/api/orchestrators/h1/send", tok, []byte(`{"text":"a note"}`)); status != wantStatus || body != wantBody || status == 403 {
 		t.Errorf("its send: %d %s, want the full token's %d %s", status, body, wantStatus, wantBody)
 	}
-	for _, sent := range []string{`{"text":"a note","question":"q1"}`, `{"text":"a note","answers":{}}`, `{"text":"a note","images":[]}`} {
+	for _, sent := range []string{`{"text":"a note","question":"q1"}`, `{"text":"a note","answers":{}}`, `{"text":"a note","images":[]}`,
+		`{"text":"/compact"}`, `{"text":" \n!ls"}`, `{"text":1}`} {
 		if status, _, _ := b.do(t, "POST", "/api/orchestrators/h1/send", tok, []byte(sent)); status != 403 {
 			t.Errorf("its send of %s: %d, want 403", sent, status)
 		}

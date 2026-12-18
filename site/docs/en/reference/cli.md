@@ -36,7 +36,7 @@ description = "yoicks bridge status"
 `yoicks desk-token <desk> <file>` writes a new token, limited to that Desk's slice of the bridge's API
 ([Security](./security#desk-token)), to `file` (mode 0600), and prints only where it went. A token made before for that
 Desk stops working. `yoicks desk-token <desk> --revoke` makes none work. Neither needs a restart. A Desk that isn't
-there exits 1.
+there, or a `file` in Yoicks' own state or data directory, exits 1.
 
 ## Commands for agents {#agents}
 
