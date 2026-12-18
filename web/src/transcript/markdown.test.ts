@@ -17,6 +17,12 @@ describe('renderMarkdown', () => {
     ['renders inline code of a run of three backticks', 'say ```a b``` now', /say <code>a b<\/code> now/],
     ['keeps a line separator inside inline code', '`a\u2028b`', /<code>a\u2028b<\/code>/],
     ['does not italicize snake_case identifiers', 'the foo_bar_baz value', /^<p class="chat-p">the foo_bar_baz value<\/p>$/],
+    // as CommonMark: a `_` after punctuation, a code span's or a link's end included, opens emphasis; one after a letter doesn't
+    ['italicizes _b_ alone', '_b_', /^<p class="chat-p"><em>b<\/em><\/p>$/],
+    ['does not italicize _b_ right after a letter', 'x_b_', /^<p class="chat-p">x_b_<\/p>$/],
+    ['italicizes _b_ right after inline code', '`a`_b_', /^<p class="chat-p"><code>a<\/code><em>b<\/em><\/p>$/],
+    ['italicizes *b* right after inline code', '`a`*b*', /^<p class="chat-p"><code>a<\/code><em>b<\/em><\/p>$/],
+    ['italicizes _b_ right after a link', '[a](https://a.example)_b_', /^<p class="chat-p"><a [^>]*>a<\/a><em>b<\/em><\/p>$/],
     ['keeps ordinary spaced digits intact (placeholder-collision guard)', 'done in 5 minutes and 3 seconds', /done in 5 minutes and 3 seconds/],
     // links
     ['links a markdown link to http(s) with safe rel and target', 'see [docs](https://example.com/a?b=1&c=2)',
