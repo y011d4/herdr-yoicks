@@ -167,6 +167,15 @@ func Own() string {
 	return ForConfigDir(os.Getenv("CLAUDE_CONFIG_DIR"), "")
 }
 
+// CallerEnv is the named variables (plain names, ours; an unset or unreadable one absent) of the environment Own reads
+// the account from: the nearest `claude` ancestor's. false with none (ours is the caller's then).
+func CallerEnv(names ...string) (map[string]string, bool) {
+	if pid := claudeAncestor(); pid != 0 {
+		return pidEnv(pid, names...), true
+	}
+	return nil, false
+}
+
 func claudeAncestor() int {
 	pid := os.Getppid()
 	for hops := 0; hops < 64 && pid > 1; hops++ {

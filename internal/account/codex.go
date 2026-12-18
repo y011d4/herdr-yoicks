@@ -36,8 +36,8 @@ func CodexHomeDir(value, home string) string {
 
 // OwnCodexHome is the caller's CODEX_HOME ("": it has none), read where Own reads its account.
 func OwnCodexHome() string {
-	if pid := claudeAncestor(); pid != 0 {
-		return pidEnv(pid, "CODEX_HOME")["CODEX_HOME"]
+	if env, ok := CallerEnv("CODEX_HOME"); ok {
+		return env["CODEX_HOME"]
 	}
 	return os.Getenv("CODEX_HOME")
 }

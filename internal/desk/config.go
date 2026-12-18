@@ -162,8 +162,10 @@ const PluginID = "y011d4.yoicks"
 
 // DefaultStateDir is where herdr keeps this plugin's state (what it passes as HERDR_PLUGIN_STATE_DIR), also when yoicks
 // runs outside herdr.
-func DefaultStateDir() string {
-	return filepath.Join(model.FirstNonEmpty(os.Getenv("XDG_STATE_HOME"), filepath.Join(account.Home(), ".local", "state")), "herdr", "plugins", PluginID)
+func DefaultStateDir() string { return stateDirIn(os.Getenv("XDG_STATE_HOME"), account.Home()) }
+
+func stateDirIn(xdgState, home string) string {
+	return filepath.Join(model.FirstNonEmpty(xdgState, filepath.Join(home, ".local", "state")), "herdr", "plugins", PluginID)
 }
 
 func configFilePath() string {
@@ -246,8 +248,10 @@ func readFileConfig(path string) (file map[string]any, ok bool) {
 }
 
 // DataDir is where the plugin keeps its data, the Desks' dirs among it.
-func DataDir(home string) string {
-	return filepath.Join(model.FirstNonEmpty(os.Getenv("XDG_DATA_HOME"), filepath.Join(home, ".local", "share")), "herdr-yoicks")
+func DataDir(home string) string { return dataDirIn(os.Getenv("XDG_DATA_HOME"), home) }
+
+func dataDirIn(xdgData, home string) string {
+	return filepath.Join(model.FirstNonEmpty(xdgData, filepath.Join(home, ".local", "share")), "herdr-yoicks")
 }
 
 // nonEmpty is v as a string when it is one with more than white space.
@@ -365,10 +369,32 @@ func ConfigFrom(file map[string]any) Config {
 
 // Fenced is where no worker starts (internal/worker's StartOwn): every Desk's CLAUDE_CONFIG_DIR and CODEX_HOME, c's and
 // those on disk now (one added since the bridge started), and the plugin's own config, state and data dirs.
-func (c Config) Fenced() []string {
+func (c Config) Fenced() []string { return c.fenced(account.Home()) }
+
+// FenceVars is what FencedUnder reads of an environment.
+var FenceVars = []string{"HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME", "HERDR_PLUGIN_CONFIG_DIR", "HERDR_PLUGIN_STATE_DIR"}
+
+// FencedUnder is Fenced where environment env (FenceVars by name, an unset one absent; no HOME: ours) puts the plugin:
+// its config dir (HERDR_PLUGIN_CONFIG_DIR, else herdr's default), state and data dirs, the Desks there, and that home's
+// ~/.claude and ~/.codex. The CLI adds it for its claude's environment (account.CallerEnv) to its own Fenced, so a
+// variable set on its command line can only add to the fence.
+func FencedUnder(env map[string]string) []string {
+	home := model.FirstNonEmpty(env["HOME"], account.Home())
+	config := model.FirstNonEmpty(env["HERDR_PLUGIN_CONFIG_DIR"],
+		filepath.Join(model.FirstNonEmpty(env["XDG_CONFIG_HOME"], filepath.Join(home, ".config")), "herdr", "plugins", "config", PluginID))
+	c := Config{
+		File:     filepath.Join(config, "config.json"),
+		StateDir: model.FirstNonEmpty(env["HERDR_PLUGIN_STATE_DIR"], stateDirIn(env["XDG_STATE_HOME"], home)),
+		DataDir:  dataDirIn(env["XDG_DATA_HOME"], home),
+	}
+	return append(c.fenced(home), filepath.Join(home, ".claude"), filepath.Join(home, ".codex"))
+}
+
+// fenced is Fenced with home as the Desks' ~.
+func (c Config) fenced(home string) []string {
 	var out []string
 	file, _, _, _ := DiskConfig(c.File, c.DataDir)
-	for _, d := range append(c.Orchestrators, parseOrchestrators(file["orchestrators"], account.Home(), c.DataDir)...) {
+	for _, d := range append(c.Orchestrators, parseOrchestrators(file["orchestrators"], home, c.DataDir)...) {
 		out = append(out, d.Env["CLAUDE_CONFIG_DIR"], d.Env["CODEX_HOME"])
 	}
 	if c.File != "" {

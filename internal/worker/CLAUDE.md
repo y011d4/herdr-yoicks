@@ -45,7 +45,8 @@ commands confined to one Claude account: `OwnPane`, `StartOwn`, `RemoveWorktree`
   `realForms`), and for a new worktree its repository (`gitx.Top`; the checkout goes beside it): the caller's
   config dir, the default `~/.claude`, the caller's and the default Codex home, and what the caller passes, which is
   `desk.Config.Fenced` (every Desk's `CLAUDE_CONFIG_DIR` and `CODEX_HOME`, the running config's and the disk's, and
-  the plugin's config, state and data dirs); the refusal never names the dir it hit. It also marks that shell
+  the plugin's config, state and data dirs; the CLI adds `desk.FencedUnder` of its `claude` ancestor's environment,
+  `account.CallerEnv`, so a variable set on its command line only adds dirs); the refusal never names the dir it hit. It also marks that shell
   `YOICKS_WORKER=1`: once a marked pane has had no agent and its shell back in the foreground (nothing running in it)
   at every minute's look for `CloseAfter` (10 min), the bridge closes it (`exit.go`'s `SweepFinished`, the minute's
   tick; the count is in memory, so an agent that ended while the bridge was down goes 10 min after the bridge's

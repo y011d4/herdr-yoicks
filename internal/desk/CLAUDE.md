@@ -1,7 +1,7 @@
 # internal/desk
 
 The Desks' files and the bridge's configuration, over model, account, fsx and schedule, its own `Logf`: `config.go`
-(`Config`, `OrchestratorDef`, `LaunchProfile`, `Load`, `ConfigFrom`, `Config.Fenced`, `Tighten`, `DataDir`, `DefaultStateDir`,
+(`Config`, `OrchestratorDef`, `LaunchProfile`, `Load`, `ConfigFrom`, `Config.Fenced`, `FencedUnder`, `Tighten`, `DataDir`, `DefaultStateDir`,
 `ParseProfiles`, `BillingVar`, `OrchestratorDef.Refused`), `desk.go` (a Desk's dir), `orchestrator.go` (`EnsureDir`),
 `rules.go` (`Rules`, `SaveRules`, `RulesRev`), `view.go` (`DiskConfig`, `RestartKeys`, `View`) and `edit.go`
 (`ConfigEdit`, `Save`); its refusals are `*model.LifecycleError`s, which internal/app's thin routes (`desks.go`) answer
