@@ -5,7 +5,9 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -88,6 +90,61 @@ func TestCLIPort(t *testing.T) {
 	t.Setenv("HERDR_YOICKS_PORT", " 8393 ")
 	if got := port(map[string]any{"port": 8391.0}); got != "8393" {
 		t.Errorf("the environment wins: %s", got)
+	}
+}
+
+// agent start's fence is also where its claude's environment puts it (where account.Own reads the account): a variable
+// set on its own command line adds to it, never takes a Desk's account dir, the plugin's dirs or the home's
+// ~/.claude and ~/.codex out of it. Run under a stand-in `claude` (sh under that name) carrying the environment the
+// caller really has; herdr's socket is absent, so "start failed" is a start that got past every check.
+func TestAgentStartFenceFromClaudesEnv(t *testing.T) {
+	if cwd := os.Getenv("YOICKS_TEST_AGENT_START"); cwd != "" {
+		fmt.Fprintln(os.Stderr, "exit", cli{}.agentStart([]string{"w-x", "--cwd", cwd, "--outside-repo", "a lookup"}))
+		os.Exit(1)
+	}
+	s := t.TempDir()
+	home, work := filepath.Join(s, "home"), filepath.Join(s, "accounts", "claude-work")
+	desk := filepath.Join(s, "share", "herdr-yoicks", "desks", "work")
+	state := filepath.Join(s, "state", "herdr", "plugins", "y011d4.yoicks")
+	config := filepath.Join(s, "config", "herdr", "plugins", "config", "y011d4.yoicks")
+	code := filepath.Join(s, "code")
+	for _, d := range []string{work, desk, state, config, code, filepath.Join(home, ".claude"), filepath.Join(home, ".codex"), filepath.Join(s, "bin")} {
+		os.MkdirAll(d, 0o700)
+	}
+	os.WriteFile(filepath.Join(desk, "desk.json"), []byte("{}"), 0o600)
+	os.WriteFile(filepath.Join(desk, "env.json"), []byte(`{"CLAUDE_CONFIG_DIR": "`+work+`"}`), 0o600)
+	claude := filepath.Join(s, "bin", "claude")
+	if err := os.Symlink("/bin/sh", claude); err != nil {
+		t.Fatal(err)
+	}
+	elsewhere := filepath.Join(s, "elsewhere")
+	for _, c := range []struct {
+		cwd, set string
+		refused  bool
+	}{
+		{cwd: work, refused: true},
+		{cwd: work, set: "XDG_DATA_HOME=" + elsewhere, refused: true},
+		{cwd: filepath.Dir(filepath.Dir(desk)), set: "XDG_DATA_HOME=" + elsewhere, refused: true},
+		{cwd: state, set: "HERDR_PLUGIN_STATE_DIR=" + elsewhere, refused: true},
+		{cwd: state, set: "XDG_STATE_HOME=" + elsewhere, refused: true},
+		{cwd: config, set: "HERDR_PLUGIN_CONFIG_DIR=" + elsewhere, refused: true},
+		{cwd: filepath.Join(home, ".claude"), set: "HOME=" + elsewhere, refused: true},
+		{cwd: filepath.Join(home, ".codex"), set: "HOME=" + elsewhere, refused: true},
+		{cwd: code, set: "XDG_DATA_HOME=" + elsewhere},
+	} {
+		// `"$@"; exit $?`: sh stays the parent (no exec of the last command)
+		cmd := exec.Command(claude, "-c", `"$@"; exit $?`, "claude", "env", "YOICKS_TEST_AGENT_START="+c.cwd)
+		if c.set != "" {
+			cmd.Args = append(cmd.Args, c.set)
+		}
+		cmd.Args = append(cmd.Args, os.Args[0], "-test.run=^TestAgentStartFenceFromClaudesEnv$")
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "XDG_DATA_HOME=" + filepath.Join(s, "share"), "XDG_STATE_HOME=" + filepath.Join(s, "state"), "XDG_CONFIG_HOME=" + filepath.Join(s, "config"),
+			"HERDR_SOCKET_PATH=" + filepath.Join(s, "no.sock"), "HERDR_BIN_PATH=" + filepath.Join(s, "no-herdr")}
+		out, _ := cmd.CombinedOutput()
+		want := map[bool]string{true: "refused: " + c.cwd + " is in or above", false: "start failed"}[c.refused]
+		if !strings.Contains(string(out), want) {
+			t.Errorf("%s with %q: want %q, got %s", c.cwd, c.set, want, out)
+		}
 	}
 }
 

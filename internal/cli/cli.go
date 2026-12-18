@@ -673,7 +673,13 @@ func (c cli) agentStart(args []string) int {
 	profiles := func() map[string]desk.LaunchProfile { return desk.ParseProfiles(readConfig()["launch_profiles"]) }
 	cfg := desk.ConfigFrom(readConfig())
 	cfg.File = filepath.Join(configDir(), "config.json") // where readConfig found it
-	_, started, err := worker.StartOwn(rpcWithin(60*time.Second), profiles, account.Own(), account.OwnCodexHome(), cfg.Fenced(), name, opt)
+	fenced := cfg.Fenced()
+	// and where our claude's environment puts them, as Own reads the account there: a variable set on our command line
+	// only adds to the fence, never moves a dir out of it
+	if env, ok := account.CallerEnv(desk.FenceVars...); ok {
+		fenced = append(fenced, desk.FencedUnder(env)...)
+	}
+	_, started, err := worker.StartOwn(rpcWithin(60*time.Second), profiles, account.Own(), account.OwnCodexHome(), fenced, name, opt)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1

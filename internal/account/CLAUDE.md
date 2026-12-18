@@ -3,7 +3,7 @@
 Whose a process, a pane or a dir is, over model alone: `account.go`, an account = a claude process's
 `CLAUDE_CONFIG_DIR`/projects (`OfPid`, read from /proc through a `grep` of the named variables only; `OfPane`, the
 pane's foreground process group leader's; `OfDir`, what `direnv exec` exports there, our own account/direnv variables
-stripped, `DirenvVar`; `Own`, the nearest `claude` ancestor's; `Env`, the env that starts one; `PaneCache`, a pane →
+stripped, `DirenvVar`; `Own`, the nearest `claude` ancestor's, `CallerEnv` that environment's variables; `Env`, the env that starts one; `PaneCache`, a pane →
 answer cache re-checked each ttl, the State's accounts and its panes' models); an account it can't tell is refused.
 
 - `internal/account/codex.go` — the Codex home (`CODEX_HOME`, default `~/.codex`: Codex's login) a worker of the `codex` kind
