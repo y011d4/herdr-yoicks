@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -102,7 +103,10 @@ func TestAgentStartFenceFromClaudesEnv(t *testing.T) {
 		fmt.Fprintln(os.Stderr, "exit", cli{}.agentStart([]string{"w-x", "--cwd", cwd, "--outside-repo", "a lookup"}))
 		os.Exit(1)
 	}
-	s := t.TempDir()
+	if runtime.GOOS != "linux" {
+		t.Skip("the caller's claude is read from /proc: Linux only")
+	}
+	s, _ := filepath.EvalSymlinks(t.TempDir()) // as the refusal names it
 	home, work := filepath.Join(s, "home"), filepath.Join(s, "accounts", "claude-work")
 	desk := filepath.Join(s, "share", "herdr-yoicks", "desks", "work")
 	state := filepath.Join(s, "state", "herdr", "plugins", "y011d4.yoicks")
