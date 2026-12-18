@@ -165,7 +165,8 @@ prints (Settings → App version shows them on the phone), or the Desks it gave 
 ## Security invariants
 
 - Every `/api` and `/ws` request needs the bearer token (`subtle.ConstantTimeCompare`); `/healthz` is the only open
-  endpoint. A crit review's page, `/crit/<id>/`, takes instead its own cookie, traded for a one-time code that the
+  endpoint. A Desk-scoped token (`yoicks desk-token`, its SHA-256 alone in the Desk's `state/`) reaches only what
+  `internal/app/desktoken.go` lists for its Desk, everything else a 403: a route is added there or not at all. A crit review's page, `/crit/<id>/`, takes instead its own cookie, traded for a one-time code that the
   token-authenticated `POST /api/crit` gave (404 without it); crit's own port stays on loopback.
 - `TestGoLifecycleCommands` (record-wire) checks the actions' output, bridge.log and the run pane for the token.
 - The bind is loopback-only by default; remote access is Tailscale's job (`tailscale serve`). No outbound request

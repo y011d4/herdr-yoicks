@@ -38,7 +38,8 @@ herdr のプラグインのコマンドの中では、状態のディレクト�
 │       │   ├── session.json     セッション、モデル、使用量
 │       │   ├── mcp.json         その MCP の設定
 │       │   ├── todos.json       やることリスト
-│       │   └── schedules.json   スケジュールの直近の実行
+│       │   ├── schedules.json   スケジュールの直近の実行
+│       │   └── desk-token.sha256  Desk 専用のトークンのハッシュ (あれば。yoicks desk-token)
 │       ├── backups/             yoicks: 保存の前の desk.json、env.json、local.md
 │       └── orchestrator/        orchestrator のディレクトリ
 │           ├── CLAUDE.md        yoicks、書き直し: 入口のファイル

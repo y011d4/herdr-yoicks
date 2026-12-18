@@ -10,7 +10,14 @@ The detail of a domain's routes is in its package's CLAUDE.md: the question rout
   404; the token checked before any `/api` one; `httpapi.Secure` first sets every answer's security headers,
   `httpapi.Security`: `AppPolicy`, the app's CSP, `script-src 'self'`, no object, base or frame ancestor, with styles,
   images, connect and the manifest left open, `nosniff` and `Referrer-Policy: no-referrer`; a review's puts its own CSP
-  over it; the tests' `headerCheck` wraps `startBridge`'s handler and fails any answer without them, or with two values), each handler in its domain's file (`panes.go`, `agents.go`,
+  over it; the tests' `headerCheck` wraps `startBridge`'s handler and fails any answer without them, or with two values;
+  a Desk-scoped token (`yoicks desk-token`: httpapi's `NewDeskToken`, its hash in the Desk's state/ read at each request)
+  goes to `desktoken.go` instead, whose `serveDesk` lists all it reaches (its Desk's slice of `/api/state`, `deskSlice`;
+  the transcripts of `hl:<desk>` and of agents `account.OfPane` puts under its account, `deskReads`; its send, `text`
+  alone) and refuses the rest with a 403 before any handler runs; over WS the client's `desk` gets that slice (deduped
+  per client), its Desk's and agents' `agent_status` and alerts (`deskSees`, the account cache), transcript watches
+  checked again at each resolve, no `watch_pane`; `dropRevoked`, at the minute's tick, closes the WS of a token
+  replaced or revoked), each handler in its domain's file (`panes.go`, `agents.go`,
   `orchestrators.go`, `todos.go`, `activity.go`, `desks.go`, `scheduler.go`, `crit.go`, `question*.go`); `server.go` —
   the server, its wiring and the minute's tick; `alerts.go` — a Desk's alerts, the claude check, a failed deploy; `ws.go`
   — WS (state pushes, per-client pane + transcript watch); `serve.go` — the bridge process (`Version`, which

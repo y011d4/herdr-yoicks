@@ -4,6 +4,7 @@ package httpapi
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
 	"net/http"
@@ -30,9 +31,7 @@ func InitAuth(stateDir string) (string, error) {
 	b, err := os.ReadFile(tokenPath)
 	tok := model.JSTrim(string(b))
 	if err != nil || !TokenFormat.MatchString(tok) {
-		buf := make([]byte, 16)
-		rand.Read(buf) // never fails (crypto/rand)
-		tok = hex.EncodeToString(buf)
+		tok = newToken()
 		// a new 0600 file renamed over the old one: an existing (invalid) file's looser
 		// mode never applies to the new token, even for a moment
 		if err := fsx.WritePrivate(tokenPath, []byte(tok)); err != nil {
@@ -45,6 +44,43 @@ func InitAuth(stateDir string) (string, error) {
 	}
 	authToken = []byte(tok)
 	return tok, nil
+}
+
+// newToken is a new random token: 32 hex chars (128-bit).
+func newToken() string {
+	buf := make([]byte, 16)
+	rand.Read(buf) // never fails (crypto/rand)
+	return hex.EncodeToString(buf)
+}
+
+// DeskTokenFile is where a Desk-scoped token's SHA-256 (hex) is kept, in its Desk's state/: only that Desk's slice of
+// the API takes it (internal/app's desktoken.go).
+const DeskTokenFile = "desk-token.sha256"
+
+// NewDeskToken makes a Desk-scoped token (yoicks desk-token): the token into file, its SHA-256 into hashFile, each a
+// new 0600 file renamed over the old one, so the token there before stops working. The token itself is never returned
+// or kept anywhere else. On a failure the token before still works, unless only the hash's write failed.
+func NewDeskToken(file, hashFile string) error {
+	tok := newToken()
+	if err := fsx.WritePrivate(file, []byte(tok)); err != nil {
+		return err
+	}
+	if err := fsx.MkdirPrivate(filepath.Dir(hashFile)); err != nil {
+		return err
+	}
+	sum := sha256.Sum256([]byte(tok))
+	return fsx.WritePrivate(hashFile, []byte(hex.EncodeToString(sum[:])))
+}
+
+// DeskTokenMatches reports whether candidate is the token whose SHA-256 hash (a DeskTokenFile's content) is, in
+// constant time. nil, "" or a hash that isn't one: false.
+func DeskTokenMatches(candidate *string, hash []byte) bool {
+	want, err := hex.DecodeString(model.JSTrim(string(hash)))
+	if candidate == nil || *candidate == "" || err != nil || len(want) != sha256.Size {
+		return false
+	}
+	got := sha256.Sum256([]byte(*candidate))
+	return subtle.ConstantTimeCompare(got[:], want) == 1
 }
 
 // VerifyToken reports whether candidate is the token, in constant time. nil = no token.

@@ -4,6 +4,7 @@ package model
 // return new states that share the unchanged nodes (copy-on-write).
 
 import (
+	"slices"
 	"strings"
 	"time"
 )
@@ -392,6 +393,34 @@ func eqSeq(a, b *int64) bool {
 		return a == b
 	}
 	return *a == *b
+}
+
+// Only is s with the panes ids names alone, in their tabs and workspaces (those left with none dropped) and no focus: a
+// Desk-scoped token's (internal/app's desktoken.go). Only for its JSON: its lookups (Pane, Panes) find nothing.
+func (s *State) Only(ids []string) *State {
+	out := &State{Connected: s.Connected, Herdr: s.Herdr, Workspaces: []*WorkspaceNode{}}
+	for _, ws := range s.Workspaces {
+		var tabs []*TabNode
+		for _, tab := range ws.Tabs {
+			var panes []*PaneNode
+			for _, p := range tab.Panes {
+				if slices.Contains(ids, p.PaneID) {
+					panes = append(panes, p)
+				}
+			}
+			if len(panes) > 0 {
+				t := *tab
+				t.Panes = panes
+				tabs = append(tabs, &t)
+			}
+		}
+		if len(tabs) > 0 {
+			w := *ws
+			w.Tabs = tabs
+			out.Workspaces = append(out.Workspaces, &w)
+		}
+	}
+	return out
 }
 
 // AgentsOfAccount lists the agent panes of account (never null), in pane order.

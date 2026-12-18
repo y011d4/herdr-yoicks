@@ -45,9 +45,12 @@ func (s *server) serveUpgrade(w http.ResponseWriter, r *http.Request, pathname s
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
-	if !httpapi.VerifyToken(httpapi.ExtractToken(r)) {
-		w.WriteHeader(http.StatusUnauthorized)
-		return
+	tok, scoped := httpapi.ExtractToken(r), ""
+	if !httpapi.VerifyToken(tok) {
+		if scoped = s.deskOfToken(tok); scoped == "" { // a Desk-scoped token: its Desk's slice (desktoken.go)
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
 	}
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
 		// The Origin isn't checked: /ws needs the token, which
@@ -67,7 +70,10 @@ func (s *server) serveUpgrade(w http.ResponseWriter, r *http.Request, pathname s
 	}
 	conn.SetReadLimit(wsReadLimit) // a bigger message closes the connection with 1009
 	ctx, cancel := context.WithCancel(context.Background())
-	c := &wsClient{srv: s, conn: conn, ctx: ctx, cancel: cancel, queue: make(chan []byte, wsSendQueue)}
+	c := &wsClient{srv: s, conn: conn, ctx: ctx, cancel: cancel, queue: make(chan []byte, wsSendQueue), desk: scoped}
+	if scoped != "" {
+		c.token = *tok
+	}
 	s.addClient(c)
 	go c.sendLoop()
 	defer func() {
@@ -97,7 +103,14 @@ func (s *server) addClient(c *wsClient) {
 	defer s.bmu.Unlock()
 	s.clients[c] = struct{}{}
 	if st := s.state(); st != nil {
-		c.send(model.WsStateMessage{Type: "state", State: s.clientState(st)})
+		cs := s.clientState(st)
+		if c.desk != "" {
+			cs = deskSlice(c.desk, cs)
+		}
+		if msg, err := model.MarshalRaw(model.WsStateMessage{Type: "state", State: cs}); err == nil {
+			c.lastState = msg
+			c.queueMsg(msg)
+		}
 	}
 }
 
@@ -135,13 +148,27 @@ func (s *server) broadcastState() {
 		h.autoCompact(deskWorking(st, accounts, h.account(), h.watched()))
 	}
 	s.purposes.Prune(st, model.NowMs()) // and its purpose
-	msg, err := model.MarshalRaw(model.WsStateMessage{Type: "state", State: s.clientState(st)})
+	cs := s.clientState(st)
+	msg, err := model.MarshalRaw(model.WsStateMessage{Type: "state", State: cs})
 	if err != nil || bytes.Equal(msg, s.lastState) {
 		return
 	}
 	s.lastState = msg
+	sliced := map[string][]byte{} // a Desk-scoped client's: its Desk's slice, made once per Desk, sent when it changed
 	for c := range s.clients {
-		c.queueMsg(msg)
+		if c.desk == "" {
+			c.queueMsg(msg)
+			continue
+		}
+		m, ok := sliced[c.desk]
+		if !ok {
+			m, _ = model.MarshalRaw(model.WsStateMessage{Type: "state", State: deskSlice(c.desk, cs)})
+			sliced[c.desk] = m
+		}
+		if m != nil && !bytes.Equal(m, c.lastState) {
+			c.lastState = m
+			c.queueMsg(m)
+		}
 	}
 }
 
@@ -171,8 +198,11 @@ func (s *server) broadcastAgentStatus(change model.StatusChange, st *model.State
 	if err != nil {
 		return
 	}
+	accounts := s.accounts.Accounts()
 	for c := range s.clients {
-		c.queueMsg(msg)
+		if c.desk == "" || s.deskSees(c.desk, change.PaneID, accounts) {
+			c.queueMsg(msg)
+		}
 	}
 }
 
@@ -184,6 +214,10 @@ type wsClient struct {
 	ctx    context.Context // done once the connection is finished with
 	cancel context.CancelFunc
 	queue  chan []byte
+	// a Desk-scoped token's: its Desk and the token (dropRevoked looks at it again), "" for the full token's. lastState,
+	// under the server's bmu, is the last state it was sent, as a Desk's slice may not change when the state does
+	desk, token string
+	lastState   []byte
 
 	// mu guards the watches: a poll queues its result only while its watch is still
 	// the current one (its generation)
@@ -235,7 +269,7 @@ func (c *wsClient) handle(data []byte) {
 	case "ping":
 		c.send(model.WsPongMessage{Type: "pong"})
 	case "watch_pane":
-		if hasPane {
+		if hasPane && c.desk == "" { // a Desk-scoped token watches no pane's screen
 			c.watchPane(paneID)
 		}
 	case "unwatch_pane":
@@ -386,7 +420,12 @@ func (c *wsClient) pollTranscript(gen int, paneID string, tw *transcriptWatch) b
 	current := func() bool { return c.transcriptGen == gen } // c.mu held
 	if now := c.srv.clock.Now(); now.Sub(tw.resolveAt) >= transcriptResolveInterval {
 		tw.resolveAt = now
-		sessionID, file, err := c.srv.resolvePaneTranscript(paneID)
+		// a Desk-scoped token's, each time: a transcript it may not read (any more) is one not there
+		var sessionID, file string
+		var err error
+		if c.desk == "" || c.srv.deskReads(c.desk, paneID) {
+			sessionID, file, err = c.srv.resolvePaneTranscript(paneID)
+		}
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		if !current() {

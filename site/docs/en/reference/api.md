@@ -7,6 +7,17 @@ the subprotocol `yoicks.token.<token>`, offered beside `yoicks`, the one the bri
 `{"error": {"code", "message"}}`, the codes (`conflict`, `invalid_params`…) as each route lists them. Samples of the JSON, written
 from the bridge's code by its tests, are in the repository's `testdata/contract/`.
 
+A [Desk-scoped token](./security#desk-token) is passed the same ways, and reaches only these. Anything else is a 403
+`forbidden`.
+
+- `GET /api/state`: that Desk's slice. It has its `orchestrators` entry alone, and the panes of its entry's `agents` in
+  their tabs and workspaces, with their `purposes` and `models`. There is no `focused` pane, `configStale` and
+  `critReviews` are empty, `claudeCheck` is null and `crit` is false.
+- `GET /api/panes/<id>/transcript` for `hl:<desk>`, and for an agent running under the Desk's Claude account.
+- `POST /api/orchestrators/<desk>/send` with `{"text"}` alone.
+- `WS /ws`: that slice in each `state`, the `agent_status` and `orchestrator_alert` of that Desk and its agents, and
+  `watch_transcript` for the same panes (another pane's comes back `available: false`). `watch_pane` is ignored.
+
 ## State {#state}
 
 - `GET /api/state` — normalized workspaces/tabs/panes/agents tree, plus `orchestrators`

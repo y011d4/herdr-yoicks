@@ -28,6 +28,13 @@ command = "y011d4.yoicks.status"
 description = "yoicks bridge status"
 ```
 
+## Desk 専用のトークン {#desk-token}
+
+`yoicks desk-token <desk> <file>` は、ブリッジの API のうちその Desk の部分だけに届く新しいトークン
+([セキュリティ](./security#desk-token)) を `file` (モード 0600) に書き、書いた先だけを表示します。その Desk 用に前に作ったトークンは
+使えなくなります。`yoicks desk-token <desk> --revoke` で、どのトークンも使えなくなります。どちらも再起動は要りません。
+無い Desk を指定すると終了コード 1 です。
+
 ## エージェント向けのコマンド {#agents}
 
 次のコマンド (プラグインの `bin/yoicks`) は、どのエージェントでも使えます。

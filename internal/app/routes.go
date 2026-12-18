@@ -81,8 +81,12 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		httpapi.ServeStatic(s.web, w, r, pathname)
 		return
 	}
-	if strings.HasPrefix(pathname, "/api") && !httpapi.VerifyToken(httpapi.ExtractToken(r)) {
-		httpapi.JSONError(w, http.StatusUnauthorized, "unauthorized", "missing or invalid token")
+	if tok := httpapi.ExtractToken(r); strings.HasPrefix(pathname, "/api") && !httpapi.VerifyToken(tok) {
+		if name := s.deskOfToken(tok); name != "" { // a Desk-scoped token: its own short list (desktoken.go)
+			s.serveDesk(w, r, name, pathname)
+		} else {
+			httpapi.JSONError(w, http.StatusUnauthorized, "unauthorized", "missing or invalid token")
+		}
 		return
 	}
 	for _, rt := range routes {

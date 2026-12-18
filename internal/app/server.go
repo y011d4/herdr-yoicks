@@ -201,6 +201,7 @@ func newServer(cfg desk.Config, client *herdr.Client, web fs.FS, rules string) *
 				s.checkConfig()
 				s.remindTodos(model.NowMs())
 				s.closeFinished()
+				s.dropRevoked()
 				for _, h := range s.headless { // a local.md edited by hand: its Desk says so
 					h.noteRules()
 				}

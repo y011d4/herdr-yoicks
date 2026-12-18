@@ -8,6 +8,16 @@ URL の `?token=<token>` は読みません。URL はアクセスログに残る
 `{"error": {"code", "message"}}` で答え、コード (`conflict`、`invalid_params` など) は各ルートに書いてあります。
 JSON の例は、ブリッジのテストがコードから書き出したものが、リポジトリの `testdata/contract/` にあります。
 
+[Desk 専用のトークン](./security#desk-token) は同じ方法で渡し、届くのは次のものだけです。ほかはすべて 403 `forbidden` です。
+
+- `GET /api/state`: その Desk の部分。`orchestrators` にはその Desk のエントリだけが入り、ペインはそのエントリの `agents` のもの
+  だけが、タブとワークスペースの中に、`purposes` と `models` と一緒に入ります。`focused` のペインは無く、`configStale` と
+  `critReviews` は空、`claudeCheck` は null、`crit` は false です。
+- `hl:<desk>` と、その Desk の Claude アカウントで動くエージェントの `GET /api/panes/<id>/transcript`。
+- `{"text"}` だけを持つ `POST /api/orchestrators/<desk>/send`。
+- `WS /ws`: 各 `state` にはその部分が入ります。その Desk とエージェントの `agent_status` と `orchestrator_alert`、同じペインの
+  `watch_transcript` が届きます (ほかのペインは `available: false` が返ります)。`watch_pane` は無視します。
+
 ## State {#state}
 
 - `GET /api/state` — 正規化したワークスペース / タブ / ペイン / エージェントのツリーと、`orchestrators`

@@ -38,7 +38,8 @@ periodic check, the public URL and the launch profiles can be changed there too 
 │       │   ├── session.json     its session, model, usage
 │       │   ├── mcp.json         its MCP config
 │       │   ├── todos.json       its to-dos
-│       │   └── schedules.json   its schedules' last runs
+│       │   ├── schedules.json   its schedules' last runs
+│       │   └── desk-token.sha256  its Desk-scoped token's hash, if any (yoicks desk-token)
 │       ├── backups/             yoicks: desk.json, env.json, local.md before a save
 │       └── orchestrator/        the orchestrator's directory
 │           ├── CLAUDE.md        yoicks, rewritten: entry point

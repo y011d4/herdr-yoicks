@@ -6,6 +6,7 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/y011d4/herdr-yoicks/internal/httpapi"
 	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
@@ -166,5 +168,62 @@ func TestStateDirPrivate(t *testing.T) {
 		if info, _ := os.Stat(dir); info == nil || info.Mode().Perm() != 0o700 {
 			t.Errorf("from %04o: %v", before, info)
 		}
+	}
+}
+
+// desk-token writes a token to its file and the token's hash to its Desk's state/, both 0600, printing neither; a
+// second one replaces both; --revoke removes the hash; an unknown Desk is refused, nothing written.
+func TestDeskTokenCommand(t *testing.T) {
+	data := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", data)
+	t.Setenv("HERDR_PLUGIN_CONFIG_DIR", t.TempDir())
+	t.Setenv("HERDR_PLUGIN_STATE_DIR", t.TempDir())
+	deskDir := filepath.Join(data, "herdr-yoicks", "desks", "side")
+	os.MkdirAll(deskDir, 0o700)
+	os.WriteFile(filepath.Join(deskDir, "desk.json"), []byte(`{}`), 0o600)
+	hash := filepath.Join(deskDir, "state", httpapi.DeskTokenFile)
+	file := filepath.Join(t.TempDir(), "token")
+	run := func(args ...string) (int, string) {
+		r, w, _ := os.Pipe()
+		stdout := os.Stdout
+		os.Stdout = w
+		code := Main(args, nil, "")
+		os.Stdout = stdout
+		w.Close()
+		out, _ := io.ReadAll(r)
+		return code, string(out)
+	}
+	if code, _ := run("desk-token", "nope", file); code != 1 {
+		t.Errorf("an unknown Desk: %d", code)
+	}
+	if _, err := os.Stat(file); err == nil {
+		t.Error("an unknown Desk's token written")
+	}
+	var tokens []string
+	for range 2 {
+		code, out := run("desk-token", "side", file)
+		tok, _ := os.ReadFile(file)
+		h, _ := os.ReadFile(hash)
+		tokens = append(tokens, string(tok))
+		if code != 0 || !httpapi.TokenFormat.Match(tok) || strings.Contains(out, string(tok)) || !httpapi.DeskTokenMatches(new(string(tok)), h) {
+			t.Fatalf("desk-token: %d %q, token %d bytes, matches %v", code, out, len(tok), httpapi.DeskTokenMatches(new(string(tok)), h))
+		}
+		for _, f := range []string{file, hash} {
+			if info, err := os.Stat(f); err != nil || info.Mode().Perm() != 0o600 {
+				t.Errorf("%s: %v", f, err)
+			}
+		}
+	}
+	if h, _ := os.ReadFile(hash); tokens[0] == tokens[1] || httpapi.DeskTokenMatches(&tokens[0], h) {
+		t.Error("the first token still matches after a second")
+	}
+	if code, _ := run("desk-token", "side", "--revoke"); code != 0 {
+		t.Errorf("--revoke: %d", code)
+	}
+	if _, err := os.Stat(hash); err == nil {
+		t.Error("the hash is still there")
+	}
+	if code, _ := run("desk-token", "side", "--revoke"); code != 0 {
+		t.Errorf("--revoke again: %d", code)
 	}
 }

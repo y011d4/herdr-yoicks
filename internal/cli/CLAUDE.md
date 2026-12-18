@@ -11,3 +11,6 @@
   failing; nothing while unknown or pending), and for an item with a worker and no PR `ENDED` once no agent of that name
   runs under the Desk's account (`runningAgents`: herdr's agent.list, `account.OfPane`, an account it can't tell counting as running; herdr failing fails the check).
   The agent commands' bodies and rules are internal/worker's (its CLAUDE.md).
+- `desk-token <desk> <file>` (`cli.go`): a Desk-scoped token for the bridge's API into file, its hash into the Desk's
+  state/ (httpapi's `NewDeskToken`, both 0600; the one before stops working); `<desk> --revoke` removes the hash. It
+  prints where the token went, never the token.

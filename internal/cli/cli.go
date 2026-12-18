@@ -1,6 +1,6 @@
 package cli
 
-// yoicks's commands: run | start | stop | status | qr | overview | agent | worktree | todo-status, plus
+// yoicks's commands: run | start | stop | status | qr | overview | agent | worktree | todo-status | desk-token, plus
 // serve (the bridge itself, what start launches in the background). herdr's actions and
 // panes call them with cwd = the plugin root. overview, agent and worktree are for any agent,
 // confined to its own Claude account (an orchestrator has the same as its MCP tools, internal/app's headless_tools.go);
@@ -73,8 +73,10 @@ func Main(args []string, web fs.FS, rules string) int {
 		return c.worktree()
 	case "todo-status":
 		return c.todoStatus()
+	case "desk-token":
+		return c.deskToken()
 	}
-	fmt.Fprintln(os.Stderr, "usage: yoicks <run|start|stop|status|qr|overview|agent|worktree|todo-status>")
+	fmt.Fprintln(os.Stderr, "usage: yoicks <run|start|stop|status|qr|overview|agent|worktree|todo-status|desk-token>")
 	return 2
 }
 
@@ -461,6 +463,38 @@ func (c cli) run() int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
+	return 0
+}
+
+// deskToken is `yoicks desk-token <desk> <file>`: a new Desk-scoped token for the bridge's API (that Desk's slice of
+// it, internal/app's desktoken.go) into file, 0600, and its hash into the Desk's state/; the one before stops working.
+// `--revoke` in place of file removes the hash: none works. The bridge reads the hash at each request, so neither needs
+// a restart. The token is never printed.
+func (c cli) deskToken() int {
+	if c.arg(0) == "" || c.arg(1) == "" || c.arg(2) != "" {
+		fmt.Fprintln(os.Stderr, "usage: yoicks desk-token <desk> <file> | yoicks desk-token <desk> --revoke")
+		return 2
+	}
+	desks := desk.ConfigFrom(readConfig()).Orchestrators
+	i := slices.IndexFunc(desks, func(d desk.OrchestratorDef) bool { return d.Name == c.arg(0) })
+	if i < 0 {
+		fmt.Fprintln(os.Stderr, "yoicks desk-token: no Desk named "+c.arg(0)+" (no desk.json in its desks/ dir)")
+		return 1
+	}
+	hash := desks[i].StateFile(httpapi.DeskTokenFile)
+	if c.arg(1) == "--revoke" {
+		if err := os.Remove(hash); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			fmt.Fprintln(os.Stderr, "yoicks desk-token: "+err.Error())
+			return 1
+		}
+		fmt.Println("revoked: no token scoped to " + c.arg(0) + " works now")
+		return 0
+	}
+	if err := httpapi.NewDeskToken(c.arg(1), hash); err != nil {
+		fmt.Fprintln(os.Stderr, "yoicks desk-token: "+err.Error())
+		return 1
+	}
+	fmt.Println("wrote a token scoped to " + c.arg(0) + " to " + c.arg(1) + " (0600); the one before, if any, no longer works")
 	return 0
 }
 

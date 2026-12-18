@@ -20,6 +20,26 @@
   carry `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`, so a link you follow from the app doesn't
   tell the other site the app's address.
 
+## A Desk-scoped token {#desk-token}
+
+- For a program that needs one Desk only (a mirror of its chat, say), `yoicks desk-token <desk> <file>`
+  ([CLI](./cli#desk-token)) makes a second kind of token. It reaches that Desk's slice of the API and nothing else:
+  - the state, over `GET /api/state` and the WebSocket, with that Desk alone and the panes of the agents under its
+    Claude account;
+  - the status changes and alerts of that Desk and those agents;
+  - the transcripts of that Desk and those agents (an agent's account is looked up at each read, as the Desk's own tools
+    do);
+  - `POST /api/orchestrators/<desk>/send` with a `text` alone.
+
+  Any other route, method or body field is refused with 403 before it does anything, and its WebSocket watches no
+  pane's screen ([API](./api)).
+- Its send still reaches whatever that Desk can do under its account, so keep the file as private as the full token.
+- The token goes only to the file you name, mode 0600. The bridge keeps its SHA-256 alone, in the Desk's
+  `state/desk-token.sha256` (0600). Running the command again makes a new token, and the old one stops working.
+  `yoicks desk-token <desk> --revoke` removes the hash. Both hold from the next request. An open WebSocket of an old
+  token is closed within a minute.
+- The full token is unchanged: it still reaches everything.
+
 ## The network, and what goes out {#network}
 
 - The bridge talks to herdr through the local unix socket (file mode 0600), the

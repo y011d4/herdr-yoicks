@@ -19,6 +19,9 @@ func (s *server) broadcastAlert(def desk.OrchestratorDef, kind, message string) 
 	if msg, err := model.MarshalRaw(model.WsOrchestratorAlertMessage{Type: "orchestrator_alert", Name: def.Name, Kind: kind, Message: message}); err == nil {
 		s.bmu.Lock()
 		for c := range s.clients {
+			if c.desk != "" && c.desk != def.Name { // a Desk-scoped token hears its own Desk's alone
+				continue
+			}
 			if c.queueMsg(msg) {
 				queued++
 			}
@@ -58,7 +61,9 @@ func (s *server) checkClaude() {
 	if msg, err := model.MarshalRaw(model.WsOrchestratorAlertMessage{Type: "orchestrator_alert", Kind: "canary", Message: message}); err == nil {
 		s.bmu.Lock()
 		for cl := range s.clients {
-			cl.queueMsg(msg)
+			if cl.desk == "" { // not a Desk's: no Desk-scoped token hears it
+				cl.queueMsg(msg)
+			}
 		}
 		s.bmu.Unlock()
 	}
