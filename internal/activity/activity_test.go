@@ -193,7 +193,8 @@ func TestReports(t *testing.T) {
 			read = append(read, r)
 		}
 	}
-	want := []string{"login-redirect   mock を作り、API、UI の順に進める", "login-redirect login-api  PR #12 を開いた、CI は緑", "-",
+	want := []string{"login-redirect   mock を作り、API、UI の順に進める", "login-redirect login-api  PR #12 を開いた、CI は緑",
+		"login-redirect login-api  ログを確認、原因は設定漏れ",
 		"login-redirect login-api login-api, login-ui #12 を先にマージ", "update-deps   PR #13 を開いた"}
 	if !slices.Equal(read, want) {
 		t.Errorf("%q", read)

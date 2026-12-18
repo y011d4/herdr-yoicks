@@ -154,7 +154,7 @@ without asking.
   ```
   <!-- topic login-redirect: mock を作り、API、UI の順に進める -->
   <!-- topic login-redirect (login-api): PR #12 を開いた、CI は緑 -->
-  <!-- topic login-redirect (login-api) -->
+  <!-- topic login-redirect (login-api): ログを確認、原因は設定漏れ -->
   <!-- topic login-redirect (login-api, login-ui): #12 を先にマージ -->
   <!-- topic update-deps: PR #13 を開いた -->
   ```
@@ -165,9 +165,8 @@ without asking.
     branched from. Work one worker does alone may take that worker's name as its slug, without
     the `( )`.
   - The summary is one short line in the user's language (at most 60 characters), plain text.
-    Give one for a result, a PR opened, merged or deployed, a worker waiting on the user, and
-    always for a post that asks the user to decide or do something. A small follow-up (what
-    you checked, a step on the way, a cleanup) has the line without one.
+    Every topic line has one, a small follow-up's (what you checked, a step on the way, a
+    cleanup) too.
   - A post about several workers names each in the `( )`, separated by `, `; one about the
     work before any worker (its plan) has none. A post about no piece of work in particular
     (an overview of everything, your own question) has no such line.

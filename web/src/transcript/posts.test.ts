@@ -62,7 +62,7 @@ describe("splitThread (a Desk's posts' tags)", () => {
     assert.deepEqual(tags.map((t) => splitThread(`${t}\nwords`)), [
       { names: [], summary: 'mock を作り、API、UI の順に進める', body: 'words', topic: 'login-redirect' },
       { names: ['login-api'], summary: 'PR #12 を開いた、CI は緑', body: 'words', topic: 'login-redirect' },
-      { names: ['login-api'], summary: '', body: 'words', topic: 'login-redirect' },
+      { names: ['login-api'], summary: 'ログを確認、原因は設定漏れ', body: 'words', topic: 'login-redirect' },
       { names: ['login-api', 'login-ui'], summary: '#12 を先にマージ', body: 'words', topic: 'login-redirect' },
       { names: [], summary: 'PR #13 を開いた', body: 'words', topic: 'update-deps' },
     ]);
