@@ -182,7 +182,10 @@ and a chat item that throws all the same is its text alone (`ChatItem.tsx`'s `Fa
 
 Beside their source (`web/src/**/*.test.ts(x)`: app.css and tsconfig.web.json leave them out, tsconfig.test.json
 type-checks them, `pnpm run check:tests`); `web/test/` keeps the contract fixtures, the render helper and the shared
-state builders.
+state builders. A test that answers a dialog opened from a Mantine Menu's item runs Mantine's timers out first (fake
+timers, `vi.runAllTimersAsync`): the menu's focus return, 10ms after it closes, would else land after the answer and take
+the focus; what a test renders itself it unmounts in `onTestFinished`, so a failed assert leaves no menu behind for the
+next tests to click (`app/Modals.test.tsx`).
 
 ## Running it from source
 
