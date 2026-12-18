@@ -77,10 +77,8 @@ example (the paths and the profile are an example's):
 ```
 
 A launch profile it names must be in `config.json`'s `launch_profiles` (`"claude-haiku": { "argv": ["claude",
-"--model", "haiku"] }`, say; [Configuration](../reference/config)). When it learns a PR was merged, the
-bundled rules have it deploy only where your rules allow it (as the fourth line does), and otherwise tell you and
-clean up the worker. Other next steps, such as after you tick a PR's to-do item off, are its own judgement and can
-include a deploy: to keep it from deploying somewhere, say so.
+"--model", "haiku"] }`, say; [Configuration](../reference/config)). The bundled rules
+never suggest a deploy: it deploys after a merge only where your rules say so (as the fourth line does).
 
 ## A Desk per Claude account {#accounts}
 

@@ -123,9 +123,9 @@ reads; it changes nothing.
 Clean up the workers you started once their work is over and they are no longer needed,
 without asking.
 
-- A worker that opened a PR is done when the PR is merged and the change is deployed.
+- A worker that opened a PR is done when the PR is merged.
   Learn that from the user, or ask the worker to check (`agent_prompt` "check whether the
-  PR is merged and deployed; answer briefly").
+  PR is merged; answer briefly").
 - To clean up:
   1. End it: `agent_prompt` with the text `/exit`.
   2. If it worked in a worktree, remove the worktree and its merged local branch:
@@ -243,7 +243,7 @@ reminded once).
   reports its PR merged.
 - The user can tick items off too: `[yoicks] to-do done by the user: <text> (<worker>, <url>)`
   wakes you, one line per item (the item is gone already; `todo` reports its id as already
-  gone). When a next step follows from it (have the worker verify it, deploy, open the next PR,
+  gone). When a next step follows from it (have the worker verify it, open the next PR,
   add the next item, ask a decision), do it, or propose it in one line if it needs the user's
   go-ahead. Otherwise acknowledge it in a few words, or say nothing.
 - The user can also dismiss an item: `[yoicks] to-do dismissed by the user: <text> (<worker>,

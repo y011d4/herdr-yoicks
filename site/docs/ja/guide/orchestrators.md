@@ -65,10 +65,8 @@ orchestrator は同梱の規則を先に、そのあと自分の規則を読み�
 ```
 
 ここで名前を挙げる起動プロファイルは、`config.json` の `launch_profiles` に要ります (たとえば
-`"claude-haiku": { "argv": ["claude", "--model", "haiku"] }`。[設定](../reference/config))。PR のマージを知ると、
-同梱の規則により、orchestrator はあなたの規則が許す場所でだけデプロイし (上の 4 行目のように)、それ以外ではマージを
-伝えてワーカーを片付けます。PR のやることリストの項目を済ませたあとなど、ほかの次の作業は orchestrator の判断で、
-デプロイも入りえます。デプロイさせたくない場所があれば、そう書いてください。
+`"claude-haiku": { "argv": ["claude", "--model", "haiku"] }`。[設定](../reference/config))。同梱の規則は
+デプロイを勧めません。orchestrator がマージのあとにデプロイするのは、あなたの規則がそう書いた場所だけです (上の 4 行目のように)。
 
 ## Claude アカウントごとの Desk {#accounts}
 
