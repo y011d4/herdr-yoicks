@@ -65,13 +65,12 @@ the composer, to fix and send again); the bubble keeps one width, so ■ stays i
   workers, the message shows them on top: each worker's name, its dot in its status now (a ring once it is gone; a tap
   on the name filters the chat to the worker's [topic](#topics)), then the summary on one line (in full where it is all the message says). A message about one worker without a summary reads as any other.
   Every message shows in full. Its bundled rules have the orchestrator write, in its place,
-  a topic line on each message about a piece of work, `<!-- topic <slug>[ (<name>, …)][: <summary>] -->`: a short English
+  a topic line on each message about a piece of work, `<!-- topic <slug>[ (<name>, …)]: <summary> -->`: a short English
   slug that follows the subject, not the worker (kept for that work while its workers change: a mock's worker, then the
   backend's, then the frontend's; a new one, with a line saying what it branched from, where the work branches into a
   different subject), the workers
-  it is about by their herdr names (none for its plan), and a summary of one short line in your language for what you must
-  know (a result, a PR opened, merged or deployed, a worker waiting on you, anything you must decide or do), without one
-  for a small follow-up; a message about no work in particular has none. A thread line, as older rules wrote, still reads. A line whose names can't be herdr names (a space or a
+  it is about by their herdr names (none for its plan), and a summary of one short line in your language, on
+  every topic line, a small follow-up's too; a message about no work in particular has no such line. A thread line, as older rules wrote, still reads. A line whose names can't be herdr names (a space or a
   capital in one, a full-width `：` after it) names no worker: its words show on top instead, in full.
 - **■** on a Desk (shown while it works) interrupts the turn and brings the message you just sent back into the
   composer, with its reply line, its repository and images, so a slip of Enter or a typo is fixed and sent again. It is your last
