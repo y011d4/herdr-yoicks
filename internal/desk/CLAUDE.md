@@ -61,7 +61,7 @@ as they are.
   reaches the child, `TERM` and `HERDR_*`, is refused, taking one out never; nothing else, `PATH` and a proxy neither:
   the token is the boundary, and it already reaches a shell): a value goes in and no answer, log line or notification
   has it (`notes` names the variables). `launchProfiles` is the changes to `launch_profiles` by name, as `env`'s (an argv
-  sets one, its entry's other keys kept; null takes it out, a built-in one its own again, as its own argv does): no program is refused
+  sets one, its entry's other keys kept; null takes it out, a built-in one its own again): no program is refused
   (`profileEditError` keeps only an entry the bridge reads, under any name the file may have: argv[0] one word, one
   line per argument, none empty; `builtin` in the view is a built-in one the file doesn't set).
   The file is edited as it is (`fsx.Object`: an object's members in their written order, each value kept as written), so
