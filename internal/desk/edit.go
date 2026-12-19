@@ -255,24 +255,15 @@ func (e ConfigEdit) apply(top, envs *fsx.Object, home string) {
 		}
 	}
 	if len(e.LaunchProfiles) > 0 {
-		profiles := fsx.Object{}
-		if raw, ok := top.Get("launch_profiles"); ok {
-			if parsed, err := fsx.ParseObject(raw); err == nil { // not an object: the bridge reads none of it either
-				profiles = parsed
-			}
-		}
+		// not an object: the bridge reads none of it either
+		profiles := top.GetObject("launch_profiles")
 		for _, name := range slices.Sorted(maps.Keys(e.LaunchProfiles)) { // a new one last, in the same order each time
 			argv := e.LaunchProfiles[name]
 			if argv == nil {
 				profiles.Del(name)
 				continue
 			}
-			entry := fsx.Object{}
-			if raw, ok := profiles.Get(name); ok {
-				if parsed, err := fsx.ParseObject(raw); err == nil { // its other keys (a "label") stay
-					entry = parsed
-				}
-			}
+			entry := profiles.GetObject(name) // its other keys (a "label") stay
 			entry.Set("argv", *argv)
 			profiles.Set(name, entry)
 		}
@@ -316,12 +307,7 @@ func (e ConfigEdit) apply(top, envs *fsx.Object, home string) {
 		} else if old, _ := obj.Get("label"); string(old) != string(must(model.MarshalRaw(label))) {
 			obj.Set("label", label)
 		}
-		env := fsx.Object{}
-		if raw, ok := envs.Get(h.Name); ok {
-			if parsed, err := fsx.ParseObject(raw); err == nil { // not an object: the bridge reads none of it either
-				env = parsed
-			}
-		}
+		env := envs.GetObject(h.Name) // not an object: the bridge reads none of it either
 		// in this order: two new ones are written the same way each time
 		for _, p := range [][2]string{{"CLAUDE_CONFIG_DIR", h.ClaudeConfigDir}, {"CODEX_HOME", h.CodexHome}} {
 			key, path := p[0], p[1]

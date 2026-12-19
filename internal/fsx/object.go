@@ -57,6 +57,17 @@ func (o Object) Get(key string) (json.RawMessage, bool) {
 	return nil, false
 }
 
+// GetObject is key's value read as an object, to edit and set back: an empty one when key is absent or its value is
+// no JSON object.
+func (o Object) GetObject(key string) Object {
+	if raw, ok := o.Get(key); ok {
+		if obj, err := ParseObject(raw); err == nil {
+			return obj
+		}
+	}
+	return Object{}
+}
+
 func (o *Object) SetRaw(key string, value json.RawMessage) {
 	for i := range *o {
 		if (*o)[i].Key == key {

@@ -2,7 +2,7 @@
 
 The files the web UI edits, over model alone: `save.go`, `SaveText`, `MkdirIn`, `MkdirPrivate`, and `WriteIn` (a Desk's file: 0600, its
 dir made only in one that is there; `WritePrivate`, any file 0600 through a temp file); `object.go`, `Object`, a JSON
-object edited as written.
+object edited as written (`GetObject`: a member read as an object, an empty one when it is absent or none).
 
 - `SaveText` is the save every file the web UI edits
   goes through: the file replaced whole, only while it still has the rev the editor read (the first 16 hex of its
