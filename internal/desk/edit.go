@@ -259,7 +259,8 @@ func (e ConfigEdit) apply(top, envs *fsx.Object, home string) {
 		profiles := top.GetObject("launch_profiles")
 		for _, name := range slices.Sorted(maps.Keys(e.LaunchProfiles)) { // a new one last, in the same order each time
 			argv := e.LaunchProfiles[name]
-			if argv == nil {
+			// a built-in one set to its own argv is the built-in one again: the file needn't name it
+			if def, builtin := DefaultProfiles[name]; argv == nil || builtin && slices.Equal(*argv, def.Argv) {
 				profiles.Del(name)
 				continue
 			}

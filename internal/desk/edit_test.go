@@ -314,8 +314,8 @@ func TestSaveEnv(t *testing.T) {
 }
 
 // The launch profiles: an argv set or replaced where it stands (the entry's other keys kept), a new one after them, one
-// taken out (a built-in one is its own again), whatever program it names; what the save says names them; the last ones
-// out leave no launch_profiles.
+// taken out (a built-in one is its own again, as when set to its own argv), whatever program it names; what the save
+// says names them; the last ones out leave no launch_profiles.
 func TestSaveProfiles(t *testing.T) {
 	f := newFixture(t, `{"launch_profiles": {"claude-sonnet": {"argv": ["claude", "--model", "sonnet"], "label": "kept"}, "codex": {"argv": ["codex", "--full-auto"]}}}`,
 		`personal|{}|`)
@@ -327,7 +327,7 @@ func TestSaveProfiles(t *testing.T) {
 	top, _ := fsx.ParseObject([]byte(f.file("")))
 	raw, _ := top.Get("launch_profiles")
 	sonnet, _ := must(fsx.ParseObject(raw)).Get("claude-sonnet")
-	if names := keysOf(string(raw)); !slices.Equal(names, []string{"claude-sonnet", "a long name with spaces, as a file may have", "claude", "my-tool"}) ||
+	if names := keysOf(string(raw)); !slices.Equal(names, []string{"claude-sonnet", "a long name with spaces, as a file may have", "my-tool"}) ||
 		string(must(json.Marshal(json.RawMessage(sonnet)))) != `{"argv":["claude","--model","sonnet[1m]"],"label":"kept"}` {
 		t.Errorf("the file: %v\n%s", names, f.file(""))
 	}
@@ -336,7 +336,7 @@ func TestSaveProfiles(t *testing.T) {
 		t.Errorf("as read back: %v", p)
 	}
 	for _, p := range View(Config{}, read, "", "", nil).LaunchProfiles { // built in: one the file doesn't set
-		if want := p.Name == "codex" || p.Name == "opencode"; p.Builtin != want {
+		if want := p.Name == "claude" || p.Name == "codex" || p.Name == "opencode"; p.Builtin != want {
 			t.Errorf("%s builtin %v", p.Name, p.Builtin)
 		}
 	}
