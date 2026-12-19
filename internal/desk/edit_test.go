@@ -361,6 +361,12 @@ func TestSaveRepos(t *testing.T) {
 	if f.save(t, `{"orchestrators": [{"name": "personal", "label": "Me", "repos": []}, {"name": "work"}]}`); strings.Contains(f.file("personal/desk.json"), "repos") {
 		t.Errorf("[] left the key:\n%s", f.file("personal/desk.json"))
 	}
+	// sent back as the view shows them (cleaned, absolute): a trailing / or a ./ stays as the file writes it
+	g := newFixture(t, "", `personal|{"repos": ["~/src/app/", "/srv/./site"]}|`)
+	g.save(t, `{"orchestrators": [{"name": "personal", "label": "Me", "repos": ["`+os.Getenv("HOME")+`/src/app", "/srv/site"]}]}`)
+	if got := g.file("personal/desk.json"); !strings.Contains(got, `"~/src/app/"`) || !strings.Contains(got, `"/srv/./site"`) {
+		t.Errorf("the file's spelling was not kept:\n%s", got)
+	}
 }
 
 // A Desk's auto_compact: set as given, the default as the key's absence, one the bridge reads as it is kept as written

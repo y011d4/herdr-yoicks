@@ -238,9 +238,6 @@ func (e ConfigEdit) check() string {
 	return ""
 }
 
-// sameDir says whether two paths, as typed or as a file writes them, name the same directory.
-func sameDir(a, b, home string) bool { return expandHome(a, home) == expandHome(b, home) }
-
 // apply writes the edit into config.json's object (top) and env.json's (envs) (home: the user's, for comparing paths).
 func (e ConfigEdit) apply(top, envs *fsx.Object, home string) {
 	if e.Canary != nil {
@@ -321,7 +318,7 @@ func (e ConfigEdit) apply(top, envs *fsx.Object, home string) {
 			switch {
 			case path == "":
 				env.Del(key)
-			case !sameDir(path, old, home): // the same directory stays as it was written
+			case expandHome(path, home) != expandHome(old, home): // the same directory stays as it was written
 				env.Set(key, path)
 			}
 		}
@@ -346,9 +343,12 @@ func (e ConfigEdit) apply(top, envs *fsx.Object, home string) {
 			if raw, ok := obj.Get("repos"); ok {
 				json.Unmarshal(raw, &old) // what isn't a string: skipped
 			}
+			same := func(a, b string) bool {
+				return filepath.Clean(expandHome(a, home)) == filepath.Clean(expandHome(b, home))
+			}
 			repos := slices.Clone(*h.Repos)
 			for i, p := range repos {
-				if j := slices.IndexFunc(old, func(q string) bool { return q != "" && sameDir(p, q, home) }); j >= 0 {
+				if j := slices.IndexFunc(old, func(q string) bool { return q != "" && same(p, q) }); j >= 0 {
 					repos[i] = old[j]
 				}
 			}
