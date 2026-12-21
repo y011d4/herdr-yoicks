@@ -105,11 +105,10 @@ orchestrator, the composer as ever.
   `thread` line's workers are topics too: each the topic a `topic` line last put that worker under, else its own name.
 - In the chat, such a message shows its topic first on top, a chip, `# <slug>`. A tap on it shows only that topic; a tap
   on it again, **Show all ×** over the chat or Escape shows everything.
-- What you send while the chat is filtered says which topic you were reading: `reading #<slug>` shows above the
-  composer (its × sends that one message without it), and the message carries it as a line,
+- What you send while the chat is filtered says which topic you were reading: the message carries it as a line,
   `> Reading: <slug> — <its latest summary>`, after any reply line, shown as a small line `reading #<slug>` over your
-  words. It is a hint, not the message's topic: the orchestrator answers under that topic when the message is about that
-  work, and under another (or a new one) when it is clearly about something else. The same goes for a message quoting an agent
+  words once sent. Nothing above the composer shows it; to send a message without it, Show all first. It is a hint,
+  not the message's topic: the orchestrator answers under that topic when the message is about that work, and under another (or a new one) when it is clearly about something else. The same goes for a message quoting an agent
   or a to-do item of a worker: it answers under that worker's topic only when the message is about that work.
 - Your messages are not tagged: the chat files them, one sent reading a topic too. A reply goes to the topic of the
   message it quotes, and any other (a wake-up too) to the topics of what answers it, each of them where they are several.
