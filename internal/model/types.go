@@ -298,6 +298,8 @@ type TodoItem struct {
 	CreatedAt int64  `json:"createdAt"`
 	// why it is there, or what is to be decided: a line or two, the row's second line; null: none
 	Note *string `json:"note"`
+	// the topic of the work it belongs to (a topic line's slug, rules.md's); null: none
+	Topic *string `json:"topic"`
 	// the tool_use id of the `todo` call that added it (the chat finds the post it came from by it); null: none
 	Source *string `json:"source"`
 }
@@ -820,6 +822,9 @@ func JSString(v any) string {
 
 // AgentName is herdr's rule for an agent's name.
 var AgentName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
+
+// TopicSlug is a topic's slug, as an orchestrator's topic line names it (rules.md; internal/activity's topicHeadRe).
+var TopicSlug = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,47}$`)
 
 // ANSIEscape matches an ANSI escape sequence: CSI or OSC.
 var ANSIEscape = regexp.MustCompile(`\x1b\[[0-9;:?]*[a-zA-Z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?`)

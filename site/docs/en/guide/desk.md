@@ -293,6 +293,9 @@ Under its text an item has a short note, dim: why it is there or what is to be d
 it was about. The row shows two lines of it (all of it on hover, and in the sheet a long press opens); an item without
 one, such as one added before notes, shows its text alone.
 
+An item that belongs to a piece of work names its [topic](#topics) beside its worker: the topic's latest summary where
+the Desk's chat on show has it, else its slug (`#todo-list`). A click on it shows that topic alone in the chat.
+
 An item that comes due isn't reminded as it was written days ago. A PR's item has its PR looked up first, with
 your `gh`: merged or closed, the item is taken off without a reminder, and the orchestrator is told, so it can take
 the next step (a deploy, say). Any other item wakes the orchestrator, which checks it is still current: it leaves it
@@ -346,8 +349,8 @@ What decides what about it:
   waking the orchestrator when you tick an item off (a stopped one isn't told).
 - **The bundled rules** say what goes on it: what only you can do, such as a PR to merge, a login or
   a decision you owe; never a blocked worker or its own question (open or put off), which the Desk shows anyway. They
-  also say what an **Add to to-do** adds, that each item gets a note, and that an item's worker is one that can carry it
-  on, never one on a different subject.
+  also say what an **Add to to-do** adds, that each item gets a note and the topic of the work it belongs to, and that
+  an item's worker is one that can carry it on, never one on a different subject.
 - **Your `local.md`** can add to that.
 - **You** tick items off on the Desk.
 

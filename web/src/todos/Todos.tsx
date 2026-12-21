@@ -12,9 +12,9 @@ import { Anchor, Badge, Button, CloseButton, Group, Loader, Menu, Stack, Text, T
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type SyntheticEvent } from 'react';
 import { apiDelete, apiPatch } from '../shared/api.ts';
 import { deskSummary, orchestratorStatus, type DashboardCard, type DeskSummary } from '../shared/dashboard-group.ts';
-import { openWorker } from '../app/nav.ts';
+import { openTopic, openWorker } from '../app/nav.ts';
 import { showToast } from '../shared/notify.ts';
-import { deskChatItems, findPane, store, subscribe as subscribeState } from '../shared/store.ts';
+import { deskChatItems, deskTopics, findPane, store, subscribe as subscribeState } from '../shared/store.ts';
 import { actionLabel, dayAt, hoursFrom, linkLabel, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, todoRequest, UNDO_WINDOW, whenLabel, type TodoAction } from './todos.ts';
 import { todoSource } from '../transcript/conversation.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../types.ts';
@@ -217,6 +217,11 @@ function Todo({ desk, item, now, ask, off, close }: { desk: string; item: TodoIt
   // the post it came from, where the Desk's chat on show has it (transcript/conversation.ts's todoSource): its Show in chat
   const chat = useSyncExternalStore(subscribeState, () => (item.source ? deskChatItems(desk) : null));
   const from = useMemo(() => (chat && item.source ? todoSource(chat, item.source) : null), [chat, item.source]);
+  // its topic's latest summary, where the Desk's chat on show has it (store.ts's deskTopics); else its slug shows
+  const summary = useSyncExternalStore(subscribeState, () => {
+    const t = item.topic ? deskTopics() : null;
+    return (t?.desk === desk && t.list.find((x) => x.slug === item.topic)?.summary) || '';
+  });
   const sheet = useRowSheet(row);
   // its sheet too, where Snooze…'s choices were picked (an action of the sheet's own closes it): back with Undo, it stays shut
   const take = (a: TodoAction): void => { setSnoozing(false); sheet.close(false); act(desk, item.id, a, item.due); };
@@ -280,9 +285,11 @@ function Todo({ desk, item, now, ask, off, close }: { desk: string; item: TodoIt
             <div className="relative min-w-0 flex-1">
               <Text fz={14} className="break-words">{item.text}</Text>
               {item.note && <Text fz={12} c="dimmed" lineClamp={2} className="wrap-anywhere" title={item.note} data-todo-note="">{item.note}</Text>}
-              {(item.agent || link || due) && (
+              {(item.agent || item.topic || link || due) && (
                 <Group gap={10} className="text-[12px]">
                   {item.agent && <Anchor component="button" fz={12} data-agent={item.agent} onClick={(e) => { own(e); openWorker(item.agent!, desk, null, close); }}>{item.agent}</Anchor>}
+                  {item.topic && <Anchor component="button" fz={12} className="min-w-0 max-w-full truncate" data-todo-topic={item.topic} title={`Show only #${item.topic}`}
+                    onClick={(e) => { own(e); openTopic(desk, item.topic!, close); }}>{summary || `#${item.topic}`}</Anchor>}
                   {link && <Anchor href={item.url!} target="_blank" rel="noopener noreferrer" fz={12} className="wrap-anywhere" data-link={link} onClick={own}>{`${link} ↗`}</Anchor>}
                   {due && <Text span fz={12} fw={due.past ? 600 : undefined} c={due.past ? 'blocked' : 'dimmed'} data-due={due.past ? 'past' : 'later'}>{due.past ? `due ${due.text}` : due.text}</Text>}
                   {review && <ReviewMark />}

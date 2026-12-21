@@ -56,12 +56,19 @@ func TestNewEntry(t *testing.T) {
 	if e := ok(NewItem{Text: "x", Note: " \n "}); e.Note != nil {
 		t.Errorf("%+v", e)
 	}
+	if e := ok(NewItem{Text: "x", Topic: " login-redirect "}); *e.Topic != "login-redirect" {
+		t.Errorf("%+v", e)
+	}
+	if e := ok(NewItem{Text: "x"}); e.Topic != nil {
+		t.Errorf("%+v", e)
+	}
 	for _, a := range []NewItem{
 		{Text: " \n "}, {Text: strings.Repeat("あ", maxText+1)}, {Text: "x", Agent: "W-Foo"}, {Text: "x", Agent: "w foo"},
 		{Text: "x", URL: "javascript:alert(1)"}, {Text: "x", URL: "ftp://h/x"}, {Text: "x", URL: "https:///x"},
 		{Text: "x", URL: "https://h/a b"}, {Text: "x", URL: "/relative"}, {Text: "x", URL: "https://h/" + strings.Repeat("a", maxURL)},
 		{Text: "x", Due: "tomorrow"}, {Text: "x", Due: "2026-13-01"}, {Text: "x", Due: "2026-11-28T09:00:00"},
 		{Text: "x", Note: strings.Repeat("あ", maxNote+1)},
+		{Text: "x", Topic: "Login"}, {Text: "x", Topic: "login redirect"}, {Text: "x", Topic: "1-login"}, {Text: "x", Topic: "a" + strings.Repeat("b", 48)},
 	} {
 		if _, err := newEntry(a, now, tokyo); err == nil {
 			t.Errorf("%+v: no error", a)
@@ -91,15 +98,16 @@ func TestApply(t *testing.T) {
 		{Add: []NewItem{{Text: ""}}, Done: []string{items[0].ID}},
 		{Edit: []ItemEdit{{ID: items[0].ID, Note: strings.Repeat("x", maxNote+1)}}},
 		{Edit: []ItemEdit{{ID: items[0].ID, Due: "2026-11-27T11:00:00+09:00"}}}, // an edit's due is later
+		{Edit: []ItemEdit{{ID: items[0].ID, Topic: "Not a slug"}}},
 	} {
 		if again, _, _ := s.Apply("a", in, now); again != nil && len(again) != 2 || changes != 1 || len(s.Items("a")) != 2 {
 			t.Errorf("%+v: %v %d", in, again, changes)
 		}
 	}
-	edited, gone, err := s.Apply("a", Change{Edit: []ItemEdit{{ID: items[0].ID, Text: "merge PR #108 now"}, {ID: items[1].ID, Note: "  pick\nthe work account "},
+	edited, gone, err := s.Apply("a", Change{Edit: []ItemEdit{{ID: items[0].ID, Text: "merge PR #108 now"}, {ID: items[1].ID, Note: "  pick\nthe work account ", Topic: "login-redirect"},
 		{ID: "0a0b0c"}}, Done: []string{"0d0e0f"}, Source: "toolu_02"}, now)
 	if err != nil || !slices.Equal(gone, []string{"0d0e0f", "0a0b0c"}) || edited[0].Text != "merge PR #108 now" || *edited[0].Note != "the release waits on it" ||
-		*edited[1].Note != "pick the work account" || *edited[1].Source != "toolu_01" {
+		*edited[1].Note != "pick the work account" || *edited[1].Source != "toolu_01" || edited[0].Topic != nil || *edited[1].Topic != "login-redirect" {
 		t.Fatalf("%+v %v %v", edited, gone, err)
 	}
 	if st, err := os.Stat(files["a"]); err != nil || st.Mode().Perm() != 0o600 {
@@ -228,9 +236,9 @@ func TestTakeDue(t *testing.T) {
 func TestText(t *testing.T) {
 	due := time.Date(2026, 11, 28, 9, 0, 0, 0, tokyo).UnixMilli()
 	items := []model.TodoItem{{ID: "a1b2c3", Text: "merge PR #108", Agent: new("w-foo"), URL: new("https://github.com/o/r/pull/108"), Due: &due,
-		Note: new("the release waits on it")}, {ID: "d4e5f6", Text: "run /login"}}
+		Note: new("the release waits on it"), Topic: new("release")}, {ID: "d4e5f6", Text: "run /login"}}
 	want := "already gone (the user ticked them off or dismissed them): 0a0b0c\nthe user's to-do list (2):\n" +
-		"- a1b2c3: merge PR #108 (agent w-foo, https://github.com/o/r/pull/108, due 2026-11-28 09:00)\n  note: the release waits on it\n- d4e5f6: run /login"
+		"- a1b2c3: merge PR #108 (agent w-foo, topic release, https://github.com/o/r/pull/108, due 2026-11-28 09:00)\n  note: the release waits on it\n- d4e5f6: run /login"
 	if got := Text(items, []string{"0a0b0c"}, tokyo); got != want {
 		t.Errorf("%q", got)
 	}

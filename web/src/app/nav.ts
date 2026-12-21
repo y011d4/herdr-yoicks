@@ -104,6 +104,18 @@ export function openWorker(name: string, desk: string | null, slug?: string | nu
   setTopic(desk!, s);
 }
 
+/** Opens topic `slug` of Desk `desk` as a click on it does where a to-do item names it: that Desk's chat on show filtered
+ *  to it, after `close` (a phone's drawer of Desks); one the chat on show doesn't have (or none on show), a toast says so. */
+export function openTopic(desk: string, slug: string, close?: (focus?: boolean) => void): void {
+  const t = deskChatShown(desk) ? deskTopics() : null;
+  if (t?.desk !== desk || !t.list.some((x) => x.slug === slug)) {
+    showToast('Not in this chat', `The Desk's chat shown has no post on #${slug}.`);
+    return;
+  }
+  close?.(false);
+  setTopic(desk, slug);
+}
+
 // The URL a close is under way from: a second close before the history moves (a tap on ✕ as an
 // answer lands, say) would go back twice. And whether a Back of the app's is under way (`back`): a
 // close waits for it, or the two would go back past the screen under the drawer. A Back onto an entry

@@ -330,6 +330,8 @@ export interface TodoItem {
   createdAt: number;
   /** why it is there, or what is to be decided: a line or two, the row's second line; null = none */
   note: string | null;
+  /** the topic of the work it belongs to (a topic line's slug): its row opens it (nav.ts's openTopic); null = none */
+  topic: string | null;
   /** the tool_use id of the `todo` call that added it: the chat finds the post it came from by it (transcript/conversation.ts's
    *  todoSource); null = none (an item from before) */
   source: string | null;

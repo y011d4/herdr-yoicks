@@ -346,7 +346,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 			return textResult(removed, false), nil, nil
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "todo", Description: "The user's to-do list, shown on their Desk: what only the user can do and nothing else shows them " +
-		"(merge a PR, a decision outside this chat, a step on the PC, a login, a cleanup later on). Add items (each with a note on why, so the user recalls it), edit them (a new text or note, a later due), mark items done by id, " +
+		"(merge a PR, a decision outside this chat, a step on the PC, a login, a cleanup later on). Add items (each with a note on why, so the user recalls it, and the topic of the work it belongs to), edit them (a new text, note or topic, a later due), mark items done by id, " +
 		"or call it with nothing to read the list; it returns the list. An item come due wakes you first ([yoicks] to-do due): check it is still current, " +
 		"then edit it (its id alone if it is as it should be, a new text if not, a later due if it is for later) or mark it done; the user is reminded of it as it then reads. " +
 		"A worker waiting for an approval and your own question, open or deferred, show on their own: never add those; " +

@@ -62,20 +62,22 @@ type NewItem struct {
 	URL   string `json:"url,omitempty" jsonschema:"a link for it (http or https), e.g. the PR"`
 	Due   string `json:"due,omitempty" jsonschema:"when it is for, if later: RFC 3339 (2026-11-28T18:00:00+09:00) or a date (2026-11-28, meaning 09:00 local); the user is reminded once then"`
 	Note  string `json:"note,omitempty" jsonschema:"why it is needed or what is to be decided, so the user recalls what it is about: a line or two, in the user's language"`
+	Topic string `json:"topic,omitempty" jsonschema:"the topic of the work it belongs to: its slug, as your topic lines name it"`
 }
 
 // ItemEdit changes an item, as the orchestrator writes it: one come due is checked with it (rules.md).
 type ItemEdit struct {
-	ID   string `json:"id" jsonschema:"the item's id"`
-	Text string `json:"text,omitempty" jsonschema:"its new wording, if it changed: one short line, in the user's language"`
-	Due  string `json:"due,omitempty" jsonschema:"a later time for it, as add's due: it comes due again then"`
-	Note string `json:"note,omitempty" jsonschema:"its new note, if it has none or it changed (as add's)"`
+	ID    string `json:"id" jsonschema:"the item's id"`
+	Text  string `json:"text,omitempty" jsonschema:"its new wording, if it changed: one short line, in the user's language"`
+	Due   string `json:"due,omitempty" jsonschema:"a later time for it, as add's due: it comes due again then"`
+	Note  string `json:"note,omitempty" jsonschema:"its new note, if it has none or it changed (as add's)"`
+	Topic string `json:"topic,omitempty" jsonschema:"its topic's slug, if it has none or it changed (as add's)"`
 }
 
 // Change is the `todo` tool's call: what it adds, edits and marks done.
 type Change struct {
 	Add  []NewItem  `json:"add,omitempty" jsonschema:"items to add"`
-	Edit []ItemEdit `json:"edit,omitempty" jsonschema:"items to reword, note or put off, or, come due, to confirm as they are (the id alone)"`
+	Edit []ItemEdit `json:"edit,omitempty" jsonschema:"items to reword, note, give a topic or put off, or, come due, to confirm as they are (the id alone)"`
 	Done []string   `json:"done,omitempty" jsonschema:"the ids of items that are done"`
 	// the call's tool_use id (Claude Code's _meta), each added item's source: never the orchestrator's to set
 	Source string `json:"-"`
@@ -88,6 +90,14 @@ func noteOf(s string) (string, error) {
 		return "", fmt.Errorf("note: at most %d characters (%d)", maxNote, n)
 	}
 	return note, nil
+}
+
+// topicOf is an item's topic as written, checked (empty: none); the error says what to fix.
+func topicOf(s string) (string, error) {
+	if s = strings.TrimSpace(s); s != "" && !model.TopicSlug.MatchString(s) {
+		return "", fmt.Errorf("topic %q: a topic line's slug (at most 48 lowercase letters, digits, - and _, a letter first)", s)
+	}
+	return s, nil
 }
 
 // textOf is an item's text as written, checked; the error says what to fix.
@@ -150,6 +160,11 @@ func newEntry(a NewItem, now int64, loc *time.Location) (entry, error) {
 		return e, err
 	} else if note != "" {
 		e.Note = &note
+	}
+	if topic, err := topicOf(a.Topic); err != nil {
+		return e, err
+	} else if topic != "" {
+		e.Topic = &topic
 	}
 	e.CreatedAt = now
 	return e, nil
@@ -236,6 +251,9 @@ func (s *Store) Apply(name string, in Change, now int64) (items []model.TodoItem
 		if edits[i].Note, err = noteOf(edits[i].Note); err != nil {
 			return nil, nil, err
 		}
+		if edits[i].Topic, err = topicOf(edits[i].Topic); err != nil {
+			return nil, nil, err
+		}
 		if due := strings.TrimSpace(edits[i].Due); due != "" {
 			if dues[i], err = parseDue(due, s.Loc); err != nil {
 				return nil, nil, err
@@ -273,6 +291,9 @@ func (s *Store) Apply(name string, in Change, now int64) (items []model.TodoItem
 		}
 		if ed.Note != "" {
 			list[i].Note = &ed.Note
+		}
+		if ed.Topic != "" {
+			list[i].Topic = &ed.Topic
 		}
 		switch {
 		case dues[k] != 0:
@@ -456,6 +477,9 @@ func Text(items []model.TodoItem, gone []string, loc *time.Location) string {
 		var extra []string
 		if it.Agent != nil {
 			extra = append(extra, "agent "+*it.Agent)
+		}
+		if it.Topic != nil {
+			extra = append(extra, "topic "+*it.Topic)
 		}
 		if it.URL != nil {
 			extra = append(extra, *it.URL)
