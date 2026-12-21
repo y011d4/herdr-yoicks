@@ -1,6 +1,6 @@
 import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
-import { agentQuote, originalLine, parseQuote, parseRepo, parseTopic, quotedWorker, quoteLine, repoLine, todoQuote, topicLine } from './quotes.ts';
+import { agentQuote, originalLine, parseQuote, parseRepo, parseTopic, quotedWorker, quoteLine, repoLine, todoQuote, topicLine, withoutTopic } from './quotes.ts';
 import { quick, rules } from '../../test/chat.ts';
 
 describe('quotes (a Reply on a message, Ask on a to-do item)', () => {
@@ -111,4 +111,14 @@ describe('topicLine / parseTopic', () => {
     assert.equal(line, topicLine('login-redirect', 'PR #12 を開いた、CI は緑'));
     assert.deepEqual(parseTopic(`${line}\n\nmerge it`), { slug: 'login-redirect', body: 'merge it' });
   });
+
+  const fixIt = agentQuote({ name: 'w-a', purpose: 'fix it', paneId: 'p3', status: 'done' }), also = '> Also in the Desk chat';
+  it.each([
+    ['takes the topic line off a message', '> Reading: img — PR #1 is open\n\nok', 'ok'],
+    ['keeps its quote and repository lines', '> Replying to your message: hi\n\n> Reading: img — x\n\n> Repository: /srv/x\n\nok',
+      '> Replying to your message: hi\n\n> Repository: /srv/x\n\nok'],
+    ['keeps an agent quote as sent, its older thread line too', `${fixIt}\n\n${also}\n\n> Reading: img\n\nok`, `${fixIt}\n\n${also}\n\nok`],
+    ["takes an older app's topic line off", '> Topic: img — x\n\nok', 'ok'],
+    ['leaves a message with no topic line as it is', 'ok\n\n> Reading: img', 'ok\n\n> Reading: img'],
+  ])('withoutTopic %s', (_, text, want) => assert.equal(withoutTopic(text), want));
 });

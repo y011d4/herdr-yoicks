@@ -6,7 +6,8 @@
   worker in its topic while no answer gives one; `pending`: unanswered, no worker quoted), `store.ts`'s `deskTopics` once per items, `store.topic` the filter (in memory; the Desk's composer says it was
   read, `> Reading: <slug> — <summary>` after the quote, `topicLine`/`parseTopic` (an older `> Topic:` line read alike): a
   hint rules.md has the Desk weigh, never the message's topic, which its answer gives; nothing over the composer or in the sent message
-  shows it, `ChatItem.tsx`, nor in its Reply; its Copy, as sent, has it); a run's head (`TopicRun`) or a chip on a post in several topics (`TopicChip`) filters the chat in place (`Items`: a `Gap` line per run of the rest),
+  shows it, `ChatItem.tsx`, nor in its Reply or
+  its Copy, `withoutTopic`, a `Not sent` one's too); a run's head (`TopicRun`) or a chip on a post in several topics (`TopicChip`) filters the chat in place (`Items`: a `Gap` line per run of the rest),
   and so does a worker's name (`Workers.tsx`'s `useWorker`: the topic of it its item is in, `ItemOf`; nav.ts's `openWorker`,
   a to-do item's too: its latest; filtered to it already, or none, the agent itself,
   `openAgentNamed`), `TopicBar` over it (Show all, Escape; its workers open the agent), on a PC the right pane

@@ -5,7 +5,7 @@ import { Component, Fragment, memo, useContext, useState, type ReactNode, type R
 import { dueLabel } from '../todos/todos.ts';
 import { COMPACTION, INSTRUCTION, isInterrupt, splitNotices, WORKER_NOTICE, type Cut } from '../transcript/notices.ts';
 import { inlineMarkdown, oneLine } from '../transcript/markdown.ts';
-import { parseQuote, parseRepo, parseTopic } from '../transcript/quotes.ts';
+import { parseQuote, parseRepo, parseTopic, withoutTopic } from '../transcript/quotes.ts';
 import { foldPost, splitThread } from '../transcript/posts.ts';
 import type { AskQuestion, TimelineItem, TodoEntry } from '../transcript.ts';
 import type { HeadlessCompaction } from '../types.ts';
@@ -102,13 +102,13 @@ function ItemBody({ item, desk = false, today, cut, note, waiting = false, compa
       const [own, ownMark] = images ? [] : [time, mark];
       const bubble = (t: string): ReactNode => {
         const q = parseQuote(t); // a reply: what it quotes on top, then its words
-        const tp = parseTopic(q ? q.body : t); // the topic it was sent reading: never shown, a hint to the Desk alone
+        const tp = parseTopic(q ? q.body : t); // the topic it was sent reading: never shown nor copied, a hint to the Desk alone
         // the repository it is about: a dim line over its words
         const r = parseRepo(tp ? tp.body : q ? q.body : t);
         const words = r ? r.body : tp ? tp.body : q ? q.body : t;
-        // its Copy: as sent, its quote, topic and repository lines too
+        // its Copy: as sent, its quote and repository lines too, never its topic line
         return (
-          <Repliable className={`chat-item chat-user max-w-[88%] self-end ${sub} ${own || ownMark ? `${TIME_UNDER} after:text-right` : ''}`} of="me" text={words} copy={t}
+          <Repliable className={`chat-item chat-user max-w-[88%] self-end ${sub} ${own || ownMark ? `${TIME_UNDER} after:text-right` : ''}`} of="me" text={words} copy={withoutTopic(t)}
             time={own} cut={ownMark ? cut : undefined} mark={ownMark}>
             {tag}
             <Paper className={`chat-bubble rounded-[14px_14px_4px_14px] ${sent ? CUT : ''}`} bg={waiting ? WAITING_BG : 'accent'} c="white" px={12} py={8}>

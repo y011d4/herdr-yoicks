@@ -80,6 +80,14 @@ export function parseTopic(text: string): { slug: string; body: string } | null 
   return m ? { slug: m[1], body: text.slice(m[0].length) } : null;
 }
 
+/** `text`, a message as sent, without the topic line it was sent reading (the user's Copy of it: what they wrote). */
+export function withoutTopic(text: string): string {
+  const q = parseQuote(text);
+  const quoted = q ? q.body : text; // a suffix of text: the topic line starts where it does
+  const t = parseTopic(quoted);
+  return t ? text.slice(0, text.length - quoted.length) + t.body : text;
+}
+
 // An older app's reply in a worker's thread that its Desk's chat showed too: one line after its agent quote, never shown
 const ALSO_RE = /^> Also in the Desk chat(?:\n\n|\n?$)/;
 

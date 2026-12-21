@@ -20,6 +20,7 @@ import { Slug } from '../topics/Topics.tsx';
 import { theme } from '../theme.ts';
 import { cuts, lastBlocked, splitNotices, WORKER_NOTICE } from '../transcript/notices.ts';
 import { oneLine } from '../transcript/markdown.ts';
+import { withoutTopic } from '../transcript/quotes.ts';
 import type { TimelineItem } from '../transcript.ts';
 import type { HeadlessCompaction, HeadlessOutgoing } from '../types.ts';
 import { AddTodo, DeskOf, ReplyTo } from './chat-context.ts';
@@ -224,7 +225,7 @@ function Outgoing({ entry, today, act }: { entry: HeadlessOutgoing; today: numbe
           <Text span fz={12} fw={600} c="blocked" mr={4} data-note="">Not sent</Text>
           {act && <>
             <Button variant="subtle" size="compact-sm" fz={12} data-action="resend" onClick={() => act(entry.id, true)}>Resend</Button>
-            <Button variant="subtle" size="compact-sm" fz={12} color="gray" data-action="copy" onClick={() => copyAndSay(entry.text)}>Copy</Button>
+            <Button variant="subtle" size="compact-sm" fz={12} color="gray" data-action="copy" onClick={() => copyAndSay(withoutTopic(entry.text))}>Copy</Button>
             <Button variant="subtle" size="compact-sm" fz={12} color="gray" data-action="dismiss" onClick={() => act(entry.id, false)}>Dismiss</Button>
           </>}
         </Group>
