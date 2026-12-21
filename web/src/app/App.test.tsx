@@ -25,6 +25,7 @@ import { config, read, state as recorded, transcript } from '../../test/contract
 import { fakeMedia, mantine, settle } from '../../test/render.ts'; // and the act environment (settle: on the fake timers)
 import { item } from '../../test/rows.ts';
 import { answerAll } from '../../test/shell.ts';
+import { fakeAudio } from '../../test/audio.ts';
 
 // The socket: the shell's message handler (the first to subscribe; pane views come later), and each
 // watch sent (the pane, its mode, hidden).
@@ -970,6 +971,35 @@ describe('App', () => {
     await showDesk('personal');
     await answer('/api/panes/hl%3Apersonal/transcript', { ...transcript[0], items: [{ kind: 'user', text: '[yoicks] w-review: working → done', sidechain: false, ts: null }] });
     assert.match($('#topics-pane')!.textContent!, /Everything1 item# w-review.*0 items are in no topic\.$/);
+  });
+
+  it("plays the to-do sound for an item a Desk adds, never for the list a load's or a reconnect's first State brings", async () => {
+    const audio = fakeAudio();
+    dispatchEvent(new Event('pointerup')); // a tap: the browser lets audio start
+    const todos = (...ids: string[]): AppState => {
+      const s = fresh();
+      s.orchestrators[0].todos = ids.map((id) => item(id, id));
+      return s;
+    };
+    const socket = (): void => { store.wsOpens++; store.wsConnected = true; };
+    socket();
+    await pushState(todos('t1')); // the socket's first: the list as it is
+    assert.deepEqual(audio.tones, []);
+    await pushState(todos('t1', 't2'));
+    const one = audio.tones.length;
+    assert.ok(one > 0, 'a new item: the sound');
+    await pushState(todos('t2'));
+    await pushState(todos('t2'));
+    assert.equal(audio.tones.length, one, 'none for an item gone or a State with nothing new');
+    store.wsConnected = false; // down: polled States
+    await pushState(todos('t2', 't3'));
+    await pushState(todos('t2', 't3', 't4'));
+    assert.equal(audio.tones.length, one, 'none from a poll');
+    socket(); // back: its first State has what was added meanwhile
+    await pushState(todos('t2', 't3', 't4', 't5'));
+    assert.equal(audio.tones.length, one, "none for a reconnect's list");
+    await pushState(todos('t2', 't3', 't4', 't5', 't6'));
+    assert.equal(audio.tones.length, 2 * one);
   });
 
   it('a 401 shows the token screen with its message, the token gone (and no PC sidebar)', async () => {

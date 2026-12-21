@@ -5,6 +5,7 @@ import { clearToken } from '../shared/api.ts';
 import { orchestratorStatus } from '../shared/dashboard-group.ts';
 import { NEW_DESK, settingsFieldAsked, settingsDesk, settingsOpened, type SettingsField } from '../app/nav.ts';
 import { showToast, STORAGE_NOTIF } from '../shared/notify.ts';
+import { setSounds, soundsOn } from '../shared/sound.ts';
 import { defaultDesk } from '../app/routes.ts';
 import { countText } from '../schedules/schedules.ts';
 import { findPane, lastDesk, setAppState, store, subscribe } from '../shared/store.ts';
@@ -209,6 +210,7 @@ function Config({ state }: { state: AppState | null }) {
 function General({ onSignedOut }: { onSignedOut: () => void }) {
   const state = useSyncExternalStore(subscribe, () => store.appState);
   const [notif, setNotif] = useState(() => localStorage.getItem(STORAGE_NOTIF) === 'true');
+  const [sound, setSound] = useState(soundsOn);
   const [permission, setPermission] = useState(() => typeof Notification !== 'undefined' ? Notification.permission : 'unavailable');
   const [cache, setCache] = useState<string | null>(null);
 
@@ -254,6 +256,9 @@ function General({ onSignedOut }: { onSignedOut: () => void }) {
           <Switch id="toggle-notif" className="toggle" size="lg" withThumbIndicator={false} aria-label="Enable notifications" checked={notif} onChange={(e) => setNotifications(e.currentTarget.checked)} />
         </Row>
         <Row label="Permission status" value={PERMISSION[permission] ?? permission} valueId="notif-permission" />
+        <Row label="Play sounds" hint="A new to-do item, while the app is open">
+          <Switch id="toggle-sound" className="toggle" size="lg" withThumbIndicator={false} aria-label="Play sounds" checked={sound} onChange={(e) => { setSounds(e.currentTarget.checked); setSound(e.currentTarget.checked); }} />
+        </Row>
       </Section>
 
       <Section title="Connection">

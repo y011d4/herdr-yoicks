@@ -511,6 +511,16 @@ describe('General', () => {
       ['Blocked — change it in the browser settings', false, 'false']);
   });
 
+  it('keeps sounds on by default, and its switch turns them off on this device', async () => {
+    const sound = () => $<HTMLInputElement>('#toggle-sound');
+    await open();
+    assert.equal(sound().checked, true);
+    await fire(() => sound().click());
+    assert.deepEqual([localStorage.getItem('herdr_sounds'), sound().checked], ['false', false]);
+    await fire(() => sound().click());
+    assert.deepEqual([localStorage.getItem('herdr_sounds'), sound().checked], ['true', true]);
+  });
+
   it('drops the token and the State on sign-out, then hands over once', async () => {
     setToken('tok');
     setAppState(state('0.9.5'));

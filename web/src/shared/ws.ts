@@ -47,6 +47,7 @@ export function wsConnect(): void {
 
   ws.addEventListener('open', () => {
     store.wsConnected = true;
+    store.wsOpens++;
     wsReconnectDelay = WS_RECONNECT_BASE_MS;
     emit();
     stopStatePoll();

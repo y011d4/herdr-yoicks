@@ -2,12 +2,18 @@
  * A Desk's to-do list for the user (State `orchestrators[].todos`, internal/todo/todo.go: what its
  * orchestrator wrote down for the user to do), as todos/Todos.tsx shows it. Pure: no DOM, no store.
  */
-import type { TodoItem } from '../types.ts';
+import type { AppState, TodoItem } from '../types.ts';
 
 /** The items to do now (no due, or come due), oldest first, and the ones due later, soonest first. */
 export function splitTodos(items: TodoItem[], now: number): { now: TodoItem[]; later: TodoItem[] } {
   const later = items.filter((i) => i.due != null && i.due > now).sort((a, b) => a.due! - b.due!);
   return { now: items.filter((i) => !later.includes(i)), later };
+}
+
+/** Whether `next` has an item `prev` had not, on a Desk `prev` has: a Desk new to it brings its list along. */
+export function addedTodos(prev: AppState | null, next: AppState): boolean {
+  const had = new Map((prev?.orchestrators ?? []).map((o) => [o.name, new Set((o.todos ?? []).map((i) => i.id))]));
+  return (next.orchestrators ?? []).some((o) => (o.todos ?? []).some((i) => had.get(o.name)?.has(i.id) === false));
 }
 
 /** A link as its item shows it: a GitHub PR as its repository and number ("r#250"), any other by its

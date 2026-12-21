@@ -5,7 +5,7 @@
   Desk is picked with chips on a phone, a list at its left on a PC, `DeskPick`; the parts' hooks `data-part`,
   `data-settings-desk`). Desks: a Desk's Rules and Schedules (`LinkRow`s opening their sheets over Settings; Rules "not
   read yet", Schedules their count or "failing") over its entry of config.json (`settings/DeskSettings.tsx`, below); a Desk the
-  bridge hasn't taken up yet has the entry alone. General: this device's notifications and sign-out, the connection, and the
+  bridge hasn't taken up yet has the entry alone. General: this device's notifications, its sounds (`shared/sound.ts`) and sign-out, the connection, and the
   bridge's own configuration from `GET /api/config`: the keys that are no Desk's, the launch profiles among them. Over both,
   its banner names
   the keys the bridge hasn't taken up and has Restart the bridge…, a confirm that names the Desks mid-turn, then `POST

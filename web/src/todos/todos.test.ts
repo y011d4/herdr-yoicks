@@ -1,7 +1,7 @@
 import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
-import type { TodoItem } from '../types.ts';
-import { actionLabel, dayAt, dueLabel, linkLabel, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, todoRequest, UNDO_WINDOW, whenLabel, type TodoAction } from './todos.ts';
+import type { AppState, OrchestratorView, TodoItem } from '../types.ts';
+import { actionLabel, addedTodos, dayAt, dueLabel, linkLabel, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, todoRequest, UNDO_WINDOW, whenLabel, type TodoAction } from './todos.ts';
 
 const at = (d: string): number => new Date(d).getTime(); // local time, as the labels are
 const NOW = at('2026-11-27T12:00:00');
@@ -101,4 +101,25 @@ describe('an item acted on', () => {
     ['personal', 'a1b2c3', { kind: 'dismiss' }, { method: 'DELETE', path: '/api/orchestrators/personal/todos/a1b2c3?dismiss=1' }],
     ['my desk', 'a/b', snooze, { method: 'PATCH', path: '/api/orchestrators/my%20desk/todos/a%2Fb', body: { due: snooze.due } }],
   ] as [string, string, TodoAction, unknown][])('sends for Desk %s item %s %j', (desk, id, a, want) => assert.deepEqual(todoRequest(desk, id, a), want));
+});
+
+describe('addedTodos', () => {
+  const desk = (name: string, ...ids: string[]) => ({ name, todos: ids.map((id) => item(id)) }) as OrchestratorView;
+  const state = (...orchestrators: OrchestratorView[]) => ({ orchestrators }) as AppState;
+  const before = state(desk('personal', 'a'), desk('work'));
+
+  it.each([
+    ['an item new on a Desk', true, state(desk('personal', 'a'), desk('work', 'b'))],
+    ['one new among the old', true, state(desk('personal', 'a', 'c'), desk('work'))],
+    ['the same items', false, state(desk('personal', 'a'), desk('work'))],
+    ['one gone (done, dismissed)', false, state(desk('personal'), desk('work'))],
+    ['a Desk new to it, which brings its list along', false, state(desk('personal', 'a'), desk('work'), desk('side', 'd'))],
+    ['an item moved to another Desk', true, state(desk('personal'), desk('work', 'a'))],
+  ] as [string, boolean, AppState][])('tells %s: %s', (_, want, next) => assert.equal(addedTodos(before, next), want));
+
+  it('tells nothing over no State before, nor of a State without its lists', () => {
+    assert.equal(addedTodos(null, before), false);
+    assert.equal(addedTodos({} as AppState, before), false);
+    assert.equal(addedTodos(before, { orchestrators: [{ name: 'personal' }] } as AppState), false);
+  });
 });
