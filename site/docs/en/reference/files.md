@@ -79,6 +79,7 @@ runs in its `orchestrator/` directory; Claude Code keeps its conversation in the
 ├── agent-purposes.json         yoicks: the workers' purpose lines
 ├── deploy-failed               redeploy.sh: a deploy that failed past its stop, until the bridge reads it
 ├── backups/config.json/        yoicks: config.json before a save
+├── crit/                       crit: the reviews of a repository whose .crit.config.json sets an output
 └── canary.json                 claude-canary.sh: the last check
 ```
 

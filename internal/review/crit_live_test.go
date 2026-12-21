@@ -4,9 +4,10 @@ package review
 
 // TestCritLive runs the REAL crit (the one on PATH) through the bridge's reviews (Reviews), on a throwaway repository
 // with a bare origin of its own and two stacked PRs, 7 (feat on main) and 8 (feat2 on feat), worked on in one worktree
-// (the worker's, on feat2), under a throwaway HOME (crit's ~/.crit) and a stub gh: nothing reaches GitHub, the user's crit
-// data or their repositories, and nothing is shared or pushed by crit. The worker is the test itself, inside the bridge's
-// handover (its "turn"). Never in the production binary (the critlive tag); run by hand when crit changes:
+// (the worker's, on feat2), under a throwaway HOME without ~/.crit (crit's own folders: ~/.crit, or from crit 0.25.0
+// its XDG ones there) and a stub gh: nothing reaches GitHub, the user's crit data or their repositories, and nothing is
+// shared or pushed by crit. The worker is the test itself, inside the bridge's handover (its "turn"). Never in the
+// production binary (the critlive tag); run by hand when crit changes:
 //
 //	go test -tags critlive -count=1 -run TestCritLive -v ./internal/review
 //
@@ -19,10 +20,13 @@ package review
 //	pr_head          pushed again mid-round: its page's bar (heads) says it is older; its button (moveReview) moves it, the
 //	                 page's next read shows the new code with the comments moved
 //	pr_removed       the review worktree goes with the review
+//	fresh_home       the review where crit chooses (no --output, critOutput): the bridge makes no ~/.crit (crit 0.25.0 on
+//	                 keeps it in its XDG state folder, an older crit in ~/.crit)
 //	dir_round        an agent's own checkout's review shows its commit at the next round
+//	user_config      and is kept where the user's own config says (its output)
 //	stacked_*        each stacked PR shows only its own diff: in review worktrees, and the upper one's checkout against its base
-//	project_config   a checkout's .crit.config.json port and output (a PR's) are not used: crit listens and keeps its
-//	                 reviews where the user's own config says
+//	project_config   a checkout's .crit.config.json port and output (a PR's) are not used: crit listens on a port of its
+//	                 own and keeps its reviews in the bridge's own folder (critOutput)
 //	crash_restart    then its daemon killed mid-round: crit is started again as the review was (not crit's own restart,
 //	                 which drops --output), a port and pid of its own, the review followed there, its comment kept, the
 //	                 project's output still unused
@@ -56,6 +60,9 @@ func TestCritLive(t *testing.T) {
 	os.MkdirAll(bin, 0o700)
 	os.WriteFile(filepath.Join(home, ".gitconfig"), []byte("[user]\n\tname = t\n\temail = t@example.invalid\n[init]\n\tdefaultBranch = main\n"), 0o600)
 	t.Setenv("HOME", home)
+	// crit 0.25.0 on: its folders the HOME's own (an empty variable is ignored)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("XDG_STATE_HOME", "")
 	// gh, as crit may ask it: authenticated, no PR for a checkout's branch
 	os.WriteFile(filepath.Join(bin, "gh"), []byte("#!/bin/sh\ncase \"$1 $2\" in \"auth status\") exit 0;; \"pr list\") echo '[]'; exit 0;; esac\nexit 1\n"), 0o755)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -106,7 +113,8 @@ func TestCritLive(t *testing.T) {
 		}
 	}()
 
-	c := New("")
+	state := filepath.Join(tmp, "state") // the bridge's: its own folder for crit's reviews (critOutput)
+	c := New(state)
 	c.Bin = critBin
 	var worker func(text string) bool // the agent a round's comments go to; true: its turn has ended
 	c.Deliver = func(_ context.Context, _ Job, text string, _ bool) bool { return worker(text) }
@@ -271,6 +279,18 @@ func TestCritLive(t *testing.T) {
 	stop(pr)
 	_, statErr := os.Stat(pr.Dir)
 	item("pr_removed", os.IsNotExist(statErr) && !strings.Contains(run(repo, "git", "worktree", "list"), pr.Dir), "%s: %v", pr.Dir, statErr)
+	// a HOME without ~/.crit: the review where crit chooses, the bridge making no ~/.crit: crit 0.25.0 on keeps it in its XDG
+	// state folder, an older one in ~/.crit
+	exists := func(p string) bool { _, err := os.Stat(p); return err == nil }
+	xdgDir, legacyDir := filepath.Join(home, ".local", "state", "crit"), filepath.Join(home, ".crit")
+	inXDG, inLegacy := exists(filepath.Join(xdgDir, "reviews", pr.session, "review.json")), exists(filepath.Join(legacyDir, "reviews", pr.session, "review.json"))
+	item("fresh_home", inXDG && !exists(legacyDir) || inLegacy && !exists(xdgDir), "in %s %v, in %s %v", xdgDir, inXDG, legacyDir, inLegacy)
+	// the user's own output, in either config (crit reads one): where crit keeps a review of a checkout with no config
+	own := filepath.Join(tmp, "user-output")
+	for _, conf := range []string{filepath.Join(home, ".config", "crit", "config.json"), filepath.Join(home, ".crit.config.json")} {
+		os.MkdirAll(filepath.Dir(conf), 0o700)
+		write(conf, fmt.Sprintf(`{"output": %q}`, own))
+	}
 
 	// an agent's own checkout (the worktree, on feat2, against feat): its commit shows at the next round
 	dir := open(Job{Dir: work, Args: []string{"--no-open"}, Base: "feat", PaneID: "p1", Desk: "d", Of: "the changes in " + work})
@@ -284,6 +304,8 @@ func TestCritLive(t *testing.T) {
 	finish(dir)
 	roundOK = waitFor(30*time.Second, func() bool { return sess(dir).Round == 2 })
 	item("dir_round", roundOK && strings.Contains(content(dir, "b.txt"), "said more"), "round %d, b.txt %q", sess(dir).Round, content(dir, "b.txt"))
+	_, ownErr := os.Stat(filepath.Join(own, "reviews", dir.session, "review.json"))
+	item("user_config", ownErr == nil, "%s: %v", own, ownErr)
 	stop(dir)
 
 	// stacked PRs: each its own diff
@@ -311,13 +333,13 @@ func TestCritLive(t *testing.T) {
 	rv := open(Job{Dir: work, Args: []string{"--no-open"}, Base: "feat", PaneID: "p3", Desk: "d"})
 	kw := add(rv, "b.txt", 1, "kept where?")
 	kept := waitFor(10*time.Second, func() bool { // crit writes the review a moment after the comment
-		b, _ := os.ReadFile(filepath.Join(home, ".crit", "reviews", rv.session, "review.json"))
+		b, _ := os.ReadFile(filepath.Join(state, "crit", "reviews", rv.session, "review.json"))
 		return strings.Contains(string(b), "kept where?")
 	})
 	_, outErr := os.Stat(out)
 	listens, pid := rv.daemon()
-	item("project_config", pid != 0 && listens != port && kept && os.IsNotExist(outErr), "daemon %d, port %d (the project's %d), in ~/.crit %v, %s: %v",
-		pid, listens, port, kept, out, outErr)
+	item("project_config", pid != 0 && listens != port && kept && os.IsNotExist(outErr), "daemon %d, port %d (the project's %d), in %s %v, %s: %v",
+		pid, listens, port, filepath.Join(state, "crit"), kept, out, outErr)
 	// its daemon killed mid-round (a crash): crit is started again as the review first was, never by crit's own restart of
 	// the session (it drops --output: the project's would be used), on a port of its own, the review and its comment kept
 	syscall.Kill(pid, syscall.SIGKILL)

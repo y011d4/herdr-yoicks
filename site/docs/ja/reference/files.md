@@ -74,6 +74,7 @@ Desk を外すと (Settings → **Desks** の **Take out…**)、そのディレ
 ├── agent-purposes.json         yoicks: ワーカーの目的の行
 ├── deploy-failed               redeploy.sh: stop の後に失敗したデプロイ (ブリッジが読むまで)
 ├── backups/config.json/        yoicks: 保存の前の config.json
+├── crit/                       crit: .crit.config.json が output を指定するリポジトリのレビュー
 └── canary.json                 claude-canary.sh: 最後の確認
 ```
 

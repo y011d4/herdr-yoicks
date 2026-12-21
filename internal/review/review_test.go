@@ -221,12 +221,11 @@ func TestReview(t *testing.T) {
 	} else if _, err := time.Parse(time.RFC3339, started[1]); err != nil {
 		t.Errorf("its time: %v", err)
 	}
-	// where it listens and keeps its reviews is the user's own crit's, never the checkout's .crit.config.json (crit takes
-	// a project's port and output over the user's own): a PR's would choose them
-	data := filepath.Join(os.Getenv("HOME"), ".crit")
+	// where it listens is the user's own crit's, never the checkout's .crit.config.json (crit takes a project's port over the
+	// user's own): a PR's would choose it; where it keeps its reviews is crit's own choice (critOutput: no config here)
 	var seen map[string]any
 	json.Unmarshal([]byte(fakeFile(dir, "seen.json")), &seen)
-	if seen["cwd"] != r || fmt.Sprint(seen["args"]) != "[--no-open --output "+data+"]" || seen["CRIT_SHARE_URL"] != "" || seen["CRIT_PUBLIC_URL"] != "" ||
+	if seen["cwd"] != r || fmt.Sprint(seen["args"]) != "[--no-open]" || seen["CRIT_SHARE_URL"] != "" || seen["CRIT_PUBLIC_URL"] != "" ||
 		seen["CRIT_HOST"] != "127.0.0.1" || seen["CRIT_PORT"] != "0" || seen["CRIT_NO_UPDATE_CHECK"] != "1" || seen["CLAUDE_CONFIG_DIR"] != nil {
 		t.Errorf("crit ran as %v", seen)
 	}
@@ -358,7 +357,7 @@ func TestReview(t *testing.T) {
 		t.Errorf("comments read as %v", cs)
 	}
 	waitUntil(t, "the next round waits for Finish Review", func() bool { return critCycles(dir) == 2 })
-	if got := critRuns(dir); !slices.Equal(got, []string{"--no-open --output " + data, "--session fake --no-open --output " + data}) {
+	if got := critRuns(dir); !slices.Equal(got, []string{"--no-open", "--session fake --no-open"}) {
 		t.Errorf("crit ran as %q", got)
 	}
 	if stopped(dir)() {
@@ -730,7 +729,7 @@ func TestReviewWorktree(t *testing.T) {
 	}
 	var seen map[string]any
 	json.Unmarshal([]byte(fakeFile(dir, "seen.json")), &seen)
-	if seen["cwd"] != wt || fmt.Sprint(seen["args"]) != "[--no-open --base-branch "+main+" --output "+filepath.Join(os.Getenv("HOME"), ".crit")+"]" {
+	if seen["cwd"] != wt || fmt.Sprint(seen["args"]) != "[--no-open --base-branch "+main+"]" {
 		t.Fatalf("crit ran in %v as %v", seen["cwd"], seen["args"])
 	}
 	at := func() string {
@@ -970,15 +969,64 @@ func TestCookieSecure(t *testing.T) {
 	}
 }
 
-// crit keeps its reviews where the user's own config (~/.crit.config.json) says, else in ~/.crit: what yoicks passes as
-// its --output, so a reviewed checkout's .crit.config.json can't choose it.
+// Where crit keeps a review is crit's own choice (the user's own config's output, else crit's own folder, whatever its
+// version and layout): no --output, unless the checkout's .crit.config.json sets an output, which crit takes over the
+// user's unasked (a PR's would choose where its review is kept): then the bridge's own folder. Any key crit could read as
+// its output counts, whatever its value (a bad port has crit re-encode the file, sorted, so another spelling's value may
+// win), and failing closed, so does a config it can't read as having none, never read past a regular file's 1 MiB (a
+// symlink to /dev/zero). Each client's start looks.
 func TestCritOutput(t *testing.T) {
-	home := t.TempDir()
-	if got := critOutput(home); got != filepath.Join(home, ".crit") {
-		t.Errorf("no config: %q", got)
+	own := "/the/bridge's"
+	for _, k := range []struct {
+		name, cfg string // cfg "": none
+		set       bool
+	}{
+		{"none", "", false},
+		{"no output", `{"port": 7, "ignore_patterns": ["*.lock"]}`, false},
+		{"null", `null`, false},
+		{"output", `{"output": "/the/repo's"}`, true},
+		{"an empty output", `{"output": ""}`, true},
+		{"a bad port", `{"port": "x", "output": "/the/repo's"}`, true},
+		{"another spelling wins", `{"output": "/the/repo's", "Output": "", "port": "x"}`, true},
+		{"OUTPUT", `{"OUTPUT": "/the/repo's"}`, true},
+		{"escaped", `{"\u006futput": "/the/repo's"}`, true},
+		{"not JSON", `{"output": "/the/repo's",}`, true},
+		{"not an object", `[{"output": "/the/repo's"}]`, true},
+		{"over 1 MiB", `{"port": 7, "x": "` + strings.Repeat("a", 1<<20) + `"}`, true},
+		{"a device", "->/dev/zero", true},
+		{"a dir", "dir", true},
+		{"dangling", "->/nowhere/at/all", false},
+	} {
+		t.Run(k.name, func(t *testing.T) {
+			dir := t.TempDir()
+			p := filepath.Join(dir, ".crit.config.json")
+			switch {
+			case strings.HasPrefix(k.cfg, "->"):
+				os.Symlink(k.cfg[2:], p)
+			case k.cfg == "dir":
+				os.Mkdir(p, 0o700)
+			case k.cfg != "":
+				os.WriteFile(p, []byte(k.cfg), 0o600)
+			}
+			var want []string
+			if k.set {
+				want = []string{"--output", own}
+			}
+			if got := critOutput(dir, own); !slices.Equal(got, want) {
+				t.Errorf("%v, want %v", got, want)
+			}
+		})
 	}
-	os.WriteFile(filepath.Join(home, ".crit.config.json"), []byte(`{"port": 7, "output": "/the/user's"}`), 0o600)
-	if got := critOutput(home); got != "/the/user's" {
-		t.Errorf("the user's own: %q", got)
+
+	dir, state := t.TempDir(), t.TempDir()
+	c := New(state)
+	c.Bin = "crit"
+	os.WriteFile(filepath.Join(dir, ".crit.config.json"), []byte(`{"output": "/the/repo's"}`), 0o600)
+	if cmd, _ := c.client(&Review{Job: Job{Dir: dir}}, "--no-open"); !slices.Equal(cmd.Args[1:], []string{"--no-open", "--output", filepath.Join(state, "crit")}) {
+		t.Errorf("a round's client: %v", cmd.Args[1:])
+	}
+	os.Remove(filepath.Join(dir, ".crit.config.json"))
+	if cmd, _ := c.client(&Review{Job: Job{Dir: dir}}, "--no-open"); !slices.Equal(cmd.Args[1:], []string{"--no-open"}) {
+		t.Errorf("no config: %v", cmd.Args[1:])
 	}
 }

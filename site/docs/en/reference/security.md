@@ -101,8 +101,9 @@
   would still reach the token: review untrusted PRs knowing that. crit's sharing to its cloud is off (`CRIT_SHARE_URL` empty; its share and sign-in routes refused), and
   so is its update check.
 - A repository can carry crit settings of its own (`.crit.config.json`, `.crit/`), so a PR can change them. The bridge
-  doesn't let them choose where crit listens or keeps its reviews: crit gets a random port and your own `output` (from
-  `~/.crit.config.json`, else `~/.crit`), and if crit stops (a crash), the bridge starts it again with those
+  doesn't let them choose where crit listens or keeps its reviews: crit gets a random port, and keeps its reviews where it
+  chooses itself (your crit config's `output`, else crit's own folder) unless the repository's `.crit.config.json` sets an
+  `output`: then in the bridge's own folder (`crit/` in the [state dir](./files#state-dir)). If crit stops (a crash), the bridge starts it again with those
   settings, never through crit's own restart of the session, which would take the repository's. A repository's hooks (commands crit runs when a review finishes) and prompts are
   gated by crit itself: **Finish** waits until you choose in its **Trust project prompts?** dialog, and **Use Crit
   defaults** ignores them. Trusting runs the branch's hook commands as you. crit's diff doesn't show `.crit/`, and a
@@ -110,7 +111,8 @@
   `.crit.config.json` and `.crit/` on GitHub (its **Files changed**) before you trust it. crit keeps the choice per
   folder: **Always trust this project** also covers whatever is checked out or committed there later, another PR's
   branch in the same checkout included.
-- crit shows the images of a Markdown file, a comment or the PR's description as they are written, and an image on
+- crit shows the images of a Markdown file, a comment or the PR's description as they are written (from crit 0.24.0,
+  only those of the sites in its own `remote_images` setting; a placeholder for the others), and an image on
   another site would load from that site as the page opens, telling it your IP address and when you looked. So the
   review's page loads other sites' images from GitHub alone (`github.com` and `*.githubusercontent.com`, where a PR's
   screenshots and a file's `?raw=true` images are): GitHub sees that you looked, and any other site's image (a badge

@@ -37,9 +37,16 @@ A diff review in crit, over model, account, fsx and gitx, its own `Logf`: `revie
   review per checkout, as a second crit there would only join it; one whose pane has no agent or whose PR left its Desk's
   to-do list, `critOrphaned`, gives way, `GiveWay`, to the new one). It runs under the pane's
   (the Desk's) account (`account.Env`), refused where `account.OfDir` says another, with none of crit's own `CRIT_*`
-  (loopback, any free port: `CRIT_PORT=0`, no public or share url, no update or integration check) and the user's own
-  `--output` (`critOutput`: `~/.crit.config.json`'s, else `~/.crit`): crit takes a checkout's `.crit.config.json` port and
-  output over the user's own unasked, so a PR's would choose them (checked live, `project_config`). A project's hooks and
+  (loopback, any free port: `CRIT_PORT=0`, no public or share url, no update or integration check) and no
+  `--output` (`critOutput`, at each client's start): crit keeps its reviews where it chooses (the user's own config's
+  output, else its own folder, whatever its version and layout), unless the checkout's `.crit.config.json` has an
+  output (any key encoding/json matches to it, any value: with a bad port crit re-encodes the file, sorted, and another
+  spelling's may win) or can't be read as having none (not a regular file, never read then; over 1 MiB; not a JSON
+  object): then `--output <state>/crit` (`Reviews.output`), as crit takes a checkout's
+  `.crit.config.json` port and output over the user's own unasked, so a PR's would choose them (checked live, `user_config`,
+  `project_config`). Looked at again at each client's start, a restart's too: a commit since (a PR's, moved into its
+  worktree) may have set one, and the repository never chooses (a review then started again in another folder starts
+  afresh there). A project's hooks and
   prompts crit gates itself: its Finish is a 403 until a choice in its "Trust project prompts?" dialog (Use Crit defaults
   ignores them), kept per folder (a PR's review worktree: per PR). crit's first stderr line says where it listens
   and whether it `Started` a daemon (its pid) or joined one (`critStartRe`: a whole line, never one inside another; `Restarted`:
@@ -61,14 +68,15 @@ answer under `/crit/` keeps its caller's headers (the app's `httpapi.Secure`: `n
 crit's too: the proxy drops crit's values of those the answer already has (`callerHeaders`, in the request's context:
 review can't import the transport); the CSP alone is the review's, `sandbox` on the bridge's own answers here (its head,
 refusals, the code's trade, the 503 while its daemon is gone, the proxy's 502 once crit is gone), taken off before the proxy, where crit's get theirs. Its `img-src` takes other sites' images from GitHub alone (`https://github.com`,
-`https://*.githubusercontent.com`: both ends of a blob's `?raw=true` and an attachment's redirect): crit shows a Markdown
-file's, a comment's and the PR description's images as written (its `rules.image`, `rewriteImageSrcs`, the PR panel's
-`pr_body`: an `https?:` src passes as it is; crit 0.23.2), and any other site would see the reviewer's IP; GitHub sees
+`https://*.githubusercontent.com`: both ends of a blob's `?raw=true` and an attachment's redirect): crit 0.23.2 shows a
+Markdown file's, a comment's and the PR description's images as written (its `rules.image`, `rewriteImageSrcs`, the PR
+panel's `pr_body`: an `https?:` src passes as it is); from 0.24.0 only its own `remote_images` hosts' (the user's global
+config), a click-to-load placeholder for the others (its frame, `/remote-image` from the root, isn't proxied), and any other site would see the reviewer's IP; GitHub sees
 it, not the page's address. The app's CSP is taken off, not
 kept beside: the proxy adds crit's headers to the answer's, and two CSPs both apply. Its event stream has no read
   deadline (ServeHTTP's 5 min would cut it); the refused routes are matched on the decoded, cleaned path. A start
   waits for crit's `/api/session` (a PR's fetch) and fails with crit's last line if crit ends meanwhile. It goes in
-  rounds, as crit's own agent loop (its `/crit` skill; checked live on crit 0.23.2): a round's `crit` client ends at Finish
+  rounds, as crit's own agent loop (its `/crit` skill; checked live on crit 0.23.2 and 0.25.1): a round's `crit` client ends at Finish
   Review with 0; with comments open (stderr `approved: false`, and the daemon still answering: a daemon gone before the
   Finish ends its client with 0 too) crit's daemon stays, its page "waiting for your agent" (`nextRound`): the open
   comments are read with `crit comments --json --session <its session>`, crit's handoff for agents, and `deliverReview`
@@ -89,10 +97,10 @@ kept beside: the proxy adds crit's headers to the answer's, and two CSPs both ap
   as the review first was (`rv.args`, its `--output` with it; `critRestarts` times at most): crit keeps the review by
   session, its comments with it, and the page goes to the port and pid that start says (`follow`), once reloaded;
   `followComments` listens there again. Never crit's own restart of the session (its next_command's `Restarted`, on a
-  daemon gone since the look), which drops `--output`, so a checkout's `.crit.config.json` would choose where the review
-  is kept: `follow` ends the review on one. While the daemon it knows is gone (its pid, `live`; one it joined: as long as
+  daemon gone since the look), which keeps no `--output` that is crit's own folder, so a checkout's `.crit.config.json` would choose where the review
+  is kept (and fails, `no review found`, for one in another folder: 0.25.1): `follow` ends the review on one. While the daemon it knows is gone (its pid, `live`; one it joined: as long as
   the review runs), nothing is proxied, a 503: whatever answers on its old port, which another local account can take, isn't
-  its crit. All checked live on 0.23.2 (`crash_restart`). One no one takes is
+  its crit. All checked live on 0.23.2 and 0.25.1 (`crash_restart`). One no one takes is
   `undelivered` (an id of its own: the review runs on, its next round at once), in the State and
   `<state>/crit-undelivered.json`, until `DELETE /api/crit/<id>` dismisses
   it. It ends at an Approve (`approved: true`: crit's client stops its daemon itself; the agent is told, `critApproved`,
@@ -113,9 +121,11 @@ kept beside: the proxy adds crit's headers to the answer's, and two CSPs both ap
   Dismiss); `sw.ts` passes `/crit/` through. Tests run the test binary as a fake crit (`tools/fakecrit`, which review's and app's tests call from their `init`).
 - **The real crit** only in `crit_live_test.go` (`//go:build critlive`; CI only vets it): `go test -tags critlive
   -count=1 -run TestCritLive -v ./internal/review` runs the `crit` on PATH through `Reviews` on a throwaway repository
-  with a bare origin of its own, two stacked PRs worked on in one worktree, a stub `gh` and a throwaway HOME (crit's
-  `~/.crit`), the worker being the test inside the handover, and prints `PASS|FAIL <item> <detail>`: a review worktree
+  with a bare origin of its own, two stacked PRs worked on in one worktree, a stub `gh`, a throwaway HOME without
+  `~/.crit` (empty `XDG_*`) and state dir, the worker being the test inside the handover, and prints `PASS|FAIL <item> <detail>`: a review worktree
   moved to the worker's unpushed commit at its reply and the comments moved by crit's diff, kept so at the next round,
-  origin's commit when ahead, the page bar's `heads` and its button on a push mid-round, the worktree gone at the end, a checkout's commit at its next round, each stacked PR its
-  own diff, a checkout's `.crit.config.json` port and output unused, and a daemon killed mid-round started again there, its
-  comment kept and that output still unused. Run it when crit changes.
+  origin's commit when ahead, the page bar's `heads` and its button on a push mid-round, the worktree gone at the end, the review kept
+  where crit chooses and no `~/.crit` made (crit 0.25.0 on: its XDG state folder), a checkout's commit at its next round, kept
+  where the user's own config says, each stacked PR its own diff, a checkout's `.crit.config.json` port and output unused
+  (the review in the bridge's folder), and a daemon killed mid-round started again there, its comment kept and that output
+  still unused. Run it when crit changes.
