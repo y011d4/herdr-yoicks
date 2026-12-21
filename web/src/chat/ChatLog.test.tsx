@@ -519,8 +519,8 @@ describe("a Desk's post's tag", () => {
 
   it("heads a post whose names don't read with the tag's words, no worker", () => assert.equal(heads[3]!.textContent, 'Bad Name: x'));
 
-  it("cuts a summary over words to its line, and wraps a tag's words alone", () => {
-    assert.ok(heads[0]!.querySelector('.truncate') && !heads[3]!.querySelector('.truncate'));
+  it("wraps a summary over words as a tag's words alone: all of it, on as many lines as it takes, never cut", () => {
+    assert.ok(!heads[0]!.querySelector('.truncate') && !heads[3]!.querySelector('.truncate'));
   });
 
   it("draws the summary's markdown", () => assert.equal(heads[0]!.querySelector('code')!.textContent, 'PR #1'));
@@ -557,6 +557,15 @@ describe('a long Desk post', () => {
     assert.equal(fold(container)!.textContent, 'Show less');
     await fire(() => fold(container)!.click());
     assert.equal(words(container), 'One.Two.Three.Four.');
+    await unmount();
+  });
+
+  it('folded, shows the start of the rest under its first lines, a fading peek out of reach (inert); open, none', async () => {
+    const peek = (d: HTMLElement): HTMLElement | null => d.querySelector('.chat-assistant [inert]');
+    const { container, unmount } = await render(createElement(ChatItem, { item: post('Peek.'), desk: true, today: 0 }));
+    assert.equal(peek(container)?.textContent, 'Five.Six.Seven.');
+    await fire(() => fold(container)!.click());
+    assert.ok(peek(container) === null);
     await unmount();
   });
 

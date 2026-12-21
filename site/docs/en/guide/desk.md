@@ -63,7 +63,7 @@ the composer, to fix and send again); the bubble keeps one width, so ■ stays i
   `<!-- thread <name>[, <name>…][: <summary>] -->` (or its [topic](#topics) first: `<!-- topic <slug> (<name>, …): … -->`), which the chat never shows. Further down a message, such a line (or
   any other line that is an HTML comment alone, outside a code block) is hidden too, and names no one. With a summary, or naming several
   workers, the message shows them on top: each worker's name, its dot in its status now (a ring once it is gone; a tap
-  on the name filters the chat to the worker's [topic](#topics)), then the summary on one line (in full where it is all the message says). A message about one worker without a summary shows that worker's name alone.
+  on the name filters the chat to the worker's [topic](#topics)), then the summary on a line of its own, in bold, as the message's headline, all of it, on as many lines as it takes. A message about one worker without a summary shows that worker's name alone.
   Its bundled rules have the orchestrator write, in its place,
   a topic line on each message about a piece of work, `<!-- topic <slug>[ (<name>, …)]: <summary> -->`: a short English
   slug that follows the subject, not the worker (kept for that work while its workers change: a mock's worker, then the
@@ -73,10 +73,10 @@ the composer, to fix and send again); the bubble keeps one width, so ■ stays i
   every topic line, a small follow-up's too; a message about no work in particular has no such line. A thread line, as older rules wrote, still reads. A line whose names can't be herdr names (a space or a
   capital in one, a full-width `：` after it) names no worker: its words show on top instead, in full.
 - A message with such a line that runs past six lines as written (blank ones aside; a long paragraph is one) shows its
-  first four under its summary (fewer where the fourth would cut into a code block or a list item), the rest behind
-  **Show more · N lines**, and **Show less** under it once open; one you open stays open while the app is. The bundled
-  rules have the orchestrator put what you must do or watch out for in those first lines. Copy, Reply and **Show raw
-  text** take the whole message. A message without such a line, a short one, a question, a `[yoicks]` line, your own
+  first four under its summary (fewer where the fourth would cut into a code block or a list item), then the start of the
+  rest fading out, and a **Show more · N lines** button; open, all of it, **Show less** under it. One you open stays open
+  while the app is. The bundled rules have the orchestrator put what you must do or watch out for in those first lines.
+  Copy, Reply and **Show raw text** take the whole message. A message without such a line, a short one, a question, a `[yoicks]` line, your own
   messages and an agent's chat always show in full.
 - **■** on a Desk (shown while it works) interrupts the turn and brings the message you just sent back into the
   composer, with its reply line, its repository and images, so a slip of Enter or a typo is fixed and sent again. It is your last

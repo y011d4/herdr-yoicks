@@ -132,7 +132,8 @@ export const chatShots: Shot[] = [
   { name: 'chat-code-list', sizes: ['phone', 'pc'], draw: () => <Chat desk items={[{ kind: 'assistant', sidechain: false, ts: null,
     text: 'To connect a phone:\n\n- **The pane**: on the PC, run\n  ```\n  herdr plugin list\n  ```\n  It shows a QR code.\n- **The CLI**:\n  ```sh\n  yoicks qr\n  ```\n\nThen:\n\n```\nyoicks status\n```' }]} />,
     act: async () => { (await shown('[data-chat] .chat-code-copy')).focus(); } },
-  // a long post of the Desk's: its summary and first lines, the rest behind Show more; all of it after a tap, Show less under it
+  // a long post of the Desk's: its summary (its headline) and first lines, the start of the rest fading out, Show more under
+  // it; all of it after a tap, Show less under it
   { name: 'chat-fold', draw: () => <Chat desk items={[LONG_POST]} /> },
   { name: 'chat-fold-open', draw: () => <Chat desk items={[LONG_POST]} />, act: () => tap('[data-chat] [data-fold] > summary', '[data-chat] [data-fold][open]') },
   { name: 'chat-images', draw: () => deskChat('hl:personal', (items) => items.filter((it) => it.kind === 'user' && !!it.images?.length)),
