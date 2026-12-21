@@ -192,7 +192,8 @@ func (rv *Review) newProxy() *httputil.ReverseProxy {
 }
 
 // Serve serves /crit/<id>/… (pathname, as escaped): the review's page, to its cookie. A tab's first request,
-// /crit/<id>/?code=…, trades the POST's one-time code for that cookie, and goes on to the page without it. The caller's
+// /crit/<id>/?code=…, trades the POST's one-time code for that cookie, and goes on to the page without it (as does that link
+// loaded again with the cookie it gave). The caller's
 // headers (the app's httpapi.Secure: nosniff, no referrer, so GitHub, where a PR's images come from, isn't told the
 // page's address) stand on every answer, crit's too; only the CSP is the review's own.
 func (c *Reviews) Serve(w http.ResponseWriter, r *http.Request, pathname string) {
@@ -201,8 +202,14 @@ func (c *Reviews) Serve(w http.ResponseWriter, r *http.Request, pathname string)
 	c.mu.Lock()
 	rv := c.byID[id]
 	c.mu.Unlock()
+	ck, err := r.Cookie(critCookie)
+	hasCookie := rv != nil && err == nil && subtle.ConstantTimeCompare([]byte(ck.Value), []byte(rv.secret)) == 1
 	if code := r.URL.Query().Get("code"); code != "" && rest == "" && r.Method == http.MethodGet {
 		if rv == nil || !rv.useCode(code) {
+			if hasCookie { // its link loaded again where it was traded (a phone hands it from one window to another)
+				http.Redirect(w, r, "/crit/"+id+"/", http.StatusSeeOther)
+				return
+			}
 			http.Error(w, "this link has been used or is too old: open the review again from the app", http.StatusNotFound)
 			return
 		}
@@ -214,8 +221,7 @@ func (c *Reviews) Serve(w http.ResponseWriter, r *http.Request, pathname string)
 		http.Redirect(w, r, "/crit/"+id+"/", http.StatusSeeOther)
 		return
 	}
-	ck, err := r.Cookie(critCookie)
-	if rv == nil || err != nil || subtle.ConstantTimeCompare([]byte(ck.Value), []byte(rv.secret)) != 1 {
+	if !hasCookie {
 		http.Error(w, "no such review (it may have ended: start it again from the app)", http.StatusNotFound)
 		return
 	}
