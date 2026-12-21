@@ -45,7 +45,7 @@ export const theme = createTheme({
   },
 });
 
-/** A topic's colors (topics/Topics.tsx's topicColor hashes its slug into them): Mantine's own hues, around the wheel (its
+/** A topic's colors (shared/topic-colors.ts gives them out): Mantine's own hues, around the wheel (its
  *  indigo and yellow left out, too near blue and orange), each shade at least 3:1 on white and on every dark surface its
  *  mark sits on (theme.test.ts), so a light theme could keep them. */
 export const TOPIC_COLORS = ['red.7', 'orange.8', 'lime.9', 'green.8', 'teal.8', 'cyan.7', 'blue.6', 'violet.4', 'grape.5', 'pink.6'] as const;

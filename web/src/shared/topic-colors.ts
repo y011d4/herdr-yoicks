@@ -4,7 +4,7 @@ import { TOPIC_COLORS } from '../theme.ts';
 import { stored } from './storage.ts';
 
 const KEY = 'herdr_topic_colors';
-const KEEP = 300; // ponytail: the latest given; an older topic shown again gets one afresh
+const KEEP = 300; // ponytail: the latest given; an older topic shown again gets one afresh (one of the chat on show stays)
 let kept: Record<string, string> = stored(KEY, {});
 
 // FNV-1a: the slug's own color, where none was given (and where a pick starts)
@@ -35,7 +35,7 @@ export function colorTopics(slugs: string[]): void {
     n[pick]++;
     kept[s] = TOPIC_COLORS[pick];
   }
-  const all = Object.keys(kept);
-  for (const s of all.slice(0, all.length - KEEP)) delete kept[s];
+  const all = Object.keys(kept); // the oldest first: past KEEP, those of no topic of this chat go first
+  for (const s of all.sort((a, b) => +slugs.includes(a) - +slugs.includes(b)).slice(0, all.length - KEEP)) delete kept[s];
   try { localStorage.setItem(KEY, JSON.stringify(kept)); } catch { /* this page's only */ }
 }

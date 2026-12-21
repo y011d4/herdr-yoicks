@@ -25,8 +25,9 @@
   and on every dark surface it sits on, `theme.test.ts`): given by this browser as a Desk's chat first shows it
   (`colorTopics`, from `store.ts`'s `deskTopics`, which `setDeskChat` runs before its emit, so it is there before anything
   draws it: the topics in the order they came, each new one the color fewest of them have, a tie the first from its
-  hash's on, FNV-1a; the same chat gives the same colors seen at once or topic by topic) and kept, `herdr_topic_colors`, the
-  latest 300; one never given (a to-do item's, its chat not on show) its hash's meanwhile. `TopicMark`, a small square
+  hash's on, FNV-1a; the same chat gives the same colors seen at once or topic by topic; keyed by slug alone, so a
+  slug another Desk's chat colored first keeps that color) and kept, `herdr_topic_colors`, the
+  latest 300 (the chat on show's never dropped); one never given (a to-do item's, its chat not on show) its hash's meanwhile. `TopicMark`, a small square
   (round is an agent's status, or news), aria-hidden, `data-topic-mark` its color, before its name, never in its place:
   in `Slug` (a run's head, the bar, the pane, Topics ▾), on a post's chip (`chat/Workers.tsx`'s `TopicChip`), on the
   sheet's rows and on a to-do item (`todos/Todos.tsx`). In the chat, each run of items of one topic alone is drawn along a

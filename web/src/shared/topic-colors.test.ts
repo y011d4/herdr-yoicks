@@ -75,6 +75,14 @@ describe("a topic's color", () => {
       });
     });
 
+    it('drops none of the chat it gives colors for, however old', () => {
+      m.colorTopics(['k']); // this Desk's, then 299 of another's, then this Desk's again
+      m.colorTopics(Array.from({ length: 299 }, (_, i) => `y${i}`));
+      m.colorTopics(['k', 'z']);
+      const kept = Object.keys(JSON.parse(localStorage.getItem('herdr_topic_colors')!));
+      assert.deepEqual([kept.length, kept.includes('k'), kept.includes('y0')], [300, true, false]);
+    });
+
     it(`keeps the latest ${300} it gave, no more`, () => {
       m.colorTopics(Array.from({ length: 301 }, (_, i) => `y${i}`));
       const kept = Object.keys(JSON.parse(localStorage.getItem('herdr_topic_colors')!));

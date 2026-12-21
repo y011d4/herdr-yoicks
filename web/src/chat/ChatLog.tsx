@@ -63,7 +63,7 @@ export function createChatLog(el: HTMLElement, { desk = false, reply, todo, unde
     flushSync(() => root.render(
       <MantineProvider theme={theme} forceColorScheme="dark" withCssVariables={false} withGlobalClasses={false}>
         <ReplyTo value={reply ?? null}><AddTodo value={todo ?? null}><DeskOf value={deskName ?? null}>
-          {/* first, so the log's last child stays its last item (or Typing); always there, so a change is heard */}
+          {/* first, so the log's last child stays its items' (an item, a run of them, or Typing); always there, so a change is heard */}
           {desk && <div className="sr-only" role="status"><span key={told}>{said}</span></div>}
           <Items key={drawn} log={el} items={items} outbox={outbox} had={had} compacted={compacted} desk={desk} undelivered={undelivered} busy={typing !== null} />
           {desk && <Typing label={typing} interrupt={interrupt} />}

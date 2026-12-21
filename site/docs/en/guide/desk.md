@@ -112,7 +112,8 @@ orchestrator, the composer as ever.
 - Each topic has a color of its own: its bar, and a small square before its name (at the top of its bar, on a chip, in
   the bar over the chat, in the list of topics and on a to-do item). The first time this browser sees a topic in a
   Desk's chat, it gives it the color fewest of that chat's topics have (ten colors: the topics on show differ up to ten
-  of them), and keeps it: the topic has that color from then on, in this browser (another browser may give it another).
+  of them, but for one named as a topic of another Desk's was before, which keeps the color it got there), and keeps it:
+  the topic has that color from then on, in this browser (another browser may give it another).
   A topic this browser has not seen in its Desk's chat yet (a to-do item's) shows the color its name gives meanwhile.
 - What you send while the chat is filtered says which topic you were reading: the message carries it as a line,
   `> Reading: <slug> — <its latest summary>`, after any reply line, shown as a small line `reading #<slug>` over your
