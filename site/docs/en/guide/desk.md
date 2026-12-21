@@ -72,9 +72,8 @@ the composer, to fix and send again); the bubble keeps one width, so ■ stays i
   it is about by their herdr names (none for its plan), and a summary of one short line in your language, on
   every topic line, a small follow-up's too; a message about no work in particular has no such line. A thread line, as older rules wrote, still reads. A line whose names can't be herdr names (a space or a
   capital in one, a full-width `：` after it) names no worker: its words show on top instead, in full.
-- A message with such a line that runs past six lines as written (blank ones aside; a long paragraph is one) shows its
-  first four under its summary (fewer where the fourth would cut into a code block or a list item), then the start of the
-  rest fading out, and a **Show more · N lines** button; open, all of it, **Show less** under it. One you open stays open
+- A message with such a line that runs past six lines as written (blank ones aside; a long paragraph is one) shows
+  four lines of its text under its summary, the fourth fading out, and a **Show more · N lines** button; open, all of it, **Show less** under it. One you open stays open
   while the app is. The bundled rules have the orchestrator put what you must do or watch out for in those first lines.
   Copy, Reply and **Show raw text** take the whole message. A message without such a line, a short one, a question, a `[yoicks]` line, your own
   messages and an agent's chat always show in full.

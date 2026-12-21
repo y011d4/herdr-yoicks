@@ -110,16 +110,16 @@ describe("foldPost (a long Desk post's first lines)", () => {
   ])('leaves a post of %s whole', (_, body) => assert.equal(foldPost(body), null));
 
   it.each([
-    ['seven paragraphs: the first four', lines(7).join('\n\n'), { head: 'l1\n\nl2\n\nl3\n\nl4', hidden: 3 }],
-    ["a list: between its items", lines(8, (i) => `- ${i}`).join('\n'), { head: '- 1\n- 2\n- 3\n- 4', hidden: 4 }],
+    ['seven paragraphs: the first three', lines(7).join('\n\n'), { head: 'l1\n\nl2\n\nl3', hidden: 4 }],
+    ["a list: between its items", lines(8, (i) => `- ${i}`).join('\n'), { head: '- 1\n- 2\n- 3', hidden: 5 }],
     ['a code block: before it', 'Run:\n\n```sh\na\nb\nc\nd\ne\n```', { head: 'Run:', hidden: 7 }],
     ["a list item's lines under it: before the item", '- one\n  more of one\n- two\n  more of two\n  and more\n- three\n- four',
       { head: '- one\n  more of one', hidden: 5 }],
-    ['a list right under a line: between its items', 'Done:\nl2\nl3\n- a\n- b\n- c\n- d', { head: 'Done:\nl2\nl3\n- a', hidden: 3 }],
-    ['a heading', 'a\nb\nc\n## Next\nd\ne\nf', { head: 'a\nb\nc', hidden: 4 }],
-    ['no block starting in its first lines: at its fourth line all the same', lines(8).join('\n'), { head: 'l1\nl2\nl3\nl4', hidden: 4 }],
-    ['a code block from its first line: inside it all the same', '```\n1\n2\n3\n4\n5\n6\n```', { head: '```\n1\n2\n3', hidden: 4 }],
+    ['a list right under a line: between its items', 'Done:\nl2\n- a\n- b\n- c\n- d\n- e', { head: 'Done:\nl2\n- a', hidden: 4 }],
+    ['a heading', 'a\nb\n## Next\nc\nd\ne\nf', { head: 'a\nb', hidden: 5 }],
+    ['no block starting in its first lines: after its third line all the same', lines(8).join('\n'), { head: 'l1\nl2\nl3', hidden: 5 }],
+    ['a code block from its first line: inside it all the same', '```\n1\n2\n3\n4\n5\n6\n```', { head: '```\n1\n2', hidden: 5 }],
   ])('folds %s', (_, body, want) => assert.deepEqual(foldPost(body), want));
 
-  it('reads a long post at once', () => quick(() => assert.equal(foldPost('a\n'.repeat(20000))?.hidden, 19996)));
+  it('reads a long post at once', () => quick(() => assert.equal(foldPost('a\n'.repeat(20000))?.hidden, 19997)));
 });

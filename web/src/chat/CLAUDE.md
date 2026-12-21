@@ -15,10 +15,12 @@ React parts around them (`Pane.tsx`, `ChatLog.tsx`, `ChatItem.tsx`, `Composer.ts
   `splitThread`, names its topic and the workers it is about: never shown, its topic chips where it is in several (each its color first, `TopicMark`; in one, its run of the chat names it: `ChatLog.tsx`'s `TopicRun`, along a bar of its color), its workers and its summary on top
   of its bubble, `Workers.tsx`'s `ThreadHead` (the summary the post's headline: a line of its own, bold, the text's color, wrapped), each name with its status now (one whose names don't read names nobody, its
   words the summary: a tag alone never vanishes; a summary wraps, never cut: the chat reads by them). A tagged post past
-  six non-blank lines folds after its first four (`ChatItem.tsx`'s `Folding`, `transcript/posts.ts`'s pure `foldPost`: the
+  six non-blank lines folds after its first three (`ChatItem.tsx`'s `Folding`, `transcript/posts.ts`'s pure `foldPost`: the
   cut taken back to a line that starts a block, so never inside a code block or a list item where one starts earlier; rules.md
-  has the orchestrator put what the user must do in those lines), under them the start of the rest fading out (an inert copy,
-  out of the focus and of a reader's reach, under a mask), the rest behind a native `<details>`' summary drawn as Mantine's
+  has the orchestrator put what the user must do in those lines), under them the start of the rest (an inert copy, out of
+  the focus and of a reader's reach), the two cut to four lines of the text high, the fourth fading out under a mask (in
+  `lh`, never pixels, `FOLD_SHOW + 1.5`: half a line for the space between blocks; past six, so a fold hides three lines
+  past the one fading at the least), the rest behind a native `<details>`' summary drawn as Mantine's
   outline Button (`component="summary"`: a disclosure button to a reader), `Show more · N lines` / `Show less` (`data-fold`; pane-view's pin hears its toggle; `Message.tsx`'s `MenuOnTap` leaves a summary's tap
   to it), one opened kept open by its words for the app's life (`unfolded`); Copy, Reply and Show raw text take the whole
   post, and an untagged post, a user's turn, a card or a pane's chat never folds.

@@ -6,7 +6,7 @@ import { dueLabel } from '../todos/todos.ts';
 import { COMPACTION, INSTRUCTION, isInterrupt, splitNotices, WORKER_NOTICE, type Cut } from '../transcript/notices.ts';
 import { inlineMarkdown, oneLine } from '../transcript/markdown.ts';
 import { parseQuote, parseRepo, parseTopic, withoutTopic } from '../transcript/quotes.ts';
-import { foldPost, splitThread } from '../transcript/posts.ts';
+import { FOLD_SHOW, foldPost, splitThread } from '../transcript/posts.ts';
 import type { AskQuestion, TimelineItem, TodoEntry } from '../transcript.ts';
 import type { HeadlessCompaction } from '../types.ts';
 import { previewImage } from '../app/Modals.tsx';
@@ -205,10 +205,12 @@ function ItemBody({ item, desk = false, today, cut, note, waiting = false, compa
 const unfolded = new Set<string>();
 
 /** A Desk's post under its head (its tag's summary or workers: a post with no tag never folds): past a few lines
- *  (transcript/posts.ts's foldPost) its first lines, then the start of the rest fading out (decoration: inert),
- *  then Show more · N lines, a pill; Show less once open (a <details>' summary, a button to a screen reader: the chat's pin
- *  hears its toggle, pane-view.ts). Copy and Reply take the whole post (its Repliable's text); its Show raw text shows all
- *  of it, no fold. */
+ *  (transcript/posts.ts's foldPost) its first lines, then the start of the rest (decoration: inert), the two cut to
+ *  FOLD_SHOW lines of its text and one more fading out (in lh, whatever its font size; half a line more for the space
+ *  between its blocks); a link of its first lines past them stays in reach (focused, it scrolls into view). Then Show
+ *  more · N lines, a pill; Show less once open (a <details>' summary, a button to a screen reader: the chat's pin hears
+ *  its toggle, pane-view.ts). Copy and Reply take the whole post (its Repliable's text); its Show raw text shows all of
+ *  it, no fold. */
 function Folding({ body }: { body: string }) {
   const raw = useContext(Raw);
   const [open, setOpen] = useState(() => unfolded.has(body));
@@ -216,8 +218,10 @@ function Folding({ body }: { body: string }) {
   if (!fold || raw) return <Markdown text={body} />;
   return (
     <>
-      <Markdown text={open ? body : fold.head} />
-      {!open && <div className="mt-2 max-h-11 overflow-hidden [mask:linear-gradient(#000a,#0000)]" inert><Markdown text={body.slice(fold.head.length)} /></div>}
+      <div className={open ? undefined : 'overflow-hidden [mask:linear-gradient(#000_calc(100%-1lh),#0000)]'} style={open ? undefined : { maxHeight: `${FOLD_SHOW + 1.5}lh` }}>
+        <Markdown text={open ? body : fold.head} />
+        {!open && <div className="mt-2" inert><Markdown text={body.slice(fold.head.length)} /></div>}
+      </div>
       <details className="mt-1.5" data-fold="" open={open}
         onToggle={(e) => { const now = e.currentTarget.open; unfolded[now ? 'add' : 'delete'](body); setOpen(now); }}>
         <Button component="summary" variant="outline" size="compact-sm" radius="xl" className="[&::-webkit-details-marker]:hidden">

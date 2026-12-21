@@ -555,25 +555,28 @@ describe('a long Desk post', () => {
   const words = (d: HTMLElement): string => d.querySelector('.chat-assistant .chat-md')!.textContent!;
   const fold = (d: HTMLElement): HTMLElement | null => d.querySelector('.chat-assistant [data-fold] > summary');
 
-  it('shows its summary and its first four lines, the rest behind Show more · N lines, all of it after a tap; Show less folds it again', async () => {
+  it('shows its summary and its first three lines, the rest behind Show more · N lines, all of it after a tap; Show less folds it again', async () => {
     const { container, unmount } = await render(createElement(ChatItem, { item: post('One.'), desk: true, today: 0 }));
     assert.ok(container.querySelector('.chat-thread')!.textContent!.includes('the plan'));
-    assert.equal(words(container), 'One.Two.Three.Four.');
-    assert.equal(fold(container)!.textContent, 'Show more · 3 lines');
+    assert.equal(words(container), 'One.Two.Three.');
+    assert.equal(fold(container)!.textContent, 'Show more · 4 lines');
     await fire(() => fold(container)!.click());
     assert.equal(words(container), 'One.Two.Three.Four.Five.Six.Seven.');
     assert.equal(fold(container)!.textContent, 'Show less');
     await fire(() => fold(container)!.click());
-    assert.equal(words(container), 'One.Two.Three.Four.');
+    assert.equal(words(container), 'One.Two.Three.');
     await unmount();
   });
 
-  it('folded, shows the start of the rest under its first lines, a fading peek out of reach (inert); open, none', async () => {
+  it('folded, shows the start of the rest under its first lines, out of reach (inert), the two cut to four and a half lines of its text; open, all', async () => {
     const peek = (d: HTMLElement): HTMLElement | null => d.querySelector('.chat-assistant [inert]');
+    const height = (d: HTMLElement): string => d.querySelector<HTMLElement>('.chat-assistant .chat-md')!.parentElement!.style.maxHeight;
     const { container, unmount } = await render(createElement(ChatItem, { item: post('Peek.'), desk: true, today: 0 }));
-    assert.equal(peek(container)?.textContent, 'Five.Six.Seven.');
+    assert.equal(peek(container)?.textContent, 'Four.Five.Six.Seven.');
+    assert.equal(height(container), '4.5lh');
     await fire(() => fold(container)!.click());
     assert.ok(peek(container) === null);
+    assert.equal(height(container), '');
     await unmount();
   });
 
