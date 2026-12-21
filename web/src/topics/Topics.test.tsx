@@ -235,7 +235,8 @@ describe("a Desk's chat by topic", () => {
     await fire(() => setTopic('personal', 'img'));
     await act(async () => log!.append([u(`${head} img — PR #1 is open\n\nand the docs?`)]));
     assert.deepEqual(shown().slice(-4), ['one more thing', '(pending)', 'and the docs?', '(pending)'], 'not filed by the topic it was sent reading');
-    assert.equal($(chat, '[data-sent-topic]')!.textContent, 'reading #img');
+    const sent = [...chat.querySelectorAll<HTMLElement>('.chat-user .chat-bubble')].at(-1)!;
+    assert.equal(sent.textContent, 'and the docs?', 'its words alone: the topic it was sent reading never shown');
     await act(async () => log!.append([a('<!-- thread w-docs: and its docs -->\nOn it.')]));
     assert.ok(!shown().includes('and the docs?'), 'answered in another topic: filed there');
   });

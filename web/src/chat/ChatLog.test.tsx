@@ -212,6 +212,14 @@ describe("a Desk's outbox", () => {
     assert.deepEqual(acted, ['c true', 'c false']);
   });
 
+  it("copies an undelivered message as sent but for the topic it was sent reading", async () => {
+    const copied: string[] = [];
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (t: string) => { copied.push(t); } } });
+    log.outbox([q('c', '> Reading: img — PR #1 is open\n\n> Repository: /srv/x\n\nthird', 'undelivered')]);
+    await fire(() => el.querySelector<HTMLElement>('[data-outbox="undelivered"] [data-action="copy"]')!.click());
+    assert.deepEqual(copied, ['> Repository: /srv/x\n\nthird']);
+  });
+
   describe('two waiting', () => {
     // first, second (and ok) in the transcript; third, with an image, waiting
     beforeEach(() => {

@@ -1377,10 +1377,10 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     assert.ok(msg.querySelector('[data-fold]') === null, 'no fold over its raw text');
   });
 
-  it('Copy on the user\'s message copies it as sent, its quote, topic and repository lines too; Reply quotes its words; one of such lines alone has Copy only', async () => {
+  it('Copy on the user\'s message copies it as sent, its quote and repository lines too, never the topic it was sent reading; Reply quotes its words; one of such lines alone has Copy only', async () => {
     const copied: string[] = [];
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (t: string) => { copied.push(t); } } });
-    const sent = '> Replying to your message: The PR is ready\n\n> Topic: site — the plan\n\n> Repository: /home/u/site\n\nmerge **it**:\n\n```sh\ngh pr merge 7\n```';
+    const sent = '> Replying to your message: The PR is ready\n\n> Reading: site — the plan\n\n> Repository: /home/u/site\n\nmerge **it**:\n\n```sh\ngh pr merge 7\n```';
     await deskChat([user(sent), user('> Add to to-do: The PR is ready')]);
     const [mineSent, added] = [...container.querySelectorAll<HTMLElement>('#chat-log .chat-user')];
     await menu(mineSent);
@@ -1392,7 +1392,7 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     assert.deepEqual(items(), ['copy']);
     await choose('copy');
     await flush();
-    assert.deepEqual(copied, [sent, '> Add to to-do: The PR is ready']);
+    assert.deepEqual(copied, [sent.replace('> Reading: site — the plan\n\n', ''), '> Add to to-do: The PR is ready']);
   });
 
   it('takes a tap on what a reply quotes to that message, marking it, or says it is not shown; a reply to it quotes its words', async () => {

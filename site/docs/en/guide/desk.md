@@ -26,9 +26,9 @@ the composer, to fix and send again); the bubble keeps one width, so ■ stays i
   at once) offers **Reply**: the composer shows a line of that message (✕ cancels it), and what you send starts with it
   as a quote, so the orchestrator knows what you answer. A reply shows that line on top of its bubble; tapping it
   scrolls to the message. The same menu has **Copy**: the whole message as the Markdown it was written in (its
-  headings, lists, code blocks and links as such; on your own, the quote, topic and repository lines it was sent with
-  too; never a post's hidden lines: the summary its tag shows on top is copied only where the post has no other
-  words), the only item on a dim `[yoicks]` line.
+  headings, lists, code blocks and links as such; on your own, the quote and repository lines it was sent with
+  too, never the `> Reading:` line; never a post's hidden lines: the summary its tag shows on top is copied only where the
+  post has no other words), the only item on a dim `[yoicks]` line.
   On the orchestrator's messages it also has **Add to to-do**: it sends the orchestrator that message's line
   (`> Add to to-do: …`) right away, and the orchestrator puts what the message leaves to you (a pick among the options it
   gave, a PR to merge) on the [to-do list](#todos), with its link or worker, and says what it added, or that there is nothing.
@@ -122,8 +122,9 @@ orchestrator, the composer as ever.
   the topic has that color from then on, in this browser (another browser may give it another).
   A topic this browser has not seen in its Desk's chat yet (a to-do item's) shows the color its name gives meanwhile.
 - What you send while the chat is filtered says which topic you were reading: the message carries it as a line,
-  `> Reading: <slug> — <its latest summary>`, after any reply line, shown as a small line `reading #<slug>` over your
-  words once sent. Nothing above the composer shows it; to send a message without it, Show all first. It is a hint,
+  `> Reading: <slug> — <its latest summary>`, after any reply line. Neither the composer nor
+  the message once sent shows it, and its Copy (a `Not sent` one's too) leaves it out; to send a message without it,
+  Show all first. It is a hint,
   not the message's topic: the orchestrator answers under that topic when the message is about that work, and under another (or a new one) when it is clearly about something else. The same goes for a message quoting an agent
   or a to-do item of a worker: it answers under that worker's topic only when the message is about that work.
 - Your messages are not tagged: the chat files them, one sent reading a topic too. A reply goes to the topic of the
