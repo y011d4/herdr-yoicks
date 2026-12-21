@@ -8,7 +8,8 @@
 import { Center, Loader } from '@mantine/core';
 import { apiGet, apiPost, getToken, headlessName, orchestratorPost, setToken } from '../shared/api.ts';
 import { dismissNotificationsForPane, notifyAgentStatus, notifyOrchestratorAlert, showToast } from '../shared/notify.ts';
-import { todosAdded } from '../shared/sound.ts';
+import { playNews } from '../shared/sound.ts';
+import { askedQuestions, endedTurns } from '../shared/desk-news.ts';
 import { addedTodos } from '../todos/todos.ts';
 import { closeOverlay, drawerShows, focusInHerdr, showAgent } from './nav.ts';
 import { openingMode } from '../chat/pane-view.ts';
@@ -54,10 +55,13 @@ let stateSocket = 0;
 // the open pane's view hears its own (pane-view.ts).
 export function handleWsMessage(msg: WsMessage): void {
   if (msg.type === 'state') {
-    // a Desk's new to-do item: the sound, only against a State that came on this same socket (a socket's first, a load's
-    // or a reconnect's, has the list as it is, and a poll's may follow a gap)
+    // a Desk's question, new to-do item or turn's reply: its sound, only against a State that came on this same socket (a
+    // socket's first, a load's or a reconnect's, has the Desks as they are, and a poll's may follow a gap)
     const socket = store.wsConnected ? store.wsOpens : 0;
-    if (socket && socket === stateSocket) todosAdded(addedTodos(store.appState, msg.state));
+    if (socket && socket === stateSocket) {
+      const [prev, next] = [store.appState, msg.state];
+      playNews({ todos: addedTodos(prev, next), questions: askedQuestions(prev, next), replies: endedTurns(prev, next) });
+    }
     stateSocket = socket;
     setAppState(msg.state);
     onStateUpdate();

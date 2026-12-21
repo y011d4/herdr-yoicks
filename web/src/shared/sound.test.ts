@@ -58,27 +58,49 @@ describe('sound', () => {
   it("plays for items a Desk added, but not the one the user asked it to add (Add to to-do), within 2 minutes", async () => {
     const audio = fakeAudio();
     vi.useFakeTimers({ toFake: ['Date'] });
-    const { askedToAdd, todosAdded } = await load();
+    const { askedToAdd, playNews } = await load();
     gesture();
     const played = (): number => audio.tones.length;
-    todosAdded([]);
+    playNews({});
     assert.equal(played(), 0, 'none added: nothing');
     askedToAdd('personal');
-    todosAdded(['personal']);
+    playNews({ todos: ['personal'] });
     assert.equal(played(), 0, 'the item asked for');
-    todosAdded(['personal']);
+    playNews({ todos: ['personal'] });
     const once = played();
     assert.ok(once > 0, 'the ask taken: the next one sounds');
     askedToAdd('personal');
-    todosAdded(['work', 'personal']);
+    playNews({ todos: ['work', 'personal'] });
     assert.equal(played(), 2 * once, "another Desk's item sounds, and the ask is taken all the same");
-    todosAdded(['personal']);
+    playNews({ todos: ['personal'] });
     assert.equal(played(), 3 * once);
     askedToAdd('personal');
     vi.advanceTimersByTime(120_001);
-    todosAdded(['personal']);
+    playNews({ todos: ['personal'] });
     assert.equal(played(), 4 * once, 'an ask 2 minutes old: not added then, so this one is news');
+    askedToAdd('personal');
+    playNews({ todos: ['personal'], replies: ['personal'] });
+    assert.equal(played(), 4 * once + 2, "the item asked for: the turn's reply alone");
     vi.useRealTimers();
+  });
+
+  it("plays one sound for what a State brought, each of its own: a Desk's question over a to-do item over a reply", async () => {
+    const audio = fakeAudio();
+    const { askedToAdd, playNews } = await load();
+    gesture();
+    const heard = (news: Parameters<typeof playNews>[0]): string => {
+      audio.tones.length = 0;
+      playNews(news);
+      return audio.tones.join(' ');
+    };
+    const [question, todo, reply] = [heard({ questions: ['personal'] }), heard({ todos: ['personal'] }), heard({ replies: ['personal'] })];
+    assert.ok(question && todo && reply, 'each plays');
+    assert.equal(new Set([question, todo, reply]).size, 3, 'three sounds told apart');
+    assert.deepEqual([heard({ questions: ['work'], todos: ['personal'], replies: ['personal'] }), heard({ todos: ['personal'], replies: ['work'] }), heard({})],
+      [question, todo, '']);
+    askedToAdd('personal');
+    assert.equal(heard({ questions: ['work'], todos: ['personal'] }), question);
+    assert.equal(heard({ todos: ['personal'] }), todo, 'the ask taken under the question');
   });
 
   it('throws nowhere without the Web Audio API', async () => {

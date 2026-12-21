@@ -256,7 +256,7 @@ function General({ onSignedOut }: { onSignedOut: () => void }) {
           <Switch id="toggle-notif" className="toggle" size="lg" withThumbIndicator={false} aria-label="Enable notifications" checked={notif} onChange={(e) => setNotifications(e.currentTarget.checked)} />
         </Row>
         <Row label="Permission status" value={PERMISSION[permission] ?? permission} valueId="notif-permission" />
-        <Row label="Play sounds" hint="A new to-do item, while the app is open">
+        <Row label="Play sounds" hint="A Desk’s question, reply or new to-do item, while the app is open">
           <Switch id="toggle-sound" className="toggle" size="lg" withThumbIndicator={false} aria-label="Play sounds" checked={sound} onChange={(e) => { setSounds(e.currentTarget.checked); setSound(e.currentTarget.checked); }} />
         </Row>
       </Section>

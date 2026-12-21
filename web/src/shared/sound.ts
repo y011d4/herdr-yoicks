@@ -1,15 +1,18 @@
 /**
- * sound.ts — a short sound for an event the user may want to hear of while looking elsewhere (a Desk's new to-do item),
- * made by the Web Audio API: tones, no audio file. On unless Settings turned it off on this device (STORAGE_SOUND). A
- * browser lets a page start audio only from a tap or a key: the first one makes the AudioContext, one after the phone
- * suspended it resumes it; until then a sound is skipped, silently. Never for an agent's status: herdr plays its own.
+ * sound.ts — a short sound for what a Desk brings the user while they may look elsewhere (a question, a new to-do item, a
+ * turn's reply: each its own), made by the Web Audio API: tones, no audio file. On unless Settings turned it off on this
+ * device (STORAGE_SOUND), one switch for all. A browser lets a page start audio only from a tap or a key: the first one
+ * makes the AudioContext, one after the phone suspended it resumes it; until then a sound is skipped, silently. Never for
+ * an agent's status: herdr plays its own.
  */
 
 export const STORAGE_SOUND = 'herdr_sounds'; // 'false': sounds off (Settings); on by default
 
 // each a list of tones: [Hz, its start in s]
 const SOUNDS = {
+  question: [[1046.5, 0], [1318.5, 0.1], [1568, 0.2]], // C6 E6 G6: rising, asking
   todo: [[880, 0], [1318.5, 0.12]], // A5 then E6: a rising chime
+  reply: [[659.25, 0], [523.25, 0.12]], // E5 then C5: falling, said
 } satisfies Record<string, [number, number][]>;
 const TONE = 0.25; // s each tone lasts, fading out
 const VOLUME = 0.15;
@@ -54,15 +57,16 @@ const asked = new Map<string, number>();
 /** The user asked Desk `desk` to add an item. */
 export const askedToAdd = (desk: string): void => { asked.set(desk, Date.now() + ASKED_FOR); };
 
-/** Items added on `desks` (todos.ts's addedTodos): the to-do sound, unless each is the one its Desk was asked for (which
- *  takes the ask). */
-export function todosAdded(desks: string[]): void {
-  const news = desks.filter((d) => {
+/** What a State brought, by Desk (todos.ts's addedTodos, desk-news.ts's askedQuestions and endedTurns): one sound, a
+ *  question's over a to-do item's over a reply's. An item that is the one its Desk was asked for is none (it takes the ask). */
+export function playNews({ todos = [], questions = [], replies = [] }: { todos?: string[]; questions?: string[]; replies?: string[] }): void {
+  const added = todos.filter((d) => {
     const own = (asked.get(d) ?? 0) > Date.now();
     asked.delete(d);
     return !own;
   });
-  if (news.length) playSound('todo');
+  const name = questions.length ? 'question' : added.length ? 'todo' : replies.length ? 'reply' : null;
+  if (name) playSound(name);
 }
 
 /** Settings' switch: sounds on or off on this device. Turned on (a tap: audio may start), it plays the to-do sound. */

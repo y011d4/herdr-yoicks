@@ -31,7 +31,7 @@ import { holdBridge, sent, type Req } from '../../test/bridge.ts';
 import { posted, respond } from '../../test/headless.ts';
 import { item } from '../../test/rows.ts';
 import { fakeAudio } from '../../test/audio.ts';
-import { todosAdded } from '../shared/sound.ts';
+import { playNews } from '../shared/sound.ts';
 
 vi.mock('../shared/ws.ts', () => ({
   onWsMessage: (_fn: (msg: WsMessage) => void) => () => {},
@@ -1395,9 +1395,9 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     await answer('POST /api/orchestrators/pilot/send', { ok: true });
     assert.deepEqual(getToasts().map((t) => t.title), ['Sent']);
     assert.deepEqual([input().value, getQuote(key)], ['my draft', ''], 'the draft stays; no quote in the composer');
-    todosAdded(['pilot']);
+    playNews({ todos: ['pilot'] });
     assert.deepEqual(audio.tones, [], 'the item it asked for: no sound');
-    todosAdded(['pilot']);
+    playNews({ todos: ['pilot'] });
     assert.ok(audio.tones.length > 0, 'one more: the sound');
   });
 
