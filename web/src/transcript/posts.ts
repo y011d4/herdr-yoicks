@@ -116,12 +116,13 @@ export function splitThread(text: string): ThreadTag {
 export const shows = (post: string): boolean => { const t = splitThread(post); return !!t.body.trim() || !!t.summary || t.names.length > 1; };
 
 // A Desk's post past FOLD_OVER lines (its non-blank lines as written) folds after its first FOLD_SHOW (chat/ChatItem.tsx:
-// the rest behind Show more), the cut taken back to a line that starts a block (BLOCK_START, or one after a blank line), so
-// it falls between blocks, never inside a code block or a list item. None in its first lines (a long code block from the
-// first, a paragraph of short lines): its fourth line all the same.
+// under them a line more fading out, the rest behind Show more), the cut taken back to a line that starts a block
+// (BLOCK_START, or one after a blank line), so it falls between blocks, never inside a code block or a list item. None in
+// its first lines (a long code block from the first, a paragraph of short lines): its third line all the same. Past the
+// line fading out a fold hides three lines at the least: a post only a line or two longer than the fold shows whole.
 // ponytail: a long paragraph is one line, however many it wraps to; count by its length if such posts go unfolded.
-const FOLD_OVER = 6;
-const FOLD_SHOW = 4;
+export const FOLD_SHOW = 3;
+const FOLD_OVER = FOLD_SHOW + 1 + 2;
 const BLOCK_START = /^(?:(?:[-*+]|\d+[.)]|#{1,6})\s|```|~~~)/; // at the margin: a list item, a heading, a code block's fence
 
 /** A post's (its body's) first lines when it folds, and how many lines the rest has; null: it shows whole. */
