@@ -6,6 +6,7 @@ package fakecrit
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -44,6 +45,10 @@ const comments = `[{"scope":"review","id":"r_1","start_line":0,"end_line":0,"bod
 func foreground() {
 	dir := os.Getenv("FAKE_CRIT_DIR")
 	cwd, _ := os.Getwd()
+	if len(os.Args) > 1 && os.Args[1] == "--version" { // crit 0.23.2's, or FAKE_CRIT_VERSION's
+		fmt.Printf("crit %s (2026-01-01, 0123abc)\nInline code review for AI agent workflows\n", cmp.Or(os.Getenv("FAKE_CRIT_VERSION"), "0.23.2"))
+		os.Exit(0)
+	}
 	if len(os.Args) > 1 && os.Args[1] == "comments" { // crit comments --json --session <id>: only while its daemon runs
 		b, _ := json.Marshal(map[string]any{"args": os.Args[1:], "cwd": cwd})
 		os.WriteFile(filepath.Join(dir, "comments-seen.json"), b, 0o600)

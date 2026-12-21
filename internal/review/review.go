@@ -40,6 +40,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"debug/buildinfo"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -82,6 +83,8 @@ var (
 	// crit's first line on stderr: the daemon it started or restarted (with its pid) or joined, where it listens, and its
 	// session; a whole line, never one inside another (a path or a branch crit quotes in a warning)
 	critStartRe = regexp.MustCompile(`(?m)^(Started|Restarted|Connected to) crit daemon at https?://[^\s/]+:(\d+) \(session ([0-9A-Za-z_-]+)(?:, PID (\d+))?\)$`)
+	// crit --version's first line: its major and minor
+	critVersionRe = regexp.MustCompile(`^crit v?(\d+)\.(\d+)\.`)
 )
 
 // Review is one running review.
@@ -231,17 +234,59 @@ func critEnv(acct string) []string {
 	return env
 }
 
-// critOutput is where crit keeps its reviews for a user whose home is home: their own config's (~/.crit.config.json)
-// output, else crit's ~/.crit. yoicks passes it as --output, as crit takes a reviewed checkout's .crit.config.json
-// output over the user's own (and its port, hence CRIT_PORT in critEnv), with no trust asked: a PR would choose them.
-func critOutput(home string) string {
+// critOutput is where crit keeps its reviews for a user whose home is home: their own config's output, else crit's
+// state folder. yoicks passes it as --output, as crit takes a reviewed checkout's .crit.config.json output over the
+// user's own (and its port, hence CRIT_PORT in critEnv), with no trust asked: a PR would choose them. Before crit 0.25.0
+// (xdg false: critXDG) that is ~/.crit.config.json and ~/.crit; from it on, each as crit's userdirs picks it: the XDG one
+// ($XDG_CONFIG_HOME/crit/config.json, $XDG_STATE_HOME/crit; a variable unset, empty or relative: ~/.config,
+// ~/.local/state) where it exists, else on a legacy install (~/.crit or ~/.crit.config.json there) the legacy one, else
+// the XDG one: --output ~/.crit would make a fresh home a legacy install.
+func critOutput(home string, xdg bool) string {
+	exists := func(p string) bool { _, err := os.Stat(p); return err == nil }
+	conf, state := filepath.Join(home, ".crit.config.json"), filepath.Join(home, ".crit")
+	if xdg {
+		legacy := exists(conf) || exists(state)
+		pick := func(env, def, name, old string) string {
+			dir := os.Getenv(env)
+			if !filepath.IsAbs(dir) {
+				dir = filepath.Join(home, def)
+			}
+			if p := filepath.Join(dir, "crit", name); exists(p) || !legacy {
+				return p
+			}
+			return old
+		}
+		conf, state = pick("XDG_CONFIG_HOME", ".config", "config.json", conf), pick("XDG_STATE_HOME", filepath.Join(".local", "state"), "", state)
+	}
 	var own struct {
 		Output string `json:"output"`
 	}
-	if b, err := os.ReadFile(filepath.Join(home, ".crit.config.json")); err == nil && json.Unmarshal(b, &own) == nil && own.Output != "" {
+	if b, err := os.ReadFile(conf); err == nil && json.Unmarshal(b, &own) == nil && own.Output != "" {
 		return own.Output
 	}
-	return filepath.Join(home, ".crit")
+	return state
+}
+
+// critXDG is whether bin, the crit run, keeps its files in the XDG folders: crit 0.25.0 on, by its --version ("crit
+// 0.25.1 (…)"), else (a `go install`'s "crit dev") by its module's version. One that says neither (a build from a
+// checkout: "(devel)") is taken as older.
+func critXDG(bin string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, _ := exec.CommandContext(ctx, bin, "--version").Output()
+	m := critVersionRe.FindSubmatch(out)
+	if m == nil {
+		bi, err := buildinfo.ReadFile(bin)
+		if err != nil {
+			return false
+		}
+		if m = critVersionRe.FindSubmatch([]byte("crit " + bi.Main.Version)); m == nil {
+			return false
+		}
+	}
+	major, _ := strconv.Atoi(string(m[1]))
+	minor, _ := strconv.Atoi(string(m[2]))
+	return major > 0 || minor >= 25
 }
 
 // critStderr watches crit's stderr for its first line (where it listens) and keeps the end of it (why it failed).
@@ -354,7 +399,7 @@ func (c *Reviews) running(desk, url string) *Review {
 func (c *Reviews) client(rv *Review, args ...string) (*exec.Cmd, *critStderr) {
 	stderr := &critStderr{found: make(chan []string, 1)}
 	home, _ := os.UserHomeDir()
-	cmd := exec.Command(c.Bin, append(slices.Clip(args), "--output", critOutput(home))...)
+	cmd := exec.Command(c.Bin, append(slices.Clip(args), "--output", critOutput(home, critXDG(c.Bin)))...)
 	cmd.Dir, cmd.Env = rv.Dir, critEnv(rv.Account)
 	// its Finish Review prompt (a template a user may have changed): the comments are read as JSON instead (finished)
 	cmd.Stdout = io.Discard

@@ -970,15 +970,86 @@ func TestCookieSecure(t *testing.T) {
 	}
 }
 
-// crit keeps its reviews where the user's own config (~/.crit.config.json) says, else in ~/.crit: what yoicks passes as
-// its --output, so a reviewed checkout's .crit.config.json can't choose it.
+// crit keeps its reviews where the user's own config says, else in its state folder: what yoicks passes as its
+// --output, so a reviewed checkout's .crit.config.json can't choose it. Before crit 0.25.0, ~/.crit.config.json and
+// ~/.crit; from it on, as crit's userdirs picks each: the XDG one where it exists, else the legacy one where it exists
+// or ~/.crit or ~/.crit.config.json does (a legacy install), else the XDG one.
 func TestCritOutput(t *testing.T) {
-	home := t.TempDir()
-	if got := critOutput(home); got != filepath.Join(home, ".crit") {
-		t.Errorf("no config: %q", got)
+	const cfg = `{"port": 7, "output": %q}`
+	for _, k := range []struct {
+		name  string
+		xdg   bool
+		env   map[string]string // XDG_CONFIG_HOME, XDG_STATE_HOME: "~" for home
+		files map[string]string // under home: a file's content ("" a dir)
+		want  string            // "~" for home
+	}{
+		{"old crit", false, nil, nil, "~/.crit"},
+		{"old crit, its own config", false, nil, map[string]string{".crit.config.json": fmt.Sprintf(cfg, "/own")}, "/own"},
+		{"old crit, an XDG config it doesn't read", false, nil, map[string]string{".config/crit/config.json": fmt.Sprintf(cfg, "/xdg")}, "~/.crit"},
+		{"a fresh home", true, nil, nil, "~/.local/state/crit"},
+		{"a fresh home, XDG_STATE_HOME", true, map[string]string{"XDG_STATE_HOME": "~/st"}, nil, "~/st/crit"},
+		{"a relative XDG_STATE_HOME is ignored", true, map[string]string{"XDG_STATE_HOME": "st"}, nil, "~/.local/state/crit"},
+		{"the XDG config", true, nil, map[string]string{".config/crit/config.json": fmt.Sprintf(cfg, "/xdg")}, "/xdg"},
+		{"the XDG config, XDG_CONFIG_HOME", true, map[string]string{"XDG_CONFIG_HOME": "~/cf"},
+			map[string]string{"cf/crit/config.json": fmt.Sprintf(cfg, "/cf"), ".config/crit/config.json": fmt.Sprintf(cfg, "/xdg")}, "/cf"},
+		{"the XDG config without output", true, nil, map[string]string{".config/crit/config.json": `{"port": 7}`}, "~/.local/state/crit"},
+		{"a legacy install", true, nil, map[string]string{".crit": ""}, "~/.crit"},
+		{"a legacy install, its config", true, nil, map[string]string{".crit.config.json": fmt.Sprintf(cfg, "/own")}, "/own"},
+		{"a legacy config alone", true, nil, map[string]string{".crit.config.json": `{}`}, "~/.crit"},
+		{"a legacy install, moved over", true, nil, map[string]string{".crit": "", ".crit.config.json": fmt.Sprintf(cfg, "/own"),
+			".config/crit/config.json": fmt.Sprintf(cfg, "/xdg")}, "/xdg"},
+		{"a legacy install, its state moved over", true, nil, map[string]string{".crit": "", ".local/state/crit": ""}, "~/.local/state/crit"},
+	} {
+		t.Run(k.name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("XDG_CONFIG_HOME", "")
+			t.Setenv("XDG_STATE_HOME", "")
+			for v, val := range k.env {
+				t.Setenv(v, strings.Replace(val, "~", home, 1))
+			}
+			for p, text := range k.files {
+				p = filepath.Join(home, p)
+				if text == "" {
+					os.MkdirAll(p, 0o700)
+					continue
+				}
+				os.MkdirAll(filepath.Dir(p), 0o700)
+				os.WriteFile(p, []byte(text), 0o600)
+			}
+			if got, want := critOutput(home, k.xdg), strings.Replace(k.want, "~", home, 1); got != want {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		})
 	}
-	os.WriteFile(filepath.Join(home, ".crit.config.json"), []byte(`{"port": 7, "output": "/the/user's"}`), 0o600)
-	if got := critOutput(home); got != "/the/user's" {
-		t.Errorf("the user's own: %q", got)
+}
+
+// crit keeps its files in the XDG folders from 0.25.0 on (critXDG, from its --version), and a round's client gets the
+// --output that gives.
+func TestCritXDG(t *testing.T) {
+	t.Setenv("YOICKS_TEST_FAKE_CRIT", "fg")
+	t.Setenv("FAKE_CRIT_DIR", t.TempDir())
+	for v, want := range map[string]bool{"0.23.2": false, "0.24.9": false, "0.25.0": true, "0.25.1": true, "v0.26.0": true,
+		"1.0.0": true, "dev": false} {
+		t.Setenv("FAKE_CRIT_VERSION", v)
+		if got := critXDG(os.Args[0]); got != want {
+			t.Errorf("crit %s: %v", v, got)
+		}
+	}
+	if critXDG(filepath.Join(t.TempDir(), "none")) {
+		t.Error("no crit: XDG")
+	}
+
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("XDG_STATE_HOME", "")
+	c := New("")
+	c.Bin = os.Args[0]
+	for v, want := range map[string]string{"0.23.2": filepath.Join(home, ".crit"), "0.25.1": filepath.Join(home, ".local", "state", "crit")} {
+		t.Setenv("FAKE_CRIT_VERSION", v)
+		cmd, _ := c.client(&Review{Job: Job{Dir: home}}, "--no-open")
+		if got := cmd.Args[1:]; !slices.Equal(got, []string{"--no-open", "--output", want}) {
+			t.Errorf("crit %s: %v", v, got)
+		}
 	}
 }

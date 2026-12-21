@@ -61,9 +61,10 @@ var (
 
 // critPagePolicy is the CSP of crit's page, which runs in the app's origin, beside its token: only crit's own scripts
 // run (its files, and the inline ones crit's page started with, by hash: no other inline script, handler or javascript: url),
-// so what it shows of a repository or a PR can't run code there. Of other sites' images (crit shows a Markdown file's,
-// a comment's and the PR description's as written) only GitHub's load: github.com and *.githubusercontent.com, both
-// ends of a blob's ?raw=true and an attachment's redirect; any other site's would learn who looked, and when.
+// so what it shows of a repository or a PR can't run code there. Of other sites' images (crit 0.23.2 shows a Markdown
+// file's, a comment's and the PR description's as written; 0.24.0 on, its remote_images hosts') only GitHub's load:
+// github.com and *.githubusercontent.com, both ends of a blob's ?raw=true and an attachment's redirect; any other site's
+// would learn who looked, and when.
 func critPagePolicy(page []byte) string {
 	scripts := "'self' 'wasm-unsafe-eval'"
 	for _, m := range inlineScriptRe.FindAllSubmatch(page, -1) {
