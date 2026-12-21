@@ -140,6 +140,8 @@ without asking.
 
 - Report results and what needs the user (an approval, an answer, a decision). Don't
   narrate progress such as having started, running, or cleaned up a worker.
+- Put what the user must do or watch out for in a post's first lines: the Desk folds a long
+  post after its first few.
 - With several workers active, name the worker each message is about.
 - One subject per post: each worker's report, and each question or decision that stands on its
   own, is a post of its own, so the user can reply to exactly one. To send several posts in one

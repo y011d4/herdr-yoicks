@@ -539,3 +539,49 @@ describe("a Desk's post's tag", () => {
 
   it("draws a tag in a pane's chat as written", () => assert.ok(chatDom([said('<!-- thread w-a: x -->\nhi')]).textContent!.includes('<!-- thread w-a: x -->')));
 });
+
+describe('a long Desk post', () => {
+  // seven paragraphs under a topic line, the first `first`: each test's post its own, as one opened stays open while the app is
+  const post = (first: string, tag = '<!-- topic site (w-a): the plan -->\n'): TimelineItem =>
+    said(`${tag}${[first, 'Two.', 'Three.', 'Four.', 'Five.', 'Six.', 'Seven.'].join('\n\n')}`);
+  const words = (d: HTMLElement): string => d.querySelector('.chat-assistant .chat-md')!.textContent!;
+  const fold = (d: HTMLElement): HTMLElement | null => d.querySelector('.chat-assistant [data-fold] > summary');
+
+  it('shows its summary and its first four lines, the rest behind Show more · N lines, all of it after a tap; Show less folds it again', async () => {
+    const { container, unmount } = await render(createElement(ChatItem, { item: post('One.'), desk: true, today: 0 }));
+    assert.ok(container.querySelector('.chat-thread')!.textContent!.includes('the plan'));
+    assert.equal(words(container), 'One.Two.Three.Four.');
+    assert.equal(fold(container)!.textContent, 'Show more · 3 lines');
+    await fire(() => fold(container)!.click());
+    assert.equal(words(container), 'One.Two.Three.Four.Five.Six.Seven.');
+    assert.equal(fold(container)!.textContent, 'Show less');
+    await fire(() => fold(container)!.click());
+    assert.equal(words(container), 'One.Two.Three.Four.');
+    await unmount();
+  });
+
+  it('stays open, drawn again, while the app is open', async () => {
+    const item = post('Kept.');
+    const first = await render(createElement(ChatItem, { item, desk: true, today: 0 }));
+    await fire(() => fold(first.container)!.click());
+    await first.unmount();
+    const again = await render(createElement(ChatItem, { item: { ...item }, desk: true, today: 0 }));
+    assert.equal(fold(again.container)!.textContent, 'Show less');
+    assert.ok(words(again.container).endsWith('Seven.'));
+    await again.unmount();
+  });
+
+  it.each([
+    ['without a topic line', post('Untagged.', ''), true],
+    ['of six lines', said('<!-- topic site: short -->\n1\n\n2\n\n3\n\n4\n\n5\n\n6'), true],
+    ["in a worker's pane", post('In a pane.'), false],
+  ])('never folds a post %s', (_, item, desk) => {
+    const d = chatDom([item], desk);
+    assert.ok(fold(d) === null);
+    assert.ok(/(Seven\.|6)$/.test(words(d)));
+  });
+
+  it("never folds the user's own message", () => {
+    assert.ok(chatDom([user(['One.', 'Two.', 'Three.', 'Four.', 'Five.', 'Six.', 'Seven.'].join('\n\n'))], true).querySelector('[data-fold]') === null);
+  });
+});

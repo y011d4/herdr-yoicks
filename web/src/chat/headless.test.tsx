@@ -1242,6 +1242,17 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     assert.deepEqual([copy.dataset.shown, items()], [undefined, ['reply', 'todo', 'copy', 'raw']], "hidden; the message's own words open its menu");
   });
 
+  it("on a phone a tap on a long post's Show more opens it, no menu of the message", async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    await deskChat([{ ...said, text: `<!-- topic site: the plan -->\n${['Tapped.', '2', '3', '4', '5', '6', '7'].join('\n\n')}` }]);
+    const fold = $('#chat-log .chat-assistant [data-fold] > summary');
+    await fire(() => {
+      fold.dispatchEvent(new Event('touchstart', { bubbles: true }));
+      fold.click();
+    });
+    assert.deepEqual([fold.textContent, items()], ['Show less', []]);
+  });
+
   it("on a PC a click on a code block leaves its Copy to the hover, as ↩", async () => {
     await deskChat([{ ...said, text: 'Run it:\n\n```sh\ngh pr merge 7\n```' }]);
     await fire(() => $('#chat-log .chat-assistant .chat-code code').click());
@@ -1346,6 +1357,24 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     await choose('copy');
     await flush();
     assert.deepEqual(copied, [`${list}\n\n${code}`, 'Next.'], "the stray tag's line a blank one, as the chat reads it");
+  });
+
+  it('Copy and Show raw text take a folded post whole', async () => {
+    const copied: string[] = [];
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (t: string) => { copied.push(t); } } });
+    const body = ['One.', 'Two.', 'Three.', 'Four.', 'Five.', 'Six.', 'Seven.'].join('\n\n');
+    await deskChat([{ ...said, text: `<!-- topic site: the plan -->\n${body}` }]);
+    const msg = $('#chat-log .chat-assistant');
+    assert.ok(msg.querySelector('[data-fold]') !== null, 'folded');
+    await menu(msg);
+    await choose('copy');
+    await past(300); // its menu's closing transition
+    await menu(msg);
+    await choose('raw');
+    await flush();
+    assert.deepEqual(copied, [body]);
+    assert.equal(msg.querySelector('.chat-raw')!.textContent, body);
+    assert.ok(msg.querySelector('[data-fold]') === null, 'no fold over its raw text');
   });
 
   it('Copy on the user\'s message copies it as sent, its quote, topic and repository lines too; Reply quotes its words; one of such lines alone has Copy only', async () => {

@@ -120,7 +120,7 @@ const BESIDE_COPY = 'group-has-[.chat-md>.chat-code-box:first-child>.chat-code-c
  *  and the long press is left to the OS. Not a press held past a tap's 500 ms (should a click follow it), nor a tap
  *  that ends a text selection or closes a menu (read at its touchstart: by its click the browser may have dropped
  *  the selection, and the menu's click-outside, on the document, has closed it), nor one on a link or a button, nor on a
- *  code block (it shows the block's Copy: CodeCopy). */
+ *  code block (it shows the block's Copy: CodeCopy), nor on a summary (a long post's Show more: ChatItem.tsx's Folding). */
 function MenuOnTap({ children }: { children: ReactElement<HTMLAttributes<HTMLDivElement>> }) {
   const menu = useMenuContext();
   // typed for an element, but Floating UI's: a virtual one too, the point Menu.ContextMenu gives it the same way
@@ -136,7 +136,7 @@ function MenuOnTap({ children }: { children: ReactElement<HTMLAttributes<HTMLDiv
     onClick: (e) => {
       const s = start.current;
       start.current = null;
-      if (s?.ending || (s && e.timeStamp - s.at > 500) || selected() || (e.target as Element).closest('a, button, .chat-code-box')) return; // a code block's tap: its Copy
+      if (s?.ending || (s && e.timeStamp - s.at > 500) || selected() || (e.target as Element).closest('a, button, summary, .chat-code-box')) return; // a code block's tap: its Copy; a summary's (Show more): its own
       reference({ getBoundingClientRect: () => DOMRect.fromRect({ x: e.clientX, y: e.clientY }), contextElement: e.currentTarget });
       menu.openDropdown();
     },

@@ -1,7 +1,7 @@
 import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
 import { renderMarkdown } from './markdown.ts';
-import { splitPosts, splitSuggestions, splitThread } from './posts.ts';
+import { foldPost, splitPosts, splitSuggestions, splitThread } from './posts.ts';
 import { quick, rules } from '../../test/chat.ts';
 
 describe('splitPosts', () => {
@@ -99,4 +99,27 @@ describe("splitThread (a Desk's posts' tags)", () => {
   it.each(['', '\n \u3000more'])("goes on with a list item's list past a hidden comment line under it (%j)", (more) => {
     assert.match(renderMarkdown(splitThread(`1. Prepare${more}\n   <!-- note -->\n2. Deploy`).body), /^<ol class="chat-ol"><li>Prepare[^<]*<\/li><li>Deploy<\/li><\/ol>$/);
   });
+});
+
+describe("foldPost (a long Desk post's first lines)", () => {
+  const lines = (n: number, f = (i: number) => `l${i}`): string[] => Array.from({ length: n }, (_, i) => f(i + 1));
+
+  it.each([
+    ['six lines, blank ones not counted', lines(6).join('\n\n')],
+    ['six lines of a list', lines(6, (i) => `- ${i}`).join('\n')],
+  ])('leaves a post of %s whole', (_, body) => assert.equal(foldPost(body), null));
+
+  it.each([
+    ['seven paragraphs: the first four', lines(7).join('\n\n'), { head: 'l1\n\nl2\n\nl3\n\nl4', hidden: 3 }],
+    ["a list: between its items", lines(8, (i) => `- ${i}`).join('\n'), { head: '- 1\n- 2\n- 3\n- 4', hidden: 4 }],
+    ['a code block: before it', 'Run:\n\n```sh\na\nb\nc\nd\ne\n```', { head: 'Run:', hidden: 7 }],
+    ["a list item's lines under it: before the item", '- one\n  more of one\n- two\n  more of two\n  and more\n- three\n- four',
+      { head: '- one\n  more of one', hidden: 5 }],
+    ['a list right under a line: between its items', 'Done:\nl2\nl3\n- a\n- b\n- c\n- d', { head: 'Done:\nl2\nl3\n- a', hidden: 3 }],
+    ['a heading', 'a\nb\nc\n## Next\nd\ne\nf', { head: 'a\nb\nc', hidden: 4 }],
+    ['no block starting in its first lines: at its fourth line all the same', lines(8).join('\n'), { head: 'l1\nl2\nl3\nl4', hidden: 4 }],
+    ['a code block from its first line: inside it all the same', '```\n1\n2\n3\n4\n5\n6\n```', { head: '```\n1\n2\n3', hidden: 4 }],
+  ])('folds %s', (_, body, want) => assert.deepEqual(foldPost(body), want));
+
+  it('reads a long post at once', () => quick(() => assert.equal(foldPost('a\n'.repeat(20000))?.hidden, 19996)));
 });
