@@ -59,7 +59,7 @@ orchestrator は同じものをツールとして持っています。
   `codex` のプロファイルのワーカーには、アカウントの Codex ホームも必要です (呼び出し側の `CODEX_HOME`、無ければディレクトリの `.envrc`)。[Codex のワーカー](../guide/orchestrators#codex) を参照してください。
   エージェントが終了し (`/exit` でも、自分から終わっても)、シェルで何も動いていない状態が 10 分続くと、ブリッジはそのエージェントのために開いたタブを閉じます (そのタブのシェルには `YOICKS_WORKER=1` の印があります。[終わったペインを閉じる](../guide/app#auto-close))。
   そのため、終わったワーカーが idle のシェルを残すことはありません。worktree のタブは `worktree remove` で一緒に閉じます。
-  新しいタブ (と worktree) のシェルには `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false` と `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1` も渡します ([理由](../guide/orchestrators#prompt-suggestions))。
+  新しいタブ (と worktree) のシェルには `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false` と `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1` ([理由](../guide/orchestrators#prompt-suggestions))、`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` ([自動メモリー](../guide/orchestrators#auto-memory)) も渡します。
 - `worktree remove <checkout path>` — 終わったワーカーのリンクされた worktree とそのブランチを消します。
   消すのは、そこにエージェントが残っておらず、コミットされていないファイルも追跡されていないファイルもなく、ブランチがマージ済み (`origin/HEAD` の祖先、または squash merge の場合は `gh` で調べたマージ済みの PR の head) のときだけです。
   detached HEAD のまま残った worktree (デプロイしたものをチェックアウトしたワーカーの worktree) は、そのコミットが `origin/HEAD` にあれば消します。

@@ -157,7 +157,7 @@ func worktreeCreated(checkoutPath, wsID, branch, rootPane string) obj {
 
 // launched is what every shell Start and Clear open gets as env, with extra.
 func launched(extra obj) obj {
-	out := obj{"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "false", "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": "1"}
+	out := obj{"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "false", "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
 	maps.Copy(out, extra)
 	return out
 }
@@ -268,9 +268,9 @@ func TestStart(t *testing.T) {
 				eq(t, "env", f.calls[0].params["env"], launched(obj{"CLAUDE_CONFIG_DIR": "/c/work"}))
 			}},
 		{name: "the caller's settings win", in: StartInput{Profile: "claude", Name: "a",
-			Env: map[string]string{"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "true", "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": "0"}},
+			Env: map[string]string{"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "true", "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": "0", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "0"}},
 			check: func(t *testing.T, f *fakeHerdr, _ StartResult) {
-				eq(t, "env", f.calls[0].params["env"], obj{"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "true", "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": "0"})
+				eq(t, "env", f.calls[0].params["env"], obj{"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "true", "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": "0", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "0"})
 			}},
 		{name: "a worktree first, its first tab replaced by one whose shell has the env, the agent there",
 			answers: worktreeCreated("/wt/new", "wNEW", "feat/x", "wNEW:p1"),

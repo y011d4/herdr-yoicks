@@ -195,3 +195,11 @@ Yoicks が起動していないエージェントのために、orchestrator が
 このシェルには `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1` も渡します。
 Claude Code の「How is Claude doing this session?」というアンケートは、ペインで答えを待ちますが、スマホで見ているだけでは答える人がいません。
 自分で起動するエージェントでは、アカウントの設定で止めてください ([おすすめの Claude Code の設定](#claude-settings))。
+
+### Claude Code の自動メモリー {#auto-memory}
+
+Claude Code の[自動メモリー (auto memory)](https://code.claude.com/docs/en/memory) は、Claude Code が自分のために書き、後のセッションで読み込むメモです。アカウントの設定ディレクトリ (`projects/<project>/memory/`) に置かれます。
+Yoicks は、自分が起動する Claude Code では、どのアカウントでもこれを止めます。
+ワーカーのために開くシェル (上と同じ) と、各 Desk の環境に `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` を渡します。
+CLAUDE.md は今までどおり読み込まれ、Desk の規則も読み込まれます。
+Desk の [`env.json`](../reference/config#env-json) がこの変数を自分で決めていれば、その値を使います (`0` にすると、その Desk では自動メモリーが動きます)。

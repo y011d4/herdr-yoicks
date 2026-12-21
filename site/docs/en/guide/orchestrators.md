@@ -211,3 +211,11 @@ greyed text out of the input line; typed text and anything else on the screen st
 That shell also gets `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1`: Claude Code's "How is Claude doing this session?"
 survey waits in the pane for an answer nobody watching from a phone gives. For the agents you start yourself, set it
 in the account's settings ([Recommended Claude Code settings](#claude-settings)).
+
+### Claude Code's auto memory {#auto-memory}
+
+Claude Code's [auto memory](https://code.claude.com/docs/en/memory) is the notes it writes for itself and loads in
+later sessions, under the account's config dir (`projects/<project>/memory/`). Yoicks turns it off in the Claude Code
+it starts, on every account: the shell it opens for a worker (above) and each Desk's own environment get
+`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`. CLAUDE.md files still load, and so do a Desk's rules. A Desk whose
+[`env.json`](../reference/config#env-json) sets the variable itself keeps its value (`0` turns auto memory on for it).

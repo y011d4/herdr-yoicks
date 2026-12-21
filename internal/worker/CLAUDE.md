@@ -19,8 +19,9 @@ commands confined to one Claude account: `OwnPane`, `StartOwn`, `RemoveWorktree`
   next to its repo as `<repo>-wt-<branch>` (`gitx.PlaceWorktree`), so a
   parent-dir `.envrc` (e.g. the Claude account per org dir) covers it; herdr's own default dir wouldn't.
   Every shell it opens for an agent (tab, workspace, worktree, a Clear's split) gets `launchEnv`: Claude Code's prompt
-  suggestions (suggestions.go) and its session survey (`CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1`) off, under the
-  caller's env. herdr's `worktree.create` takes no env, so `Start` puts a tab over the new worktree's first one with
+  suggestions (suggestions.go), its session survey (`CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1`) and its auto memory
+  (`AutoMemoryVar`, `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`; CLAUDE.md still loads; internal/app's `headlessEnv` gives a
+  Desk the same) off, under the caller's env. herdr's `worktree.create` takes no env, so `Start` puts a tab over the new worktree's first one with
   `layout.apply` (`envTab`: one pane at the checkout, with the env; herdr opens it before it closes the old tab, so the
   workspace never empties) and starts the agent there; a failure there removes the new worktree.
 - `suggestions.go` — Claude Code's prompt suggestions: a greyed next prompt in an empty input line, which a text

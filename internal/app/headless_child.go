@@ -29,6 +29,7 @@ import (
 	"github.com/y011d4/herdr-yoicks/internal/fsx"
 	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
+	"github.com/y011d4/herdr-yoicks/internal/worker"
 )
 
 // managedSettingsPath is Claude Code's managed (system-wide) settings file.
@@ -69,8 +70,9 @@ func headlessTools(tools bool) []string {
 	return out
 }
 
-// headlessEnv is the child's environment: the allowlisted parts of the bridge's, TERM=dumb,
-// then the entry's own (billing and herdr variables never, whichever side has them).
+// headlessEnv is the child's environment: the allowlisted parts of the bridge's, TERM=dumb, Claude Code's auto memory
+// off unless the entry says otherwise (worker.AutoMemoryVar), then the entry's own (billing and herdr variables never,
+// whichever side has them).
 func headlessEnv(parent []string, entry map[string]string) []string {
 	keep := []string{"HOME", "PATH", "USER", "LOGNAME", "SHELL", "LANG", "TZ", "TMPDIR"}
 	var env []string
@@ -81,6 +83,9 @@ func headlessEnv(parent []string, entry map[string]string) []string {
 		}
 	}
 	env = append(env, "TERM=dumb")
+	if _, set := entry[worker.AutoMemoryVar]; !set {
+		env = append(env, worker.AutoMemoryVar+"=1")
+	}
 	for _, k := range slices.Sorted(func(yield func(string) bool) {
 		for k := range entry {
 			if !yield(k) {

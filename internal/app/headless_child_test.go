@@ -52,9 +52,15 @@ func TestHeadlessEnv(t *testing.T) {
 	parent := []string{"HOME=/home/u", "PATH=/bin", "USER=u", "LC_ALL=C", "LANG=ja_JP.UTF-8", "TERM=xterm",
 		"HERDR_SOCKET_PATH=/s", "HERDR_PANE_ID=p1", "ANTHROPIC_API_KEY=sk", "CLAUDE_CODE_USE_BEDROCK=1", "SECRET=x", "CLAUDE_CONFIG_DIR=/bridge's"}
 	got := headlessEnv(parent, map[string]string{"CLAUDE_CONFIG_DIR": "/home/u/.config/claude/work", "HERDR_X": "1", "ANTHROPIC_BASE_URL": "u"})
-	want := []string{"HOME=/home/u", "PATH=/bin", "USER=u", "LC_ALL=C", "LANG=ja_JP.UTF-8", "TERM=dumb", "CLAUDE_CONFIG_DIR=/home/u/.config/claude/work"}
+	want := []string{"HOME=/home/u", "PATH=/bin", "USER=u", "LC_ALL=C", "LANG=ja_JP.UTF-8", "TERM=dumb",
+		"CLAUDE_CODE_DISABLE_AUTO_MEMORY=1", "CLAUDE_CONFIG_DIR=/home/u/.config/claude/work"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %v", got)
+	}
+	// the entry's own value wins
+	got = headlessEnv(nil, map[string]string{"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "0"})
+	if want := []string{"TERM=dumb", "CLAUDE_CODE_DISABLE_AUTO_MEMORY=0"}; !slices.Equal(got, want) {
+		t.Errorf("an entry's own: got %v", got)
 	}
 }
 

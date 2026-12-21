@@ -41,6 +41,7 @@ expect, this page says where it was decided, and so where to change it, or that 
 | A Codex worker's login | `env.json`, or outside Yoicks | its account's [Codex home](./files#codex-homes): its `env.json` `CODEX_HOME`, else the `CODEX_HOME` of an [`.envrc`](./files#repositories) over the directory. With neither, refused unless the Desk is on the default Claude account ([Codex workers](../guide/orchestrators#codex)) |
 | A worker's Claude Code prompt suggestions | built in | off in the shell Yoicks opens for it (`CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false`), and an orchestrator's reads of a screen leave them out ([Prompt suggestions](../guide/orchestrators#prompt-suggestions)) |
 | A worker's Claude Code session survey | built in | off in the shell Yoicks opens for it (`CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1`); for the agents you start yourself, [your account's settings](../guide/orchestrators#claude-settings) |
+| Claude Code's auto memory (a worker's and a Desk's) | built in | off in the shell Yoicks opens for a worker and in each Desk's environment (`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`); a Desk's `env.json` setting the variable wins ([Auto memory](../guide/orchestrators#auto-memory)) |
 | A worker's own permissions and prompts | Claude Code settings | [its account's](./files#claude-accounts) and [its repository's](./files#repositories), as for any Claude Code session; Yoicks writes none. You answer its prompts in its pane |
 | The purpose line under a worker's name | the orchestrator | `agent_start`'s `purpose`, which the bundled rules ask for |
 
