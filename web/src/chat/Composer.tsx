@@ -240,13 +240,8 @@ export function Composer({ paneId, desk, name, locked = false, working = false }
   const shownRepo = useRef(repo);
   shownRepo.current = repo;
   // the topic its chat is filtered to (store.topic), a slug: what is sent says it was written reading it, its line after
-  // the quote (a hint for the Desk: its answer files the message), but where × left it off (`skip`, until the next send
-  // or another filter)
-  const filtered = useSyncExternalStore(subscribe, () => (hl && store.topic?.desk === hl && isTopicSlug(store.topic.slug) ? store.topic.slug : ''));
-  const [skip, setSkip] = useState('');
-  useEffect(() => setSkip(''), [filtered]);
-  const sentSkip = (was: string): void => setSkip((s) => (s === was ? '' : s)); // a × tapped mid-send is the next one's
-  const topic = filtered !== skip ? filtered : '';
+  // the quote (a hint for the Desk: its answer files the message); nothing over the composer shows it
+  const topic = useSyncExternalStore(subscribe, () => (hl && store.topic?.desk === hl && isTopicSlug(store.topic.slug) ? store.topic.slug : ''));
   const topicText = (): string => (topic ? topicLine(topic, deskTopics()?.list.find((x) => x.slug === topic)?.summary ?? '') : '');
   const [images, setImages] = useState<ImageAttachment[]>([]);
   const shown = useRef(images);
@@ -290,7 +285,6 @@ export function Composer({ paneId, desk, name, locked = false, working = false }
     const live = shownQuote.current ? parseQuote(shownQuote.current) : null; // not the render's q: a send that just went took it away
     if ((!text && !sent.length && live?.of !== 'add') || sendingImages.current || preparing || locked) return; // an Add to to-do ■ gave back: its line alone
     const line = live?.line ?? ''; // its quote, first, then its topic and its repository
-    const was = skip;
     const full = [line, topicText(), repo ? repoLine(repo) : '', text].filter(Boolean).join('\n\n');
     // ponytail: the same words with a quote, repository or topic changed by hand mid-send count as that send (dropped);
     // a revision count per draft, bumped by a hand's change only, if that ever matters
@@ -311,7 +305,6 @@ export function Composer({ paneId, desk, name, locked = false, working = false }
       if (line && (t.isConnected ? shownQuote.current : getQuote(key)) === line) setQuote(key, '');
       if (repo && (t.isConnected ? shownRepo.current : getRepo(key)) === repo) setRepo(key, '');
       if (sent.length) setShown(shown.current.filter((i) => !sent.includes(i))); // and images added mid-send
-      sentSkip(was);
     } finally {
       if (sent.length) sendingImages.current = false; // its own: a send without images finishing first leaves it
       onTheWay.delete(id);
@@ -324,14 +317,13 @@ export function Composer({ paneId, desk, name, locked = false, working = false }
   const [suggesting, setSuggesting] = useState(false);
   const sendSuggestion = async (text: string): Promise<void> => {
     if (!hl || suggesting || locked) return;
-    const line = q?.line ?? '', was = skip;
+    const line = q?.line ?? '';
     setSuggesting(true);
     try {
       await orchestratorPost(hl, 'send', { text: [line, topicText(), repo ? repoLine(repo) : '', text].filter(Boolean).join('\n\n') });
       setSuggestions(paneId, []);
       if (line && shownQuote.current === line) setQuote(key, '');
       if (repo && shownRepo.current === repo) setRepo(key, '');
-      sentSkip(was);
       paneView?.echo();
     } catch (err) {
       if ((err as { code?: string }).code === 'question_pending') showToast('Not sent: a question came first', 'Answer it first.');
@@ -376,12 +368,6 @@ export function Composer({ paneId, desk, name, locked = false, working = false }
         <Group id="composer-quote" data-quote-of={q.of} gap={8} wrap="nowrap" pt={8} className="px-3 lg:px-(--wide-gutter)">
           <div className="min-w-0 flex-1 border-l-3 border-(--color-accent) pl-2 text-(--color-text-dim)"><QuoteText q={q} head={QUOTING[q.of]} /></div>
           <CloseButton size={28} aria-label={q.of === 'todo' ? 'Cancel the question about the to-do' : q.of === 'agent' ? 'Cancel the question about the agent' : 'Cancel the reply'} onClick={() => setQuote(key, '')} />
-        </Group>
-      )}
-      {topic && (
-        <Group id="composer-topic" data-topic-of={topic} gap={4} wrap="nowrap" pt={4} className="px-3 lg:px-(--wide-gutter)">
-          <Text span fz={12} c="dimmed" truncate>{`reading #${topic}`}</Text>
-          <CloseButton size={28} aria-label="Send this one without the reading hint" onClick={() => setSkip(topic)} />
         </Group>
       )}
       {repo && (
