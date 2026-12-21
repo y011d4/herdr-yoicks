@@ -12,6 +12,7 @@ import { DESKTOP_QUERY, enterSends } from '../shared/composer-keys.ts';
 import { draftKey, getDraft, getQuote, getRepo, onQuote, onRepo, pruneDrafts, setDraft, setQuote, setRepo } from '../shared/drafts.ts';
 import { fitImages, MAX_IMAGES, toAttachment, type ImageAttachment } from '../shared/image.ts';
 import { showToast } from '../shared/notify.ts';
+import { askedToAdd } from '../shared/sound.ts';
 import { orchestratorOfPane } from '../app/routes.ts';
 import { deskTopics, findPane, store, subscribe } from '../shared/store.ts';
 import { isTopicSlug, parseQuote, parseRepo, parseTopic, repoLine, topicLine, type QuoteOf } from '../transcript/quotes.ts';
@@ -183,6 +184,7 @@ export async function addToTodo(paneId: string, line: string): Promise<void> {
   }
   try {
     await orchestratorPost(hl, 'send', { text: line });
+    askedToAdd(hl); // the item it adds is the user's own: no sound
     setSuggestions(paneId, []); // anything sent answers the reply they were for
     paneView?.echo();
     showToast('Sent', 'The orchestrator adds it to your to-do list.');

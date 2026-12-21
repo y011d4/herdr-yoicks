@@ -35,9 +35,10 @@ export interface View {
 /** The topic a Desk's chat is filtered to (null: the whole chat); in memory only, so a reload shows it all again. */
 interface ShownTopic { desk: string; slug: string }
 
-export const store: { appState: AppState | null; wsConnected: boolean; view: View; seenDone: SeenDone; topic: ShownTopic | null } = {
+export const store: { appState: AppState | null; wsConnected: boolean; wsOpens: number; view: View; seenDone: SeenDone; topic: ShownTopic | null } = {
   appState: null,
   wsConnected: false,
+  wsOpens: 0, // the sockets opened so far (ws.ts): which one a State came on
   view: { screen: 'loading', activePaneId: null, deskMode: false, paneViewMode: 'terminal', paneBackRoute: '#/desk', paneOverBase: false, settingsOpen: false },
   seenDone: stored(STORAGE_SEEN, {}),
   topic: null,

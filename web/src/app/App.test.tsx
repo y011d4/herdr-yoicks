@@ -25,6 +25,7 @@ import { config, read, state as recorded, transcript } from '../../test/contract
 import { fakeMedia, mantine, settle } from '../../test/render.ts'; // and the act environment (settle: on the fake timers)
 import { item } from '../../test/rows.ts';
 import { answerAll } from '../../test/shell.ts';
+import { fakeAudio } from '../../test/audio.ts';
 
 // The socket: the shell's message handler (the first to subscribe; pane views come later), and each
 // watch sent (the pane, its mode, hidden).
@@ -970,6 +971,64 @@ describe('App', () => {
     await showDesk('personal');
     await answer('/api/panes/hl%3Apersonal/transcript', { ...transcript[0], items: [{ kind: 'user', text: '[yoicks] w-review: working → done', sidechain: false, ts: null }] });
     assert.match($('#topics-pane')!.textContent!, /Everything1 item# w-review.*0 items are in no topic\.$/);
+  });
+
+  // the page's AudioContext, made at the first sound test's tap, plays on through the next one
+  let audio: ReturnType<typeof fakeAudio>;
+  it("plays the to-do sound for an item a Desk adds, never for the list a load's or a reconnect's first State brings", async () => {
+    audio = fakeAudio();
+    dispatchEvent(new Event('pointerup')); // a tap: the browser lets audio start
+    const todos = (...ids: string[]): AppState => {
+      const s = fresh();
+      s.orchestrators[0].todos = ids.map((id) => item(id, id));
+      return s;
+    };
+    const socket = (): void => { store.wsOpens++; store.wsConnected = true; };
+    socket();
+    await pushState(todos('t1')); // the socket's first: the list as it is
+    assert.deepEqual(audio.tones, []);
+    await pushState(todos('t1', 't2'));
+    const one = audio.tones.length;
+    assert.ok(one > 0, 'a new item: the sound');
+    await pushState(todos('t2'));
+    await pushState(todos('t2'));
+    assert.equal(audio.tones.length, one, 'none for an item gone or a State with nothing new');
+    store.wsConnected = false; // down: polled States
+    await pushState(todos('t2', 't3'));
+    await pushState(todos('t2', 't3', 't4'));
+    assert.equal(audio.tones.length, one, 'none from a poll');
+    socket(); // back: its first State has what was added meanwhile
+    await pushState(todos('t2', 't3', 't4', 't5'));
+    assert.equal(audio.tones.length, one, "none for a reconnect's list");
+    await pushState(todos('t2', 't3', 't4', 't5', 't6'));
+    assert.equal(audio.tones.length, 2 * one);
+  });
+
+  it("plays a Desk's question as it opens and its turn's reply once, each its own sound; never for a load's or a reconnect's first State", async () => {
+    const desk = (seq: number, pending: string | null, deferred: string[] = []): AppState => {
+      const s = fresh();
+      const ask = (id: string) => ({ id, questions: [{ question: `${id}?`, header: id, multiSelect: false, options: [{ label: 'a', description: '' }] }] });
+      Object.assign(s.orchestrators[0].headless, { completionSeq: seq, pending: pending && ask(pending), deferred: deferred.map(ask) });
+      return s;
+    };
+    const heard = async (s: AppState): Promise<string> => {
+      audio.tones.length = 0;
+      await pushState(s);
+      return audio.tones.join(' ');
+    };
+    store.wsOpens++;
+    store.wsConnected = true;
+    assert.equal(await heard(desk(1, 'q1')), '', "the socket's first: as it is");
+    const reply = await heard(desk(2, 'q1'));
+    assert.ok(reply, 'a turn ended: its reply');
+    assert.equal(await heard(desk(2, 'q1')), '', 'nothing new');
+    assert.equal(await heard(desk(2, null, ['q1'])), '', 'the question put off');
+    const question = await heard(desk(2, 'q2', ['q1']));
+    assert.ok(question && question !== reply, 'a new question: a sound of its own');
+    assert.equal(await heard(desk(2, 'q1', ['q1'])), '', 'one put off, open again');
+    store.wsOpens++; // a reconnect
+    assert.equal(await heard(desk(5, 'q3')), '', "its first State: what came meanwhile isn't news");
+    assert.equal(await heard(desk(6, 'q3')), reply);
   });
 
   it('a 401 shows the token screen with its message, the token gone (and no PC sidebar)', async () => {

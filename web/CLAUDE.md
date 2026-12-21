@@ -35,7 +35,15 @@ embeds. This file has the shell (`app/`) and what the features share; `chat`, `d
   drops those of panes and orchestrators it no longer has), `ws.ts`
   (socket, ping, backoff, state polling, watches) and `notify.ts` (the toast store: short-lived
   results of the user's actions, and the OS notifications; a status push or an alert never
-  toasts). Those are `shared/`, with what more than one feature uses; each screen is in its feature's dir (`app/` the shell and its overlays, `desk/`, `chat/`, `questions/`, `todos/`, `topics/`, `schedules/`, `settings/`, `review/`; `types.ts` and `transcript.ts`, the TimelineItem types, stay in `web/src/`, where the contract generator imports them, and the pure transcript readers beside it in `transcript/`).
+  toasts), `sound.ts` (what a Desk brings, each its own sound: a question, a new to-do item, a turn's reply; Web Audio
+  tones, no file; one switch, on until Settings turns it off on the device; no AudioContext before a tap or a key, as
+  browsers require; `routing.tsx`'s `handleWsMessage` plays one per State, a question's over a to-do item's over a
+  reply's (`playNews`), for the Desks the pure finders name, `todos.ts`'s `addedTodos` and `desk-news.ts`'s
+  `askedQuestions` (a `headless.pending` neither open nor put off before, by id or by its questions) and `endedTurns`
+  (`completionSeq` up: once a turn, however many posts; an interrupted one none), against a State that came on the same
+  socket, `store.wsOpens`: never for a socket's first State, a load's or a reconnect's, nor a poll's (`ws.ts` drops one that lands once the socket
+  is back), nor for the item the user asked a Desk for (Add to to-do, `askedToAdd`: its next one within 2 minutes);
+  never for an agent's status, which herdr sounds). Those are `shared/`, with what more than one feature uses; each screen is in its feature's dir (`app/` the shell and its overlays, `desk/`, `chat/`, `questions/`, `todos/`, `topics/`, `schedules/`, `settings/`, `review/`; `types.ts` and `transcript.ts`, the TimelineItem types, stay in `web/src/`, where the contract generator imports them, and the pure transcript readers beside it in `transcript/`).
   The screens: `app/Token.tsx`, `chat/Pane.tsx` and `questions/PromptPanel.tsx` (`desk/AgentRow.tsx` has an agent's row, `AgentRow`, and its pieces), and on a PC the sidebar beside them, `Sidebar.tsx`: the rail of Desks and the Desk's column
   `DeskPanel.tsx` (a phone has the two in `DeskDrawer.tsx`); `Status.tsx` is an agent's status as they show it (`StatusBadge`, `StatusDot`, a Desk's `StatusCounts`); `Toasts.tsx` draws into `#toast-container` (each toast
   Mantine's Notification; only the toasts take taps, the box too while the stack overflows) and `Modals.tsx`
