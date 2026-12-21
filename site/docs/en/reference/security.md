@@ -101,10 +101,9 @@
   would still reach the token: review untrusted PRs knowing that. crit's sharing to its cloud is off (`CRIT_SHARE_URL` empty; its share and sign-in routes refused), and
   so is its update check.
 - A repository can carry crit settings of its own (`.crit.config.json`, `.crit/`), so a PR can change them. The bridge
-  doesn't let them choose where crit listens or keeps its reviews: crit gets a random port and your own `output` (from
-  your crit config, else crit's own folder, the ones crit itself uses: `~/.crit.config.json` and `~/.crit`, or from crit
-  0.25.0 on a new install `~/.config/crit/config.json` and `~/.local/state/crit`, `$XDG_CONFIG_HOME` and
-  `$XDG_STATE_HOME` where set), and if crit stops (a crash), the bridge starts it again with those
+  doesn't let them choose where crit listens or keeps its reviews: crit gets a random port, and keeps its reviews where it
+  chooses itself (your crit config's `output`, else crit's own folder) unless the repository's `.crit.config.json` sets an
+  `output`: then in the bridge's own folder (`crit/` in the [state dir](./files#state-dir)). If crit stops (a crash), the bridge starts it again with those
   settings, never through crit's own restart of the session, which would take the repository's. A repository's hooks (commands crit runs when a review finishes) and prompts are
   gated by crit itself: **Finish** waits until you choose in its **Trust project prompts?** dialog, and **Use Crit
   defaults** ignores them. Trusting runs the branch's hook commands as you. crit's diff doesn't show `.crit/`, and a

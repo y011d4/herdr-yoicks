@@ -40,13 +40,13 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"debug/buildinfo"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"net/http"
 	"net/http/httputil"
 	"os"
@@ -83,8 +83,6 @@ var (
 	// crit's first line on stderr: the daemon it started or restarted (with its pid) or joined, where it listens, and its
 	// session; a whole line, never one inside another (a path or a branch crit quotes in a warning)
 	critStartRe = regexp.MustCompile(`(?m)^(Started|Restarted|Connected to) crit daemon at https?://[^\s/]+:(\d+) \(session ([0-9A-Za-z_-]+)(?:, PID (\d+))?\)$`)
-	// crit --version's first line: its major and minor
-	critVersionRe = regexp.MustCompile(`^crit v?(\d+)\.(\d+)\.`)
 )
 
 // Review is one running review.
@@ -146,13 +144,15 @@ type Reviews struct {
 	owner       string
 	undelivered []keptRound
 	file        string // where undelivered is kept ("": nowhere)
+	output      string // the bridge's own folder for crit's reviews, where a checkout's config sets another (critOutput)
 	// a finished round's message to whom it is for (false: no one took it; with turn, back once that agent's turn on it
 	// has ended), and a change to what the State says
 	Deliver  func(ctx context.Context, j Job, text string, turn bool) bool
 	OnChange func()
 }
 
-// New is the reviews of a bridge whose state dir is stateDir ("": none kept), with what no one took there read back.
+// New is the reviews of a bridge whose state dir is stateDir ("": none kept, nor a folder for crit's reviews: critOutput),
+// with what no one took there read back.
 func New(stateDir string) *Reviews {
 	bin, _ := exec.LookPath("crit")
 	c := &Reviews{Bin: bin, idle: critIdle, StartTimeout: critStartTimeout, settle: time.Second, look: time.Minute, byID: map[string]*Review{}, byKey: map[string]*Review{}, OnChange: func() {}}
@@ -160,6 +160,7 @@ func New(stateDir string) *Reviews {
 	c.wtBusy, c.owner = map[string]bool{}, "yoicks review "+hex.EncodeToString(sum[:6])
 	if stateDir != "" {
 		c.file = filepath.Join(stateDir, "crit-undelivered.json")
+		c.output = filepath.Join(stateDir, "crit")
 		if b, err := os.ReadFile(c.file); err == nil {
 			json.Unmarshal(b, &c.undelivered)
 		}
@@ -234,59 +235,28 @@ func critEnv(acct string) []string {
 	return env
 }
 
-// critOutput is where crit keeps its reviews for a user whose home is home: their own config's output, else crit's
-// state folder. yoicks passes it as --output, as crit takes a reviewed checkout's .crit.config.json output over the
-// user's own (and its port, hence CRIT_PORT in critEnv), with no trust asked: a PR would choose them. Before crit 0.25.0
-// (xdg false: critXDG) that is ~/.crit.config.json and ~/.crit; from it on, each as crit's userdirs picks it: the XDG one
-// ($XDG_CONFIG_HOME/crit/config.json, $XDG_STATE_HOME/crit; a variable unset, empty or relative: ~/.config,
-// ~/.local/state) where it exists, else on a legacy install (~/.crit or ~/.crit.config.json there) the legacy one, else
-// the XDG one: --output ~/.crit would make a fresh home a legacy install.
-func critOutput(home string, xdg bool) string {
-	exists := func(p string) bool { _, err := os.Stat(p); return err == nil }
-	conf, state := filepath.Join(home, ".crit.config.json"), filepath.Join(home, ".crit")
-	if xdg {
-		legacy := exists(conf) || exists(state)
-		pick := func(env, def, name, old string) string {
-			dir := os.Getenv(env)
-			if !filepath.IsAbs(dir) {
-				dir = filepath.Join(home, def)
+// critOutput is the --output of a crit client in dir (its repository's top, where crit reads a project's config) for a
+// bridge whose own folder is own: none, so crit keeps its reviews where it chooses (the user's own config's output, else
+// its own folder, whatever its version and layout), unless dir's .crit.config.json has an output, which crit takes over
+// the user's unasked (and its port, hence CRIT_PORT in critEnv): a PR's would choose where its review is kept, so own.
+// Any key encoding/json, crit's, matches to it counts, whatever its value: with a bad port crit re-encodes the file,
+// sorted, so another spelling's value may win. A config it can't read as having none gets own too: one that isn't a
+// regular file (a symlink to /dev/zero, never read), over 1 MiB, or isn't a JSON object.
+func critOutput(dir, own string) []string {
+	path := filepath.Join(dir, ".crit.config.json")
+	st, err := os.Stat(path)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	var keys map[string]json.RawMessage
+	if err == nil && st.Mode().IsRegular() && st.Size() <= 1<<20 {
+		if b, err := os.ReadFile(path); err == nil && json.Unmarshal(b, &keys) == nil {
+			if !slices.ContainsFunc(slices.Collect(maps.Keys(keys)), func(k string) bool { return strings.EqualFold(k, "output") }) {
+				return nil
 			}
-			if p := filepath.Join(dir, "crit", name); exists(p) || !legacy {
-				return p
-			}
-			return old
-		}
-		conf, state = pick("XDG_CONFIG_HOME", ".config", "config.json", conf), pick("XDG_STATE_HOME", filepath.Join(".local", "state"), "", state)
-	}
-	var own struct {
-		Output string `json:"output"`
-	}
-	if b, err := os.ReadFile(conf); err == nil && json.Unmarshal(b, &own) == nil && own.Output != "" {
-		return own.Output
-	}
-	return state
-}
-
-// critXDG is whether bin, the crit run, keeps its files in the XDG folders: crit 0.25.0 on, by its --version ("crit
-// 0.25.1 (…)"), else (a `go install`'s "crit dev") by its module's version. One that says neither (a build from a
-// checkout: "(devel)") is taken as older.
-func critXDG(bin string) bool {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	out, _ := exec.CommandContext(ctx, bin, "--version").Output()
-	m := critVersionRe.FindSubmatch(out)
-	if m == nil {
-		bi, err := buildinfo.ReadFile(bin)
-		if err != nil {
-			return false
-		}
-		if m = critVersionRe.FindSubmatch([]byte("crit " + bi.Main.Version)); m == nil {
-			return false
 		}
 	}
-	major, _ := strconv.Atoi(string(m[1]))
-	minor, _ := strconv.Atoi(string(m[2]))
-	return major > 0 || minor >= 25
+	return []string{"--output", own}
 }
 
 // critStderr watches crit's stderr for its first line (where it listens) and keeps the end of it (why it failed).
@@ -394,12 +364,11 @@ func (c *Reviews) running(desk, url string) *Review {
 	return nil
 }
 
-// client is a round's `crit` client for rv, with args and the user's own --output (critOutput): it waits for Finish
-// Review.
+// client is a round's `crit` client for rv, with args and the --output critOutput gives (looked at each start: a commit since,
+// a PR's moved into its worktree, may have set one): it waits for Finish Review.
 func (c *Reviews) client(rv *Review, args ...string) (*exec.Cmd, *critStderr) {
 	stderr := &critStderr{found: make(chan []string, 1)}
-	home, _ := os.UserHomeDir()
-	cmd := exec.Command(c.Bin, append(slices.Clip(args), "--output", critOutput(home, critXDG(c.Bin)))...)
+	cmd := exec.Command(c.Bin, append(slices.Clip(args), critOutput(rv.Dir, c.output)...)...)
 	cmd.Dir, cmd.Env = rv.Dir, critEnv(rv.Account)
 	// its Finish Review prompt (a template a user may have changed): the comments are read as JSON instead (finished)
 	cmd.Stdout = io.Discard
