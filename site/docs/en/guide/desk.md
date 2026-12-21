@@ -105,6 +105,9 @@ orchestrator, the composer as ever.
   `thread` line's workers are topics too: each the topic a `topic` line last put that worker under, else its own name.
 - In the chat, such a message shows its topic first on top, a chip, `# <slug>`. A tap on it shows only that topic; a tap
   on it again, **Show all ×** over the chat or Escape shows everything.
+- Each topic has a color of its own, from its slug alone: a small square before its name on its chip, in the bar over
+  the chat, in the list of topics and on a to-do item, the same everywhere and on every device. There are ten colors, so
+  two topics may share one: the name is what tells them apart.
 - What you send while the chat is filtered says which topic you were reading: the message carries it as a line,
   `> Reading: <slug> — <its latest summary>`, after any reply line, shown as a small line `reading #<slug>` over your
   words once sent. Nothing above the composer shows it; to send a message without it, Show all first. It is a hint,
@@ -293,7 +296,7 @@ Under its text an item has a short note, dim: why it is there or what is to be d
 it was about. The row shows two lines of it (all of it on hover, and in the sheet a long press opens); an item without
 one, such as one added before notes, shows its text alone.
 
-An item that belongs to a piece of work names its [topic](#topics) on a line under its note, by its name
+An item that belongs to a piece of work names its [topic](#topics) on a line under its note, by its color and its name
 (`# todo-list`); with a mouse, pointing at it shows the topic's latest summary where the Desk's chat has it. A click
 on it shows that topic alone in the chat.
 

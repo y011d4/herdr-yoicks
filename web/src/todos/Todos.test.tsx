@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { clearToasts, getToasts } from '../shared/notify.ts';
 import { setAppState, setDeskChat, setTopic, store } from '../shared/store.ts';
 import { WIDE_QUERY } from '../theme.ts';
+import { topicColor } from '../topics/Topics.tsx';
 import { snoozeChoices, UNDO_WINDOW } from './todos.ts';
 import { LONG_PRESS } from '../shared/swipe.ts';
 import { conversationItems } from '../transcript/conversation.ts';
@@ -216,7 +217,8 @@ describe('Todos', () => {
       onShow();
       await withClose(o);
       assert.deepEqual([topic().textContent, topic().title], ['# release', 'Show only #release — CI は緑'], 'its name; its latest summary on hover');
-      assert.ok(topic().classList.contains('truncate'), 'one line');
+      assert.ok(topic().querySelector(':scope > .truncate'), 'one line');
+      assert.equal(topic().querySelector<HTMLElement>('[data-topic-mark]')?.dataset.topicMark, topicColor('release'), 'its color before it');
       await fire(() => topic().click());
       assert.deepEqual([closed, store.topic, menu()], [[false], { desk: o.name, slug: 'release' }, null]);
     });

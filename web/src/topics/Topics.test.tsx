@@ -8,14 +8,14 @@ import assert from 'node:assert/strict';
 import { act, type ReactNode } from 'react';
 import { readActivity } from './activity.ts';
 import { setAppState, setTopic, store } from '../shared/store.ts';
-import { WIDE_QUERY } from '../theme.ts';
+import { TOPIC_COLORS, WIDE_QUERY } from '../theme.ts';
 import { quoteLine } from '../transcript/quotes.ts';
 import type { TimelineItem } from '../transcript.ts';
 import type { ChatLog } from '../chat/pane-view.ts';
 import { createChatLog } from '../chat/ChatLog.tsx';
 import { showTodoSource } from '../chat/Message.tsx';
 import type { ActivityEvent, AppState } from '../types.ts';
-import { setTopicsFolded, showTopicList, TopicBar, TopicsButton, TopicSheet, TopicsMenu, TopicsPane } from './Topics.tsx';
+import { setTopicsFolded, showTopicList, TopicBar, TopicMark, TopicsButton, TopicSheet, TopicsMenu, TopicsPane, topicColor } from './Topics.tsx';
 import { state as recorded } from '../../test/contract.gen.ts';
 import { fakeMedia, fire, render } from '../../test/render.ts';
 
@@ -58,6 +58,8 @@ async function draw(node: ReactNode): Promise<HTMLElement> {
 }
 const $ = (el: ParentNode, sel: string): HTMLElement | null => el.querySelector<HTMLElement>(sel);
 const texts = (el: ParentNode, sel: string): string[] => [...el.querySelectorAll<HTMLElement>(sel)].map((e) => e.textContent!.trim());
+// the color of the topic mark in it (TopicMark)
+const mark = (el: ParentNode): string | undefined => $(el, '[data-topic-mark]')?.dataset.topicMark;
 // what the chat shows of its items, the lines between them, by their words
 const shown = (): string[] => [...chat.children].flatMap((e) => (e.classList.contains('chat-gap') ? [`— ${e.textContent} —`]
   : e.matches('.chat-item') ? [(e.matches('.chat-notice') ? e : e.querySelector('.chat-md'))?.textContent ?? ''] : e.hasAttribute('data-topic-pending') ? ['(pending)'] : []));
@@ -93,6 +95,7 @@ afterEach(async () => {
 describe("a Desk's chat by topic", () => {
   it('puts a chip on each tagged post, its workers by name', () => {
     assert.deepEqual(texts(chat, '.chat-thread [data-topic]'), ['#img', '#img', '#w-docs']);
+    assert.deepEqual([...chat.querySelectorAll<HTMLElement>('.chat-thread [data-topic]')].map(mark), ['img', 'img', 'w-docs'].map(topicColor), 'each its color');
     assert.ok($(chat, '.chat-thread [data-agent="w-review"]'));
   });
 
@@ -134,6 +137,8 @@ describe("a Desk's chat by topic", () => {
 
       it("says its topic, its workers and how many of the chat's items it shows", () =>
         assert.equal($(bar, '[data-topic-bar]')!.textContent, 'Showing# imgw-review5 of 7Show all ×'));
+
+      it('marks its topic with its color', () => assert.equal(mark($(bar, '[data-topic-bar]')!), topicColor('img')));
 
       it('shows the whole chat again at Show all', async () => {
         await fire(() => $(bar, '[data-action="topic-clear"]')!.click());
@@ -215,6 +220,7 @@ describe("a PC's Topics ▾ (its pane folded)", () => {
     await open();
     assert.deepEqual(picks(), ['w-docs', 'img']);
     assert.ok($(document.body, '[data-pick="img"]')!.textContent!.includes('PR #1 is open'));
+    assert.deepEqual(picks().map((s) => mark($(document.body, `[data-pick="${s}"]`)!)), picks().map(topicColor), 'each with its color');
   });
 
   it('filters the chat at a pick', async () => {
@@ -295,6 +301,7 @@ describe("a phone's topbar Topics and its sheet", () => {
   it('opens the sheet, a pick filtering the chat and the close being the look', async () => {
     await fire(() => button()!.click());
     assert.deepEqual(rows().map((e) => e.dataset.action), ['topic-img', 'topic-w-docs']);
+    assert.deepEqual(rows().map(mark), ['img', 'w-docs'].map(topicColor), 'each with its color');
     assert.equal(button()!.getAttribute('aria-expanded'), 'true');
     await fire(() => document.querySelector<HTMLElement>('[data-topic-sheet] [data-action="topic-img"]')!.click());
     await settle();
@@ -344,6 +351,9 @@ describe("a PC's right pane of topics", () => {
 
     it('shows each topic with its latest summary and its workers by name', () =>
       assert.ok(['PR #1 is open', 'w-review'].every((w) => $(p, '[data-pick="img"]')!.textContent!.includes(w))));
+
+    it('marks each topic with its color, Everything with none', () =>
+      assert.deepEqual(picks().map((s) => mark($(p, `#topics-pane [data-pick="${s}"]`)!)), [undefined, topicColor('img'), topicColor('w-docs')]));
 
     it('filters the chat at a pick, marking it current', async () => {
       await pick('img');
@@ -448,5 +458,19 @@ describe("a PC's right pane of topics", () => {
     await pane();
     await fire(() => { const s = withSeen(1); s.orchestrators.find((o) => o.name === 'personal')!.paneId = null; setAppState(s); });
     assert.ok($(p, '#topics-pane') === null);
+  });
+});
+
+describe("a topic's color", () => {
+  // pinned: a change of the hash would give every topic another color
+  it("is its slug's alone, the same each time", () => assert.deepEqual(['img', 'w-docs', 'img'].map(topicColor), ['teal.8', 'lime.9', 'teal.8']));
+
+  it('spreads slugs over the whole palette', () =>
+    assert.equal(new Set(Array.from({ length: 200 }, (_, i) => topicColor(`topic-${i}`))).size, TOPIC_COLORS.length));
+
+  it("is drawn in Mantine's color by that name, hidden from a screen reader (its name says it)", async () => {
+    const m = $(await draw(<TopicMark slug="img" />), '[data-topic-mark]')!;
+    assert.ok(m.getAttribute('style')!.includes(`var(--mantine-color-${topicColor('img').replace('.', '-')})`), m.getAttribute('style')!);
+    assert.equal(m.getAttribute('aria-hidden'), 'true');
   });
 });

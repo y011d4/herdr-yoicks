@@ -21,6 +21,11 @@
   the pane, never closed, has its head's `n updated` for that look (and is it, a Desk's first, as it first shows one never
   looked at), and the topic on show is looked at, on this device alone (`lookAt`, `herdr_topics_looked`: each topic's
   newest event id then, dropped once the Desk's mark passes it).
+- A topic's color (`topicColor`: its slug alone, FNV-1a, into `theme.ts`'s `TOPIC_COLORS`, ten of Mantine's hues, each
+  3:1 on white and on every dark surface it sits on, `theme.test.ts`): `TopicMark`, a small square (round is an agent's
+  status, or news), aria-hidden, `data-topic-mark` its color, before its name, never in its place (two topics may share
+  one): on a post's chip (`chat/Workers.tsx`'s `TopicChip`), in `Slug` (the bar, the pane, Topics ▾), on the sheet's rows
+  and on a to-do item (`todos/Todos.tsx`).
 - `activity.ts`, the Desk's activity log (internal/activity) as the app reads it (the Desk on show's newest page of events, read as it mounts and again
   whenever `last` changes, one read at a time; `topicNews`, pure: each topic's newest event, by its `topic`, else its
   worker's, the user's own answers and to-do ticks left out; `markSeen`), which `Topics.tsx` reads for its dots.

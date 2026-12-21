@@ -9,17 +9,18 @@ import { inlineMarkdown } from '../transcript/markdown.ts';
 import { WORKER_NOTICE } from '../transcript/notices.ts';
 import { QuestionCard } from '../questions/QuestionCard.tsx';
 import { StatusDot } from '../shared/Status.tsx';
+import { TopicMark } from '../topics/Topics.tsx';
 import { DeskOf, ItemOf } from './chat-context.ts';
 
-/** A topic of Desk `desk`'s chat, `# slug`: a tap filters the chat to it (store.ts's setTopic), or, filtered to it already,
-  *  shows the whole chat again. */
+/** A topic of Desk `desk`'s chat, its color (TopicMark) and `# slug`: a tap filters the chat to it (store.ts's setTopic),
+  *  or, filtered to it already, shows the whole chat again. */
 function TopicChip({ desk, slug }: { desk: string; slug: string }) {
   const on = useSyncExternalStore(subscribe, () => store.topic?.desk === desk && store.topic.slug === slug);
   return (
     <UnstyledButton className={`inline-flex h-5 max-w-full shrink-0 items-center gap-1 rounded-md border px-1.5 text-[12px] leading-none font-semibold whitespace-nowrap ${
       on ? 'border-(--color-accent)/60 bg-(--color-accent)/18' : 'border-(--color-border) bg-(--color-surface-2) hover:border-(--color-accent)/60'}`}
       data-topic={slug} aria-pressed={on} title={on ? 'Show the whole chat' : `Show only #${slug}`} onClick={() => setTopic(desk, on ? null : slug)}>
-      <span className="font-bold text-(--color-accent)" aria-hidden="true">#</span><span className="min-w-0 truncate">{slug}</span>
+      <TopicMark slug={slug} /><span className="font-bold text-(--color-accent)" aria-hidden="true">#</span><span className="min-w-0 truncate">{slug}</span>
     </UnstyledButton>
   );
 }

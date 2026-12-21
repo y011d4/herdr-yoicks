@@ -105,7 +105,8 @@ embeds. This file has the shell (`app/`) and what the features share; `chat`, `d
   look: style.css's colors as Mantine's `dark` palette and the primary `accent`, 15px text. The
   root stays 16px (style.css sets 15px on the body), so rem is unscaled. Both have the same five
   breakpoints (xs 36em, sm 40em, md 48em, lg 64em = the PC layout's 1024px, xl 80em), in `theme.ts`
-  and app.css's `@theme`; `web/src/theme.test.ts` checks them and the colors against the CSS.
+  and app.css's `@theme`; `web/src/theme.test.ts` checks them and the colors against the CSS (and the topics' colors,
+  `TOPIC_COLORS`, for contrast).
   Mantine's portals go into `#modal-root` (the theme's Portal default). Tests render under
   `render.ts`'s `mantine()` (`env="test"`: no transitions, a portal stays in place).
   What is drawn is Mantine's components (Button, ActionIcon, CloseButton, the inputs, Card, Badge, Text,

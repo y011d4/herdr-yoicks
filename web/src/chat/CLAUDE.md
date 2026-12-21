@@ -12,7 +12,7 @@ React parts around them (`Pane.tsx`, `ChatLog.tsx`, `ChatItem.tsx`, `Composer.ts
   right under text (a heading's underline), `***` and `___` are never a cut; a post's hidden first line, `<!-- topic <slug>
   [(<name>, …)][: <summary>] -->` (rules.md's, on each post about a piece of work, its summary for what the user must know;
   internal/activity's TestReports checks the bridge reads its examples) or an older rules.md's `<!-- thread <name>[, <name>…][: <summary>] -->`,
-  `splitThread`, names its topic and the workers it is about: never shown, its topic chips, its workers and its summary on top
+  `splitThread`, names its topic and the workers it is about: never shown, its topic chips (each its color first, `TopicMark`), its workers and its summary on top
   of its bubble, `Workers.tsx`'s `ThreadHead`, each name with its status now (one whose names don't read names nobody, its
   words the summary: a tag alone never vanishes; a summary that is all its post says wraps, never cut).
 - While its State says `working`, a typing
