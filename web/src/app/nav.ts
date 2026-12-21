@@ -104,6 +104,25 @@ export function openWorker(name: string, desk: string | null, slug?: string | nu
   setTopic(desk!, s);
 }
 
+/** Opens topic `slug` of Desk `desk` as a click on it does where a to-do item names it: that Desk's chat filtered to it,
+ *  after `close` (a phone's drawer of Desks) and the overlay over it (an agent's drawer, its chat suspended under it: a
+ *  PC's sidebar stays usable); one its chat doesn't have (or no chat of that Desk's drawn), or the Desk not running (what
+ *  the drawer would close to has no chat), a toast says so. */
+export function openTopic(desk: string, slug: string, close?: (focus?: boolean) => void): void {
+  const t = deskTopics(); // the chat a Desk's chat log publishes: on screen, or suspended under an overlay
+  if (!store.appState?.orchestrators.find((o) => o.name === desk)?.paneId) {
+    showToast('Desk not running', `Try #${slug} again once it runs.`);
+    return;
+  }
+  if (t?.desk !== desk || !t.list.some((x) => x.slug === slug)) {
+    showToast('Not in this chat', `The Desk's chat shown has no post on #${slug}.`);
+    return;
+  }
+  close?.(false);
+  closeOverlay();
+  setTopic(desk, slug);
+}
+
 // The URL a close is under way from: a second close before the history moves (a tap on ✕ as an
 // answer lands, say) would go back twice. And whether a Back of the app's is under way (`back`): a
 // close waits for it, or the two would go back past the screen under the drawer. A Back onto an entry

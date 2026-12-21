@@ -5,7 +5,7 @@ import { actionLabel, dayAt, dueLabel, linkLabel, localInput, nextMorning, snooz
 
 const at = (d: string): number => new Date(d).getTime(); // local time, as the labels are
 const NOW = at('2026-11-27T12:00:00');
-const item = (id: string, due: number | null = null): TodoItem => ({ id, text: id, agent: null, url: null, due, createdAt: NOW - 60_000, note: null, source: null });
+const item = (id: string, due: number | null = null): TodoItem => ({ id, text: id, agent: null, url: null, due, createdAt: NOW - 60_000, note: null, topic: null, source: null });
 
 describe('splitTodos', () => {
   it('splits the items to do now (oldest first, come due at its time) from the ones due later (soonest first)', () => {

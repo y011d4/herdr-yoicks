@@ -3,7 +3,7 @@ import { Todos } from '../todos/Todos.tsx';
 import { $, blur, desk, noop, press, type Shot, shown, swipe, tap, todoShot } from './kit.tsx';
 
 export const todosShots: Shot[] = [
-  // a Desk's to-do list, every kind of item: a PR's (its host and number, its worker, its note), one due now, and Later
+  // a Desk's to-do list, every kind of item: a PR's (its host and number, its worker, its topic, its note), one due now, and Later
   // opened on one due tomorrow; each shot after it draws the one item it acts on
   { name: 'todo-list', sizes: ['phone', 'pc'], pc: 300, pad: 16, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
     act: async () => { await tap('[data-action=todo-later]', '[data-todo="0a0b0c"]'); blur(); } },

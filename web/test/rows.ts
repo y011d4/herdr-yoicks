@@ -26,7 +26,7 @@ export const p6 = (status: AgentStatus, account = false): AppState => edited((s)
   if (account) s.orchestrators[0].agents.push('p6');
 });
 export const item = (id: string, text: string, due: number | null = null): TodoItem =>
-  ({ id, text, agent: null, url: null, due, createdAt: Date.now() - 60_000, note: null, source: null });
+  ({ id, text, agent: null, url: null, due, createdAt: Date.now() - 60_000, note: null, topic: null, source: null });
 /** A question of p6's transcript, and the screens of a question and of a permission for its screen's reads. */
 export const ASK: Required<QuestionResponse> = { id: 'toolu_1', questions: [
   { question: 'Which branch?', header: 'Base', multiSelect: false,

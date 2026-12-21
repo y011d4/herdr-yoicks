@@ -105,7 +105,7 @@ func withHeadless(state model.ClientState) model.ClientState {
 			{ID: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d", Text: "look at this", Images: 1, At: now, State: "undelivered"}}}
 	due := int64(now + 86_400_000)
 	v.Todos = []model.TodoItem{{ID: "a1b2c3", Text: "merge PR #108", Agent: new("w-review"), URL: new("https://github.com/o/r/pull/108"), CreatedAt: now,
-		Note: new("the release waits on it"), Source: new("toolu_01")},
+		Note: new("the release waits on it"), Topic: new("release"), Source: new("toolu_01")},
 		{ID: "d4e5f6", Text: "delete ~/backup.tgz", Due: &due, CreatedAt: now}}
 	state.Orchestrators = append(slices.Clone(state.Orchestrators), v)
 	state.ClaudeCheck = &model.ClaudeCheck{At: now, Version: "2.1.330", OK: false, Failed: []string{"interrupt", "resume"}}

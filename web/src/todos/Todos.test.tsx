@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { useState, type ReactNode } from 'react';
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, onTestFinished, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { clearToasts, getToasts } from '../shared/notify.ts';
 import { setAppState, setDeskChat, setTopic, store } from '../shared/store.ts';
@@ -19,7 +19,7 @@ import { holdBridge, sent, type Req } from '../../test/bridge.ts';
 const at = (d: string): number => new Date(d).getTime(); // local time, as the labels are
 const NOW = at('2026-11-27T12:00:00');
 const item = (id: string, text: string, rest: Partial<TodoItem> = {}): TodoItem =>
-  ({ id, text, agent: null, url: null, due: null, createdAt: NOW - 60_000, note: null, source: null, ...rest });
+  ({ id, text, agent: null, url: null, due: null, createdAt: NOW - 60_000, note: null, topic: null, source: null, ...rest });
 const DISK_FULL = { error: { code: 'error', message: 'could not save the to-do list: disk full' } };
 const DELETE_A = 'DELETE /api/orchestrators/personal/todos/a1b2c3';
 
@@ -191,6 +191,73 @@ describe('Todos', () => {
     assert.deepEqual(closed, [false], 'the drawer closed first, the focus left where it is');
     assert.deepEqual(store.topic, { desk: o.name, slug: 'img' });
     assert.ok(container.querySelector('[role="menu"]') === null, "its own click, not the row's menu");
+  });
+
+  describe('its topic', () => {
+    const o = desk([item('a1b2c3', 'merge it', { topic: 'release' })]);
+    const topic = (): HTMLElement => row('a1b2c3').querySelector<HTMLElement>('[data-todo-topic="release"]')!;
+    const onShow = (): void => {
+      Object.assign(store.view, { deskMode: true, activePaneId: `hl:${o.name}` });
+      location.hash = `#/desk/${o.name}`;
+    };
+
+    it("shows its summary in the Desk's chat on show, and filters the chat to it after `close`, not the row's menu", async () => {
+      chatOf(o, said('<!-- topic release: PR #1 を開いた -->\nPR #1 is open.'), said('<!-- topic release: CI は緑 -->\nGreen.'));
+      onShow();
+      await withClose(o);
+      assert.equal(topic().textContent, '# CI は緑', 'its latest summary');
+      assert.ok(topic().classList.contains('truncate'), 'one line: a new summary never moves the rows under a finger');
+      await fire(() => topic().click());
+      assert.deepEqual([closed, store.topic, menu()], [[false], { desk: o.name, slug: 'release' }, null]);
+    });
+
+    describe("under an agent's drawer (a PC's sidebar stays usable under it)", () => {
+      const hashed = (): Promise<void> => new Promise((r) => { addEventListener('hashchange', () => r(), { once: true }); });
+      const to = async (hash: string): Promise<void> => {
+        if (location.hash === hash) return; // no hashchange
+        const moved = hashed();
+        location.hash = hash;
+        await moved;
+      };
+      // as routing.tsx leaves it: the drawer opened over the Desk's entry, its pane on show, the Desk's chat suspended under
+      // it (still published)
+      beforeEach(async () => {
+        chatOf(o, said('<!-- topic release: CI は緑 -->\nGreen.'));
+        const { paneBackRoute, paneOverBase } = store.view;
+        onTestFinished(() => { Object.assign(store.view, { paneBackRoute, paneOverBase }); });
+        await to(`#/desk/${o.name}`);
+        await to('#/pane/p3');
+        Object.assign(store.view, { deskMode: false, activePaneId: 'p3', paneBackRoute: `#/desk/${o.name}`, paneOverBase: true });
+      });
+
+      it('closes it, back to the Desk, then filters the chat', async () => {
+        await withClose(o);
+        const back = hashed();
+        await fire(() => topic().click());
+        await back;
+        assert.deepEqual([location.hash, store.topic, getToasts().length], [`#/desk/${o.name}`, { desk: o.name, slug: 'release' }, 0]);
+      });
+
+      it("leaves it open and says the Desk isn't running once it stopped (its chat still published), nothing filtered", async () => {
+        await withClose({ ...o, paneId: null });
+        await fire(() => topic().click());
+        assert.deepEqual([location.hash, store.topic, getToasts().at(-1)?.title], ['#/pane/p3', null, 'Desk not running']);
+      });
+    });
+
+    it("shows its slug where the chat on show doesn't have it, and says so at a click, nothing filtered", async () => {
+      chatOf(o, said('<!-- topic other: x -->\nx'));
+      onShow();
+      await withClose(o);
+      assert.equal(topic().textContent, '# release');
+      await fire(() => topic().click());
+      assert.deepEqual([closed, store.topic, getToasts().at(-1)?.title], [[], null, 'Not in this chat']);
+    });
+
+    it('shows its slug with no chat on show', async () => {
+      await show(o);
+      assert.equal(topic().textContent, '# release');
+    });
   });
 
   it("doesn't link a url that isn't http(s)", async () => {

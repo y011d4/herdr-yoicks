@@ -38,19 +38,23 @@ func TestHeadlessTodo(t *testing.T) {
 	}
 	due := time.Now().Add(time.Hour).Format(time.RFC3339)
 	text, isErr := call(map[string]any{"add": []any{
-		map[string]any{"text": "merge PR #108", "url": "https://github.com/o/r/pull/108", "agent": "w-foo", "note": "the release waits on it"},
+		map[string]any{"text": "merge PR #108", "url": "https://github.com/o/r/pull/108", "agent": "w-foo", "note": "the release waits on it",
+			"topic": "release"},
 		map[string]any{"text": "delete ~/backup.tgz", "due": due},
 		map[string]any{"text": "rotate the key", "due": due}}})
 	ids := regexp.MustCompile(`(?m)^- ([0-9a-f]{6}): `).FindAllStringSubmatch(text, -1)
-	if isErr || len(ids) != 3 || !strings.Contains(text, "agent w-foo, https://github.com/o/r/pull/108") {
+	if isErr || len(ids) != 3 || !strings.Contains(text, "agent w-foo, topic release, https://github.com/o/r/pull/108") {
 		t.Fatalf("%v %q", isErr, text)
 	}
-	if text, isErr := call(map[string]any{"add": []any{map[string]any{"text": "x", "url": "javascript:alert(1)"}}}); !isErr || !strings.Contains(text, "url") {
-		t.Errorf("%v %q", isErr, text)
+	for field, bad := range map[string]string{"url": "javascript:alert(1)", "topic": "Release notes"} {
+		if text, isErr := call(map[string]any{"add": []any{map[string]any{"text": "x", field: bad}}}); !isErr || !strings.HasPrefix(text, field+" ") {
+			t.Errorf("%s: %v %q", field, isErr, text)
+		}
 	}
 	v := b.waitFor(t, "the items", func(v model.OrchestratorView) bool { return len(v.Todos) == 3 })
 	if v.Todos[0].ID != ids[0][1] || v.Todos[0].Agent == nil || *v.Todos[0].Agent != "w-foo" || v.Todos[1].Due == nil ||
 		v.Todos[0].Note == nil || *v.Todos[0].Note != "the release waits on it" || v.Todos[1].Note != nil ||
+		v.Todos[0].Topic == nil || *v.Todos[0].Topic != "release" || v.Todos[1].Topic != nil ||
 		v.Todos[0].Source == nil || *v.Todos[0].Source != "toolu_add" {
 		t.Errorf("%+v", v.Todos)
 	}

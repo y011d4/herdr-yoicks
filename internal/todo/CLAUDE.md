@@ -6,8 +6,8 @@ the user through the to-do routes (internal/app's `todos.go`):
 
 - The `todo` tool, its Desk's to-do list for the user
   (one list per orchestrator in its Desk's `state/todos.json`, kept across Stop, Clear and restarts; an item
-  `{id, text, agent, url (http(s) only), due, createdAt, note, source}` (`note`: why it is there, a line or two, `add`'s
-  and `edit`'s; `source`: the tool_use id of the call that added it, its `_meta`'s, `todo.Change.Source`), sent as state `orchestrators[].todos`; the user ticks one off with
+  `{id, text, agent, url (http(s) only), due, createdAt, note, topic, source}` (`note`: why it is there, a line or two, `add`'s
+  and `edit`'s; `topic`: the slug of the topic of the work it belongs to, `model.TopicSlug`, a topic line's, `add`'s and `edit`'s; `source`: the tool_use id of the call that added it, its `_meta`'s, `todo.Change.Source`), sent as state `orchestrators[].todos`; the user ticks one off with
   `DELETE /api/orchestrators/:name/todos/:id`, which wakes a running Desk with `[yoicks] to-do done by the user: <text> (<agent>,
   <url>)`, or dismisses it (`?dismiss=1`: undone, not needed; `[yoicks] to-do dismissed by the user: …`, after which rules.md has it
   take no next step, take no PR's dismissal for its merge, and not add the item again unless asked), or snoozes it (`PATCH {due}`: a later due, its reminder re-armed; no
