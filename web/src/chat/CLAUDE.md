@@ -13,8 +13,8 @@ React parts around them (`Pane.tsx`, `ChatLog.tsx`, `ChatItem.tsx`, `Composer.ts
   [(<name>, …)][: <summary>] -->` (rules.md's, on each post about a piece of work, its summary for what the user must know;
   internal/activity's TestReports checks the bridge reads its examples) or an older rules.md's `<!-- thread <name>[, <name>…][: <summary>] -->`,
   `splitThread`, names its topic and the workers it is about: never shown, its topic chips where it is in several (each its color first, `TopicMark`; in one, its run of the chat names it: `ChatLog.tsx`'s `TopicRun`, along a bar of its color), its workers and its summary on top
-  of its bubble, `Workers.tsx`'s `ThreadHead` (the summary the post's headline: a line of its own, bold, the text's color), each name with its status now (one whose names don't read names nobody, its
-  words the summary: a tag alone never vanishes; a summary that is all its post says wraps, never cut). A tagged post past
+  of its bubble, `Workers.tsx`'s `ThreadHead` (the summary the post's headline: a line of its own, bold, the text's color, wrapped), each name with its status now (one whose names don't read names nobody, its
+  words the summary: a tag alone never vanishes; a summary wraps, never cut: the chat reads by them). A tagged post past
   six non-blank lines folds after its first four (`ChatItem.tsx`'s `Folding`, `transcript/posts.ts`'s pure `foldPost`: the
   cut taken back to a line that starts a block, so never inside a code block or a list item where one starts earlier; rules.md
   has the orchestrator put what the user must do in those lines), under them the start of the rest fading out (an inert copy,

@@ -63,7 +63,7 @@ the composer, to fix and send again); the bubble keeps one width, so ■ stays i
   `<!-- thread <name>[, <name>…][: <summary>] -->` (or its [topic](#topics) first: `<!-- topic <slug> (<name>, …): … -->`), which the chat never shows. Further down a message, such a line (or
   any other line that is an HTML comment alone, outside a code block) is hidden too, and names no one. With a summary, or naming several
   workers, the message shows them on top: each worker's name, its dot in its status now (a ring once it is gone; a tap
-  on the name filters the chat to the worker's [topic](#topics)), then the summary on a line of its own, in bold, as the message's headline (cut to one line, in full where it is all the message says). A message about one worker without a summary shows that worker's name alone.
+  on the name filters the chat to the worker's [topic](#topics)), then the summary on a line of its own, in bold, as the message's headline, all of it, on as many lines as it takes. A message about one worker without a summary shows that worker's name alone.
   Its bundled rules have the orchestrator write, in its place,
   a topic line on each message about a piece of work, `<!-- topic <slug>[ (<name>, …)]: <summary> -->`: a short English
   slug that follows the subject, not the worker (kept for that work while its workers change: a mock's worker, then the

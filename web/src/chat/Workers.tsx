@@ -55,11 +55,9 @@ function NoticeName({ name }: { name: string }) {
 /** On top of a Desk's post about its workers (its thread or topic tag: transcript/posts.ts's splitThread): in a Desk's chat its
  *  topics first where it is in several (TopicChip: a tap filters the chat to one; in one, its run's head names it), then
  *  each worker's status dot and name (a button that opens it, as a notice's), then the summary, the post's headline: on a
- *  line of its own, bold, in the text's color, cut short (all of it on hover). Elsewhere (a pane's chat) a post about one
- *  worker without a summary (a small follow-up) has none: it reads as any.
- *  `whole`: the summary may be all its post says (no words under it, or a tag whose names don't read, its words alone): it
- *  wraps, never cut short, as a phone has no hover. */
-export function ThreadHead({ names, summary, topic, whole }: { names: string[]; summary: string; topic?: string; whole: boolean }) {
+ *  line of its own, bold, in the text's color, all of it on as many lines as it takes, never cut (the chat reads by them).
+ *  Elsewhere (a pane's chat) a post about one worker without a summary (a small follow-up) has none: it reads as any. */
+export function ThreadHead({ names, summary, topic }: { names: string[]; summary: string; topic?: string }) {
   const desk = useContext(DeskOf);
   const item = useContext(ItemOf);
   // its topics in the Desk's chat on show (a worker's is known there) where it is in several (one: its run's head names it,
@@ -73,7 +71,7 @@ export function ThreadHead({ names, summary, topic, whole }: { names: string[]; 
     <div className="chat-thread mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px]" data-thread={names.join(' ')}>
       {slugs && slugs.split(' ').map((s) => <TopicChip key={s} desk={desk!} slug={s} />)}
       {names.map((n) => <WorkerName key={n} name={n} />)}
-      {summary && <span className={`basis-full text-[16px] font-bold text-(--color-text) ${whole ? 'wrap-anywhere' : 'truncate'}`} title={summary} dangerouslySetInnerHTML={{ __html: inlineMarkdown(summary) }} />}
+      {summary && <span className="basis-full text-[16px] font-bold text-(--color-text) wrap-anywhere" dangerouslySetInnerHTML={{ __html: inlineMarkdown(summary) }} />}
     </div>
   );
 }

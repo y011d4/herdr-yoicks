@@ -142,7 +142,7 @@ function ItemBody({ item, desk = false, today, cut, note, waiting = false, compa
       // a Desk's replies are left bubbles, opposite the user's; a post about its workers without its tag, its heading on top
       if (desk) {
         const { names, summary, body, topic } = splitThread(item.text);
-        const head = summary || names.length || topic ? <ThreadHead names={names} summary={summary} topic={topic} whole={(!names.length && !topic) || !body.trim()} /> : null;
+        const head = summary || names.length || topic ? <ThreadHead names={names} summary={summary} topic={topic} /> : null;
         return (
           <Repliable className={`chat-item chat-assistant max-w-[92%] self-start ${sub} ${time || cutOff ? TIME_UNDER : ''}`} of="you" text={body.trim() ? body : summary}
             time={time} cut={cutOff ? cut : undefined} mark={mark}>
