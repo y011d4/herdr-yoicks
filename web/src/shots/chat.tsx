@@ -29,6 +29,12 @@ const WAKE = [
   "[yoicks] the user's instruction for it: Start a reviewer for each of these PRs in its repository.", '[yoicks] |',
   "[yoicks] | Don't post on GitHub: tell me the findings, three lines per PR.",
 ].join('\n');
+/** a Desk's post past a few lines, about a worker of the fixture's: what the user must do in its first lines (rules.md) */
+const LONG_POST: TimelineItem = { kind: 'assistant', sidechain: false, ts: null, text: [
+  '<!-- topic sidebar-flake (flaky-test): PR #131 is open; approve its two shots first -->',
+  'PR #131 is open and CI is green. **Approve its screenshots first**: two of them changed.', '',
+  'What changed:', '', '- the test waits for the timer', '- a helper for that wait', '- the old retry is gone', '- 200 runs in a row passed', '',
+  'Nothing else waits on you.'].join('\n') };
 /** the menu of OPTIONS's message, from a phone's tap or a PC's right click */
 const openMenu = async (): Promise<void> => {
   const msg = await shown('[data-chat] .chat-assistant');
@@ -126,6 +132,9 @@ export const chatShots: Shot[] = [
   { name: 'chat-code-list', sizes: ['phone', 'pc'], draw: () => <Chat desk items={[{ kind: 'assistant', sidechain: false, ts: null,
     text: 'To connect a phone:\n\n- **The pane**: on the PC, run\n  ```\n  herdr plugin list\n  ```\n  It shows a QR code.\n- **The CLI**:\n  ```sh\n  yoicks qr\n  ```\n\nThen:\n\n```\nyoicks status\n```' }]} />,
     act: async () => { (await shown('[data-chat] .chat-code-copy')).focus(); } },
+  // a long post of the Desk's: its summary and first lines, the rest behind Show more; all of it after a tap, Show less under it
+  { name: 'chat-fold', draw: () => <Chat desk items={[LONG_POST]} /> },
+  { name: 'chat-fold-open', draw: () => <Chat desk items={[LONG_POST]} />, act: () => tap('[data-chat] [data-fold] > summary', '[data-chat] [data-fold][open]') },
   { name: 'chat-images', draw: () => deskChat('hl:personal', (items) => items.filter((it) => it.kind === 'user' && !!it.images?.length)),
     act: () => until(() => [...document.images].every((i) => i.complete), 'the images') },
 

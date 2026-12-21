@@ -1,16 +1,16 @@
 /** chat/ChatItem.tsx — one item of a chat log (ChatItem): a user turn, the assistant's words, a thinking block, a tool
  *  call or its result, and a compaction's divider. */
 import { Box, Code, Divider, Group, Image, Paper, Text, UnstyledButton } from '@mantine/core';
-import { Component, Fragment, memo, useState, type ReactNode, type Ref } from 'react';
+import { Component, Fragment, memo, useContext, useState, type ComponentProps, type ReactNode, type Ref } from 'react';
 import { dueLabel } from '../todos/todos.ts';
 import { COMPACTION, INSTRUCTION, isInterrupt, splitNotices, WORKER_NOTICE, type Cut } from '../transcript/notices.ts';
 import { inlineMarkdown, oneLine } from '../transcript/markdown.ts';
 import { parseQuote, parseRepo, parseTopic } from '../transcript/quotes.ts';
-import { splitThread } from '../transcript/posts.ts';
+import { foldPost, splitThread } from '../transcript/posts.ts';
 import type { AskQuestion, TimelineItem, TodoEntry } from '../transcript.ts';
 import type { HeadlessCompaction } from '../types.ts';
 import { previewImage } from '../app/Modals.tsx';
-import { ItemOf } from './chat-context.ts';
+import { ItemOf, Raw } from './chat-context.ts';
 import { Markdown } from './Markdown.tsx';
 import { QuoteRef, Repliable } from './Message.tsx';
 import { Notice, ThreadHead, WorkerAsks } from './Workers.tsx';
@@ -147,7 +147,7 @@ function ItemBody({ item, desk = false, today, cut, note, waiting = false, compa
           <Repliable className={`chat-item chat-assistant max-w-[92%] self-start ${sub} ${time || cutOff ? TIME_UNDER : ''}`} of="you" text={body.trim() ? body : summary}
             time={time} cut={cutOff ? cut : undefined} mark={mark}>
             {tag}
-            <Paper className={`rounded-[14px_14px_14px_4px] ${cutOff ? CUT : ''}`} withBorder bg="dark.7" px={12} py={8}>{head}{body.trim() && <Markdown text={body} />}</Paper>
+            <Paper className={`rounded-[14px_14px_14px_4px] ${cutOff ? CUT : ''}`} withBorder bg="dark.7" px={12} py={8}>{head}{body.trim() && (head ? <Folding body={body} /> : <Markdown text={body} />)}</Paper>
           </Repliable>
         );
       }
@@ -201,15 +201,37 @@ function ItemBody({ item, desk = false, today, cut, note, waiting = false, compa
   }
 }
 
+// the Desk's posts opened (Folding), by their words: one drawn again (a reset, the Desk opened again) stays open, for the app's life
+const unfolded = new Set<string>();
+
+/** A Desk's post under its head (its tag's summary or workers: a post with no tag never folds): past a few lines
+ *  (transcript/posts.ts's foldPost) its first lines, the rest behind Show more · N lines, Show less once open (a <details>'
+ *  summary: the chat's pin hears its toggle, pane-view.ts). Copy and Reply take the whole post (its Repliable's text); its
+ *  Show raw text shows all of it, no fold. */
+function Folding({ body }: { body: string }) {
+  const raw = useContext(Raw);
+  const [open, setOpen] = useState(() => unfolded.has(body));
+  const fold = foldPost(body);
+  if (!fold || raw) return <Markdown text={body} />;
+  return (
+    <>
+      <Markdown text={open ? body : fold.head} />
+      <Disclosure className="mt-1 text-[13px]" data-fold="" open={open} summary={open ? 'Show less' : `Show more · ${fold.hidden} lines`}
+        onToggle={(e) => { const now = e.currentTarget.open; unfolded[now ? 'add' : 'delete'](body); setOpen(now); }}>{null}</Disclosure>
+    </>
+  );
+}
+
 // a waiting message's bubble: the accent darkened toward the chat's background, its white words clearer than on the accent
 const WAITING_BG = 'color-mix(in srgb, var(--color-accent) 50%, var(--color-bg))';
 
 /** A native <details> whose summary has a ▸ (▾ while open) before it, and no marker of the browser's:
- *  the chat's thinking and tool results, the answer panel's terminal. Its state is the element's own (an
- *  open one stays open while the log grows). */
-export function Disclosure({ className, summary, children, ref }: { className: string; summary: ReactNode; children: ReactNode; ref?: Ref<HTMLDetailsElement> }) {
+ *  the chat's thinking and tool results, the answer panel's terminal, a long Desk post's Show more (Folding). Its state is
+ *  the element's own (an open one stays open while the log grows), unless given (`open`, told by `onToggle`). */
+export function Disclosure({ className, summary, children, ref, ...details }: { className: string; summary: ReactNode; children: ReactNode; ref?: Ref<HTMLDetailsElement> }
+  & Pick<ComponentProps<'details'>, 'open' | 'onToggle'> & { 'data-fold'?: '' }) {
   return (
-    <details ref={ref} className={`group ${className}`}>
+    <details ref={ref} className={`group ${className}`} {...details}>
       <summary className="list-none text-(--color-text-dim) hover:text-(--color-text) before:content-['▸_'] group-open:before:content-['▾_'] [&::-webkit-details-marker]:hidden">
         {summary}
       </summary>
