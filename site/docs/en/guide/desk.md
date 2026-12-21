@@ -294,8 +294,9 @@ Under its text an item has a short note, dim: why it is there or what is to be d
 it was about. The row shows two lines of it (all of it on hover, and in the sheet a long press opens); an item without
 one, such as one added before notes, shows its text alone.
 
-An item that belongs to a piece of work names its [topic](#topics) on a line under its note: the topic's latest summary
-where the Desk's chat has it, else its slug (`# todo-list`). A click on it shows that topic alone in the chat.
+An item that belongs to a piece of work names its [topic](#topics) on a line under its note, by its name
+(`# todo-list`); with a mouse, pointing at it shows the topic's latest summary where the Desk's chat has it. A click
+on it shows that topic alone in the chat.
 
 An item that comes due isn't reminded as it was written days ago. A PR's item has its PR looked up first, with
 your `gh`: merged or closed, the item is taken off without a reminder, and the orchestrator is told, so it can take

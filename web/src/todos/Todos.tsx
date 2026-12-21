@@ -227,7 +227,7 @@ function Todo({ desk, item, now, ask, off, close }: { desk: string; item: TodoIt
   // the post it came from, where the Desk's chat on show has it (transcript/conversation.ts's todoSource): its Show in chat
   const chat = useSyncExternalStore(subscribeState, () => (item.source ? deskChatItems(desk) : null));
   const from = useMemo(() => (chat && item.source ? todoSource(chat, item.source) : null), [chat, item.source]);
-  // its topic's latest summary, where the Desk's chat on show has it (store.ts's deskTopics); else its slug shows
+  // its topic's latest summary, where the Desk's chat on show has it (store.ts's deskTopics): its topic's title, after its slug
   const summary = useSyncExternalStore(subscribeState, () => {
     const t = item.topic ? deskTopics() : null;
     return (t?.desk === desk && t.list.find((x) => x.slug === item.topic)?.summary) || '';
@@ -295,9 +295,9 @@ function Todo({ desk, item, now, ask, off, close }: { desk: string; item: TodoIt
             <div className="relative min-w-0 flex-1">
               <Text fz={14} className="break-words">{item.text}</Text>
               {item.note && <Text fz={12} c="dimmed" lineClamp={2} className="wrap-anywhere" title={item.note} data-todo-note="">{item.note}</Text>}
-              {/* one line, cut short: a new summary (the chat's, not the State a finger holds) never moves the rows under it */}
-              {item.topic && <Anchor component="button" fz={12} className="block max-w-full truncate text-left" data-todo-topic={item.topic} title={`Show only #${item.topic}`}
-                onClick={(e) => { own(e); openTopic(desk, item.topic!, close); }}><span className="text-(--color-accent)" aria-hidden="true"># </span>{summary || item.topic}</Anchor>}
+              {/* its name (slug), one line, cut short */}
+              {item.topic && <Anchor component="button" fz={12} className="block max-w-full truncate text-left" data-todo-topic={item.topic} title={`Show only #${item.topic}${summary ? ` — ${summary}` : ''}`}
+                onClick={(e) => { own(e); openTopic(desk, item.topic!, close); }}><span className="text-(--color-accent)" aria-hidden="true"># </span>{item.topic}</Anchor>}
               {(item.agent || link || due) && (
                 <Group gap={10} className="text-[12px]">
                   {item.agent && <Anchor component="button" fz={12} className="inline-flex items-center gap-1" data-agent={item.agent}
