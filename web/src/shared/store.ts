@@ -8,6 +8,7 @@ import { pruneDrafts } from './drafts.ts';
 import { stored } from './storage.ts';
 import type { SeenDone } from './dashboard-group.ts';
 import { topicItems, type Topics } from '../transcript/topics.ts';
+import { colorTopics } from './topic-colors.ts';
 import { splitThread } from '../transcript/posts.ts';
 import type { TimelineItem } from '../transcript.ts';
 import type { AgentStatus, AppState, PaneNode, WorkspaceNode } from '../types.ts';
@@ -106,6 +107,7 @@ let deskChat = null as DeskChat | null;
 export function setDeskChat(owner: object, chat: { desk: string; items: TimelineItem[] } | null): void {
   if (!chat && deskChat?.owner !== owner) return;
   deskChat = chat && { owner, ...chat };
+  deskTopics(); // its topics' colors given before anything draws them
   emit();
 }
 
@@ -116,7 +118,7 @@ export const deskChatItems = (desk: string): TimelineItem[] | null => (deskChat?
 export interface TopicInfo { slug: string; workers: string[]; summary: string; n: number; last: number | null }
 
 /** The Desk chat on show's topics (topicItems), `list` newest first, `none` the items in no topic; null: no chat on show.
- *  The same object while the chat doesn't change. */
+ *  The same object while the chat doesn't change. Each gets its color as it first comes (topic-colors.ts's colorTopics). */
 interface DeskTopics extends Topics { desk: string; items: TimelineItem[]; list: TopicInfo[]; none: number }
 
 let topics: { chat: DeskChat | null; v: DeskTopics | null } = { chat: null, v: null };
@@ -135,6 +137,7 @@ export function deskTopics(): DeskTopics | null {
         by.set(slug, { ...x, n: x.n + 1, last: it.ts ?? x.last, at, summary: (it.kind === 'assistant' && splitThread(it.text).summary) || x.summary });
       }
     });
+    colorTopics([...by.keys()]); // in the order they came
     v = { ...t, desk: deskChat.desk, items: deskChat.items, list: [...by.values()].sort((a, b) => b.at - a.at), none };
   }
   topics = { chat: deskChat, v };

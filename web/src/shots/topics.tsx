@@ -9,6 +9,10 @@ const longTopics = async (): Promise<void> => setDeskChat({}, { desk: 'work', it
 const LONG_TOPIC = 'config-loader-rewrite-with-every-old-format-test';
 
 export const topicsShots: Shot[] = [
+  // a Desk's chat of five topics interleaved (the fixture's topics-interleaved): each run of one topic along its color's
+  // bar under its name, no two of them alike; a talk in no topic, and a message both posts after it answer, as they are
+  { name: 'chat-topics', sizes: ['phone', 'pc'],
+    draw: async () => <Chat desk deskName="personal" items={conversationItems(await transcript('topics-interleaved'))} /> },
   // the same filtered to a topic (a post's chip: work's flaky-test, its thread tags' worker): the bar over it, the topic's items, a
   // line for each run of the rest; and a PC's right pane of its topics, last updated first, a dot on review's (its event after
   // the Desk's mark: the fixture's activity), flaky-test picked; folded, a strip at the window's edge, Topics ▾ open then

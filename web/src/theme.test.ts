@@ -1,10 +1,10 @@
 // theme.ts against the CSS: Mantine's breakpoints are Tailwind's (app.css), and its colors style.css's.
 import { readFileSync } from 'node:fs';
-import { rem, type MantineTheme } from '@mantine/core';
+import { DEFAULT_THEME, rem, type MantineTheme } from '@mantine/core';
 import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
 import { DESKTOP_QUERY } from './shared/composer-keys.ts';
-import { WIDE_QUERY, theme } from './theme.ts';
+import { TOPIC_COLORS, WIDE_QUERY, theme } from './theme.ts';
 
 const css = (name: string): string => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
 const vars = (text: string, prefix: string): Record<string, string> =>
@@ -50,6 +50,31 @@ describe('theme', () => {
   });
 
   it("has the PC layout's width as the lg breakpoint", () => assert.equal(`(min-width: ${parseFloat(theme.breakpoints!.lg!) * 16}px)`, WIDE_QUERY));
+
+  // a topic's mark (topics/Topics.tsx's TopicMark), a graphic: WCAG's 3:1 on every surface it sits on, and on white, for
+  // a light theme
+  describe('topic colors', () => {
+    const hex = (c: string): string => { const [name, shade] = c.split('.'); return (theme.colors![name] ?? DEFAULT_THEME.colors[name])![+shade]; };
+    const rgb = (h: string): number[] => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const lum = (h: string): number => {
+      const [r, g, b] = rgb(h).map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const ratio = (a: string, b: string): number => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+    const over = (top: string, alpha: number, under: string): string =>
+      `#${rgb(top).map((v, i) => Math.round(v * alpha + rgb(under)[i] * (1 - alpha)).toString(16).padStart(2, '0')).join('')}`;
+    const color = vars(css('style.css'), 'color');
+    const on: Record<string, string> = {
+      white: '#ffffff', bg: color.bg, surface: color.surface, 'surface-2': color['surface-2'], border: color.border,
+      "a menu's pick (dark.5)": theme.colors!.dark![5], 'a chip on (accent 18% over a reply)': over(color.accent, 0.18, color.surface),
+    };
+
+    it('has ten, no two alike', () => assert.equal(new Set(TOPIC_COLORS.map(hex)).size, 10));
+
+    it.each(TOPIC_COLORS)('has %s 3:1 on white and on each dark surface', (c) => {
+      for (const [name, bg] of Object.entries(on)) assert.ok(ratio(hex(c), bg) >= 3, `${c} ${hex(c)} on ${name} ${bg}: ${ratio(hex(c), bg).toFixed(2)}`);
+    });
+  });
 
   // a to-do item's hover actions and its hidden ○: by pointer, not width
   it.each([['mouse', "the composer's mouse", DESKTOP_QUERY], ['touch', 'the rest', `not all and ${DESKTOP_QUERY}`]])(

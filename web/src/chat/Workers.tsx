@@ -9,17 +9,18 @@ import { inlineMarkdown } from '../transcript/markdown.ts';
 import { WORKER_NOTICE } from '../transcript/notices.ts';
 import { QuestionCard } from '../questions/QuestionCard.tsx';
 import { StatusDot } from '../shared/Status.tsx';
+import { TopicMark } from '../topics/Topics.tsx';
 import { DeskOf, ItemOf } from './chat-context.ts';
 
-/** A topic of Desk `desk`'s chat, `# slug`: a tap filters the chat to it (store.ts's setTopic), or, filtered to it already,
-  *  shows the whole chat again. */
+/** A topic of Desk `desk`'s chat, its color (TopicMark) and `# slug`: a tap filters the chat to it (store.ts's setTopic),
+  *  or, filtered to it already, shows the whole chat again. */
 function TopicChip({ desk, slug }: { desk: string; slug: string }) {
   const on = useSyncExternalStore(subscribe, () => store.topic?.desk === desk && store.topic.slug === slug);
   return (
     <UnstyledButton className={`inline-flex h-5 max-w-full shrink-0 items-center gap-1 rounded-md border px-1.5 text-[12px] leading-none font-semibold whitespace-nowrap ${
       on ? 'border-(--color-accent)/60 bg-(--color-accent)/18' : 'border-(--color-border) bg-(--color-surface-2) hover:border-(--color-accent)/60'}`}
       data-topic={slug} aria-pressed={on} title={on ? 'Show the whole chat' : `Show only #${slug}`} onClick={() => setTopic(desk, on ? null : slug)}>
-      <span className="font-bold text-(--color-accent)" aria-hidden="true">#</span><span className="min-w-0 truncate">{slug}</span>
+      <TopicMark slug={slug} /><span className="font-bold text-(--color-accent)" aria-hidden="true">#</span><span className="min-w-0 truncate">{slug}</span>
     </UnstyledButton>
   );
 }
@@ -52,8 +53,8 @@ function NoticeName({ name }: { name: string }) {
 }
 
 /** On top of a Desk's post about its workers (its thread or topic tag: transcript/posts.ts's splitThread): in a Desk's chat its
- *  topics first (TopicChip: a tap filters the chat to one), then each worker's status dot and name (a button that opens it,
- *  as a notice's), then the summary on one line, cut short (all of it on hover): beside the names while 8rem are left
+ *  topics first where it is in several (TopicChip: a tap filters the chat to one; in one, its run's head names it), then
+ *  each worker's status dot and name (a button that opens it, as a notice's), then the summary on one line, cut short (all of it on hover): beside the names while 8rem are left
  *  there, else on a line of its own, as names that don't fit go on to the next. Elsewhere (a pane's chat) a post about one
  *  worker without a summary (a small follow-up) has none: it reads as any.
  *  `whole`: the summary may be all its post says (no words under it, or a tag whose names don't read, its words alone): it
@@ -61,12 +62,13 @@ function NoticeName({ name }: { name: string }) {
 export function ThreadHead({ names, summary, topic, whole }: { names: string[]; summary: string; topic?: string; whole: boolean }) {
   const desk = useContext(DeskOf);
   const item = useContext(ItemOf);
-  // its topics in the Desk's chat on show (a worker's is known there), else its tag's
+  // its topics in the Desk's chat on show (a worker's is known there) where it is in several (one: its run's head names it,
+  // ChatLog.tsx's TopicRun), else its tag's
   const slugs = useSyncExternalStore(subscribe, () => {
-    const t = deskTopics();
-    return desk && (names.length || topic) ? ((t?.desk === desk && item && t.of.get(item)) || (topic ? [topic] : names)).join(' ') : '';
+    const ts = deskTopics()?.of.get(item!);
+    return desk && (names.length || topic) ? (ts ? (ts.length > 1 ? ts : []) : topic ? [topic] : names).join(' ') : '';
   });
-  if (!summary && names.length < 2 && !slugs) return null;
+  if (!summary && !slugs && names.length < (desk ? 1 : 2)) return null;
   return (
     <div className="chat-thread mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px]" data-thread={names.join(' ')}>
       {slugs && slugs.split(' ').map((s) => <TopicChip key={s} desk={desk!} slug={s} />)}

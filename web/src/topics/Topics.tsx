@@ -2,11 +2,12 @@
  * topics/Topics.tsx — a running Desk's chat by topic (store.ts's deskTopics): the bar over the chat while it is filtered
  * to one (TopicBar), and the list to pick one from: a PC's right pane (TopicsPane), or the topbar's Topics ▾ while that is
  * folded (TopicsMenu); a phone's sheet (TopicSheet), from its topbar's Topics (TopicsButton). The list is newest update
- * first, a dot on each topic updated since the user last looked (useNews, over activity.ts). Closing a list is that look
+ * first, a dot on each topic updated since the user last looked (useNews, over activity.ts). A topic's color, by its slug
+ * (shared/topic-colors.ts), is a small square before its name wherever it shows (TopicMark). Closing a list is that look
  * (markSeen), so the dots stay while it is open; the pane is never closed: the topic on show there is looked at on this
  * device (lookAt), and its head's "n updated" is the look at all of them.
  */
-import { ActionIcon, Button, Indicator, Menu, Text, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Box, Button, Indicator, Menu, Text, UnstyledButton } from '@mantine/core';
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { markSeen, topicNews, useActivity } from './activity.ts';
@@ -14,6 +15,7 @@ import { openAgentNamed, paneNamed } from '../app/nav.ts';
 import { isOverlay } from '../app/routes.ts';
 import { deskTopics, emit, setTopic, store, subscribe, type TopicInfo } from '../shared/store.ts';
 import { useWide } from '../theme.ts';
+import { topicColor } from '../shared/topic-colors.ts';
 import { dueLabel } from '../todos/todos.ts';
 import { PANELS, ResizeHandle } from '../shared/Resize.tsx';
 import { RowSheet } from '../shared/RowTouch.tsx';
@@ -26,7 +28,17 @@ const useTopics = (desk: string) => { const t = useSyncExternalStore(subscribe, 
 const useShown = (desk: string): string => useSyncExternalStore(subscribe, () => (store.topic?.desk === desk ? store.topic.slug : ''));
 const status = (name: string): string => paneNamed(name)?.agent?.status ?? 'stopped';
 const time = (ts: number | null): string => (ts === null ? '' : dueLabel(ts, Date.now()).text.replace(/^today /, ''));
-const Slug = ({ slug }: { slug: string }) => <span className="min-w-0 truncate font-semibold" title={slug}><span className="text-(--color-accent)" aria-hidden="true"># </span>{slug}</span>;
+/** Topic `slug`'s mark, a small square of its color before its name, never in its place (two topics shown together share
+ *  one only past ten). Square: a round dot is an agent's status, or news. */
+export function TopicMark({ slug }: { slug: string }) {
+  const c = topicColor(slug);
+  return <Box component="span" bg={c} className="inline-block size-2 shrink-0 rounded-[2px]" aria-hidden="true" data-topic-mark={c} />;
+}
+/** Topic `slug`'s mark and name, cut short where there is no room. */
+export const Slug = ({ slug }: { slug: string }) => (
+  <span className="inline-flex min-w-0 items-center gap-1.5 font-semibold" title={slug}><TopicMark slug={slug} />
+    <span className="min-w-0 truncate"><span className="text-(--color-accent)" aria-hidden="true"># </span>{slug}</span></span>
+);
 const Dots = ({ x }: { x: TopicInfo }) => <span className="inline-flex shrink-0 gap-1">{x.workers.map((w) => <StatusDot key={w} status={status(w)} />)}</span>;
 /** A topic updated since the user last looked: a dot (its slot kept, so the rows line up). */
 const NewDot = ({ on }: { on: boolean }) => (
@@ -235,9 +247,9 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
             onClick={() => setTopic(desk, x.slug === slug ? null : x.slug)}>
             <span className="flex items-center gap-1.5 text-[13.5px]"><NewDot on={x.fresh} /><Slug slug={x.slug} />
               <Text span fz={11} c="dimmed" className="ml-auto shrink-0 pl-1 tabular-nums">{time(x.last)}</Text></span>
-            {x.summary && <Text fz={13} lh={1.45} mt={2} ml={14} lineClamp={2} className={`wrap-anywhere ${x.fresh || x.slug === slug ? '' : 'text-(--color-text-dim)'}`}>{x.summary}</Text>}
+            {x.summary && <Text fz={13} lh={1.45} mt={2} ml={28} lineClamp={2} className={`wrap-anywhere ${x.fresh || x.slug === slug ? '' : 'text-(--color-text-dim)'}`}>{x.summary}</Text>}
             {!!x.workers.length && (
-              <span className="mt-1 ml-3.5 flex min-w-0 gap-2.5 overflow-hidden text-[12px] text-(--color-text-dim)">
+              <span className="mt-1 ml-7 flex min-w-0 gap-2.5 overflow-hidden text-[12px] text-(--color-text-dim)">
                 {x.workers.map((w) => <span key={w} className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap" title={w}><StatusDot status={status(w)} /><span className="truncate">{w}</span></span>)}
               </span>
             )}
@@ -263,7 +275,7 @@ export function TopicSheet({ desk }: { desk: string }) {
   useEffect(() => { if (open) return () => markSeen(desk); }, [open, desk]); // closed: looked at
   if (!open || !t) return null;
   const rows = list.map((x) => ({ action: `topic-${x.slug}`, label: `# ${x.slug}`, sub: x.summary || undefined,
-    icon: <><NewDot on={x.fresh} /><Dots x={x} /></> as ReactNode, run: () => setTopic(desk, x.slug) }));
+    icon: <><NewDot on={x.fresh} /><Dots x={x} /><TopicMark slug={x.slug} /></> as ReactNode, run: () => setTopic(desk, x.slug) }));
   const all = slug ? [{ action: 'show-all', label: 'Show everything', run: () => setTopic(desk, null) }] : [];
   return (
     <RowSheet title="Topics" note={t.list.length ? `${t.none} ${t.none === 1 ? 'item is' : 'items are'} in no topic.` : 'No topics yet: the Desk tags its posts with them.'}

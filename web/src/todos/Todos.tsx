@@ -19,6 +19,7 @@ import { actionLabel, dayAt, hoursFrom, linkLabel, localInput, nextMorning, snoo
 import { todoSource } from '../transcript/conversation.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../types.ts';
 import { showTodoSource } from '../chat/Message.tsx';
+import { TopicMark } from '../topics/Topics.tsx';
 import { canReviewPR, openReview, ReviewMark, runningReview, stopReview } from '../review/Review.tsx';
 import { AgentRow, agentCards, orchestratorLabel } from '../desk/AgentRow.tsx';
 import { focusLost, panelMark, RowSheet, useRowSheet, useRowTouch, type RowAction } from '../shared/RowTouch.tsx';
@@ -295,9 +296,10 @@ function Todo({ desk, item, now, ask, off, close }: { desk: string; item: TodoIt
             <div className="relative min-w-0 flex-1">
               <Text fz={14} className="break-words">{item.text}</Text>
               {item.note && <Text fz={12} c="dimmed" lineClamp={2} className="wrap-anywhere" title={item.note} data-todo-note="">{item.note}</Text>}
-              {/* its name (slug), one line, cut short */}
-              {item.topic && <Anchor component="button" fz={12} className="block max-w-full truncate text-left" data-todo-topic={item.topic} title={`Show only #${item.topic}${summary ? ` — ${summary}` : ''}`}
-                onClick={(e) => { own(e); openTopic(desk, item.topic!, close); }}><span className="text-(--color-accent)" aria-hidden="true"># </span>{item.topic}</Anchor>}
+              {/* its color and its name (slug), one line, cut short */}
+              {item.topic && <Anchor component="button" fz={12} className="flex max-w-full items-center gap-1.5 text-left" data-todo-topic={item.topic} title={`Show only #${item.topic}${summary ? ` — ${summary}` : ''}`}
+                onClick={(e) => { own(e); openTopic(desk, item.topic!, close); }}><TopicMark slug={item.topic} />
+                  <span className="min-w-0 truncate"><span className="text-(--color-accent)" aria-hidden="true"># </span>{item.topic}</span></Anchor>}
               {(item.agent || link || due) && (
                 <Group gap={10} className="text-[12px]">
                   {item.agent && <Anchor component="button" fz={12} className="inline-flex items-center gap-1" data-agent={item.agent}

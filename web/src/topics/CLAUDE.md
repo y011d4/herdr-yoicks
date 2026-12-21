@@ -6,7 +6,7 @@
   worker in its topic while no answer gives one; `pending`: unanswered, no worker quoted), `store.ts`'s `deskTopics` once per items, `store.topic` the filter (in memory; the Desk's composer says it was
   read, `> Reading: <slug> — <summary>` after the quote, `topicLine`/`parseTopic` (an older `> Topic:` line read alike): a
   hint rules.md has the Desk weigh, never the message's topic, which its answer gives; nothing over the composer shows
-  it, the sent message's `reading #<slug>` does); a chip on a tagged post (`TopicChip`) filters the chat in place (`Items`: a `Gap` line per run of the rest),
+  it, the sent message's `reading #<slug>` does); a run's head (`TopicRun`) or a chip on a post in several topics (`TopicChip`) filters the chat in place (`Items`: a `Gap` line per run of the rest),
   and so does a worker's name (`Workers.tsx`'s `useWorker`: the topic of it its item is in, `ItemOf`; nav.ts's `openWorker`,
   a to-do item's too: its latest; filtered to it already, or none, the agent itself,
   `openAgentNamed`), `TopicBar` over it (Show all, Escape; its workers open the agent), on a PC the right pane
@@ -21,6 +21,19 @@
   the pane, never closed, has its head's `n updated` for that look (and is it, a Desk's first, as it first shows one never
   looked at), and the topic on show is looked at, on this device alone (`lookAt`, `herdr_topics_looked`: each topic's
   newest event id then, dropped once the Desk's mark passes it).
+- A topic's color (`shared/topic-colors.ts`, one of `theme.ts`'s `TOPIC_COLORS`, ten of Mantine's hues, each 3:1 on white
+  and on every dark surface it sits on, `theme.test.ts`): given by this browser as a Desk's chat first shows it
+  (`colorTopics`, from `store.ts`'s `deskTopics`, which `setDeskChat` runs before its emit, so it is there before anything
+  draws it: the topics in the order they came, each new one the color fewest of them have, a tie the first from its
+  hash's on, FNV-1a; the same chat gives the same colors seen at once or topic by topic; keyed by slug alone, so a
+  slug another Desk's chat colored first keeps that color) and kept, `herdr_topic_colors`, the
+  latest 300 (the chat on show's never dropped); one never given (a to-do item's, its chat not on show) its hash's meanwhile. `TopicMark`, a small square
+  (round is an agent's status, or news), aria-hidden, `data-topic-mark` its color, before its name, never in its place:
+  in `Slug` (a run's head, the bar, the pane, Topics ▾), on a post's chip (`chat/Workers.tsx`'s `TopicChip`), on the
+  sheet's rows and on a to-do item (`todos/Todos.tsx`). In the chat, each run of items of one topic alone is drawn along a
+  bar of its color under its `Slug`, a tap on which filters as a chip does (`chat/ChatLog.tsx`'s `runs` and `TopicRun`,
+  `data-topic-run`; the peek's items too); an item in no topic, or in several, is drawn as it is, a post in several with
+  a chip per topic (`ThreadHead`; a post in one has none, its run names it).
 - `activity.ts`, the Desk's activity log (internal/activity) as the app reads it (the Desk on show's newest page of events, read as it mounts and again
   whenever `last` changes, one read at a time; `topicNews`, pure: each topic's newest event, by its `topic`, else its
   worker's, the user's own answers and to-do ticks left out; `markSeen`), which `Topics.tsx` reads for its dots.
