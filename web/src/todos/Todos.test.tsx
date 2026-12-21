@@ -211,16 +211,38 @@ describe('Todos', () => {
       assert.deepEqual([closed, store.topic, menu()], [[false], { desk: o.name, slug: 'release' }, null]);
     });
 
-    it("closes an agent's drawer over the Desk's chat (a PC's sidebar stays usable under it), then filters the chat", async () => {
-      // as routing.tsx leaves it: the drawer's pane on show, the Desk's chat suspended under it (still published)
-      chatOf(o, said('<!-- topic release: CI は緑 -->\nGreen.'));
-      const { paneBackRoute, paneOverBase } = store.view;
-      onTestFinished(() => { Object.assign(store.view, { paneBackRoute, paneOverBase }); });
-      Object.assign(store.view, { deskMode: false, activePaneId: 'p3', paneBackRoute: `#/desk/${o.name}`, paneOverBase: false });
-      location.hash = '#/pane/p3';
-      await withClose(o);
-      await fire(() => topic().click());
-      assert.deepEqual([location.hash, store.topic, getToasts().length], [`#/desk/${o.name}`, { desk: o.name, slug: 'release' }, 0]);
+    describe("under an agent's drawer (a PC's sidebar stays usable under it)", () => {
+      const hashed = (): Promise<void> => new Promise((r) => { addEventListener('hashchange', () => r(), { once: true }); });
+      const to = async (hash: string): Promise<void> => {
+        if (location.hash === hash) return; // no hashchange
+        const moved = hashed();
+        location.hash = hash;
+        await moved;
+      };
+      // as routing.tsx leaves it: the drawer opened over the Desk's entry, its pane on show, the Desk's chat suspended under
+      // it (still published)
+      beforeEach(async () => {
+        chatOf(o, said('<!-- topic release: CI は緑 -->\nGreen.'));
+        const { paneBackRoute, paneOverBase } = store.view;
+        onTestFinished(() => { Object.assign(store.view, { paneBackRoute, paneOverBase }); });
+        await to(`#/desk/${o.name}`);
+        await to('#/pane/p3');
+        Object.assign(store.view, { deskMode: false, activePaneId: 'p3', paneBackRoute: `#/desk/${o.name}`, paneOverBase: true });
+      });
+
+      it('closes it, back to the Desk, then filters the chat', async () => {
+        await withClose(o);
+        const back = hashed();
+        await fire(() => topic().click());
+        await back;
+        assert.deepEqual([location.hash, store.topic, getToasts().length], [`#/desk/${o.name}`, { desk: o.name, slug: 'release' }, 0]);
+      });
+
+      it('leaves it open and says so once the Desk has stopped (its chat still published), nothing filtered', async () => {
+        await withClose({ ...o, paneId: null });
+        await fire(() => topic().click());
+        assert.deepEqual([location.hash, store.topic, getToasts().at(-1)?.title], ['#/pane/p3', null, 'Not in this chat']);
+      });
     });
 
     it("shows its slug where the chat on show doesn't have it, and says so at a click, nothing filtered", async () => {
