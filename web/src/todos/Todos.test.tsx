@@ -238,10 +238,10 @@ describe('Todos', () => {
         assert.deepEqual([location.hash, store.topic, getToasts().length], [`#/desk/${o.name}`, { desk: o.name, slug: 'release' }, 0]);
       });
 
-      it('leaves it open and says the Desk stopped once it has (its chat still published), nothing filtered', async () => {
+      it("leaves it open and says the Desk isn't running once it stopped (its chat still published), nothing filtered", async () => {
         await withClose({ ...o, paneId: null });
         await fire(() => topic().click());
-        assert.deepEqual([location.hash, store.topic, getToasts().at(-1)?.title], ['#/pane/p3', null, 'Desk stopped']);
+        assert.deepEqual([location.hash, store.topic, getToasts().at(-1)?.title], ['#/pane/p3', null, 'Desk not running']);
       });
     });
 
