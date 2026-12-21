@@ -560,6 +560,15 @@ describe('a long Desk post', () => {
     await unmount();
   });
 
+  it('folded, shows the start of the rest under its first lines, a fading peek out of reach (inert); open, none', async () => {
+    const peek = (d: HTMLElement): HTMLElement | null => d.querySelector('.chat-assistant [inert]');
+    const { container, unmount } = await render(createElement(ChatItem, { item: post('Peek.'), desk: true, today: 0 }));
+    assert.equal(peek(container)?.textContent, 'Five.Six.Seven.');
+    await fire(() => fold(container)!.click());
+    assert.ok(peek(container) === null);
+    await unmount();
+  });
+
   it('stays open, drawn again, while the app is open', async () => {
     const item = post('Kept.');
     const first = await render(createElement(ChatItem, { item, desk: true, today: 0 }));

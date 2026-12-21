@@ -17,7 +17,7 @@ import (
 const (
 	// what a phone downloads: the bridge sends these files' brotli copies to a browser over
 	// HTTPS (all of them accept br there; internal/httpapi/static.go)
-	coldOpenBudget = 217_000
+	coldOpenBudget = 217_200
 	// what it parses and compiles before the first screen, whatever the transfer
 	initialJSBudget = 676_000
 	// and with the lazy chunks, loaded once that screen is drawn

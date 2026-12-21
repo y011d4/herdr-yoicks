@@ -54,8 +54,8 @@ function NoticeName({ name }: { name: string }) {
 
 /** On top of a Desk's post about its workers (its thread or topic tag: transcript/posts.ts's splitThread): in a Desk's chat its
  *  topics first where it is in several (TopicChip: a tap filters the chat to one; in one, its run's head names it), then
- *  each worker's status dot and name (a button that opens it, as a notice's), then the summary on one line, cut short (all of it on hover): beside the names while 8rem are left
- *  there, else on a line of its own, as names that don't fit go on to the next. Elsewhere (a pane's chat) a post about one
+ *  each worker's status dot and name (a button that opens it, as a notice's), then the summary, the post's headline: on a
+ *  line of its own, bold, in the text's color, cut short (all of it on hover). Elsewhere (a pane's chat) a post about one
  *  worker without a summary (a small follow-up) has none: it reads as any.
  *  `whole`: the summary may be all its post says (no words under it, or a tag whose names don't read, its words alone): it
  *  wraps, never cut short, as a phone has no hover. */
@@ -73,7 +73,7 @@ export function ThreadHead({ names, summary, topic, whole }: { names: string[]; 
     <div className="chat-thread mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px]" data-thread={names.join(' ')}>
       {slugs && slugs.split(' ').map((s) => <TopicChip key={s} desk={desk!} slug={s} />)}
       {names.map((n) => <WorkerName key={n} name={n} />)}
-      {summary && <span className={`min-w-32 flex-1 basis-0 text-(--color-text-dim) ${whole ? 'wrap-anywhere' : 'truncate'}`} title={summary} dangerouslySetInnerHTML={{ __html: inlineMarkdown(summary) }} />}
+      {summary && <span className={`basis-full text-[16px] font-bold text-(--color-text) ${whole ? 'wrap-anywhere' : 'truncate'}`} title={summary} dangerouslySetInnerHTML={{ __html: inlineMarkdown(summary) }} />}
     </div>
   );
 }
