@@ -122,8 +122,8 @@ orchestrator, the composer as ever.
   the topic has that color from then on, in this browser (another browser may give it another).
   A topic this browser has not seen in its Desk's chat yet (a to-do item's) shows the color its name gives meanwhile.
 - What you send while the chat is filtered says which topic you were reading: the message carries it as a line,
-  `> Reading: <slug> — <its latest summary>`, after any reply line, shown as a small line `reading #<slug>` over your
-  words once sent. Nothing above the composer shows it; to send a message without it, Show all first. It is a hint,
+  `> Reading: <slug> — <its latest summary>`, after any reply line. Neither the composer nor
+  the message once sent shows it; to send a message without it, Show all first. It is a hint,
   not the message's topic: the orchestrator answers under that topic when the message is about that work, and under another (or a new one) when it is clearly about something else. The same goes for a message quoting an agent
   or a to-do item of a worker: it answers under that worker's topic only when the message is about that work.
 - Your messages are not tagged: the chat files them, one sent reading a topic too. A reply goes to the topic of the
