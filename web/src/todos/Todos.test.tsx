@@ -211,12 +211,12 @@ describe('Todos', () => {
       location.hash = `#/desk/${o.name}`;
     };
 
-    it("shows its summary in the Desk's chat on show, and filters the chat to it after `close`, not the row's menu", async () => {
+    it("shows its slug, its latest summary in the Desk's chat on show only on hover, and filters the chat to it after `close`, not the row's menu", async () => {
       chatOf(o, said('<!-- topic release: PR #1 を開いた -->\nPR #1 is open.'), said('<!-- topic release: CI は緑 -->\nGreen.'));
       onShow();
       await withClose(o);
-      assert.equal(topic().textContent, '# CI は緑', 'its latest summary');
-      assert.ok(topic().classList.contains('truncate'), 'one line: a new summary never moves the rows under a finger');
+      assert.deepEqual([topic().textContent, topic().title], ['# release', 'Show only #release — CI は緑'], 'its name; its latest summary on hover');
+      assert.ok(topic().classList.contains('truncate'), 'one line');
       await fire(() => topic().click());
       assert.deepEqual([closed, store.topic, menu()], [[false], { desk: o.name, slug: 'release' }, null]);
     });
@@ -259,7 +259,7 @@ describe('Todos', () => {
       chatOf(o, said('<!-- topic other: x -->\nx'));
       onShow();
       await withClose(o);
-      assert.equal(topic().textContent, '# release');
+      assert.deepEqual([topic().textContent, topic().title], ['# release', 'Show only #release']);
       await fire(() => topic().click());
       assert.deepEqual([closed, store.topic, getToasts().at(-1)?.title], [[], null, 'Not in this chat']);
     });
