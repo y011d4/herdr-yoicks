@@ -109,17 +109,18 @@ describe('addedTodos', () => {
   const before = state(desk('personal', 'a'), desk('work'));
 
   it.each([
-    ['an item new on a Desk', true, state(desk('personal', 'a'), desk('work', 'b'))],
-    ['one new among the old', true, state(desk('personal', 'a', 'c'), desk('work'))],
-    ['the same items', false, state(desk('personal', 'a'), desk('work'))],
-    ['one gone (done, dismissed)', false, state(desk('personal'), desk('work'))],
-    ['a Desk new to it, which brings its list along', false, state(desk('personal', 'a'), desk('work'), desk('side', 'd'))],
-    ['an item moved to another Desk', true, state(desk('personal'), desk('work', 'a'))],
-  ] as [string, boolean, AppState][])('tells %s: %s', (_, want, next) => assert.equal(addedTodos(before, next), want));
+    ['an item new on a Desk', ['work'], state(desk('personal', 'a'), desk('work', 'b'))],
+    ['one new among the old', ['personal'], state(desk('personal', 'a', 'c'), desk('work'))],
+    ['the same items', [], state(desk('personal', 'a'), desk('work'))],
+    ['one gone (done, dismissed)', [], state(desk('personal'), desk('work'))],
+    ['a Desk new to it, which brings its list along', [], state(desk('personal', 'a'), desk('work'), desk('side', 'd'))],
+    ['an item moved to another Desk', ['work'], state(desk('personal'), desk('work', 'a'))],
+    ['new ones on two Desks', ['personal', 'work'], state(desk('personal', 'a', 'b', 'c'), desk('work', 'd'))],
+  ] as [string, string[], AppState][])('names the Desks of %s: %j', (_, want, next) => assert.deepEqual(addedTodos(before, next), want));
 
-  it('tells nothing over no State before, nor of a State without its lists', () => {
-    assert.equal(addedTodos(null, before), false);
-    assert.equal(addedTodos({} as AppState, before), false);
-    assert.equal(addedTodos(before, { orchestrators: [{ name: 'personal' }] } as AppState), false);
+  it('names none over no State before, nor for a State without its lists', () => {
+    assert.deepEqual(addedTodos(null, before), []);
+    assert.deepEqual(addedTodos({} as AppState, before), []);
+    assert.deepEqual(addedTodos(before, { orchestrators: [{ name: 'personal' }] } as AppState), []);
   });
 });

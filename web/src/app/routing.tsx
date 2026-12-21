@@ -8,7 +8,7 @@
 import { Center, Loader } from '@mantine/core';
 import { apiGet, apiPost, getToken, headlessName, orchestratorPost, setToken } from '../shared/api.ts';
 import { dismissNotificationsForPane, notifyAgentStatus, notifyOrchestratorAlert, showToast } from '../shared/notify.ts';
-import { playSound } from '../shared/sound.ts';
+import { todosAdded } from '../shared/sound.ts';
 import { addedTodos } from '../todos/todos.ts';
 import { closeOverlay, drawerShows, focusInHerdr, showAgent } from './nav.ts';
 import { openingMode } from '../chat/pane-view.ts';
@@ -57,7 +57,7 @@ export function handleWsMessage(msg: WsMessage): void {
     // a Desk's new to-do item: the sound, only against a State that came on this same socket (a socket's first, a load's
     // or a reconnect's, has the list as it is, and a poll's may follow a gap)
     const socket = store.wsConnected ? store.wsOpens : 0;
-    if (socket && socket === stateSocket && addedTodos(store.appState, msg.state)) playSound('todo');
+    if (socket && socket === stateSocket) todosAdded(addedTodos(store.appState, msg.state));
     stateSocket = socket;
     setAppState(msg.state);
     onStateUpdate();

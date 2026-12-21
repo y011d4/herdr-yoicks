@@ -10,12 +10,12 @@ const gesture = (type = 'pointerup'): void => { dispatchEvent(new Event(type)); 
 beforeEach(() => localStorage.clear());
 
 describe('sound', () => {
-  it('plays nothing before a tap or a key, then the to-do sound: no audio before a gesture, as the browser rules', async () => {
+  it.each(['keydown', 'mousedown', 'pointerup', 'touchend'])('plays nothing before a gesture, then (after a %s) the to-do sound: no audio before one, as the browser rules', async (type) => {
     const audio = fakeAudio();
     const { playSound } = await load();
     playSound('todo');
     assert.deepEqual([audio.contexts.length, audio.tones], [0, []], 'no AudioContext before a gesture');
-    gesture();
+    gesture(type);
     playSound('todo');
     assert.equal(audio.contexts.length, 1);
     assert.ok(audio.tones.length > 0, 'tones started');
@@ -53,6 +53,32 @@ describe('sound', () => {
     setSounds(true);
     await vi.waitFor(() => assert.ok(audio.tones.length > 0));
     assert.equal(localStorage.getItem('herdr_sounds'), 'true');
+  });
+
+  it("plays for items a Desk added, but not the one the user asked it to add (Add to to-do), within 2 minutes", async () => {
+    const audio = fakeAudio();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { askedToAdd, todosAdded } = await load();
+    gesture();
+    const played = (): number => audio.tones.length;
+    todosAdded([]);
+    assert.equal(played(), 0, 'none added: nothing');
+    askedToAdd('personal');
+    todosAdded(['personal']);
+    assert.equal(played(), 0, 'the item asked for');
+    todosAdded(['personal']);
+    const once = played();
+    assert.ok(once > 0, 'the ask taken: the next one sounds');
+    askedToAdd('personal');
+    todosAdded(['work', 'personal']);
+    assert.equal(played(), 2 * once, "another Desk's item sounds, and the ask is taken all the same");
+    todosAdded(['personal']);
+    assert.equal(played(), 3 * once);
+    askedToAdd('personal');
+    vi.advanceTimersByTime(120_001);
+    todosAdded(['personal']);
+    assert.equal(played(), 4 * once, 'an ask 2 minutes old: not added then, so this one is news');
+    vi.useRealTimers();
   });
 
   it('throws nowhere without the Web Audio API', async () => {

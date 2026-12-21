@@ -153,6 +153,17 @@ describe('ws — open and close', () => {
     await vi.advanceTimersByTimeAsync(60_000);
     assert.equal(fetchMock.mock.calls.length, 1);
   });
+
+  it("drops a poll's State that lands once the socket is back: the socket's own is newer, and a State on it is its", async () => {
+    let answer = (_: Response): void => {};
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((res) => { answer = res; }));
+    dropped();
+    await vi.advanceTimersByTimeAsync(10_000); // the poll asked, not answered yet
+    last().open();
+    answer(new Response(JSON.stringify({ polled: true }), { status: 200 }));
+    await vi.advanceTimersByTimeAsync(0);
+    assert.deepEqual([fetchMock.mock.calls.length, received], [1, []]);
+  });
 });
 
 describe('ws — reconnecting', () => {

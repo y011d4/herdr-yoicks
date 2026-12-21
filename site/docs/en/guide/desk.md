@@ -288,7 +288,7 @@ The orchestrator keeps a to-do list for you (its `todo` tool), under "Needs you"
 such as a PR to merge, a login or a decision you still owe it, each checked and reminded once when it comes due. A PR's link shows
 the GitHub mark, its repository and number (`herdr-yoicks#250 ↗`), any other link a chain link and its host; an item's worker
 has a terminal's `>_` before its name. You can have one added too: **Add to to-do** in the menu of one of its messages
-(above). A new item plays a short sound in the open app ([Notifications](./phone#notifications)).
+(above). A new item plays a short sound in the open app, except the one you asked for ([Notifications](./phone#notifications)).
 
 Under its text an item has a short note, dim: why it is there or what is to be decided, so the list alone tells you what
 it was about. The row shows two lines of it (all of it on hover, and in the sheet a long press opens); an item without

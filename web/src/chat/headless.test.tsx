@@ -30,6 +30,8 @@ import { fakeMedia, fire, render, settle } from '../../test/render.ts';
 import { holdBridge, sent, type Req } from '../../test/bridge.ts';
 import { posted, respond } from '../../test/headless.ts';
 import { item } from '../../test/rows.ts';
+import { fakeAudio } from '../../test/audio.ts';
+import { todosAdded } from '../shared/sound.ts';
 
 vi.mock('../shared/ws.ts', () => ({
   onWsMessage: (_fn: (msg: WsMessage) => void) => () => {},
@@ -1380,7 +1382,9 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     vi.restoreAllMocks();
   });
 
-  it("Add to to-do on an orchestrator's message sends its line at once, the composer as it is; the user's own has none", async () => {
+  it("Add to to-do on an orchestrator's message sends its line at once, the composer as it is; the user's own has none, and the item it is added as plays no sound", async () => {
+    const audio = fakeAudio();
+    dispatchEvent(new Event('pointerup')); // a tap: audio may start
     setDraft(key, 'my draft');
     await deskChat([said, mine]);
     await menu($('#chat-log .chat-user'));
@@ -1391,6 +1395,10 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     await answer('POST /api/orchestrators/pilot/send', { ok: true });
     assert.deepEqual(getToasts().map((t) => t.title), ['Sent']);
     assert.deepEqual([input().value, getQuote(key)], ['my draft', ''], 'the draft stays; no quote in the composer');
+    todosAdded(['pilot']);
+    assert.deepEqual(audio.tones, [], 'the item it asked for: no sound');
+    todosAdded(['pilot']);
+    assert.ok(audio.tones.length > 0, 'one more: the sound');
   });
 
   it("■ gives an Add to to-do back to the composer, where Send sends its line alone", async () => {

@@ -10,10 +10,10 @@ export function splitTodos(items: TodoItem[], now: number): { now: TodoItem[]; l
   return { now: items.filter((i) => !later.includes(i)), later };
 }
 
-/** Whether `next` has an item `prev` had not, on a Desk `prev` has: a Desk new to it brings its list along. */
-export function addedTodos(prev: AppState | null, next: AppState): boolean {
+/** The Desks on which `next` has an item `prev` had not, of those `prev` has: a Desk new to it brings its list along. */
+export function addedTodos(prev: AppState | null, next: AppState): string[] {
   const had = new Map((prev?.orchestrators ?? []).map((o) => [o.name, new Set((o.todos ?? []).map((i) => i.id))]));
-  return (next.orchestrators ?? []).some((o) => (o.todos ?? []).some((i) => had.get(o.name)?.has(i.id) === false));
+  return (next.orchestrators ?? []).filter((o) => (o.todos ?? []).some((i) => had.get(o.name)?.has(i.id) === false)).map((o) => o.name);
 }
 
 /** A link as its item shows it: a GitHub PR as its repository and number ("r#250"), any other by its

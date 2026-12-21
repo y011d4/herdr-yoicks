@@ -107,6 +107,8 @@ function startStatePoll(): void {
     if (!getToken()) return;
     try {
       const state = await apiGet('/api/state') as AppState;
+      // the socket back meanwhile: its own State is newer, and one dispatched now would pass for one that came on it
+      if (store.wsConnected) return;
       dispatch({ type: 'state', state });
     } catch {
       // the next poll tries again
