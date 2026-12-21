@@ -53,8 +53,8 @@ function NoticeName({ name }: { name: string }) {
 }
 
 /** On top of a Desk's post about its workers (its thread or topic tag: transcript/posts.ts's splitThread): in a Desk's chat its
- *  topics first (TopicChip: a tap filters the chat to one), then each worker's status dot and name (a button that opens it,
- *  as a notice's), then the summary on one line, cut short (all of it on hover): beside the names while 8rem are left
+ *  topics first where it is in several (TopicChip: a tap filters the chat to one; in one, its run's head names it), then
+ *  each worker's status dot and name (a button that opens it, as a notice's), then the summary on one line, cut short (all of it on hover): beside the names while 8rem are left
  *  there, else on a line of its own, as names that don't fit go on to the next. Elsewhere (a pane's chat) a post about one
  *  worker without a summary (a small follow-up) has none: it reads as any.
  *  `whole`: the summary may be all its post says (no words under it, or a tag whose names don't read, its words alone): it
@@ -62,12 +62,13 @@ function NoticeName({ name }: { name: string }) {
 export function ThreadHead({ names, summary, topic, whole }: { names: string[]; summary: string; topic?: string; whole: boolean }) {
   const desk = useContext(DeskOf);
   const item = useContext(ItemOf);
-  // its topics in the Desk's chat on show (a worker's is known there), else its tag's
+  // its topics in the Desk's chat on show (a worker's is known there) where it is in several (one: its run's head names it,
+  // ChatLog.tsx's TopicRun), else its tag's
   const slugs = useSyncExternalStore(subscribe, () => {
-    const t = deskTopics();
-    return desk && (names.length || topic) ? ((t?.desk === desk && item && t.of.get(item)) || (topic ? [topic] : names)).join(' ') : '';
+    const ts = deskTopics()?.of.get(item!);
+    return desk && (names.length || topic) ? (ts ? (ts.length > 1 ? ts : []) : topic ? [topic] : names).join(' ') : '';
   });
-  if (!summary && names.length < 2 && !slugs) return null;
+  if (!summary && !slugs && names.length < (desk ? 1 : 2)) return null;
   return (
     <div className="chat-thread mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px]" data-thread={names.join(' ')}>
       {slugs && slugs.split(' ').map((s) => <TopicChip key={s} desk={desk!} slug={s} />)}

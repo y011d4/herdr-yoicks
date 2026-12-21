@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { clearToasts, getToasts } from '../shared/notify.ts';
 import { setAppState, setDeskChat, setTopic, store } from '../shared/store.ts';
 import { WIDE_QUERY } from '../theme.ts';
-import { topicColor } from '../topics/Topics.tsx';
+import { topicColor } from '../shared/topic-colors.ts';
 import { snoozeChoices, UNDO_WINDOW } from './todos.ts';
 import { LONG_PRESS } from '../shared/swipe.ts';
 import { conversationItems } from '../transcript/conversation.ts';

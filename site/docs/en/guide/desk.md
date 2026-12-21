@@ -63,7 +63,7 @@ the composer, to fix and send again); the bubble keeps one width, so ■ stays i
   `<!-- thread <name>[, <name>…][: <summary>] -->` (or its [topic](#topics) first: `<!-- topic <slug> (<name>, …): … -->`), which the chat never shows. Further down a message, such a line (or
   any other line that is an HTML comment alone, outside a code block) is hidden too, and names no one. With a summary, or naming several
   workers, the message shows them on top: each worker's name, its dot in its status now (a ring once it is gone; a tap
-  on the name filters the chat to the worker's [topic](#topics)), then the summary on one line (in full where it is all the message says). A message about one worker without a summary reads as any other.
+  on the name filters the chat to the worker's [topic](#topics)), then the summary on one line (in full where it is all the message says). A message about one worker without a summary shows that worker's name alone.
   Every message shows in full. Its bundled rules have the orchestrator write, in its place,
   a topic line on each message about a piece of work, `<!-- topic <slug>[ (<name>, …)]: <summary> -->`: a short English
   slug that follows the subject, not the worker (kept for that work while its workers change: a mock's worker, then the
@@ -103,11 +103,17 @@ orchestrator, the composer as ever.
 - A message about a piece of work may start with a hidden line naming its topic, a short slug, then the workers on it,
   `<!-- topic <slug> [(<name>, …)][: <summary>] -->`, read as a `thread` line is (its workers and summary on top). A
   `thread` line's workers are topics too: each the topic a `topic` line last put that worker under, else its own name.
-- In the chat, such a message shows its topic first on top, a chip, `# <slug>`. A tap on it shows only that topic; a tap
-  on it again, **Show all ×** over the chat or Escape shows everything.
-- Each topic has a color of its own, from its slug alone: a small square before its name on its chip, in the bar over
-  the chat, in the list of topics and on a to-do item, the same everywhere and on every device. There are ten colors, so
-  two topics may share one: the name is what tells them apart.
+- In the chat, the messages of one topic in a row stand together along a bar of its color, its name, `# <slug>`, on top
+  of them; where the topic changes, the next topic's bar and name begin. A tap on the name shows only that topic; a tap
+  on it again, **Show all ×** over the chat or Escape shows everything. A message in no topic (a question about
+  something else, and its answer) stands outside any bar. So does one in two topics or more (a message both answer, a
+  message of the orchestrator's about workers of two topics); the orchestrator's then shows a chip on top for each,
+  `# <slug>`, a tap on which shows only that topic.
+- Each topic has a color of its own: its bar, and a small square before its name (at the top of its bar, on a chip, in
+  the bar over the chat, in the list of topics and on a to-do item). The first time this browser sees a topic in a
+  Desk's chat, it gives it the color fewest of that chat's topics have (ten colors: the topics on show differ up to ten
+  of them), and keeps it: the topic has that color from then on, in this browser (another browser may give it another).
+  A topic this browser has not seen in its Desk's chat yet (a to-do item's) shows the color its name gives meanwhile.
 - What you send while the chat is filtered says which topic you were reading: the message carries it as a line,
   `> Reading: <slug> — <its latest summary>`, after any reply line, shown as a small line `reading #<slug>` over your
   words once sent. Nothing above the composer shows it; to send a message without it, Show all first. It is a hint,

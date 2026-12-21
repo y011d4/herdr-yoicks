@@ -3,7 +3,7 @@
  * to one (TopicBar), and the list to pick one from: a PC's right pane (TopicsPane), or the topbar's Topics ▾ while that is
  * folded (TopicsMenu); a phone's sheet (TopicSheet), from its topbar's Topics (TopicsButton). The list is newest update
  * first, a dot on each topic updated since the user last looked (useNews, over activity.ts). A topic's color, by its slug
- * (topicColor), is a small square before its name wherever it shows (TopicMark). Closing a list is that look
+ * (shared/topic-colors.ts), is a small square before its name wherever it shows (TopicMark). Closing a list is that look
  * (markSeen), so the dots stay while it is open; the pane is never closed: the topic on show there is looked at on this
  * device (lookAt), and its head's "n updated" is the look at all of them.
  */
@@ -14,7 +14,8 @@ import { markSeen, topicNews, useActivity } from './activity.ts';
 import { openAgentNamed, paneNamed } from '../app/nav.ts';
 import { isOverlay } from '../app/routes.ts';
 import { deskTopics, emit, setTopic, store, subscribe, type TopicInfo } from '../shared/store.ts';
-import { TOPIC_COLORS, useWide } from '../theme.ts';
+import { useWide } from '../theme.ts';
+import { topicColor } from '../shared/topic-colors.ts';
 import { dueLabel } from '../todos/todos.ts';
 import { PANELS, ResizeHandle } from '../shared/Resize.tsx';
 import { RowSheet } from '../shared/RowTouch.tsx';
@@ -27,19 +28,14 @@ const useTopics = (desk: string) => { const t = useSyncExternalStore(subscribe, 
 const useShown = (desk: string): string => useSyncExternalStore(subscribe, () => (store.topic?.desk === desk ? store.topic.slug : ''));
 const status = (name: string): string => paneNamed(name)?.agent?.status ?? 'stopped';
 const time = (ts: number | null): string => (ts === null ? '' : dueLabel(ts, Date.now()).text.replace(/^today /, ''));
-/** Topic `slug`'s color, theme.ts's TOPIC_COLORS by its slug alone (FNV-1a): the same wherever it shows, on every device. */
-export function topicColor(slug: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < slug.length; i++) h = Math.imul(h ^ slug.charCodeAt(i), 0x01000193);
-  return TOPIC_COLORS[(h >>> 0) % TOPIC_COLORS.length];
-}
-/** Topic `slug`'s mark, a small square of its color before its name, never in its place (ten colors: two topics may share
- *  one). Square: a round dot is an agent's status, or news. */
+/** Topic `slug`'s mark, a small square of its color before its name, never in its place (two topics shown together share
+ *  one only past ten). Square: a round dot is an agent's status, or news. */
 export function TopicMark({ slug }: { slug: string }) {
   const c = topicColor(slug);
   return <Box component="span" bg={c} className="inline-block size-2 shrink-0 rounded-[2px]" aria-hidden="true" data-topic-mark={c} />;
 }
-const Slug = ({ slug }: { slug: string }) => (
+/** Topic `slug`'s mark and name, cut short where there is no room. */
+export const Slug = ({ slug }: { slug: string }) => (
   <span className="inline-flex min-w-0 items-center gap-1.5 font-semibold" title={slug}><TopicMark slug={slug} />
     <span className="min-w-0 truncate"><span className="text-(--color-accent)" aria-hidden="true"># </span>{slug}</span></span>
 );

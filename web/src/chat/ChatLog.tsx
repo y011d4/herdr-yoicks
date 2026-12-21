@@ -14,7 +14,9 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { paneNamed } from '../app/nav.ts';
 import type { ChatLog, ChatLogOpts } from './pane-view.ts';
-import { deskTopics, setDeskChat, store, subscribe } from '../shared/store.ts';
+import { deskTopics, setDeskChat, setTopic, store, subscribe } from '../shared/store.ts';
+import { topicCss } from '../shared/topic-colors.ts';
+import { Slug } from '../topics/Topics.tsx';
 import { theme } from '../theme.ts';
 import { cuts, lastBlocked, splitNotices, WORKER_NOTICE } from '../transcript/notices.ts';
 import { oneLine } from '../transcript/markdown.ts';
@@ -118,31 +120,35 @@ function Items({ log, items, outbox, had, compacted, desk, undelivered, busy }:
     const { before, after } = splitNotices(it.kind === 'user' ? it.text : '');
     return at.flatMap((j) => paneNamed(WORKER_NOTICE.exec([...before, ...after][j])?.[2] ?? '')?.paneId ?? []);
   });
-  // each drawn by its place in `items` (appended only: a place is an item)
-  const draw = (it: TimelineItem, i: number): ReactNode =>
-    <ChatItem key={i} item={it} desk={desk} today={today} cut={cut.get(i)} asks={asks?.get(i)} compaction={it.kind === 'user' && it.id ? compacted.get(it.id) : undefined} />;
-  let rows: ReactNode[] = items.map(draw);
+  // each drawn by its place in `items` (appended only: a place is an item), with its topic where it has only one (a
+  // Desk's chat on show: runs, TopicRun)
+  const row = (it: TimelineItem, i: number): Row => {
+    const ts = desk && tp?.items === items ? tp.of.get(it)! : [];
+    return [ts.length === 1 ? ts[0] : null,
+      <ChatItem key={i} item={it} desk={desk} today={today} cut={cut.get(i)} asks={asks?.get(i)} compaction={it.kind === 'user' && it.id ? compacted.get(it.id) : undefined} />];
+  };
+  let rows: Row[] = items.map(row);
   if (topic) { // a run of items in other topics: a line; the user's messages no answer has come to yet stay in view, and
     // a worker's notice with its card of what it waits on
     rows = [];
-    let out: ReactNode[] = [], from = 0;
-    const gap = (): void => { if (out.length) rows.push(<Gap key={`gap${from}`} n={out.length}>{out}</Gap>); out = []; };
+    let out: Row[] = [], from = 0;
+    const gap = (): void => { if (out.length) rows.push([null, <Gap key={`gap${from}`} n={out.length}>{runs(out)}</Gap>]); out = []; };
     items.forEach((it, i) => {
       const waits = tp!.pending.includes(it);
       if (!waits && !asks?.get(i)?.length && !tp!.of.get(it)!.includes(topic)) {
         if (!out.length) from = i;
-        out.push(draw(it, i));
+        out.push(row(it, i));
         return;
       }
       gap();
-      rows.push(draw(it, i));
-      if (waits) rows.push(<Text key={`wait${i}`} className="self-end" mt={-6} fz={11} c="dimmed" data-topic-pending="">Not in a topic until the Desk replies</Text>);
+      rows.push(row(it, i));
+      if (waits) rows.push([null, <Text key={`wait${i}`} className="self-end" mt={-6} fz={11} c="dimmed" data-topic-pending="">Not in a topic until the Desk replies</Text>]);
     });
     gap();
   }
   return (
     <>
-      {rows}
+      {runs(rows)}
       {desk && deskName && <EndAsks desk={deskName} noticed={noticed} />}
       {sent.map((o) => <Outgoing key={o.id} entry={o} today={today} act={undelivered} />)}
     </>
@@ -150,6 +156,35 @@ function Items({ log, items, outbox, had, compacted, desk, undelivered, busy }:
 }
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** A row of a chat: its topic when an item of only one (else null), and what it draws. */
+type Row = [string | null, ReactNode];
+
+/** A chat's rows, each run of one topic's items under that topic's bar (TopicRun), the rest (an item in no topic, or in
+ *  several: a chip for each on top, ThreadHead's; a line) as they are. */
+function runs(rows: Row[]): ReactNode[] {
+  const out: ReactNode[] = [];
+  for (let k = 0, e = 1; k < rows.length; k = e, e = k + 1) {
+    const slug = rows[k][0];
+    while (slug && rows[e]?.[0] === slug) e++;
+    out.push(slug ? <TopicRun key={`run${k}`} slug={slug}>{rows.slice(k, e).map((r) => r[1])}</TopicRun> : rows[k][1]);
+  }
+  return out;
+}
+
+/** In a Desk's chat, a run of items of topic `slug` alone: along a bar of its color, its name on top, a tap on which shows
+ *  only that topic (again: the whole chat), as its posts' chips did. */
+function TopicRun({ slug, children }: { slug: string; children: ReactNode }) {
+  const desk = useContext(DeskOf)!;
+  const on = useSyncExternalStore(subscribe, () => store.topic?.desk === desk && store.topic.slug === slug);
+  return (
+    <div className="-ml-1 flex flex-col gap-2.5 self-stretch border-l-4 pl-2.5" style={{ borderLeftColor: topicCss(slug) }} data-topic-run={slug}>
+      <UnstyledButton className="flex max-w-full self-start text-[13px] underline-offset-2 hover:underline" data-topic={slug} aria-pressed={on}
+        title={on ? 'Show the whole chat' : `Show only #${slug}`} onClick={() => setTopic(desk, on ? null : slug)}><Slug slug={slug} /></UnstyledButton>
+      {children}
+    </div>
+  );
+}
 
 /** In a chat filtered to a topic: a run of `n` items of other topics, as a line saying so; a tap shows them (`children`),
  *  dimmed, under it, another hides them again. */
