@@ -212,11 +212,11 @@ describe('Todos', () => {
     });
 
     it("closes an agent's drawer over the Desk's chat (a PC's sidebar stays usable under it), then filters the chat", async () => {
+      // as routing.tsx leaves it: the drawer's pane on show, the Desk's chat suspended under it (still published)
       chatOf(o, said('<!-- topic release: CI は緑 -->\nGreen.'));
-      onShow();
-      const view = { ...store.view };
-      Object.assign(store.view, { paneBackRoute: `#/desk/${o.name}`, paneOverBase: false });
-      onTestFinished(() => { Object.assign(store.view, view); });
+      const { paneBackRoute, paneOverBase } = store.view;
+      onTestFinished(() => { Object.assign(store.view, { paneBackRoute, paneOverBase }); });
+      Object.assign(store.view, { deskMode: false, activePaneId: 'p3', paneBackRoute: `#/desk/${o.name}`, paneOverBase: false });
       location.hash = '#/pane/p3';
       await withClose(o);
       await fire(() => topic().click());

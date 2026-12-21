@@ -105,10 +105,10 @@ export function openWorker(name: string, desk: string | null, slug?: string | nu
 }
 
 /** Opens topic `slug` of Desk `desk` as a click on it does where a to-do item names it: that Desk's chat filtered to it,
- *  after `close` (a phone's drawer of Desks) and the overlay over it (an agent's drawer, a PC's sidebar usable under it);
- *  one its chat doesn't have (or that Desk not on screen), a toast says so. */
+ *  after `close` (a phone's drawer of Desks) and the overlay over it (an agent's drawer, its chat suspended under it: a
+ *  PC's sidebar stays usable); one its chat doesn't have (or no chat of that Desk's drawn), a toast says so. */
 export function openTopic(desk: string, slug: string, close?: (focus?: boolean) => void): void {
-  const t = store.view.deskMode && store.view.activePaneId === `hl:${desk}` ? deskTopics() : null;
+  const t = deskTopics(); // the chat a Desk's chat log publishes: on screen, or suspended under an overlay
   if (t?.desk !== desk || !t.list.some((x) => x.slug === slug)) {
     showToast('Not in this chat', `The Desk's chat shown has no post on #${slug}.`);
     return;

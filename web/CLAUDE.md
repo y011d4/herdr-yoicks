@@ -20,7 +20,7 @@ embeds. This file has the shell (`app/`) and what the features share; `chat`, `d
   `nav.ts` (`openAgent`: a click on an agent's name (a notice's, a chip), its drawer on a phone, on a PC `focusInHerdr`, herdr's
   `pane.focus` (the PC's herdr switches to it); `openWorker`, a worker's name in a Desk's chat or on a to-do item:
   (`deskChatShown`: that Desk running on screen, nothing over it) the chat filtered to its topic, else (none, or filtered to it
-  already) `openAgentNamed`; `openTopic`, a to-do item's topic: that Desk on screen, its chat filtered to it (an overlay over it closed first), else a toast; `showAgent`, a row menu's Show here (a phone's Open), is the drawer; `go`: overlay → overlay replaces the history entry, so Settings from a drawer
+  already) `openAgentNamed`; `openTopic`, a to-do item's topic: that Desk's chat filtered to it (drawn, or suspended under an agent's drawer, which closes first), else a toast; `showAgent`, a row menu's Show here (a phone's Open), is the drawer; `go`: overlay → overlay replaces the history entry, so Settings from a drawer
   takes its place; `closeOverlay`: back to the entry under it when it was opened on it,
   `view.paneOverBase`, else a replace (opened afresh, a notification's with the app closed or a reload, it has no screen
   under it: `showBase` draws an empty one, never a Desk, whose view would run beside the drawer's, and it closes to `#/desk`,
