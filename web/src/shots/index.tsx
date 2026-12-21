@@ -27,6 +27,7 @@ import type { AppState } from '../types.ts';
 import { appShots } from './app.tsx';
 import { chatShots } from './chat.tsx';
 import { deskShots } from './desk.tsx';
+import { mockShots } from './mock.tsx';
 import { $, type Shot, shown, until } from './kit.tsx';
 import { questionsShots } from './questions.tsx';
 import { reviewShots } from './review.tsx';
@@ -37,7 +38,7 @@ import { topicsShots } from './topics.tsx';
 
 const PC_COLUMN = 712; // a Desk's chat column on a PC 1080px wide: the sidebar's 368px (the rail and the Desk's column) beside it
 
-const shots: Shot[] = [...chatShots, ...topicsShots, ...questionsShots, ...deskShots, ...reviewShots, ...todosShots, ...settingsShots, ...schedulesShots, ...appShots];
+const shots: Shot[] = [...mockShots, ...chatShots, ...topicsShots, ...questionsShots, ...deskShots, ...reviewShots, ...todosShots, ...settingsShots, ...schedulesShots, ...appShots];
 
 /** #/shot lists the shots: tools/e2e/shots.ts reads them, a person picks one */
 function Catalog() {

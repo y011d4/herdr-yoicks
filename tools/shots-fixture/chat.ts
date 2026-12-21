@@ -83,6 +83,31 @@ export const transcripts: Record<string, Item[]> = {
     said('<!-- thread flaky-test: opened PR #131 with the fix and its test -->\n**flaky-test**: PR #131 is open with the fix and its test; the worker and its worktree are gone.\n\n---\n\n' +
       '<!-- thread flaky-test, review: which PR goes first? -->\n**review**: no agent has that name any more, so nothing looked at the PR again. Which PR should go first?'),
   ],
+  // MOCK (topic view A/B, never merged): a morning of five topics interleaved, for shots/mock.tsx
+  'mock-topics': [
+    ago(180, user('Morning. Pick up the flaky sidebar test, and start the dark mode toggle in site.')),
+    ago(179, said('<!-- topic sidebar-flake (flaky-test): looking for why the sidebar test fails one run in ten -->\nStarted **flaky-test** on it in `herdr-yoicks`.\n\n---\n\n' +
+      '<!-- topic dark-mode (theme-toggle): a toggle in the header, the choice kept per device -->\nStarted **theme-toggle** in `site`.')),
+    ago(150, user('[yoicks] theme-toggle: working → done')),
+    ago(149, said('<!-- topic dark-mode (theme-toggle): PR #57 adds the toggle; CI is green -->\nPR #57 is open: a toggle in the header, kept in localStorage. CI is green.')),
+    ago(120, user('Also rebuild the docs search index, the results miss the new pages.')),
+    ago(119, said('<!-- topic search-index (indexer): rebuilding the docs search index -->\nStarted **indexer** in `docs`.')),
+    ago(95, user('[yoicks] flaky-test: working → done')),
+    ago(94, said('<!-- topic sidebar-flake (flaky-test): found it: a timer the test never waits for -->\nFound it: the test reads the sidebar before a `setTimeout(0)` fires. **flaky-test** is writing the fix.')),
+    ago(70, user(`${quoteLine('you', 'PR #57 is open: a toggle in the header, kept in localStorage. CI is green.')}\n\nLooks good, merge it.`)),
+    ago(69, said('<!-- topic dark-mode (theme-toggle): #57 merged, the worker and its worktree are gone -->\nMerged #57 and cleaned up **theme-toggle**.\n\n---\n\n' +
+      '<!-- topic release-0-5: 0.5 has six merged PRs since 0.4 -->\nWith #57 in, 0.5 has six merged PRs since 0.4. I drafted the release notes.')),
+    ago(55, user('[yoicks] indexer: working → done')),
+    ago(54, said('<!-- topic search-index (indexer): index rebuilt: 412 pages, the 9 new ones found -->\nRebuilt: 412 pages, and the 9 new ones show up in search now.')),
+    ago(45, user('How much of the weekly limit is left?')),
+    ago(44, said('About 60% of the week is left; it resets on Monday.')),
+    ago(40, user('Start a review of PR #119.')),
+    ago(39, said('<!-- topic pr-119-review (review): reviewing the to-do list PR -->\nStarted **review** on #119.')),
+    ago(25, user('[yoicks] flaky-test: working → done')),
+    ago(24, said('<!-- topic sidebar-flake (flaky-test): PR #131 waits for the timer; 200 runs, no failure -->\nPR #131 is open: the test now waits for the timer. 200 runs in a row passed.')),
+    ago(11, said('<!-- topic pr-119-review (review): two findings: fix them in the PR, or only comment? -->\n**review** found two things in #119:\n\n- the due date is read in UTC\n- no test for an empty list\n\n' +
+      'Should it fix them in the PR, or only comment?\n\n---\n\n<!-- topic release-0-5: the notes are drafted: ship 0.5 today? -->\nThe notes for 0.5 are ready. Ship it today?')),
+  ],
   // topics at their longest (a slug of 48 characters, workers' names of 32, a summary with a path no line can break), for
   // the shots that check nothing of them goes past its box (shots/topics.tsx's topic-long…)
   'long-topics': [
