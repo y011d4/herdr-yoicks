@@ -58,7 +58,8 @@ A diff review in crit, over model, account, fsx and gitx, its own `Logf`: `revie
   browser's, another cookie jar): the POST answers `{id, open}`, `open` the page with a one-time code (`rv.Code`, two
   minutes, used once), which the tab's first GET trades for a cookie (`yoicks_crit`, HttpOnly, SameSite=Lax: that GET
   may come as a cross-site navigation, Path `/crit/<id>/`, Secure where the tab came over https: TLS or `X-Forwarded-Proto`,
-  tailscale serve's; not over plain http, where a browser wouldn't send it back) and a 303 to the page without it. The page shares the app's origin, beside the token in
+  tailscale serve's; not over plain http, where a browser wouldn't send it back) and a 303 to the page without it (the link loaded again with that cookie, as a phone may hand it from one window to
+  another, gets the 303 alone: the cookie gives no more than it already did). The page shares the app's origin, beside the token in
   localStorage (no other origin reaches the phone: tailscale serve gives one), so it is served with `critPagePolicy`, a
   CSP where only crit's own scripts run (`'self'`, and the inline scripts and the shim of crit's page as it started, by
   hash: `pagePolicy`, read once at the start, `rv.policy`, so a page that comes later with others, another listener on its

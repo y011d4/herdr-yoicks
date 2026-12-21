@@ -161,6 +161,22 @@ func opened(t *testing.T, c *Reviews, srv string, j Job) (rv *Review, path, ck s
 	if again, _ := noRedirect.Get(link); again.StatusCode != 404 || len(again.Cookies()) != 0 { // used up
 		t.Errorf("a code used again: %d %v", again.StatusCode, again.Header.Values("Set-Cookie"))
 	}
+	// the link loaded again by the browser that traded it (a phone's window handing it to another): it has the cookie
+	for _, try := range []struct {
+		ck   string
+		want int
+	}{{cks[0].Value, http.StatusSeeOther}, {strings.Repeat("0", len(cks[0].Value)), 404}} {
+		req, _ := http.NewRequest("GET", link, nil)
+		req.AddCookie(&http.Cookie{Name: critCookie, Value: try.ck})
+		again, err := noRedirect.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		again.Body.Close()
+		if again.StatusCode != try.want || try.want == http.StatusSeeOther && again.Header.Get("Location") != path || len(again.Cookies()) != 0 {
+			t.Errorf("a code used again with a cookie (%d wanted): %d to %q %v", try.want, again.StatusCode, again.Header.Get("Location"), again.Header.Values("Set-Cookie"))
+		}
+	}
 	return rv, path, cks[0].Value
 }
 
