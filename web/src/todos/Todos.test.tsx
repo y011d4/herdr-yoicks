@@ -110,6 +110,11 @@ describe('Todos', () => {
       assert.deepEqual(['href', 'target', 'rel'].map((a) => link.getAttribute(a)), ['https://github.com/o/r/pull/119', '_blank', 'noopener noreferrer']);
     });
 
+    it("marks its link and its worker's name with an icon, hidden from assistive tech (their names stay their text)", () => {
+      const named = [...row('a1b2c3').querySelectorAll<HTMLElement>('[data-agent], [data-link]')];
+      assert.deepEqual(named.map((a) => [a.textContent, a.querySelectorAll('svg[aria-hidden="true"]').length]), [['w-todo', 1], ['r#119 ↗', 1]]);
+    });
+
     it('marks a due that has come as past', () => assert.equal(row('0a0b0c').querySelector<HTMLElement>('[data-due]')!.dataset.due, 'past'));
 
     it('keeps the items due later under Later, closed until tapped', async () => {
@@ -119,6 +124,11 @@ describe('Todos', () => {
       assert.equal(later.getAttribute('aria-expanded'), 'true');
       assert.deepEqual(rows().slice(2), ['d4e5f6:delete ~/backup.tgztomorrow 09:00']);
     });
+  });
+
+  it('marks a link to a github.com page with the GitHub mark, any other link with a link', async () => {
+    await show(desk([item('a1b2c3', 'read it', { url: 'https://github.com/o/r' }), item('d4e5f6', 'read that', { url: 'https://example.com/doc' })]));
+    assert.deepEqual(['a1b2c3', 'd4e5f6'].map((id) => row(id).querySelector<HTMLElement>('[data-link]')!.dataset.mark), ['github', 'link']);
   });
 
   it('shows its note as a dim line under its text, cut at two lines and whole on hover, none without one', async () => {
