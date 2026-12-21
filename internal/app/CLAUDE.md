@@ -110,8 +110,7 @@ The detail of a domain's routes is in its package's CLAUDE.md: the question rout
 ## Security
 
 - A headless orchestrator stays on the Claude subscription (fail closed): its child's env is an
-  allowlist (HOME PATH USER LOGNAME SHELL LANG LC_* TZ TMPDIR, TERM=dumb, `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` unless the
-  entry sets it (`worker.AutoMemoryVar`: auto memory off, as for the workers), then the entry's env; never
+  allowlist (HOME PATH USER LOGNAME SHELL LANG LC_* TZ TMPDIR, TERM=dumb, then the entry's env; never
   `HERDR_*`, which would make herdr's hooks report it as a pane, nor a billing variable; only the claudelive test
   adds to it, `extraEnv`), and its argv
   never has `--bare` or `--dangerously-skip-permissions`. An entry env with `ANTHROPIC_*`,

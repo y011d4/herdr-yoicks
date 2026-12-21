@@ -40,7 +40,7 @@ Yoicks のふるまいは、それぞれ [5 つの出どころ](#sources)のど�
 | Codex のワーカーのログイン | `env.json`、または Yoicks の外 | そのアカウントの [Codex ホーム](./files#codex-homes)。`env.json` の `CODEX_HOME`、無ければディレクトリに効く [`.envrc`](./files#repositories) の `CODEX_HOME` です。どちらも無ければ、Desk が既定の Claude アカウントでないかぎり断ります ([Codex のワーカー](../guide/orchestrators#codex)) |
 | ワーカーの Claude Code の次の入力の候補 | 組み込み | Yoicks が開くシェルでは止めます (`CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false`)。orchestrator が画面を読むときも除きます ([次の入力の候補](../guide/orchestrators#prompt-suggestions)) |
 | ワーカーの Claude Code のセッションのアンケート | 組み込み | Yoicks が開くシェルでは止めます (`CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1`)。自分で起動するエージェントは[アカウントの設定](../guide/orchestrators#claude-settings)で止めます |
-| Claude Code の自動メモリー (ワーカーと Desk) | 組み込み | Yoicks がワーカーのために開くシェルと、各 Desk の環境では止めます (`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`)。Desk の `env.json` がこの変数を決めていれば、そちらを使います ([自動メモリー](../guide/orchestrators#auto-memory)) |
+| ワーカーの Claude Code の自動メモリー | 組み込み | Yoicks が開くシェルでは止めます (`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`)。Desk はアカウントの設定のままです ([自動メモリー](../guide/orchestrators#auto-memory)) |
 | ワーカー自身の権限と確認 | Claude Code の設定 | ふつうの Claude Code と同じく、[そのアカウント](./files#claude-accounts)と[リポジトリ](./files#repositories)の設定です。Yoicks は何も書きません。確認にはそのペインであなたが答えます |
 | ワーカーの名前の下の目的の行 | orchestrator | `agent_start` の `purpose`。同梱の規則が付けるよう求めています |
 

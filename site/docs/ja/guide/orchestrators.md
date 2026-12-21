@@ -199,7 +199,7 @@ Claude Code の「How is Claude doing this session?」というアンケート�
 ### Claude Code の自動メモリー {#auto-memory}
 
 Claude Code の[自動メモリー (auto memory)](https://code.claude.com/docs/en/memory) は、Claude Code が自分のために書き、後のセッションで読み込むメモです。アカウントの設定ディレクトリ (`projects/<project>/memory/`) に置かれます。
-Yoicks は、自分が起動する Claude Code では、どのアカウントでもこれを止めます。
-ワーカーのために開くシェル (上と同じ) と、各 Desk の環境に `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` を渡します。
-CLAUDE.md は今までどおり読み込まれ、Desk の規則も読み込まれます。
-Desk の [`env.json`](../reference/config#env-json) がこの変数を自分で決めていれば、その値を使います (`0` にすると、その Desk では自動メモリーが動きます)。
+Yoicks は、自分が起動するワーカーでは、どのアカウントでもこれを止めます。
+ワーカーのために開くシェル (上と同じ) に `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` も渡します。
+ワーカーの CLAUDE.md は今までどおり読み込まれます。
+Desk の自動メモリーは、そのアカウントの設定のままです。この変数はメモの読み込みも止めてしまうからです。

@@ -100,15 +100,15 @@ const feedbackSurveyVar = "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY"
 
 // Claude Code's switch for its auto memory (notes it writes and loads under <config dir>/projects/<project>/memory):
 // "1" turns it off, "0" forces it on over its autoMemoryEnabled setting; CLAUDE.md still loads
-// (code.claude.com/docs/en/env-vars, code.claude.com/docs/en/memory). The agents the bridge starts, its Desks
-// (internal/app's headlessEnv) too, run with it off.
-const AutoMemoryVar = "CLAUDE_CODE_DISABLE_AUTO_MEMORY"
+// (code.claude.com/docs/en/env-vars, code.claude.com/docs/en/memory). Only the workers have it off: a Desk's
+// headless claude doesn't, as the switch also stops what memory it loads.
+const autoMemoryVar = "CLAUDE_CODE_DISABLE_AUTO_MEMORY"
 
 // launchEnv is env over what every shell the bridge opens for an agent gets (Start's tab, workspace or worktree tab,
 // Clear's split): Claude Code's prompt suggestions (suggestions.go), its session survey and its auto memory off. env's
 // own values win.
 func launchEnv(env map[string]string) map[string]string {
-	out := map[string]string{promptSuggestionVar: "false", feedbackSurveyVar: "1", AutoMemoryVar: "1"}
+	out := map[string]string{promptSuggestionVar: "false", feedbackSurveyVar: "1", autoMemoryVar: "1"}
 	maps.Copy(out, env)
 	return out
 }
