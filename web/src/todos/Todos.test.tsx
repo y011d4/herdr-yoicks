@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { useState, type ReactNode } from 'react';
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, onTestFinished, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { clearToasts, getToasts } from '../shared/notify.ts';
 import { setAppState, setDeskChat, setTopic, store } from '../shared/store.ts';
@@ -205,23 +205,36 @@ describe('Todos', () => {
       chatOf(o, said('<!-- topic release: PR #1 を開いた -->\nPR #1 is open.'), said('<!-- topic release: CI は緑 -->\nGreen.'));
       onShow();
       await withClose(o);
-      assert.equal(topic().textContent, 'CI は緑', 'its latest summary');
+      assert.equal(topic().textContent, '# CI は緑', 'its latest summary');
+      assert.ok(topic().classList.contains('truncate'), 'one line: a new summary never moves the rows under a finger');
       await fire(() => topic().click());
       assert.deepEqual([closed, store.topic, menu()], [[false], { desk: o.name, slug: 'release' }, null]);
+    });
+
+    it("closes an agent's drawer over the Desk's chat (a PC's sidebar stays usable under it), then filters the chat", async () => {
+      chatOf(o, said('<!-- topic release: CI は緑 -->\nGreen.'));
+      onShow();
+      const view = { ...store.view };
+      Object.assign(store.view, { paneBackRoute: `#/desk/${o.name}`, paneOverBase: false });
+      onTestFinished(() => { Object.assign(store.view, view); });
+      location.hash = '#/pane/p3';
+      await withClose(o);
+      await fire(() => topic().click());
+      assert.deepEqual([location.hash, store.topic, getToasts().length], [`#/desk/${o.name}`, { desk: o.name, slug: 'release' }, 0]);
     });
 
     it("shows its slug where the chat on show doesn't have it, and says so at a click, nothing filtered", async () => {
       chatOf(o, said('<!-- topic other: x -->\nx'));
       onShow();
       await withClose(o);
-      assert.equal(topic().textContent, '#release');
+      assert.equal(topic().textContent, '# release');
       await fire(() => topic().click());
       assert.deepEqual([closed, store.topic, getToasts().at(-1)?.title], [[], null, 'Not in this chat']);
     });
 
     it('shows its slug with no chat on show', async () => {
       await show(o);
-      assert.equal(topic().textContent, '#release');
+      assert.equal(topic().textContent, '# release');
     });
   });
 

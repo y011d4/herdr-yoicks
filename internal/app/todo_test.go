@@ -46,9 +46,9 @@ func TestHeadlessTodo(t *testing.T) {
 	if isErr || len(ids) != 3 || !strings.Contains(text, "agent w-foo, topic release, https://github.com/o/r/pull/108") {
 		t.Fatalf("%v %q", isErr, text)
 	}
-	for _, bad := range []map[string]any{{"text": "x", "url": "javascript:alert(1)"}, {"text": "x", "topic": "Release notes"}} {
-		if text, isErr := call(map[string]any{"add": []any{bad}}); !isErr || !strings.Contains(text, "url") && !strings.Contains(text, "topic") {
-			t.Errorf("%v %q", isErr, text)
+	for field, bad := range map[string]string{"url": "javascript:alert(1)", "topic": "Release notes"} {
+		if text, isErr := call(map[string]any{"add": []any{map[string]any{"text": "x", field: bad}}}); !isErr || !strings.HasPrefix(text, field+" ") {
+			t.Errorf("%s: %v %q", field, isErr, text)
 		}
 	}
 	v := b.waitFor(t, "the items", func(v model.OrchestratorView) bool { return len(v.Todos) == 3 })
