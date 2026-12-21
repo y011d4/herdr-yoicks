@@ -251,9 +251,9 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
             onClick={() => setTopic(desk, x.slug === slug ? null : x.slug)}>
             <span className="flex items-center gap-1.5 text-[13.5px]"><NewDot on={x.fresh} /><Slug slug={x.slug} />
               <Text span fz={11} c="dimmed" className="ml-auto shrink-0 pl-1 tabular-nums">{time(x.last)}</Text></span>
-            {x.summary && <Text fz={13} lh={1.45} mt={2} ml={14} lineClamp={2} className={`wrap-anywhere ${x.fresh || x.slug === slug ? '' : 'text-(--color-text-dim)'}`}>{x.summary}</Text>}
+            {x.summary && <Text fz={13} lh={1.45} mt={2} ml={28} lineClamp={2} className={`wrap-anywhere ${x.fresh || x.slug === slug ? '' : 'text-(--color-text-dim)'}`}>{x.summary}</Text>}
             {!!x.workers.length && (
-              <span className="mt-1 ml-3.5 flex min-w-0 gap-2.5 overflow-hidden text-[12px] text-(--color-text-dim)">
+              <span className="mt-1 ml-7 flex min-w-0 gap-2.5 overflow-hidden text-[12px] text-(--color-text-dim)">
                 {x.workers.map((w) => <span key={w} className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap" title={w}><StatusDot status={status(w)} /><span className="truncate">{w}</span></span>)}
               </span>
             )}
