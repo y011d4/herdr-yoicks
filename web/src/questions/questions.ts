@@ -12,9 +12,9 @@
  */
 import { useEffect, useSyncExternalStore } from 'react';
 import { apiGet } from '../shared/api.ts';
-import { held } from './blocked-prompts.ts';
 import { findPane, subscribe } from '../shared/store.ts';
 import type { QuestionResponse } from '../types.ts';
+import { held } from './blocked-prompts.ts';
 
 export const READ_EVERY = 10_000;
 export const READ_SOON = 1500;
@@ -24,18 +24,37 @@ const shown = new Map<string, number>(); // the cards showing each blocked pane
 const reading = new Set<string>();
 const fns = new Set<() => void>();
 let drawn = new Map(asked); // the reads the cards and rows draw: none while a finger is down (blocked-prompts.ts's held)
-const tell = (): void => { if (!held(tell)) drawn = new Map(asked); fns.forEach((f) => f()); };
-const listen = (f: () => void): (() => void) => { fns.add(f); return () => fns.delete(f); };
+const tell = (): void => {
+  if (!held(tell)) drawn = new Map(asked);
+  fns.forEach((f) => f());
+};
+const listen = (f: () => void): (() => void) => {
+  fns.add(f);
+  return () => fns.delete(f);
+};
 const blocked = (id: string): boolean => findPane(id)?.pane?.agent?.status === 'blocked';
 let timer: ReturnType<typeof setInterval> | undefined;
 
 /** What a panel has of one question: a single choice's tapped option or a multiSelect's checked ones, whether its
  *  "Type something." is open, and what is typed in it. One per question, so going back to it finds it as it was left. */
-export interface Draft { picked: string[]; typing: boolean; own: string }
+export interface Draft {
+  picked: string[];
+  typing: boolean;
+  own: string;
+}
 /** A card's own state. `drafts`/`notes`: what each question was given (notes: a preview's); `chatting`/`chat`: its Chat about
  *  this (a permission's: its No's field and what it says); `sending`: an answer on its way; `sent`: what was answered, said until
  *  the State moves the worker on. */
-interface CardState { open: boolean; step: number; drafts: Draft[]; notes: string[]; chatting: boolean; chat: string; sending: boolean; sent: string }
+interface CardState {
+  open: boolean;
+  step: number;
+  drafts: Draft[];
+  notes: string[];
+  chatting: boolean;
+  chat: string;
+  sending: boolean;
+  sent: string;
+}
 const cards = new Map<string, CardState>(); // by `<pane>\n<question id>` (a screen's: its prompt's identity)
 const atEnd = new Set<string>(); // the panes whose card was drawn at the end of their Desk's chat
 
@@ -56,11 +75,23 @@ export async function readQuestion(paneId: string, again = false): Promise<void>
     if (!blocked(paneId)) return;
     const was = asked.get(paneId);
     soon = !q.id && !was && !again;
-    if (!soon && (was?.id !== q.id || again)) { asked.set(paneId, q.id ? q : { id: '' }); tell(); }
-  } catch { // a failed read: the screen's, unless a question was read
-    if (!asked.has(paneId)) { asked.set(paneId, { id: '' }); tell(); }
-  } finally { reading.delete(paneId); }
-  if (soon) setTimeout(() => { if (!asked.has(paneId)) void readQuestion(paneId, true); }, READ_SOON);
+    if (!soon && (was?.id !== q.id || again)) {
+      asked.set(paneId, q.id ? q : { id: '' });
+      tell();
+    }
+  } catch {
+    // a failed read: the screen's, unless a question was read
+    if (!asked.has(paneId)) {
+      asked.set(paneId, { id: '' });
+      tell();
+    }
+  } finally {
+    reading.delete(paneId);
+  }
+  if (soon)
+    setTimeout(() => {
+      if (!asked.has(paneId)) void readQuestion(paneId, true);
+    }, READ_SOON);
 }
 
 /** Pane `paneId`'s question while it is `isBlocked`, read as long as a card shows it; null before the first read counts. */
@@ -69,30 +100,46 @@ export function useQuestion(paneId: string, isBlocked: boolean): QuestionRespons
     if (!isBlocked) return;
     shown.set(paneId, (shown.get(paneId) ?? 0) + 1);
     void readQuestion(paneId);
-    timer ??= setInterval(() => { if (!document.hidden) for (const id of shown.keys()) void readQuestion(id); }, READ_EVERY);
+    timer ??= setInterval(() => {
+      if (!document.hidden) for (const id of shown.keys()) void readQuestion(id);
+    }, READ_EVERY);
     return () => {
       const n = shown.get(paneId)! - 1;
       if (n) shown.set(paneId, n);
       else shown.delete(paneId);
-      if (!shown.size) { clearInterval(timer); timer = undefined; }
+      if (!shown.size) {
+        clearInterval(timer);
+        timer = undefined;
+      }
     };
   }, [paneId, isBlocked]);
   const q = useSyncExternalStore(listen, () => drawn.get(paneId) ?? null);
   return isBlocked ? q : null;
 }
 
-const fresh = (n: number): CardState => ({ open: false, step: 0, drafts: Array.from({ length: n }, () => ({ picked: [], typing: false, own: '' })),
-  notes: Array<string>(n).fill(''), chatting: false, chat: '', sending: false, sent: '' });
+const fresh = (n: number): CardState => ({
+  open: false,
+  step: 0,
+  drafts: Array.from({ length: n }, () => ({ picked: [], typing: false, own: '' })),
+  notes: Array<string>(n).fill(''),
+  chatting: false,
+  chat: '',
+  sending: false,
+  sent: '',
+});
 
 /** The card of question `id` (`n` questions) on pane `paneId`, and its change, kept across redraws. */
 export function useCard(paneId: string, id: string, n: number): [CardState, (patch: Partial<CardState>) => void] {
   const key = `${paneId}\n${id}`;
   const c = useSyncExternalStore(listen, () => cards.get(key)) ?? fresh(n);
-  return [c, (patch) => {
-    if (!blocked(paneId)) return; // gone meanwhile (a reply after the State moved it on): nothing to keep
-    cards.set(key, { ...(cards.get(key) ?? fresh(n)), ...patch });
-    tell();
-  }];
+  return [
+    c,
+    (patch) => {
+      if (!blocked(paneId)) return; // gone meanwhile (a reply after the State moved it on): nothing to keep
+      cards.set(key, { ...(cards.get(key) ?? fresh(n)), ...patch });
+      tell();
+    },
+  ];
 }
 
 /** Whether pane `paneId`'s card is at the end of its Desk's chat (`drawn`: it is drawn there now). Once there it stays until

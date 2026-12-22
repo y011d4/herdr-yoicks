@@ -1,12 +1,13 @@
-import { it } from 'vitest';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { it } from 'vitest';
 import { conversationItems } from './transcript/conversation.ts';
 
 // testdata/vectors/injected-turns.json is shared with the Go bridge's task line
 // (internal/worker/overview_test.go): change the rule on one side only and a test fails.
-const vectors = JSON.parse(readFileSync(new URL('../../testdata/vectors/injected-turns.json', import.meta.url), 'utf8')) as
-  Array<{ text: string; injected: boolean }>;
+const vectors = JSON.parse(
+  readFileSync(new URL('../../testdata/vectors/injected-turns.json', import.meta.url), 'utf8'),
+) as Array<{ text: string; injected: boolean }>;
 
 it('the desk chat hides exactly the injected user turns of the shared vectors', () => {
   assert.ok(vectors.length > 0);

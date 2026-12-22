@@ -4,33 +4,77 @@
  * first line (RowIcons, RowIcon) and their icons.
  */
 import { ActionIcon, Menu, Text } from '@mantine/core';
-import { Fragment, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
-import { panelMark, usePanel, type RowAction } from './RowTouch.tsx';
+import { Fragment, type KeyboardEvent, type MouseEvent, type ReactNode, useState } from 'react';
+import { panelMark, type RowAction, usePanel } from './RowTouch.tsx';
 
 /** A row's actions (RowIcon each) at its first line's right end: with a mouse only, shown while the row (`group`) is
  *  hovered, focused from the keyboard or its menu open; as tall as a line of 14px text, so the row's height stays. */
 export function RowIcons({ className, children }: { className: string; children: ReactNode }) {
   return (
-    <span className={`hidden h-[1lh] items-center gap-1 text-[14px] mouse:flex mouse:invisible mouse:group-hover:visible mouse:group-focus-visible:visible
-      mouse:group-has-focus-visible:visible mouse:group-data-expanded:visible ${className}`}>{children}</span>
+    <span
+      className={`hidden h-[1lh] items-center gap-1 text-[14px] mouse:flex mouse:invisible mouse:group-hover:visible mouse:group-focus-visible:visible
+      mouse:group-has-focus-visible:visible mouse:group-data-expanded:visible ${className}`}
+    >
+      {children}
+    </span>
   );
 }
 
 /** One of a row's actions on its first line (RowIcons): an icon as tall as the line. A mouse's only, so no touch area. */
-export function RowIcon({ label, title = label, children, ...rest }: { label: string; title?: string; children: ReactNode; disabled?: boolean; onClick?: (e: MouseEvent) => void; 'data-action': string }) {
-  return <ActionIcon variant="default" className="aspect-square h-full min-h-0 w-auto min-w-0" aria-label={label} title={title} {...rest}>{children}</ActionIcon>;
+export function RowIcon({
+  label,
+  title = label,
+  children,
+  ...rest
+}: {
+  label: string;
+  title?: string;
+  children: ReactNode;
+  disabled?: boolean;
+  onClick?: (e: MouseEvent) => void;
+  'data-action': string;
+}) {
+  return (
+    <ActionIcon
+      variant="default"
+      className="aspect-square h-full min-h-0 w-auto min-w-0"
+      aria-label={label}
+      title={title}
+      {...rest}
+    >
+      {children}
+    </ActionIcon>
+  );
 }
 
 /** A small line icon (24 by 24, drawn as `size` px). */
 export const icon = (paths: ReactNode, size = 16): ReactNode => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths}</svg>
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    {paths}
+  </svg>
 );
 /** Ask the orchestrator: a speech bubble, as chat/Message.tsx's REPLY_ICON. */
 export const BUBBLE = <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />;
 /** Mark done. */
 export const CHECK = <path d="M20 6 9 17l-5-5" />;
 /** More. */
-export const DOTS = <g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></g>;
+export const DOTS = (
+  <g fill="currentColor" stroke="none">
+    <circle cx="5" cy="12" r="2" />
+    <circle cx="12" cy="12" r="2" />
+    <circle cx="19" cy="12" r="2" />
+  </g>
+);
 
 /** A row's menu items (`groups`, a divider between each part, as its sheet has them), 44px tall; `leave` first for one
  *  that takes the focus away (useRowMenu's). One with a panel opens it right under itself, the menu staying open. */
@@ -41,11 +85,27 @@ export function RowMenuItems({ groups, leave }: { groups: RowAction[][]; leave: 
       {i > 0 && <Menu.Divider />}
       {g.map((a) => (
         <Fragment key={a.action}>
-          <Menu.Item {...ROW_ITEM} leftSection={a.icon} color={a.color} data-action={a.action} disabled={a.disabled}
-            closeMenuOnClick={a.panel ? false : undefined} aria-expanded={a.panel ? out === a.action : undefined}
-            rightSection={a.panel && panelMark(out === a.action)} onClick={() => pick(a, () => { if (a.away) leave(); })}>
+          <Menu.Item
+            {...ROW_ITEM}
+            leftSection={a.icon}
+            color={a.color}
+            data-action={a.action}
+            disabled={a.disabled}
+            closeMenuOnClick={a.panel ? false : undefined}
+            aria-expanded={a.panel ? out === a.action : undefined}
+            rightSection={a.panel && panelMark(out === a.action)}
+            onClick={() =>
+              pick(a, () => {
+                if (a.away) leave();
+              })
+            }
+          >
             {a.label}
-            {a.sub && <Text fz={12} c="dimmed">{a.sub}</Text>}
+            {a.sub && (
+              <Text fz={12} c="dimmed">
+                {a.sub}
+              </Text>
+            )}
           </Menu.Item>
           {out === a.action && a.panel!(true)}
         </Fragment>
@@ -71,10 +131,14 @@ export const ROW_TARGET = {
   role: 'button',
   tabIndex: 0,
   onKeyDown: (e: KeyboardEvent<HTMLElement>): void => {
-    if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.currentTarget.click(); }
+    if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      e.currentTarget.click();
+    }
   },
 } as const;
-export const ROW_CLASS = 'group cursor-pointer hover:bg-(--color-border) active:bg-(--color-border) data-expanded:bg-(--color-border) ' +
+export const ROW_CLASS =
+  'group cursor-pointer hover:bg-(--color-border) active:bg-(--color-border) data-expanded:bg-(--color-border) ' +
   'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--color-accent)';
 /** Its menu's items: 44px tall, the touch minimum. */
 export const ROW_ITEM = { className: 'min-h-11', fz: 'md' } as const;

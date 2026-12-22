@@ -7,16 +7,16 @@
  * focus goes back to what opened it, unless an Ask took it into the composer.
  */
 import { Button, Drawer, UnstyledButton } from '@mantine/core';
-import { useSyncExternalStore, type ReactNode } from 'react';
-import { deskSummary } from '../shared/dashboard-group.ts';
+import { type ReactNode, useSyncExternalStore } from 'react';
 import { deskHash } from '../app/routes.ts';
+import { historySheet, useSheetEscape } from '../app/sheet.ts';
+import { deskSummary } from '../shared/dashboard-group.ts';
 import { store, subscribe } from '../shared/store.ts';
 import { useWide } from '../theme.ts';
+import { needsYou, openTodos, useActed, useMinute } from '../todos/Todos.tsx';
 import { agentCards } from './AgentRow.tsx';
 import { DeskPanel } from './DeskPanel.tsx';
-import { historySheet, useSheetEscape } from '../app/sheet.ts';
 import { DeskSquare, Rail } from './Sidebar.tsx';
-import { needsYou, openTodos, useActed, useMinute } from '../todos/Todos.tsx';
 
 const sheet = historySheet('deskDrawer');
 // whether its close gives the focus back to its opener (Mantine's returnFocus): not after an Ask, which took it
@@ -43,8 +43,16 @@ export function DeskDrawer({ desk, dot }: { desk: string | null; dot: ReactNode 
   const open = !!useSyncExternalStore(sheet.subscribe, sheet.get);
   useSheetEscape(open ? close : null);
   return (
-    <Drawer.Root opened={open} onClose={close} position="left" closeOnEscape={false} lockScroll={false} returnFocus={giveBack}
-      scrollAreaComponent={Fill} classNames={{ root: 'desk-drawer', content: 'desk-drawer-content' }}>
+    <Drawer.Root
+      opened={open}
+      onClose={close}
+      position="left"
+      closeOnEscape={false}
+      lockScroll={false}
+      returnFocus={giveBack}
+      scrollAreaComponent={Fill}
+      classNames={{ root: 'desk-drawer', content: 'desk-drawer-content' }}
+    >
       <Drawer.Overlay color="#000" backgroundOpacity={0.55} />
       <Drawer.Content aria-label="Desks" data-desk-drawer="">
         {/* where the focus starts: not ✕ (its ring would show), nor a row (its menu would seem to wait) */}
@@ -71,8 +79,15 @@ export function DesksButton({ name }: { name: string }) {
   if (wide || !o || !state) return null;
   const others = state.orchestrators.reduce((n, x) => (x === o ? n : n + needsYou(x, state, now)), 0);
   return (
-    <UnstyledButton id="btn-desks" className="-ml-1.5 grid size-11 place-items-center rounded-xl" aria-haspopup="dialog" aria-expanded={open}
-      aria-label={others ? `Desks, ${others} waiting on you at the others` : 'Desks'} title="Desks" onClick={() => openDeskDrawer(name)}>
+    <UnstyledButton
+      id="btn-desks"
+      className="-ml-1.5 grid size-11 place-items-center rounded-xl"
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      aria-label={others ? `Desks, ${others} waiting on you at the others` : 'Desks'}
+      title="Desks"
+      onClick={() => openDeskDrawer(name)}
+    >
       <DeskSquare o={o} n={others} on />
     </UnstyledButton>
   );
@@ -91,9 +106,20 @@ export function NeedsOpen({ name }: { name: string }) {
   const todos = openTodos(o).length;
   if (!n && !todos) return null;
   return (
-    <Button className="shrink-0" data-action="needs" size="compact-sm" radius="xl" fz={13} fw={700} variant={n ? 'filled' : 'default'}
-      color="blocked" c={n ? 'white' : 'dimmed'} data-blocked={deskSummary(agentCards(state, o), store.seenDone).blocked.length}
-      aria-haspopup="dialog" onClick={() => openDeskDrawer(name)}>
+    <Button
+      className="shrink-0"
+      data-action="needs"
+      size="compact-sm"
+      radius="xl"
+      fz={13}
+      fw={700}
+      variant={n ? 'filled' : 'default'}
+      color="blocked"
+      c={n ? 'white' : 'dimmed'}
+      data-blocked={deskSummary(agentCards(state, o), store.seenDone).blocked.length}
+      aria-haspopup="dialog"
+      onClick={() => openDeskDrawer(name)}
+    >
       {n ? `Needs you · ${n}` : `To-do · ${todos}`}
     </Button>
   );

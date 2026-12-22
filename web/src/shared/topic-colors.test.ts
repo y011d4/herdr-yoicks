@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 // A topic's color (topic-colors.ts): its hash's until a Desk's chat shows it, then the least used among that chat's
 // topics, kept by this browser.
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+
 import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import { TOPIC_COLORS } from '../theme.ts';
 
 let m: typeof import('./topic-colors.ts');
@@ -23,9 +24,11 @@ const alike = (n: number): string[] => {
 
 describe("a topic's color", () => {
   // pinned: a change of the hash would give every topic not yet kept another color
-  it("is its slug's hash's before any chat showed it", () => assert.deepEqual(['img', 'w-docs', 'img'].map(m.topicColor), ['teal.8', 'lime.9', 'teal.8']));
+  it("is its slug's hash's before any chat showed it", () =>
+    assert.deepEqual(['img', 'w-docs', 'img'].map(m.topicColor), ['teal.8', 'lime.9', 'teal.8']));
 
-  it('is drawn as the Mantine color by that name', () => assert.equal(m.topicCss('img'), 'var(--mantine-color-teal-8)'));
+  it('is drawn as the Mantine color by that name', () =>
+    assert.equal(m.topicCss('img'), 'var(--mantine-color-teal-8)'));
 
   it('spreads slugs over the whole palette', () =>
     assert.equal(new Set(Array.from({ length: 200 }, (_, i) => m.topicColor(`topic-${i}`))).size, TOPIC_COLORS.length));

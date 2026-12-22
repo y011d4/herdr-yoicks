@@ -22,22 +22,16 @@ const CACHE_VERSION = __SW_VERSION__;
 const STATIC_ASSETS = __SW_ASSETS__;
 
 sw.addEventListener('install', (event: ExtendableEvent) => {
-  event.waitUntil(
-    caches.open(CACHE_VERSION).then((cache) => cache.addAll(STATIC_ASSETS))
-  );
+  event.waitUntil(caches.open(CACHE_VERSION).then((cache) => cache.addAll(STATIC_ASSETS)));
   // Activate immediately without waiting for old clients to unload
   sw.skipWaiting();
 });
 
 sw.addEventListener('activate', (event: ExtendableEvent) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((key) => key !== CACHE_VERSION)
-          .map((key) => caches.delete(key))
-      )
-    )
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_VERSION).map((key) => caches.delete(key)))),
   );
   // Take control of all open clients immediately
   sw.clients.claim();
@@ -47,7 +41,12 @@ sw.addEventListener('fetch', (event: FetchEvent) => {
   const url = new URL(event.request.url);
 
   // Pass through API and WebSocket upgrade requests — never cache; nor a crit review's page (a repo's files: internal/review's proxy)
-  if (url.pathname.startsWith('/api') || url.pathname.startsWith('/ws') || url.pathname === '/healthz' || url.pathname.startsWith('/crit/')) {
+  if (
+    url.pathname.startsWith('/api') ||
+    url.pathname.startsWith('/ws') ||
+    url.pathname === '/healthz' ||
+    url.pathname.startsWith('/crit/')
+  ) {
     return; // let browser handle normally
   }
 
@@ -56,22 +55,26 @@ sw.addEventListener('fetch', (event: FetchEvent) => {
   // pinned stale code across reloads when the service worker itself didn't change
   // — the app then kept running an old bundle even after a new deploy.
   event.respondWith(
-    fetch(event.request).then((response) => {
-      // Cache successful GET responses for offline use. Never cache a URL that
-      // carries a query string (e.g. /?token=…): the bearer token would be
-      // persisted in Cache Storage and survive "clear token & sign out".
-      if (response.ok && event.request.method === 'GET' && !url.search) {
-        const responseClone = response.clone();
-        caches.open(CACHE_VERSION).then((cache) => cache.put(event.request, responseClone));
-      }
-      if (response.ok) return response;
-      // A page of the previous build can ask the new bridge for its old hashed asset
-      // names (a 404) mid-deploy: serve the cached copy when there is one.
-      return caches.match(event.request).then((cached) => cached ?? response);
-    }).catch(() => caches.match(event.request).then((cached) => {
-      if (cached) return cached;
-      throw new Error('offline and not cached');
-    }))
+    fetch(event.request)
+      .then((response) => {
+        // Cache successful GET responses for offline use. Never cache a URL that
+        // carries a query string (e.g. /?token=…): the bearer token would be
+        // persisted in Cache Storage and survive "clear token & sign out".
+        if (response.ok && event.request.method === 'GET' && !url.search) {
+          const responseClone = response.clone();
+          caches.open(CACHE_VERSION).then((cache) => cache.put(event.request, responseClone));
+        }
+        if (response.ok) return response;
+        // A page of the previous build can ask the new bridge for its old hashed asset
+        // names (a 404) mid-deploy: serve the cached copy when there is one.
+        return caches.match(event.request).then((cached) => cached ?? response);
+      })
+      .catch(() =>
+        caches.match(event.request).then((cached) => {
+          if (cached) return cached;
+          throw new Error('offline and not cached');
+        }),
+      ),
   );
 });
 
@@ -98,6 +101,6 @@ sw.addEventListener('notificationclick', (event: NotificationEvent) => {
       if (sw.clients.openWindow) {
         return sw.clients.openWindow(targetUrl);
       }
-    })
+    }),
   );
 });

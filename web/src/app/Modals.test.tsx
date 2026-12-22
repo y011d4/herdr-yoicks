@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, it, onTestFinished, vi } from 'vitest';
+
 import assert from 'node:assert/strict';
 import { act } from 'react';
-import { clearToasts, getToasts } from '../shared/notify.ts';
-import { confirmModal, Modals, openRename, previewImage } from './Modals.tsx';
-import { AgentMenu } from '../chat/PaneHeader.tsx';
+import { afterEach, beforeEach, describe, it, onTestFinished, vi } from 'vitest';
 import { errors, rename } from '../../test/contract.gen.ts';
 import { fire, render } from '../../test/render.ts';
+import { AgentMenu } from '../chat/PaneHeader.tsx';
+import { clearToasts, getToasts } from '../shared/notify.ts';
+import { confirmModal, Modals, openRename, previewImage } from './Modals.tsx';
 
 // The bridge, answering with the wire recordings (contract.gen.ts); every request is logged.
 let reqs: Array<{ method: string; url: string; body: unknown }>;
@@ -17,7 +18,10 @@ function bridge(routes: Record<string, { status?: number; body: unknown }>): voi
     reqs.push({ method, url, body: init.body === undefined ? undefined : JSON.parse(String(init.body)) });
     const r = routes[`${method} ${url}`];
     if (!r) throw new Error(`unexpected ${method} ${url}`);
-    return new Response(JSON.stringify(r.body), { status: r.status ?? 200, headers: { 'Content-Type': 'application/json' } });
+    return new Response(JSON.stringify(r.body), {
+      status: r.status ?? 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
   });
 }
 
@@ -28,8 +32,15 @@ const title = (): string => $('.mantine-Modal-body > p').textContent!;
 // the action button's fill: the theme's blocked (destructive) or the primary
 const fill = (el: HTMLElement): string => el.style.getPropertyValue('--button-bg');
 /** Escape, from the focused element as a browser sends it (Mantine's handler reads its target's attributes). */
-const escape = (): void => { (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); };
-const settle = (): Promise<void> => act(async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0)); });
+const escape = (): void => {
+  (document.activeElement ?? document.body).dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+  );
+};
+const settle = (): Promise<void> =>
+  act(async () => {
+    for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+  });
 /** Types into a React-controlled field (the native setter, so React sees the change). */
 function type(el: HTMLInputElement, value: string): Promise<void> {
   return fire(() => {
@@ -38,7 +49,10 @@ function type(el: HTMLInputElement, value: string): Promise<void> {
   });
 }
 const toastsShown = () => getToasts().map((t) => `${t.title}: ${t.body}`);
-const popped = (): Promise<void> => new Promise((r) => { addEventListener('popstate', () => r(), { once: true }); });
+const popped = (): Promise<void> =>
+  new Promise((r) => {
+    addEventListener('popstate', () => r(), { once: true });
+  });
 
 let unmount: () => Promise<void>;
 let opener: HTMLButtonElement; // what has the focus as a test opens a modal
@@ -73,16 +87,23 @@ describe('Confirm', () => {
 
     it('shows its title', () => assert.equal(title(), 'Stop agent?'));
     it('shows its action', () => assert.equal($('#cf-ok').textContent, 'Stop'));
-    it('keeps clear of a notch and a home bar, the larger safe-area inset',
-      () => assert.equal($('.mantine-Modal-root').style.getPropertyValue('--modal-y-offset'), 'calc(max(var(--safe-top), var(--safe-bottom)) + 16px)'));
+    it('keeps clear of a notch and a home bar, the larger safe-area inset', () =>
+      assert.equal(
+        $('.mantine-Modal-root').style.getPropertyValue('--modal-y-offset'),
+        'calc(max(var(--safe-top), var(--safe-bottom)) + 16px)',
+      ));
 
     it('stays open on a tap inside it', async () => {
       await fire(() => $('.mantine-Modal-body > p:nth-child(2)').click());
       assert.ok(open());
     });
 
-    for (const [what, dismiss, result] of [['its action', () => $('#cf-ok').click(), true], ['Cancel', () => $('#cf-cancel').click(), false],
-      ['Escape', escape, false], ['a tap on the backdrop', () => $('[data-modal-backdrop]').click(), false]] as const) {
+    for (const [what, dismiss, result] of [
+      ['its action', () => $('#cf-ok').click(), true],
+      ['Cancel', () => $('#cf-cancel').click(), false],
+      ['Escape', escape, false],
+      ['a tap on the backdrop', () => $('[data-modal-backdrop]').click(), false],
+    ] as const) {
       it(`resolves ${result} on ${what}, closing`, async () => {
         await fire(dismiss);
         assert.equal(await answered, result);
@@ -118,10 +139,26 @@ describe('Confirm', () => {
     // closes, onto what had the focus as it opened, if the focus is still where it was at the close) would else land
     // after the Cancel, which puts the focus back where it was at that close (9.9.1 focuses ⋮ as an item closes it)
     vi.useFakeTimers();
-    onTestFinished(() => { vi.useRealTimers(); });
-    const { unmount } = await render(<AgentMenu actions={{ rename: vi.fn(), clear: vi.fn(), openInHerdr: vi.fn(), stop: () => { void confirmModal('a', 'b', 'Stop', true); } }} />);
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const { unmount } = await render(
+      <AgentMenu
+        actions={{
+          rename: vi.fn(),
+          clear: vi.fn(),
+          openInHerdr: vi.fn(),
+          stop: () => {
+            void confirmModal('a', 'b', 'Stop', true);
+          },
+        }}
+      />,
+    );
     onTestFinished(unmount); // even when an assert fails: a menu left behind is what the later tests would click
-    const timersRun = (): Promise<void> => act(async () => { await vi.runAllTimersAsync(); });
+    const timersRun = (): Promise<void> =>
+      act(async () => {
+        await vi.runAllTimersAsync();
+      });
     await fire(() => $('#btn-agent-menu').click());
     $('#am-stop').focus(); // a click focuses the button it lands on (Chrome)
     await fire(() => $('#am-stop').click());
@@ -147,12 +184,16 @@ describe("a pane's ⋮ (chat/PaneHeader.tsx's AgentMenu)", () => {
   it('opens on its button with Rename, Clear and Stop', async () => {
     assert.ok(!menuOpen());
     await fire(() => $('#btn-agent-menu').click());
-    assert.deepEqual([...document.querySelectorAll('[data-menu-item]')].map((b) => `${b.id} ${b.textContent}`),
-      ['am-rename Rename…', 'am-clear Clear (fresh session)…', 'am-stop Stop agent…']);
+    assert.deepEqual(
+      [...document.querySelectorAll('[data-menu-item]')].map((b) => `${b.id} ${b.textContent}`),
+      ['am-rename Rename…', 'am-clear Clear (fresh session)…', 'am-stop Stop agent…'],
+    );
   });
 
   it.each([
-    ['#am-rename', [1, 0, 0]], ['#am-clear', [0, 1, 0]], ['#am-stop', [0, 0, 1]],
+    ['#am-rename', [1, 0, 0]],
+    ['#am-clear', [0, 1, 0]],
+    ['#am-stop', [0, 0, 1]],
   ] as const)('closes on %s, handing over to its action alone', async (id, want) => {
     await fire(() => $('#btn-agent-menu').click());
     await fire(() => $(id).click());
@@ -160,8 +201,11 @@ describe("a pane's ⋮ (chat/PaneHeader.tsx's AgentMenu)", () => {
     assert.deepEqual(calls(), want);
   });
 
-  it.each<[string, () => void]>([['Escape', escape], ['a tap outside', () => document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))],
-    ['its button again', () => $('#btn-agent-menu').click()]])('closes on %s, handing over nothing', async (_, dismiss) => {
+  it.each<[string, () => void]>([
+    ['Escape', escape],
+    ['a tap outside', () => document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))],
+    ['its button again', () => $('#btn-agent-menu').click()],
+  ])('closes on %s, handing over nothing', async (_, dismiss) => {
     await fire(() => $('#btn-agent-menu').click());
     assert.ok(menuOpen());
     await fire(dismiss);
@@ -229,7 +273,9 @@ describe('Image preview', () => {
   /** A hash change (a notification's link, say) leaving the preview behind. */
   const leave = (): Promise<void> => hashChange('#/pane/p1');
 
-  beforeEach(() => { location.hash = '#/desk/pilot'; });
+  beforeEach(() => {
+    location.hash = '#/desk/pilot';
+  });
   afterEach(async () => {
     // one left open closes here, its Back landed before the next test moves the history
     if (!open()) return;
@@ -247,8 +293,11 @@ describe('Image preview', () => {
     it('is on a history entry of its own', () => assert.equal(typeof history.state?.imagePreview, 'number'));
     it('keeps the URL', () => assert.equal(location.hash, '#/desk/pilot'));
 
-    it.each<[string, () => void]>([['×', () => $('.image-preview-close').click()], ['a tap on the image', () => $('.image-preview img').click()],
-      ['a tap around it', () => $('.image-preview').click()], ['Escape', escape],
+    it.each<[string, () => void]>([
+      ['×', () => $('.image-preview-close').click()],
+      ['a tap on the image', () => $('.image-preview img').click()],
+      ['a tap around it', () => $('.image-preview').click()],
+      ['Escape', escape],
     ])('closes on %s, giving back its history entry and the focus', async (_, dismiss) => {
       const back = popped();
       await fire(dismiss);
@@ -261,9 +310,25 @@ describe('Image preview', () => {
 
     it.each<[string, () => Promise<void>, string]>([
       ["closes on the phone's Back, one step back", () => go(-1), '#/desk/pilot'],
-      ['closes a preview shown again on Back', async () => { await go(-1); await go(1); await go(-1); }, '#/desk/pilot'],
+      [
+        'closes a preview shown again on Back',
+        async () => {
+          await go(-1);
+          await go(1);
+          await go(-1);
+        },
+        '#/desk/pilot',
+      ],
       ['closes on a hash change without a step back', leave, '#/pane/p1'],
-      ['leaves Forward reaching the later route once shown again', async () => { await leave(); await go(-1); await go(1); }, '#/pane/p1'],
+      [
+        'leaves Forward reaching the later route once shown again',
+        async () => {
+          await leave();
+          await go(-1);
+          await go(1);
+        },
+        '#/pane/p1',
+      ],
     ])('%s', async (_, steps, hash) => {
       await steps();
       assert.ok(!open());

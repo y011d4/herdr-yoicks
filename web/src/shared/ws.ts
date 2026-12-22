@@ -2,9 +2,10 @@
  * ws.ts — the bridge WebSocket: pings, reconnects with backoff, polls /api/state while it is down (as `state`
  * messages to the onWsMessage listeners) and keeps the server-side watches in step with the pane on screen.
  */
+
+import type { AppState, WsMessage } from '../types.ts';
 import { apiGet, getToken } from './api.ts';
 import { emit, store } from './store.ts';
-import type { AppState, WsMessage } from '../types.ts';
 import { watchMessages } from './watch.ts';
 
 const WS_PING_INTERVAL_MS = 30_000;
@@ -22,7 +23,9 @@ const listeners = new Set<(msg: WsMessage) => void>();
 
 export function onWsMessage(fn: (msg: WsMessage) => void): () => void {
   listeners.add(fn);
-  return () => { listeners.delete(fn); };
+  return () => {
+    listeners.delete(fn);
+  };
 }
 
 function dispatch(msg: WsMessage): void {
@@ -63,7 +66,11 @@ export function wsConnect(): void {
 
   ws.addEventListener('message', (evt: MessageEvent<string>) => {
     let msg: WsMessage;
-    try { msg = JSON.parse(evt.data) as WsMessage; } catch { return; }
+    try {
+      msg = JSON.parse(evt.data) as WsMessage;
+    } catch {
+      return;
+    }
     dispatch(msg);
   });
 
@@ -106,7 +113,7 @@ function startStatePoll(): void {
   statePollTimer = setInterval(async () => {
     if (!getToken()) return;
     try {
-      const state = await apiGet('/api/state') as AppState;
+      const state = (await apiGet('/api/state')) as AppState;
       // the socket back meanwhile: its own State is newer, and one dispatched now would pass for one that came on it
       if (store.wsConnected) return;
       dispatch({ type: 'state', state });
@@ -123,7 +130,10 @@ function stopStatePoll(): void {
 
 /** Sign-out: close the socket for good (its late close is ignored) and stop every timer. */
 export function wsSignOut(): void {
-  if (wsSocket) { wsSocket.close(); wsSocket = null; }
+  if (wsSocket) {
+    wsSocket.close();
+    wsSocket = null;
+  }
   if (wsReconnectTimer) clearTimeout(wsReconnectTimer);
   wsReconnectDelay = WS_RECONNECT_BASE_MS;
   if (wsPingTimer) clearInterval(wsPingTimer);

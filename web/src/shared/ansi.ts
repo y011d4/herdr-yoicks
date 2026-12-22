@@ -5,10 +5,22 @@
 
 // 0-7 standard, 8-15 bright
 const ANSI_PALETTE_16 = [
-  '#000000', '#aa0000', '#00aa00', '#aa5500',
-  '#0000aa', '#aa00aa', '#00aaaa', '#aaaaaa',
-  '#555555', '#ff5555', '#55ff55', '#ffff55',
-  '#5555ff', '#ff55ff', '#55ffff', '#ffffff',
+  '#000000',
+  '#aa0000',
+  '#00aa00',
+  '#aa5500',
+  '#0000aa',
+  '#aa00aa',
+  '#00aaaa',
+  '#aaaaaa',
+  '#555555',
+  '#ff5555',
+  '#55ff55',
+  '#ffff55',
+  '#5555ff',
+  '#ff55ff',
+  '#55ffff',
+  '#ffffff',
 ];
 
 /** An xterm-256 palette index's color: 0-15 the 16 colors, 16-231 a 6x6x6 cube, 232-255 a grayscale ramp. */
@@ -49,11 +61,7 @@ interface SgrState {
 
 /** HTML-escapes raw text (never the spans). */
 function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 // Inline styles, as 256 and truecolor have no class to name.
@@ -215,8 +223,14 @@ export function ansiToHtml(str: string): string {
         // OSC: ESC ] ... BEL or ESC \
         let j = i + 2;
         while (j < str.length) {
-          if (str[j] === '\x07') { j++; break; }
-          if (str[j] === ESC && str[j + 1] === '\\') { j += 2; break; }
+          if (str[j] === '\x07') {
+            j++;
+            break;
+          }
+          if (str[j] === ESC && str[j + 1] === '\\') {
+            j += 2;
+            break;
+          }
           j++;
         }
         i = j;

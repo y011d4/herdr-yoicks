@@ -40,7 +40,12 @@ export async function reply(r: Req, body: unknown, status = 200): Promise<void> 
 /** Answers the first open `METHOD url`. */
 export async function answer(match: string, body: unknown, status = 200): Promise<void> {
   const r = reqs.find((q) => !q.answered && `${q.method} ${q.url}` === match);
-  assert.ok(r, `no open request ${match} (open: ${pending().map((q) => `${q.method} ${q.url}`).join(', ')})`);
+  assert.ok(
+    r,
+    `no open request ${match} (open: ${pending()
+      .map((q) => `${q.method} ${q.url}`)
+      .join(', ')})`,
+  );
   await reply(r, body, status);
 }
 export const pending = (): Req[] => reqs.filter((q) => !q.answered);
@@ -83,14 +88,21 @@ export const shown = (sel: string): boolean => container.querySelector(sel) !== 
 export const text = (sel: string): string | null => container.querySelector(sel)?.textContent ?? null;
 export const tap = (sel: string): Promise<void> => fire(() => $(sel).click());
 /** Types `value` into a field as a user does: React reads what the native setter set. */
-export const type = (el: HTMLInputElement | HTMLTextAreaElement, value: string): Promise<void> => fire(() => {
-  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')!.set!.call(el, value);
-  el.dispatchEvent(new Event('input', { bubbles: true }));
-  el.dispatchEvent(new Event('change', { bubbles: true }));
-});
+export const type = (el: HTMLInputElement | HTMLTextAreaElement, value: string): Promise<void> =>
+  fire(() => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')!.set!.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
 /** A confirm's button, `#cf-ok` or `#cf-cancel` (its modal is outside what the test drew). */
 export const confirm = (id: string): Promise<void> => fire(() => document.querySelector<HTMLElement>(id)!.click());
 export const escape = (isComposing = false): Promise<void> =>
   fire(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, isComposing })));
 /** Lets happy-dom's hashchange come: it is on a timer of its own. */
-export const hashSettled = (): Promise<void> => act(() => new Promise<void>((r) => { setTimeout(r, 0); }));
+export const hashSettled = (): Promise<void> =>
+  act(
+    () =>
+      new Promise<void>((r) => {
+        setTimeout(r, 0);
+      }),
+  );

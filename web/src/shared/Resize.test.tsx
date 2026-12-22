@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
+
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, it } from 'vitest';
-import assert from 'node:assert/strict';
-import { clampWidth, loadWidths, PANELS, ResizeHandle, setWidth, STEP, type Panel } from './Resize.tsx';
 import { fire, render } from '../../test/render.ts';
+import { clampWidth, loadWidths, PANELS, type Panel, ResizeHandle, STEP, setWidth } from './Resize.tsx';
 
 const root = document.documentElement.style;
 const pref = (p: Panel): string => root.getPropertyValue(p.prop);
@@ -15,16 +16,27 @@ const widths = (p: Panel): [string, string | null] => [pref(p), kept(p)];
 
 /** Column p's handle, rendered, ready for a pointer to capture, over a fake layout: column p as wide as its variable
  *  says, else `def`, at most `room` (what the window leaves it, which `room` returned changes). */
-async function handle(p: Panel, def: number, room = Infinity): Promise<{ h: HTMLElement; unmount: () => Promise<void>; room: (r: number) => void }> {
+async function handle(
+  p: Panel,
+  def: number,
+  room = Infinity,
+): Promise<{ h: HTMLElement; unmount: () => Promise<void>; room: (r: number) => void }> {
   const el = document.body.appendChild(document.createElement('div'));
   el.id = p.id;
   el.getBoundingClientRect = () => ({ width: Math.min(room, parseFloat(pref(p)) || def) }) as DOMRect;
   const { container, unmount } = await render(<ResizeHandle panel={p} className="" />);
   const h = container.querySelector<HTMLElement>('[role="separator"]')!;
   h.setPointerCapture = () => {};
-  return { h, unmount, room: (r) => { room = r; } };
+  return {
+    h,
+    unmount,
+    room: (r) => {
+      room = r;
+    },
+  };
 }
-const key = (el: HTMLElement, k: string) => fire(() => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })));
+const key = (el: HTMLElement, k: string) =>
+  fire(() => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })));
 const pointer = (el: HTMLElement, type: string, clientX: number, pointerId = 1) =>
   fire(() => el.dispatchEvent(new PointerEvent(type, { clientX, pointerId, button: 0, bubbles: true })));
 
@@ -40,7 +52,9 @@ describe('widths', () => {
     ['desk', 333.6, 334],
     ['topics', 0, 280],
     ['topics', 800, 560],
-  ])('clamps the %s column at %d to its limits, whole pixels', (p, w, want) => assert.equal(clampWidth(PANELS[p], w), want));
+  ])('clamps the %s column at %d to its limits, whole pixels', (p, w, want) =>
+    assert.equal(clampWidth(PANELS[p], w), want),
+  );
 
   it("keeps a width, clamped, in this browser and on the root's variable", () => {
     setWidth(PANELS.desk, 9999);
@@ -79,16 +93,28 @@ describe('widths', () => {
 describe('ResizeHandle', () => {
   describe("the Desk's column's, 300px wide", () => {
     let h: HTMLElement;
-    beforeEach(async () => { ({ h } = await handle(PANELS.desk, 300)); });
-
-    it("is a focusable vertical separator with its column's limits and width", () => {
-      assert.deepEqual(['aria-orientation', 'aria-controls', 'aria-valuemin', 'aria-valuemax', 'aria-valuenow', 'tabindex'].map((a) => h.getAttribute(a)),
-        ['vertical', 'desk-panel', '220', '560', '300', '0']);
+    beforeEach(async () => {
+      ({ h } = await handle(PANELS.desk, 300));
     });
 
-    it.each([['widens', 'ArrowRight', 300 + STEP], ['narrows', 'ArrowLeft', 300 - STEP]])('%s it with %s and keeps the width', async (_, k, want) => {
+    it("is a focusable vertical separator with its column's limits and width", () => {
+      assert.deepEqual(
+        ['aria-orientation', 'aria-controls', 'aria-valuemin', 'aria-valuemax', 'aria-valuenow', 'tabindex'].map((a) =>
+          h.getAttribute(a),
+        ),
+        ['vertical', 'desk-panel', '220', '560', '300', '0'],
+      );
+    });
+
+    it.each([
+      ['widens', 'ArrowRight', 300 + STEP],
+      ['narrows', 'ArrowLeft', 300 - STEP],
+    ])('%s it with %s and keeps the width', async (_, k, want) => {
       await key(h, k);
-      assert.deepEqual([...widths(PANELS.desk), h.getAttribute('aria-valuenow')], [`${want}px`, String(want), String(want)]);
+      assert.deepEqual(
+        [...widths(PANELS.desk), h.getAttribute('aria-valuenow')],
+        [`${want}px`, String(want), String(want)],
+      );
     });
 
     it('takes no key but the arrows', async () => {

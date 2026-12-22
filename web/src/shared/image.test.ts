@@ -1,6 +1,6 @@
-import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
-import { fitImages, fitSize, MAX_IMAGE_BYTES, type ImageAttachment } from './image.ts';
+import { describe, it } from 'vitest';
+import { fitImages, fitSize, type ImageAttachment, MAX_IMAGE_BYTES } from './image.ts';
 
 const of = (bytes: number): ImageAttachment => ({ mediaType: 'image/jpeg', data: 'A'.repeat((bytes / 3) * 4) });
 
@@ -14,10 +14,18 @@ describe('fitSize', () => {
 });
 
 describe('fitImages', () => {
-  it('keeps to 4 images', () => assert.equal(fitImages([], Array.from({ length: 5 }, () => of(3))).length, 4));
+  it('keeps to 4 images', () =>
+    assert.equal(
+      fitImages(
+        [],
+        Array.from({ length: 5 }, () => of(3)),
+      ).length,
+      4,
+    ));
 
   it('keeps to 1 MiB in all, in order, leaving out one too big', () => {
-    const half = of(MAX_IMAGE_BYTES / 2 - 1), small = of(3);
+    const half = of(MAX_IMAGE_BYTES / 2 - 1),
+      small = of(3);
     assert.deepEqual(fitImages([half], [of(MAX_IMAGE_BYTES), half, small]), [half, half, small]);
   });
 });

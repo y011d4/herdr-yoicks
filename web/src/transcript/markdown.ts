@@ -2,11 +2,7 @@
  *  blocks' runs (fenceRuns), and its text on one line as the chat shows it (oneLine, plain). */
 
 function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 // Only http(s) links become anchors; anything else (javascript:, data:, mailto:,
@@ -34,8 +30,10 @@ function trimUrlTail(url: string): string {
     const c = url[end - 1];
     if (url.endsWith('&amp;', end)) end -= 5;
     else if (".,:;!?*_~'".includes(c)) end--;
-    else if (unopened[c] > 0) { unopened[c]--; end--; }
-    else return url.slice(0, end);
+    else if (unopened[c] > 0) {
+      unopened[c]--;
+      end--;
+    } else return url.slice(0, end);
   }
 }
 
@@ -91,7 +89,11 @@ export function inlineMarkdown(s: string): string {
 export const LIST_RE = /^(\s*)([-*+]|\d+[.)])\s+(?!\s)(.*)$/;
 export const HR_RE = /^ {0,3}([-*_])[ \t]*(\1[ \t]*){2,}$/;
 
-interface ListItem { indent: number; ordered: boolean; content: string; }
+interface ListItem {
+  indent: number;
+  ordered: boolean;
+  content: string;
+}
 
 // A line that ends the current paragraph because it opens a different block.
 function isBlockStart(line: string): boolean {
@@ -118,7 +120,12 @@ function buildList(items: ListItem[], start: number, indent: number): { html: st
 }
 
 function splitRow(line: string): string[] {
-  return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+  return line
+    .trim()
+    .replace(/^\|/, '')
+    .replace(/\|$/, '')
+    .split('|')
+    .map((c) => c.trim());
 }
 
 // A GFM table: header row + `---|:--:` separator + body rows. Returns null if the
@@ -129,8 +136,15 @@ function renderTable(lines: string[], start: number): { html: string; next: numb
   if (!/^ {0,3}\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)+(?:\|[ \t]*)?$/.test(sep)) return null;
   const header = splitRow(lines[start]);
   const align = splitRow(sep).map((c) => {
-    const l = c.startsWith(':'), r = c.endsWith(':');
-    return l && r ? ' style="text-align:center"' : r ? ' style="text-align:right"' : l ? ' style="text-align:left"' : '';
+    const l = c.startsWith(':'),
+      r = c.endsWith(':');
+    return l && r
+      ? ' style="text-align:center"'
+      : r
+        ? ' style="text-align:right"'
+        : l
+          ? ' style="text-align:left"'
+          : '';
   });
   let i = start + 2;
   const rows: string[][] = [];
@@ -142,7 +156,10 @@ function renderTable(lines: string[], start: number): { html: string; next: numb
   const body = rows
     .map((r) => `<tr>${header.map((_c, k) => `<td${align[k] ?? ''}>${renderInline(r[k] ?? '')}</td>`).join('')}</tr>`)
     .join('');
-  return { html: `<div class="chat-table-wrap"><table class="chat-table"><thead><tr>${th}</tr></thead><tbody>${body}</tbody></table></div>`, next: i };
+  return {
+    html: `<div class="chat-table-wrap"><table class="chat-table"><thead><tr>${th}</tr></thead><tbody>${body}</tbody></table></div>`,
+    next: i,
+  };
 }
 
 // A quote in this many is text, its `>`s shown: each is a call deeper, and a long run of `>` took all of the stack.
@@ -156,7 +173,10 @@ function renderBlocks(text: string, depth: number): string {
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
-    if (/^\s*$/.test(line)) { i++; continue; }
+    if (/^\s*$/.test(line)) {
+      i++;
+      continue;
+    }
 
     // a heading's text: without the white space around it and a closing run of `#`s, and none with a line break (\r,
     // U+2028) in it. Cut by hand: a regex of its end tried each share of a long run of spaces, for seconds
@@ -174,7 +194,11 @@ function renderBlocks(text: string, depth: number): string {
       }
     }
 
-    if (HR_RE.test(line)) { html += '<hr class="chat-hr">'; i++; continue; }
+    if (HR_RE.test(line)) {
+      html += '<hr class="chat-hr">';
+      i++;
+      continue;
+    }
 
     if (depth < QUOTE_DEPTH && /^ {0,3}>/.test(line)) {
       const quote: string[] = [];
@@ -188,7 +212,11 @@ function renderBlocks(text: string, depth: number): string {
 
     if (line.includes('|') && i + 1 < lines.length) {
       const table = renderTable(lines, i);
-      if (table) { html += table.html; i = table.next; continue; }
+      if (table) {
+        html += table.html;
+        i = table.next;
+        continue;
+      }
     }
 
     if (LIST_RE.test(line)) {
@@ -196,7 +224,11 @@ function renderBlocks(text: string, depth: number): string {
       while (i < lines.length) {
         const m = LIST_RE.exec(lines[i]);
         if (m) {
-          items.push({ indent: m[1].replace(/\t/g, '  ').length, ordered: /\d/.test(m[2]), content: renderInline(m[3]) });
+          items.push({
+            indent: m[1].replace(/\t/g, '  ').length,
+            ordered: /\d/.test(m[2]),
+            content: renderInline(m[3]),
+          });
           i++;
         } else if (items.length && /^\s+\S/.test(lines[i])) {
           items[items.length - 1].content += ` ${renderInline(lines[i].trim())}`; // lazy continuation
@@ -263,7 +295,10 @@ export function renderMarkdown(src: string, depth = 0): string {
   let html = '';
   let text = ''; // what comes before the next code block
   for (const { open, lines } of fenceRuns(src)) {
-    if (!open) { text += lines.join('\n'); continue; }
+    if (!open) {
+      text += lines.join('\n');
+      continue;
+    }
     // a list item's marker before it is its bullet, in that list (as before)
     html += renderBlocks(text + (open[1].trim() ? `\n${open[1]}` : ''), depth);
     text = '';
@@ -284,7 +319,11 @@ export const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
 // a message's text as the chat shows it: renderMarkdown's HTML (escaped text and its own tags only) without its
 // tags, an inline one's (bold, code, a link…) gone, any other's a space, and its four entities back as characters
-export const plain = (s: string): string => renderMarkdown(s)
-  .replace(/<\/?(?:strong|em|del|code|a)\b[^>]*>/g, '')
-  .replace(/<[^>]*>/g, ' ')
-  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+export const plain = (s: string): string =>
+  renderMarkdown(s)
+    .replace(/<\/?(?:strong|em|del|code|a)\b[^>]*>/g, '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, '&');

@@ -1,6 +1,6 @@
-import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
-import { DONE_AT, gesture, LONG_PRESS, OPEN_AT, SLOP, swipeEnd, type Gesture, type Point } from './swipe.ts';
+import { describe, it } from 'vitest';
+import { DONE_AT, type Gesture, gesture, LONG_PRESS, OPEN_AT, type Point, SLOP, swipeEnd } from './swipe.ts';
 
 const at = (x: number, y: number, t = 0): Point => ({ x, y, t });
 // what a touch from (0, 0) at 0 ms is after these points, read one at a time as the moves come
@@ -24,7 +24,11 @@ describe('gesture', () => {
     ['held still short of LONG_PRESS is still', [at(0, 0, LONG_PRESS - 1)], 'still'],
     ['held within SLOP for LONG_PRESS is a press', [at(3, 4, LONG_PRESS)], 'press'],
     ['a press that moves after stays a press', [at(2, 2, LONG_PRESS), at(60, 0, LONG_PRESS + 50)], 'press'],
-    ['a scroll before LONG_PRESS is no press', [at(0, SLOP, LONG_PRESS - 100), at(0, SLOP, LONG_PRESS + 100)], 'scroll'],
+    [
+      'a scroll before LONG_PRESS is no press',
+      [at(0, SLOP, LONG_PRESS - 100), at(0, SLOP, LONG_PRESS + 100)],
+      'scroll',
+    ],
     ['a swipe before LONG_PRESS is no press', [at(SLOP, 0, 200), at(SLOP, 0, LONG_PRESS + 100)], 'swipe'],
   ])('%s', (_, pts, want) => assert.equal(read(...pts), want));
 });

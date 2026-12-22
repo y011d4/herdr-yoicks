@@ -13,7 +13,11 @@ export const DONE_AT = 0.35;
 export const OPEN_AT = 40;
 
 /** A touch's point (CSS px) and its time (ms, an event's timeStamp). */
-export interface Point { x: number; y: number; t: number }
+export interface Point {
+  x: number;
+  y: number;
+  t: number;
+}
 
 /** What a touch is: still undecided (a tap, so far), a swipe across its row, the list's scroll, a long press. */
 export type Gesture = 'still' | 'swipe' | 'scroll' | 'press';
@@ -23,7 +27,8 @@ export type Gesture = 'still' | 'swipe' | 'scroll' | 'press';
  *  within SLOP for LONG_PRESS, a long press. */
 export function gesture(was: Gesture, from: Point, at: Point): Gesture {
   if (was !== 'still') return was;
-  const dx = Math.abs(at.x - from.x), dy = Math.abs(at.y - from.y);
+  const dx = Math.abs(at.x - from.x),
+    dy = Math.abs(at.y - from.y);
   if (Math.hypot(dx, dy) >= SLOP) return dx >= 2 * dy ? 'swipe' : 'scroll';
   return at.t - from.t >= LONG_PRESS ? 'press' : 'still';
 }

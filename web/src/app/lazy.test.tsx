@@ -1,24 +1,37 @@
 // @vitest-environment happy-dom
+
+import assert from 'node:assert/strict';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, it, vi } from 'vitest';
-import assert from 'node:assert/strict';
-import { lazyScreen, prefetchScreens } from './lazy.tsx';
 import { fire, mantine, render } from '../../test/render.ts';
+import { lazyScreen, prefetchScreens } from './lazy.tsx';
 
 const Hello = ({ who }: { who: string }) => <p data-hello>hello {who}</p>;
 
 /** A load that waits for the test (`resolve`/`reject`), counting its calls. */
 function held() {
   let settle: { resolve: (c: typeof Hello) => void; reject: (e: Error) => void } | null = null;
-  const load = vi.fn(() => new Promise<typeof Hello>((resolve, reject) => { settle = { resolve, reject }; }));
-  return { load, resolve: () => fire(() => settle!.resolve(Hello)), reject: () => fire(() => settle!.reject(new Error('gone'))) };
+  const load = vi.fn(
+    () =>
+      new Promise<typeof Hello>((resolve, reject) => {
+        settle = { resolve, reject };
+      }),
+  );
+  return {
+    load,
+    resolve: () => fire(() => settle!.resolve(Hello)),
+    reject: () => fire(() => settle!.reject(new Error('gone'))),
+  };
 }
 
 const shown = (el: HTMLElement): string | null => el.querySelector('[data-hello]')?.textContent ?? null;
-const lazyState = (el: HTMLElement): string | null => el.querySelector('[data-lazy]')?.getAttribute('data-lazy') ?? null;
+const lazyState = (el: HTMLElement): string | null =>
+  el.querySelector('[data-lazy]')?.getAttribute('data-lazy') ?? null;
 
-afterEach(() => { vi.restoreAllMocks(); });
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe('a lazy screen', () => {
   it('shows a spinner until its chunk is in, then the screen with its props', async () => {

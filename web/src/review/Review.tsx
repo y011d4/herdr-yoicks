@@ -21,15 +21,21 @@ export const prUrl = (url: string | null): string | null =>
 
 /** Whether a pane's agent can be reviewed: crit is on the PC and its workspace is a git checkout. */
 export const canReview = (state: AppState | null, paneId: string): boolean =>
-  !!state?.crit && !!state.workspaces.find((ws) => ws.tabs.some((t) => t.panes.some((p) => p.paneId === paneId)))?.worktree;
+  !!state?.crit &&
+  !!state.workspaces.find((ws) => ws.tabs.some((t) => t.panes.some((p) => p.paneId === paneId)))?.worktree;
 
 /** Whether a to-do item's link is a PR crit can review: a github.com one, on a PC with crit. */
 export const canReviewPR = (state: AppState | null, url: string | null): boolean => !!state?.crit && !!prUrl(url);
 
 /** The review of `target` running, or null. */
 export const runningReview = (state: AppState | null, target: ReviewTarget): CritReview | null =>
-  state?.critReviews?.find((r) => r.undelivered === null && ('paneId' in target
-    ? r.paneId === target.paneId : r.desk === target.desk && r.url !== null && r.url === prUrl(target.url))) ?? null;
+  state?.critReviews?.find(
+    (r) =>
+      r.undelivered === null &&
+      ('paneId' in target
+        ? r.paneId === target.paneId
+        : r.desk === target.desk && r.url !== null && r.url === prUrl(target.url)),
+  ) ?? null;
 
 /** The reviews of a Desk no one could take. */
 export const undelivered = (state: AppState | null, desk: string): CritReview[] =>
@@ -43,11 +49,14 @@ export async function openReview(target: ReviewTarget): Promise<void> {
     tab!.opener = null; // its page is crit's: no way back into this one
     tab!.document.title = 'Review';
     tab!.document.body.textContent = 'Starting crit on the PC…';
-  } catch { /* none, or not ours to write */ }
+  } catch {
+    /* none, or not ours to write */
+  }
   try {
     const r = await apiPost<{ open: string }>('/api/crit', target);
     if (tab && !tab.closed) tab.location.replace(r.open);
-    else if (!window.open(r.open, '_blank')) showToast('The review is ready', 'Allow pop-ups for this page, or use Open review in its menu');
+    else if (!window.open(r.open, '_blank'))
+      showToast('The review is ready', 'Allow pop-ups for this page, or use Open review in its menu');
   } catch (err) {
     tab?.close();
     showToast('Review diff failed', (err as Error).message);
@@ -64,4 +73,8 @@ export async function stopReview(id: string): Promise<void> {
 }
 
 /** That a review is open in crit: on an agent's row and a to-do item. */
-export const ReviewMark = () => <Badge size="xs" variant="light" color="accent" className="shrink-0" data-review-open>review open</Badge>;
+export const ReviewMark = () => (
+  <Badge size="xs" variant="light" color="accent" className="shrink-0" data-review-open>
+    review open
+  </Badge>
+);

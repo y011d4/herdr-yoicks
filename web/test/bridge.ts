@@ -14,10 +14,19 @@ export interface Req {
 /** Stubs fetch with the held bridge; the requests it gets, in order. */
 export function holdBridge(): Req[] {
   const reqs: Req[] = [];
-  vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => new Promise((res) => {
-    reqs.push({ method: init.method ?? 'GET', url, body: init.body === undefined ? undefined : JSON.parse(String(init.body)), answered: false,
-      answer: (status, body) => res({ ok: status < 400, status, json: async () => body }) });
-  }));
+  vi.stubGlobal(
+    'fetch',
+    (url: string, init: RequestInit = {}) =>
+      new Promise((res) => {
+        reqs.push({
+          method: init.method ?? 'GET',
+          url,
+          body: init.body === undefined ? undefined : JSON.parse(String(init.body)),
+          answered: false,
+          answer: (status, body) => res({ ok: status < 400, status, json: async () => body }),
+        });
+      }),
+  );
   return reqs;
 }
 

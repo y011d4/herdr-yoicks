@@ -1,6 +1,6 @@
 /** transcript/topics.ts — a Desk chat's topics (topicItems). */
 import type { TimelineItem } from '../transcript.ts';
-import { COMPACTION, fromTool, isInterrupt, splitNotices, STATUS_NOTICE, WORKER_NOTICE } from './notices.ts';
+import { COMPACTION, fromTool, isInterrupt, STATUS_NOTICE, splitNotices, WORKER_NOTICE } from './notices.ts';
 import { splitThread } from './posts.ts';
 import { originalLine, parseQuote, parseRepo, parseTopic, quotedWorker, quoteLine } from './quotes.ts';
 
@@ -13,7 +13,11 @@ const CALL_NOTICE = /^\[yoicks\] (?:started |(?:not )?sent to |removed )/;
 // a user item that begins a turn: the user's message, a wake-up (not a notice of the Desk's calls, a line made from a
 // tool's result, an interrupt's or a compaction's line, which come within a turn)
 const isTurn = (it: TimelineItem): it is Extract<TimelineItem, { kind: 'user' }> =>
-  it.kind === 'user' && !fromTool.has(it) && !isInterrupt(it) && !CALL_NOTICE.test(it.text) && !COMPACTION.test(it.text);
+  it.kind === 'user' &&
+  !fromTool.has(it) &&
+  !isInterrupt(it) &&
+  !CALL_NOTICE.test(it.text) &&
+  !COMPACTION.test(it.text);
 // the quote lines an item can be replied to with, as the chat's Reply makes them (chat/Message.tsx's Repliable); each item's once
 const replies = new WeakMap<TimelineItem, string[]>();
 const replyLines = (it: TimelineItem): string[] => {
@@ -21,17 +25,29 @@ const replyLines = (it: TimelineItem): string[] => {
   return replies.get(it)!;
 };
 const quotesOf = (it: TimelineItem): string[] => {
-  if (it.kind === 'assistant') { const { body, summary } = splitThread(it.text); return [quoteLine('you', body.trim() ? body : summary)]; }
+  if (it.kind === 'assistant') {
+    const { body, summary } = splitThread(it.text);
+    return [quoteLine('you', body.trim() ? body : summary)];
+  }
   if (it.kind !== 'user') return [];
   const { before, body, after } = splitNotices(it.text);
-  const q = parseQuote(body), t = parseTopic(q ? q.body : body), r = parseRepo(t ? t.body : q ? q.body : body);
+  const q = parseQuote(body),
+    t = parseTopic(q ? q.body : body),
+    r = parseRepo(t ? t.body : q ? q.body : body);
   const words = r ? r.body : t ? t.body : q ? q.body : body;
-  return [...(words.trim() ? [quoteLine('me', words)] : []), ...[...before, ...after].map((l) => quoteLine('notice', l))];
+  return [
+    ...(words.trim() ? [quoteLine('me', words)] : []),
+    ...[...before, ...after].map((l) => quoteLine('notice', l)),
+  ];
 };
 
 /** A Desk chat's topics (topicItems): each item's ([]: none, the whole chat's only), the workers each topic has (its tags',
  *  its notices'), and the user's messages no answer has come to yet (`pending`: a filtered chat shows them at its end). */
-export interface Topics { of: Map<TimelineItem, string[]>; workers: Map<string, string[]>; pending: TimelineItem[] }
+export interface Topics {
+  of: Map<TimelineItem, string[]>;
+  workers: Map<string, string[]>;
+  pending: TimelineItem[];
+}
 
 /**
  * Which topics each item of a Desk's chat (conversationItems') is in, from the transcript alone (the Desk tags its posts;
@@ -53,13 +69,16 @@ export function topicItems(items: TimelineItem[]): Topics {
   for (const t of tags) for (const w of t?.topic ? t.names : []) if (!first.has(w)) first.set(w, t!.topic!);
   const now = new Map<string, string>();
   const workers = new Map<string, Set<string>>();
-  const own = (w: string, next?: string): string => { // worker `w`'s topic here (`next`: the one a tag later in the turn gives it), which has it
+  const own = (w: string, next?: string): string => {
+    // worker `w`'s topic here (`next`: the one a tag later in the turn gives it), which has it
     const t = next ?? now.get(w) ?? first.get(w) ?? w;
     workers.set(t, (workers.get(t) ?? new Set()).add(w));
     return t;
   };
   const of = new Map<TimelineItem, string[]>();
-  const set = (it: TimelineItem, ts: string[]): void => { of.set(it, [...new Set(ts)]); };
+  const set = (it: TimelineItem, ts: string[]): void => {
+    of.set(it, [...new Set(ts)]);
+  };
   const quoting = new Set<TimelineItem>(); // the user's messages in the topic of the worker they quote, until an answer gives one
   items.forEach((it, i) => {
     const t = tags[i];
@@ -73,14 +92,15 @@ export function topicItems(items: TimelineItem[]): Topics {
     const { before, body, after } = splitNotices(it.text);
     const named = [...before, ...after].flatMap((l) => {
       const m = WORKER_NOTICE.exec(l);
-      return m && (m[1] !== '[yoicks] ' || STATUS_NOTICE.test(l)) ? m[2] : TICKED_OFF.exec(l)?.[1] ?? [];
+      return m && (m[1] !== '[yoicks] ' || STATUS_NOTICE.test(l)) ? m[2] : (TICKED_OFF.exec(l)?.[1] ?? []);
     });
     const w = quotedWorker(parseQuote(body));
     if (!named.length && w) quoting.add(it);
     // a call's notice (a start, a task sent): the topic the Desk's tag after it in the same turn puts its worker under, if
     // any (a worker given new work comes before the post that names its new topic)
     const next = (n: string): string | undefined => {
-      for (let j = i + 1; !isTurn(it) && j < items.length && !isTurn(items[j]); j++) if (tags[j]?.topic && tags[j]!.names.includes(n)) return tags[j]!.topic;
+      for (let j = i + 1; !isTurn(it) && j < items.length && !isTurn(items[j]); j++)
+        if (tags[j]?.topic && tags[j]!.names.includes(n)) return tags[j]!.topic;
     };
     set(it, named.length ? named.map((n) => own(n, next(n))) : w ? [own(w)] : []);
   });
@@ -95,11 +115,16 @@ export function topicItems(items: TimelineItem[]): Topics {
     const q = parseQuote(splitNotices(it.text).body);
     const line = q && q.of !== 'todo' && q.of !== 'agent' ? originalLine(q) : null;
     let ts: string[] = [];
-    for (let j = i - 1; line && j >= 0; j--) if (replyLines(items[j]).includes(line)) { ts = of.get(items[j])!; break; }
+    for (let j = i - 1; line && j >= 0; j--)
+      if (replyLines(items[j]).includes(line)) {
+        ts = of.get(items[j])!;
+        break;
+      }
     if (!ts.length) for (let j = i + 1; j < items.length && !isTurn(items[j]); j++) ts = [...ts, ...of.get(items[j])!];
     set(it, ts.length ? ts : of.get(it)!);
   });
   const pending: TimelineItem[] = [];
-  for (let i = items.length - 1; i >= 0 && isTurn(items[i]); i--) if (!of.get(items[i])!.length) pending.unshift(items[i]); // unanswered, and no topic of its own
+  for (let i = items.length - 1; i >= 0 && isTurn(items[i]); i--)
+    if (!of.get(items[i])!.length) pending.unshift(items[i]); // unanswered, and no topic of its own
   return { of, workers: new Map([...workers].map(([t, ws]) => [t, [...ws]])), pending };
 }

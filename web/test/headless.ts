@@ -2,7 +2,7 @@
 // (bridge.ts) answered.
 import assert from 'node:assert/strict';
 import { act } from 'react';
-import { sent, type Req } from './bridge.ts';
+import { type Req, sent } from './bridge.ts';
 
 /** Answers the first open request whose `METHOD url` includes `match`, then lets what it set off run. */
 export async function respond(reqs: Req[], match: string, body: unknown, status = 200): Promise<void> {
@@ -17,4 +17,5 @@ export async function respond(reqs: Req[], match: string, body: unknown, status 
 
 /** The bodies of the POSTs to `url`, in order. */
 // biome-ignore lint/suspicious/noExplicitAny: Req.body's, each test reads its own shape
-export const posted = (reqs: Req[], url: string): any[] => reqs.filter((q) => q.method === 'POST' && q.url === url).map((q) => q.body);
+export const posted = (reqs: Req[], url: string): any[] =>
+  reqs.filter((q) => q.method === 'POST' && q.url === url).map((q) => q.body);

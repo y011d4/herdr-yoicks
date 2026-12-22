@@ -7,19 +7,25 @@
 import { MantineProvider } from '@mantine/core';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { theme } from './theme.ts';
 import { App, start } from './app/App.tsx';
 import { prefetchScreens } from './app/lazy.tsx';
+import { theme } from './theme.ts';
 
 if (import.meta.env.MODE === 'shots' && location.hash.startsWith('#/shot')) {
   void import('./shots/index.tsx').then((m) => m.mount());
 } else {
   start();
   createRoot(document.getElementById('app')!).render(
-    <StrictMode><MantineProvider theme={theme} forceColorScheme="dark"><App /></MantineProvider></StrictMode>,
+    <StrictMode>
+      <MantineProvider theme={theme} forceColorScheme="dark">
+        <App />
+      </MantineProvider>
+    </StrictMode>,
   );
   // on idle, within 3 s (without requestIdleCallback, as in Safari: a second on); a failure is tried again as its screen opens
-  const prefetch = (): void => { prefetchScreens().catch(() => {}); };
+  const prefetch = (): void => {
+    prefetchScreens().catch(() => {});
+  };
   if ('requestIdleCallback' in window) requestIdleCallback(prefetch, { timeout: 3_000 });
   else setTimeout(prefetch, 1_000);
 

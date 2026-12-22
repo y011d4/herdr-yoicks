@@ -6,7 +6,7 @@
  * room: a window resized needs no script, and a drag re-renders nothing. The kept ones are set as this module loads,
  * before the columns are drawn.
  */
-import { useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react';
+import { type KeyboardEvent, type PointerEvent, useLayoutEffect, useRef } from 'react';
 
 export interface Panel {
   id: string; // the column's element
@@ -19,9 +19,25 @@ export interface Panel {
 }
 
 export const PANELS = {
-  desk: { id: 'desk-panel', key: 'herdr_desk_w', prop: '--desk-pref', min: 220, max: 560, grow: 1, label: "Resize the Desk's column" },
+  desk: {
+    id: 'desk-panel',
+    key: 'herdr_desk_w',
+    prop: '--desk-pref',
+    min: 220,
+    max: 560,
+    grow: 1,
+    label: "Resize the Desk's column",
+  },
   // under the right pane's earlier key, so a width kept there carries over
-  topics: { id: 'topics-pane', key: 'herdr_thread_w', prop: '--topics-pref', min: 280, max: 560, grow: -1, label: 'Resize the topics' },
+  topics: {
+    id: 'topics-pane',
+    key: 'herdr_thread_w',
+    prop: '--topics-pref',
+    min: 280,
+    max: 560,
+    grow: -1,
+    label: 'Resize the topics',
+  },
 } satisfies Record<string, Panel>;
 
 export const STEP = 16; // px, an arrow key's
@@ -37,14 +53,20 @@ export function setWidth(p: Panel, w: number | null): void {
   try {
     if (w === null) localStorage.removeItem(p.key);
     else localStorage.setItem(p.key, String(clampWidth(p, w)));
-  } catch { /* this page's only */ }
+  } catch {
+    /* this page's only */
+  }
 }
 
 /** The widths this browser kept, on the root. */
 export function loadWidths(): void {
   for (const p of Object.values(PANELS)) {
     let w = NaN;
-    try { w = parseFloat(localStorage.getItem(p.key) ?? ''); } catch { /* none */ }
+    try {
+      w = parseFloat(localStorage.getItem(p.key) ?? '');
+    } catch {
+      /* none */
+    }
     if (Number.isFinite(w)) show(p, w);
   }
 }
@@ -86,10 +108,19 @@ export function ResizeHandle({ panel: p, className }: { panel: Panel; className:
     };
   }, [p]);
   return (
-    // biome-ignore lint/a11y/useAriaPropsForRole: aria-valuenow is sync()'s (a drag re-renders nothing)
     // biome-ignore lint/a11y/useSemanticElements: a focusable splitter, which an hr (a thematic break) isn't
-    <div ref={ref} role="separator" aria-orientation="vertical" aria-label={p.label} aria-controls={p.id}
-      aria-valuemin={p.min} aria-valuemax={p.max} tabIndex={0} data-resize={p.id} title="Drag to resize, double-click to reset"
+    <div
+      ref={ref}
+      // biome-ignore lint/a11y/useAriaPropsForRole: aria-valuenow is sync()'s (a drag re-renders nothing)
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={p.label}
+      aria-controls={p.id}
+      aria-valuemin={p.min}
+      aria-valuemax={p.max}
+      tabIndex={0}
+      data-resize={p.id}
+      title="Drag to resize, double-click to reset"
       className={`${className} absolute inset-y-0 z-10 w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0
         after:left-[3px] after:w-0.5 hover:after:bg-(--color-accent) focus-visible:after:bg-(--color-accent) data-drag:after:bg-(--color-accent)`}
       onPointerDown={(e: PointerEvent<HTMLDivElement>) => {
@@ -97,14 +128,20 @@ export function ResizeHandle({ panel: p, className }: { panel: Panel; className:
         e.preventDefault(); // no text selected on the way
         e.currentTarget.setPointerCapture(e.pointerId);
         e.currentTarget.dataset.drag = '';
-        drag.current = { id: e.pointerId, x: e.clientX, w: width(p), before: document.documentElement.style.getPropertyValue(p.prop) };
+        drag.current = {
+          id: e.pointerId,
+          x: e.clientX,
+          w: width(p),
+          before: document.documentElement.style.getPropertyValue(p.prop),
+        };
       }}
       onPointerMove={(e: PointerEvent<HTMLDivElement>) => {
         const d = drag.current;
         if (d?.id !== e.pointerId) return;
         show(p, d.w + p.grow * (e.clientX - d.x));
       }}
-      onLostPointerCapture={(e: PointerEvent<HTMLDivElement>) => { // after a pointerup or a pointercancel
+      onLostPointerCapture={(e: PointerEvent<HTMLDivElement>) => {
+        // after a pointerup or a pointercancel
         const d = drag.current;
         if (d?.id !== e.pointerId) return;
         drag.current = null;
@@ -116,10 +153,12 @@ export function ResizeHandle({ panel: p, className }: { panel: Panel; className:
         const dir = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
         if (!dir || drag.current) return; // not while it drags
         e.preventDefault();
-        const from = width(p), before = document.documentElement.style.getPropertyValue(p.prop);
+        const from = width(p),
+          before = document.documentElement.style.getPropertyValue(p.prop);
         show(p, from + dir * p.grow * STEP);
         settle(p, before);
         sync();
-      }} />
+      }}
+    />
   );
 }

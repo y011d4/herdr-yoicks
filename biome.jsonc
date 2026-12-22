@@ -14,8 +14,8 @@
       "scripts/**/*.mjs"
     ]
   },
-  // the code's style, set now and turned on with the format pass (so is assist's import sorting)
-  "formatter": { "enabled": false, "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
+  // the code's style; assist, on by default, sorts the imports
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
   "javascript": {
     "formatter": {
       "quoteStyle": "single",
@@ -25,7 +25,6 @@
       "quoteProperties": "preserve"
     }
   },
-  "assist": { "enabled": false },
   "linter": {
     "rules": {
       "preset": "recommended",

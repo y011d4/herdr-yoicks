@@ -13,7 +13,9 @@ export function splitTodos(items: TodoItem[], now: number): { now: TodoItem[]; l
 /** The Desks on which `next` has an item `prev` had not, of those `prev` has: a Desk new to it brings its list along. */
 export function addedTodos(prev: AppState | null, next: AppState): string[] {
   const had = new Map((prev?.orchestrators ?? []).map((o) => [o.name, new Set((o.todos ?? []).map((i) => i.id))]));
-  return (next.orchestrators ?? []).filter((o) => (o.todos ?? []).some((i) => had.get(o.name)?.has(i.id) === false)).map((o) => o.name);
+  return (next.orchestrators ?? [])
+    .filter((o) => (o.todos ?? []).some((i) => had.get(o.name)?.has(i.id) === false))
+    .map((o) => o.name);
 }
 
 /** A link as its item shows it: a GitHub PR as its repository and number ("r#250"), any other by its
@@ -79,7 +81,11 @@ export function snoozeChoices(now: number): { label: string; at: number; hours?:
   const evening = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 18).getTime();
   const named = [{ label: 'Tomorrow morning', at: nextMorning(now) }];
   if (evening - now >= HOUR) named.push({ label: 'This evening', at: evening });
-  return [{ label: 'In 1 hour', at: hoursFrom(now, 1), hours: 1 }, { label: 'In 3 hours', at: hoursFrom(now, 3), hours: 3 }, ...named.sort((a, b) => a.at - b.at)];
+  return [
+    { label: 'In 1 hour', at: hoursFrom(now, 1), hours: 1 },
+    { label: 'In 3 hours', at: hoursFrom(now, 3), hours: 3 },
+    ...named.sort((a, b) => a.at - b.at),
+  ];
 }
 
 /** What the user did to an item: ticked it off, dismissed it, put it off to `due`. */
@@ -96,7 +102,11 @@ export function actionLabel(a: TodoAction): string {
 
 /** The request `a` on item `id` of Desk `desk` is, once its undo window is over: done and dismiss a DELETE
  *  (?dismiss=1 for the second), snooze a PATCH of its due. */
-export function todoRequest(desk: string, id: string, a: TodoAction): { method: 'DELETE' | 'PATCH'; path: string; body?: { due: number } } {
+export function todoRequest(
+  desk: string,
+  id: string,
+  a: TodoAction,
+): { method: 'DELETE' | 'PATCH'; path: string; body?: { due: number } } {
   const path = `/api/orchestrators/${encodeURIComponent(desk)}/todos/${encodeURIComponent(id)}`;
   if (a.kind === 'snooze') return { method: 'PATCH', path, body: { due: a.due } };
   return { method: 'DELETE', path: a.kind === 'dismiss' ? `${path}?dismiss=1` : path };
@@ -114,7 +124,8 @@ export function localInput(t: number): string {
 export function dayAt(day: string, time: string): number {
   const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
   const t = /^(\d{1,2})(?:[:.]?(\d{2}))?$/.exec(time.normalize('NFKC').trim()); // NFKC: full-width digits, as an IME types them
-  const h = Number(t?.[1]), m = Number(t?.[2] ?? 0);
+  const h = Number(t?.[1]),
+    m = Number(t?.[2] ?? 0);
   if (!d || !t || h > 23 || m > 59) return NaN;
   return new Date(Number(d[1]), Number(d[2]) - 1, Number(d[3]), h, m).getTime();
 }

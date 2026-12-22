@@ -5,20 +5,58 @@
  * State pushes re-render it constantly. The composer's textarea is uncontrolled (React never sets its
  * value), so a push never resets what is being typed, an IME composition included.
  */
-import { ActionIcon, Button, CloseButton, FileButton, Group, Image, Text, Textarea, UnstyledButton } from '@mantine/core';
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type KeyboardEvent, type RefObject } from 'react';
+import {
+  ActionIcon,
+  Button,
+  CloseButton,
+  FileButton,
+  Group,
+  Image,
+  Text,
+  Textarea,
+  UnstyledButton,
+} from '@mantine/core';
+import {
+  type ClipboardEvent,
+  type KeyboardEvent,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import { previewImage } from '../app/Modals.tsx';
+import { orchestratorOfPane } from '../app/routes.ts';
+import { orchestratorLabel } from '../desk/AgentRow.tsx';
 import { apiPost, headlessName, orchestratorPost } from '../shared/api.ts';
 import { DESKTOP_QUERY, enterSends, terminalKey, terminalKeysOn } from '../shared/composer-keys.ts';
-import { draftKey, getDraft, getQuote, getRepo, onQuote, onRepo, pruneDrafts, setDraft, setQuote, setRepo } from '../shared/drafts.ts';
-import { fitImages, MAX_IMAGES, toAttachment, type ImageAttachment } from '../shared/image.ts';
+import {
+  draftKey,
+  getDraft,
+  getQuote,
+  getRepo,
+  onQuote,
+  onRepo,
+  pruneDrafts,
+  setDraft,
+  setQuote,
+  setRepo,
+} from '../shared/drafts.ts';
+import { fitImages, type ImageAttachment, MAX_IMAGES, toAttachment } from '../shared/image.ts';
 import { showToast } from '../shared/notify.ts';
 import { askedToAdd } from '../shared/sound.ts';
-import { orchestratorOfPane } from '../app/routes.ts';
 import { deskTopics, findPane, store, subscribe } from '../shared/store.ts';
-import { isTopicSlug, parseQuote, parseRepo, parseTopic, repoLine, topicLine, type QuoteOf } from '../transcript/quotes.ts';
+import {
+  isTopicSlug,
+  parseQuote,
+  parseRepo,
+  parseTopic,
+  type QuoteOf,
+  repoLine,
+  topicLine,
+} from '../transcript/quotes.ts';
 import type { InterruptResponse } from '../types.ts';
-import { orchestratorLabel } from '../desk/AgentRow.tsx';
-import { previewImage } from '../app/Modals.tsx';
 import { QuoteText } from './Message.tsx';
 import { paneView, setSuggestions, useSuggestions } from './pane-state.ts';
 import { baseName, RepoPicker } from './RepoPicker.tsx';
@@ -27,7 +65,10 @@ import { SuggestionBar } from './SuggestionBar.tsx';
 // Each mounted composer's field, by its draft's key (drafts.ts): a Desk's stays mounted under an agent's drawer
 const inputs = new Map<string, HTMLTextAreaElement>();
 // and what else a mounted one holds, for a message coming back (takeBack): the quote and repository it shows, its images
-const composers = new Map<string, { quote: () => string; repo: () => string; addImages: (more: ImageAttachment[]) => void }>();
+const composers = new Map<
+  string,
+  { quote: () => string; repo: () => string; addImages: (more: ImageAttachment[]) => void }
+>();
 // The text of each draft key's send in flight (the latest): a composer reopened meanwhile doesn't show
 // it, so it isn't sent twice. Storage keeps it until the send succeeds: a reload mid-send can't lose it.
 const sendingDrafts = new Map<string, string>();
@@ -58,7 +99,8 @@ export const inputUrl = (paneId: string): string => `/api/panes/${encodeURICompo
  *  as many as fit (they aren't kept as a draft: a composer gone meanwhile takes none). The field is focused, its caret at
  *  the end: to edit and send again. */
 function takeBack(key: string, m: NonNullable<InterruptResponse['restore']>): void {
-  const live = inputs.get(key), held = composers.get(key);
+  const live = inputs.get(key),
+    held = composers.get(key);
   const draft = live ? live.value : getDraft(key);
   const q = (held ? held.quote() : getQuote(key)) ? null : parseQuote(m.text); // on show, the one shown: storage may have kept none
   if (q) setQuote(key, q.line);
@@ -74,7 +116,8 @@ function takeBack(key: string, m: NonNullable<InterruptResponse['restore']>): vo
     live.scrollTop = live.scrollHeight;
   }
   // a send still on its way is no draft: once sent, it goes from the composer (afterSend)
-  if (draft && draft !== sendingDrafts.get(key)) showToast('Your message is back', 'After your draft: nothing was replaced.');
+  if (draft && draft !== sendingDrafts.get(key))
+    showToast('Your message is back', 'After your draft: nothing was replaced.');
 }
 
 /** What a send of `text` leaves of `value` (a field's, the stored draft's) once it went through: nothing of `text`, so it
@@ -88,7 +131,13 @@ const afterSend = (value: string, text: string, latest: boolean): string | null 
  *  `post`. Sent, it is out of the field and the draft, but text typed mid-send is kept (afterSend); cut from the front, so
  *  the caret stays where it is in what is left; a composer opened again meanwhile has a field of its own: that one too;
  *  and what Desk `paneId`'s last reply suggested is spent. Failed, it is kept and said. True: it went. */
-async function sendDraft(paneId: string, key: string, t: HTMLTextAreaElement, text: string, post: () => Promise<unknown>): Promise<boolean> {
+async function sendDraft(
+  paneId: string,
+  key: string,
+  t: HTMLTextAreaElement,
+  text: string,
+  post: () => Promise<unknown>,
+): Promise<boolean> {
   if (text) sendingDrafts.set(key, text);
   try {
     await post();
@@ -105,8 +154,12 @@ async function sendDraft(paneId: string, key: string, t: HTMLTextAreaElement, te
     paneView?.echo();
     return true;
   } catch (err) {
-    if ((err as { code?: string }).code === 'question_pending') { // came first: the State shows it in a moment
-      showToast('Not sent: a question came first', 'Answer it, or press Chat about this to write about it. Your message is kept.');
+    if ((err as { code?: string }).code === 'question_pending') {
+      // came first: the State shows it in a moment
+      showToast(
+        'Not sent: a question came first',
+        'Answer it, or press Chat about this to write about it. Your message is kept.',
+      );
       return false;
     }
     // the draft again, unless a newer one is stored (a later send's success left none); a composer
@@ -139,26 +192,39 @@ function useDraftField(key: string, input: RefObject<HTMLTextAreaElement | null>
       t.value = draft;
       autoGrow(t);
     }
-    return () => { if (inputs.get(key) === t) inputs.delete(key); };
+    return () => {
+      if (inputs.get(key) === t) inputs.delete(key);
+    };
   }, [key]);
 }
 
 /** A composer's keys (composer-keys.ts): on a PC Enter sends (Shift+Enter: a newline), never an IME's confirming Enter, and
  *  a held Enter sends once, not once per auto-repeat; a terminal's editing keys on a PC whose Settings turned them on. */
-const composerKeys = (send: () => Promise<void>) => (e: KeyboardEvent<HTMLTextAreaElement>): void => {
-  const key = e.nativeEvent; // React's event has no isComposing
-  const desktop = matchMedia(DESKTOP_QUERY).matches;
-  if (desktop && terminalKeysOn() && terminalKey(e.currentTarget, key)) {
+const composerKeys =
+  (send: () => Promise<void>) =>
+  (e: KeyboardEvent<HTMLTextAreaElement>): void => {
+    const key = e.nativeEvent; // React's event has no isComposing
+    const desktop = matchMedia(DESKTOP_QUERY).matches;
+    if (desktop && terminalKeysOn() && terminalKey(e.currentTarget, key)) {
+      e.preventDefault();
+      return;
+    }
+    if (!enterSends(key, desktop)) return;
     e.preventDefault();
-    return;
-  }
-  if (!enterSends(key, desktop)) return;
-  e.preventDefault();
-  if (!key.repeat) void send();
-};
+    if (!key.repeat) void send();
+  };
 
 // the composers' field: 14px text (iOS zooms in on focus), at most 120px tall (autoGrow)
-const FIELD = { input: { fontSize: 14, lineHeight: 1.4, maxHeight: 120, background: 'var(--color-bg)', paddingTop: 10, paddingBottom: 10 } };
+const FIELD = {
+  input: {
+    fontSize: 14,
+    lineHeight: 1.4,
+    maxHeight: 120,
+    background: 'var(--color-bg)',
+    paddingTop: 10,
+    paddingBottom: 10,
+  },
+};
 
 /** A Desk's ■. The bridge gives back the user's last message when no turn had ended since it was sent (most often
  *  sent a moment ago by mistake, or with a typo): it goes back into the composer (takeBack). */
@@ -173,8 +239,12 @@ export async function interrupt(name: string): Promise<void> {
 
 // what the composer says it sends a quote of
 const QUOTING: Record<QuoteOf, string> = {
-  you: 'Replying to the orchestrator', me: 'Replying to your message', notice: 'Replying to a Yoicks notice', todo: 'Asking about a to-do',
-  agent: 'Asking about an agent', add: 'Adding to the to-do list', // only as ■ gives one back: Add to to-do sends its line at once
+  you: 'Replying to the orchestrator',
+  me: 'Replying to your message',
+  notice: 'Replying to a Yoicks notice',
+  todo: 'Asking about a to-do',
+  agent: 'Asking about an agent',
+  add: 'Adding to the to-do list', // only as ■ gives one back: Add to to-do sends its line at once
 };
 
 /** A Desk message's Add to to-do: its line sent alone, at once, as a suggestion's tap is (the composer as it is); the
@@ -194,7 +264,8 @@ export async function addToTodo(paneId: string, line: string): Promise<void> {
     paneView?.echo();
     showToast('Sent', 'The orchestrator adds it to your to-do list.');
   } catch (err) {
-    if ((err as { code?: string }).code === 'question_pending') showToast('Not sent: a question came first', 'Answer it first.');
+    if ((err as { code?: string }).code === 'question_pending')
+      showToast('Not sent: a question came first', 'Answer it first.');
     else showToast('Send failed', (err as Error).message);
   }
 }
@@ -215,12 +286,25 @@ const autoGrow = (t: HTMLTextAreaElement): void => {
 // (repoLine), then its text. No suggestions while it works (`working`): the turn has no settled reply yet, and
 // the bar, gone a moment later as the transcript catches up, would drop the chat's ■ by its height as the thumb
 // reaches for it.
-export function Composer({ paneId, desk, name, locked = false, working = false }:
-  { paneId: string; desk: boolean; name: string; locked?: boolean; working?: boolean }) {
+export function Composer({
+  paneId,
+  desk,
+  name,
+  locked = false,
+  working = false,
+}: {
+  paneId: string;
+  desk: boolean;
+  name: string;
+  locked?: boolean;
+  working?: boolean;
+}) {
   const input = useRef<HTMLTextAreaElement>(null);
   const resetPicker = useRef<() => void>(null);
   const key = draftKey(paneId, desk ? name : undefined);
-  const [placeholder] = useState(() => (desk ? `Message ${orchestratorLabel(orchestratorOfPane(store.appState, paneId))}…` : 'Send text…'));
+  const [placeholder] = useState(() =>
+    desk ? `Message ${orchestratorLabel(orchestratorOfPane(store.appState, paneId))}…` : 'Send text…',
+  );
   const [quote, setShownQuote] = useState(() => getQuote(key));
   useEffect(() => {
     setShownQuote(getQuote(key));
@@ -240,25 +324,34 @@ export function Composer({ paneId, desk, name, locked = false, working = false }
   useEffect(() => {
     if (!hl) return;
     setShownRepo(getRepo(key));
-    return onRepo((k, path) => { if (k === key) setShownRepo(path); });
+    return onRepo((k, path) => {
+      if (k === key) setShownRepo(path);
+    });
   }, [key]);
   const shownRepo = useRef(repo);
   shownRepo.current = repo;
   // the topic its chat is filtered to (store.topic), a slug: what is sent says it was written reading it, its line after
   // the quote (a hint for the Desk: its answer files the message); nothing over the composer shows it
-  const topic = useSyncExternalStore(subscribe, () => (hl && store.topic?.desk === hl && isTopicSlug(store.topic.slug) ? store.topic.slug : ''));
-  const topicText = (): string => (topic ? topicLine(topic, deskTopics()?.list.find((x) => x.slug === topic)?.summary ?? '') : '');
+  const topic = useSyncExternalStore(subscribe, () =>
+    hl && store.topic?.desk === hl && isTopicSlug(store.topic.slug) ? store.topic.slug : '',
+  );
+  const topicText = (): string =>
+    topic ? topicLine(topic, deskTopics()?.list.find((x) => x.slug === topic)?.summary ?? '') : '';
   const [images, setImages] = useState<ImageAttachment[]>([]);
   const shown = useRef(images);
   shown.current = images;
   // every change goes by the latest list, so two before the next render (a send answered as a picked image is ready, a
   // message coming back) both count
-  const setShown = (next: ImageAttachment[]): void => { shown.current = next; setImages(next); };
+  const setShown = (next: ImageAttachment[]): void => {
+    shown.current = next;
+    setImages(next);
+  };
   const sendingImages = useRef(false);
   const [preparing, setPreparing] = useState(0); // images being scaled: no send until they are there
   const addImages = (added: ImageAttachment[]): void => {
     const next = fitImages(shown.current, added);
-    if (next.length < shown.current.length + added.length) showToast('Not every image was added', `At most ${MAX_IMAGES}, 1 MB in all, per message`);
+    if (next.length < shown.current.length + added.length)
+      showToast('Not every image was added', `At most ${MAX_IMAGES}, 1 MB in all, per message`);
     setShown(next);
   };
   const attach = async (files: File[]): Promise<void> => {
@@ -280,7 +373,9 @@ export function Composer({ paneId, desk, name, locked = false, working = false }
   useLayoutEffect(() => {
     const mine = { quote: () => shownQuote.current, repo: () => shownRepo.current, addImages };
     composers.set(key, mine);
-    return () => { if (composers.get(key) === mine) composers.delete(key); };
+    return () => {
+      if (composers.get(key) === mine) composers.delete(key);
+    };
   }, [key]);
 
   const send = async (): Promise<void> => {
@@ -304,8 +399,14 @@ export function Composer({ paneId, desk, name, locked = false, working = false }
     // text+enter. enter:true then submits in the same request.
     const isClaude = findPane(paneId)?.pane?.agent?.name === 'claude';
     try {
-      if (!await sendDraft(paneId, key, t, text, () => (hl ? orchestratorPost(hl, 'send', { text: full, ...(sent.length ? { images: sent } : {}) })
-        : apiPost(inputUrl(paneId), { text: full, enter: true, ...(isClaude ? { clear: true } : {}) })))) return;
+      if (
+        !(await sendDraft(paneId, key, t, text, () =>
+          hl
+            ? orchestratorPost(hl, 'send', { text: full, ...(sent.length ? { images: sent } : {}) })
+            : apiPost(inputUrl(paneId), { text: full, enter: true, ...(isClaude ? { clear: true } : {}) }),
+        ))
+      )
+        return;
       // sent: dropped, unless another was picked meanwhile (on show, the one shown: storage may have kept none)
       if (line && (t.isConnected ? shownQuote.current : getQuote(key)) === line) setQuote(key, '');
       if (repo && (t.isConnected ? shownRepo.current : getRepo(key)) === repo) setRepo(key, '');
@@ -325,13 +426,16 @@ export function Composer({ paneId, desk, name, locked = false, working = false }
     const line = q?.line ?? '';
     setSuggesting(true);
     try {
-      await orchestratorPost(hl, 'send', { text: [line, topicText(), repo ? repoLine(repo) : '', text].filter(Boolean).join('\n\n') });
+      await orchestratorPost(hl, 'send', {
+        text: [line, topicText(), repo ? repoLine(repo) : '', text].filter(Boolean).join('\n\n'),
+      });
       setSuggestions(paneId, []);
       if (line && shownQuote.current === line) setQuote(key, '');
       if (repo && shownRepo.current === repo) setRepo(key, '');
       paneView?.echo();
     } catch (err) {
-      if ((err as { code?: string }).code === 'question_pending') showToast('Not sent: a question came first', 'Answer it first.');
+      if ((err as { code?: string }).code === 'question_pending')
+        showToast('Not sent: a question came first', 'Answer it first.');
       else showToast('Send failed', (err as Error).message);
     } finally {
       setSuggesting(false);
@@ -351,7 +455,14 @@ export function Composer({ paneId, desk, name, locked = false, working = false }
   return (
     <>
       {hl && !locked && !working && suggestions.length > 0 && (
-        <SuggestionBar list={suggestions} busy={suggesting} send={(s) => { void sendSuggestion(s); }} edit={(s) => addToDraft(key, s, true)} />
+        <SuggestionBar
+          list={suggestions}
+          busy={suggesting}
+          send={(s) => {
+            void sendSuggestion(s);
+          }}
+          edit={(s) => addToDraft(key, s, true)}
+        />
       )}
       {images.length > 0 && (
         <div id="input-images" className="flex gap-2 overflow-x-auto px-3 pt-2 lg:px-(--wide-gutter)">
@@ -360,28 +471,70 @@ export function Composer({ paneId, desk, name, locked = false, working = false }
             return (
               <span key={i} className="relative shrink-0">
                 <UnstyledButton aria-label="View image" onClick={() => previewImage(src, 'Attached image')}>
-                  <Image src={src} alt="" h={56} w="auto" maw={96} fit="cover" radius={6} className="border border-(--color-border)" />
+                  <Image
+                    src={src}
+                    alt=""
+                    h={56}
+                    w="auto"
+                    maw={96}
+                    fit="cover"
+                    radius={6}
+                    className="border border-(--color-border)"
+                  />
                 </UnstyledButton>
-                <CloseButton className="absolute -top-1.5 -right-1.5" size={22} radius="xl" variant="filled" bg="dark.6" c="dark.0"
-                  aria-label="Remove image" onClick={() => setShown(shown.current.filter((x) => x !== a))} />
+                <CloseButton
+                  className="absolute -top-1.5 -right-1.5"
+                  size={22}
+                  radius="xl"
+                  variant="filled"
+                  bg="dark.6"
+                  c="dark.0"
+                  aria-label="Remove image"
+                  onClick={() => setShown(shown.current.filter((x) => x !== a))}
+                />
               </span>
             );
           })}
         </div>
       )}
       {q && (
-        <Group id="composer-quote" data-quote-of={q.of} gap={8} wrap="nowrap" pt={8} className="px-3 lg:px-(--wide-gutter)">
-          <div className="min-w-0 flex-1 border-l-3 border-(--color-accent) pl-2 text-(--color-text-dim)"><QuoteText q={q} head={QUOTING[q.of]} /></div>
-          <CloseButton size={28} aria-label={q.of === 'todo' ? 'Cancel the question about the to-do' : q.of === 'agent' ? 'Cancel the question about the agent' : 'Cancel the reply'} onClick={() => setQuote(key, '')} />
+        <Group
+          id="composer-quote"
+          data-quote-of={q.of}
+          gap={8}
+          wrap="nowrap"
+          pt={8}
+          className="px-3 lg:px-(--wide-gutter)"
+        >
+          <div className="min-w-0 flex-1 border-l-3 border-(--color-accent) pl-2 text-(--color-text-dim)">
+            <QuoteText q={q} head={QUOTING[q.of]} />
+          </div>
+          <CloseButton
+            size={28}
+            aria-label={
+              q.of === 'todo'
+                ? 'Cancel the question about the to-do'
+                : q.of === 'agent'
+                  ? 'Cancel the question about the agent'
+                  : 'Cancel the reply'
+            }
+            onClick={() => setQuote(key, '')}
+          />
         </Group>
       )}
       {repo && (
         <Group id="composer-repo" data-repo={repo} gap={8} wrap="nowrap" pt={8} className="px-3 lg:px-(--wide-gutter)">
           <div className="min-w-0 flex-1 border-l-3 border-(--color-accent) pl-2 text-(--color-text-dim)">
             <Text span display="block" fz={11} fw={700} opacity={0.8}>{`In ${baseName(repo)}`}</Text>
-            <Text span display="block" fz={12} lh={1.35} truncate title={repo}>{repo}</Text>
+            <Text span display="block" fz={12} lh={1.35} truncate title={repo}>
+              {repo}
+            </Text>
           </div>
-          <CloseButton size={28} aria-label="Let the orchestrator choose the repository" onClick={() => setRepo(key, '')} />
+          <CloseButton
+            size={28}
+            aria-label="Let the orchestrator choose the repository"
+            onClick={() => setRepo(key, '')}
+          />
         </Group>
       )}
       {locked && (
@@ -392,17 +545,74 @@ export function Composer({ paneId, desk, name, locked = false, working = false }
       <Group gap={6} wrap="nowrap" pt={8} pb={6} className="px-3 lg:px-(--wide-gutter)">
         {hl && (
           // the picker's input is hidden; picking the same file again works (reset after each pick)
-          <FileButton resetRef={resetPicker} accept="image/*" multiple inputProps={{ id: 'input-image-picker' }}
-            onChange={(files) => { void attach(files); resetPicker.current?.(); }}>
-            {(props) => <ActionIcon {...props} id="btn-attach" variant="default" size="xl" radius={8} fz={20} disabled={locked} aria-label="Attach images">+</ActionIcon>}
+          <FileButton
+            resetRef={resetPicker}
+            accept="image/*"
+            multiple
+            inputProps={{ id: 'input-image-picker' }}
+            onChange={(files) => {
+              void attach(files);
+              resetPicker.current?.();
+            }}
+          >
+            {(props) => (
+              <ActionIcon
+                {...props}
+                id="btn-attach"
+                variant="default"
+                size="xl"
+                radius={8}
+                fz={20}
+                disabled={locked}
+                aria-label="Attach images"
+              >
+                +
+              </ActionIcon>
+            )}
           </FileButton>
         )}
-        {hl && <RepoPicker name={hl} repo={repo} locked={locked} pick={(path) => { setRepo(key, path); input.current?.focus(); }} />}
+        {hl && (
+          <RepoPicker
+            name={hl}
+            repo={repo}
+            locked={locked}
+            pick={(path) => {
+              setRepo(key, path);
+              input.current?.focus();
+            }}
+          />
+        )}
         {/* Mantine's look, the composer's own text (FIELD) */}
-        <Textarea id="pane-input" ref={input} rows={1} placeholder={placeholder} disabled={locked} autoCorrect="off" autoCapitalize="off" spellCheck={false}
-          className="flex-1" styles={FIELD}
-          onKeyDown={onKeyDown} onPaste={onPaste} onInput={(e) => { autoGrow(e.currentTarget); setDraft(key, e.currentTarget.value); }} />
-        <Button id="btn-send-enter" miw={64} px={12} fz={13} disabled={preparing > 0 || locked} onClick={() => { void send(); }}>Send</Button>
+        <Textarea
+          id="pane-input"
+          ref={input}
+          rows={1}
+          placeholder={placeholder}
+          disabled={locked}
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          className="flex-1"
+          styles={FIELD}
+          onKeyDown={onKeyDown}
+          onPaste={onPaste}
+          onInput={(e) => {
+            autoGrow(e.currentTarget);
+            setDraft(key, e.currentTarget.value);
+          }}
+        />
+        <Button
+          id="btn-send-enter"
+          miw={64}
+          px={12}
+          fz={13}
+          disabled={preparing > 0 || locked}
+          onClick={() => {
+            void send();
+          }}
+        >
+          Send
+        </Button>
       </Group>
     </>
   );

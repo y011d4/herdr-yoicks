@@ -2,36 +2,37 @@
 // A headless orchestrator (hl:<name>): the pane made for it where panes are looked up, its routes and
 // watch, and its Desk: chat only, its sends, question, ■, usage and warnings through
 // /api/orchestrators/:name/*; the alerts, the Claude Code check and the [yoicks] notice.
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+
 import assert from 'node:assert/strict';
 import { act } from 'react';
+import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { fakeAudio } from '../../test/audio.ts';
+import { holdBridge, type Req, sent } from '../../test/bridge.ts';
+import { config, messages, state as recorded, transcript } from '../../test/contract.gen.ts';
+import { posted, respond } from '../../test/headless.ts';
+import { fakeMedia, fire, render, settle } from '../../test/render.ts';
+import { item } from '../../test/rows.ts';
+import { Modals } from '../app/Modals.tsx';
+import { openAgentNamed, settingsFieldAsked, settingsOpened } from '../app/nav.ts';
+import { orchestratorOfPane, resolveRoute } from '../app/routes.ts';
+import { closeDeskDrawer, DeskDrawer } from '../desk/DeskDrawer.tsx';
+import { claudeCheckText } from '../settings/Settings.tsx';
 import { DESKTOP_QUERY } from '../shared/composer-keys.ts';
 import { shownStatus } from '../shared/dashboard-group.ts';
 import { draftKey, getDraft, getQuote, getRepo, setDraft, setQuote, setRepo } from '../shared/drafts.ts';
 import { clearToasts, getToasts } from '../shared/notify.ts';
-import { openAgentNamed, settingsFieldAsked, settingsOpened } from '../app/nav.ts';
-import { orchestratorOfPane, resolveRoute } from '../app/routes.ts';
+import { playNews } from '../shared/sound.ts';
 import { findPane, markPaneSeen, setAppState, setTopic, store } from '../shared/store.ts';
+import { watchMessages } from '../shared/watch.ts';
 import { WIDE_QUERY } from '../theme.ts';
-import type { AppState, OrchestratorView, WsMessage, WsStateMessage } from '../types.ts';
-import { Modals } from '../app/Modals.tsx';
 import { quoteLine } from '../transcript/quotes.ts';
 import type { AskQuestion } from '../transcript.ts';
-import { closeDeskDrawer, DeskDrawer } from '../desk/DeskDrawer.tsx';
-import { agentRepos } from './RepoPicker.tsx';
-import { deskTopbar, resetRows, stoppedDeskTopbar, untilText, usageParts, type DeskActions } from './DeskBar.tsx';
+import type { AppState, OrchestratorView, WsMessage, WsStateMessage } from '../types.ts';
+import { type DeskActions, deskTopbar, resetRows, stoppedDeskTopbar, untilText, usageParts } from './DeskBar.tsx';
 import { Pane } from './Pane.tsx';
 import { paneViewOnState } from './pane-state.ts';
+import { agentRepos } from './RepoPicker.tsx';
 import { StoppedDesk } from './StoppedDesk.tsx';
-import { claudeCheckText } from '../settings/Settings.tsx';
-import { watchMessages } from '../shared/watch.ts';
-import { config, messages, state as recorded, transcript } from '../../test/contract.gen.ts';
-import { fakeMedia, fire, render, settle } from '../../test/render.ts';
-import { holdBridge, sent, type Req } from '../../test/bridge.ts';
-import { posted, respond } from '../../test/headless.ts';
-import { item } from '../../test/rows.ts';
-import { fakeAudio } from '../../test/audio.ts';
-import { playNews } from '../shared/sound.ts';
 
 vi.mock('../shared/ws.ts', () => ({
   onWsMessage: (_fn: (msg: WsMessage) => void) => () => {},
@@ -39,13 +40,24 @@ vi.mock('../shared/ws.ts', () => ({
 }));
 // happy-dom has no canvas: a picked file becomes an attachment named after it, once `scaled` resolves
 let scaled: Promise<void> = Promise.resolve();
-vi.mock('../shared/image.ts', async (orig) => ({ ...(await orig<typeof import('../shared/image.ts')>()),
-  toAttachment: async (f: File) => { await scaled; return { mediaType: 'image/jpeg', data: f.name }; } }));
+vi.mock('../shared/image.ts', async (orig) => ({
+  ...(await orig<typeof import('../shared/image.ts')>()),
+  toAttachment: async (f: File) => {
+    await scaled;
+    return { mediaType: 'image/jpeg', data: f.name };
+  },
+}));
 
 // The recorded headless orchestrator "pilot" (Pilot): blocked on "Which fruit?" (id 1a2b3c4d), completionSeq 3,
 // 5h 35% read long ago, ctx 12.5%, warnings silent (interrupt, clear) and unknown_event, a compaction done (64% → 12.5%, its figures in compactions).
-const pilot = (): OrchestratorView => structuredClone((messages.find((m) => m.type === 'state' &&
-  m.state.orchestrators.some((o) => o.name === 'pilot')) as WsStateMessage).state.orchestrators.find((o) => o.name === 'pilot')!);
+const pilot = (): OrchestratorView =>
+  structuredClone(
+    (
+      messages.find(
+        (m) => m.type === 'state' && m.state.orchestrators.some((o) => o.name === 'pilot'),
+      ) as WsStateMessage
+    ).state.orchestrators.find((o) => o.name === 'pilot')!,
+  );
 function withPilot(edit: (p: OrchestratorView) => void = () => {}): AppState {
   const s = structuredClone(recorded);
   const p = pilot();
@@ -55,21 +67,52 @@ function withPilot(edit: (p: OrchestratorView) => void = () => {}): AppState {
 }
 /** A storage that keeps nothing (full, or a private window), until the test ends. A stub, not a spy on Storage's setItem:
  *  happy-dom's localStorage no longer goes through one once it has been used. */
-const noStorage = (): void => { vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); }, removeItem: () => {}, clear: () => {} }); };
-const idle = (p: OrchestratorView): void => { p.headless!.status = 'idle'; p.headless!.pending = null; p.headless!.warnings = []; p.headless!.compact = null; };
-const working = (p: OrchestratorView): void => { idle(p); p.headless!.status = 'working'; };
-const stopped = (p: OrchestratorView): void => { idle(p); p.paneId = null; p.headless!.status = 'stopped'; };
+const noStorage = (): void => {
+  vi.stubGlobal('localStorage', {
+    getItem: () => null,
+    setItem: () => {
+      throw new Error('QuotaExceededError');
+    },
+    removeItem: () => {},
+    clear: () => {},
+  });
+};
+const idle = (p: OrchestratorView): void => {
+  p.headless!.status = 'idle';
+  p.headless!.pending = null;
+  p.headless!.warnings = [];
+  p.headless!.compact = null;
+};
+const working = (p: OrchestratorView): void => {
+  idle(p);
+  p.headless!.status = 'working';
+};
+const stopped = (p: OrchestratorView): void => {
+  idle(p);
+  p.paneId = null;
+  p.headless!.status = 'stopped';
+};
 /** A question as the pending one has it: its options by label alone. */
-const ask = (question: string, header: string, multiSelect: boolean, ...labels: string[]): AskQuestion =>
-  ({ question, header, multiSelect, options: labels.map((label) => ({ label, description: '' })) });
+const ask = (question: string, header: string, multiSelect: boolean, ...labels: string[]): AskQuestion => ({
+  question,
+  header,
+  multiSelect,
+  options: labels.map((label) => ({ label, description: '' })),
+});
 const SIZE = ask('Size?', 'Size', false, 'S', 'L');
 /** The recorded question ("Which fruit?"), then these. */
-const asking = (...more: AskQuestion[]) => (p: OrchestratorView): void => { p.headless!.pending!.questions.push(...structuredClone(more)); };
+const asking =
+  (...more: AskQuestion[]) =>
+  (p: OrchestratorView): void => {
+    p.headless!.pending!.questions.push(...structuredClone(more));
+  };
 const user = (text: string) => ({ kind: 'user' as const, text, sidechain: false, ts: null });
 const ACTIONS = { clear: () => {}, stop: () => {}, reload: () => {} };
 
 let reqs: Req[];
-const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+const flush = async () => {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+};
 const answer = (match: string, body: unknown, status = 200): Promise<void> => respond(reqs, match, body, status);
 const posts = (action: string) => posted(reqs, `/api/orchestrators/pilot/${action}`);
 const chat = (items: unknown[]): Promise<void> => answer('/transcript', { ...transcript[0], items });
@@ -89,9 +132,24 @@ async function desk(s: AppState, actions?: DeskActions): Promise<void> {
   store.view.activePaneId = 'hl:pilot';
   store.view.deskMode = true;
   const t = deskTopbar('hl:pilot', 'pilot', actions);
-  ({ container, unmount } = await render(<><div id="tb">{t.left}{t.title}{t.right}</div><Pane paneId="hl:pilot" desk={true} actions={actions} name="pilot" />
-    <DeskDrawer desk="pilot" dot={null} /><Modals /></>));
-  await act(() => new Promise<void>((r) => { setTimeout(r, 0); })); // happy-dom's hashchange, on a timer: it would close a drawer opened before it
+  ({ container, unmount } = await render(
+    <>
+      <div id="tb">
+        {t.left}
+        {t.title}
+        {t.right}
+      </div>
+      <Pane paneId="hl:pilot" desk={true} actions={actions} name="pilot" />
+      <DeskDrawer desk="pilot" dot={null} />
+      <Modals />
+    </>,
+  ));
+  await act(
+    () =>
+      new Promise<void>((r) => {
+        setTimeout(r, 0);
+      }),
+  ); // happy-dom's hashchange, on a timer: it would close a drawer opened before it
 }
 /** The Desk, its transcript read with these items. */
 async function deskChat(items: unknown[], s = withPilot(idle)): Promise<void> {
@@ -101,8 +159,19 @@ async function deskChat(items: unknown[], s = withPilot(idle)): Promise<void> {
 /** A stopped Desk as a phone has it: its topbar's Needs you, its screen, its drawer of Desks. */
 async function stoppedDesk(edit: (p: OrchestratorView) => void): Promise<void> {
   await unmount();
-  setAppState(withPilot((p) => { stopped(p); edit(p); }));
-  ({ container, unmount } = await render(<><div id="tb">{stoppedDeskTopbar('pilot').right}</div><StoppedDesk name="pilot" /><DeskDrawer desk="pilot" dot={null} /></>));
+  setAppState(
+    withPilot((p) => {
+      stopped(p);
+      edit(p);
+    }),
+  );
+  ({ container, unmount } = await render(
+    <>
+      <div id="tb">{stoppedDeskTopbar('pilot').right}</div>
+      <StoppedDesk name="pilot" />
+      <DeskDrawer desk="pilot" dot={null} />
+    </>,
+  ));
 }
 const $ = <T extends HTMLElement = HTMLElement>(sel: string): T => container.querySelector<T>(sel)!;
 const input = () => $<HTMLTextAreaElement>('#pane-input');
@@ -111,10 +180,14 @@ const thumbs = () => [...container.querySelectorAll<HTMLImageElement>('#input-im
 /** Picks files on the composer's image picker (a .txt is no image). */
 async function pick(...names: string[]): Promise<void> {
   const picker = $<HTMLInputElement>('#input-image-picker');
-  Object.defineProperty(picker, 'files', { configurable: true, value: names.map((n) => new File(['x'], n, { type: n.endsWith('.txt') ? 'text/plain' : 'image/png' })) });
+  Object.defineProperty(picker, 'files', {
+    configurable: true,
+    value: names.map((n) => new File(['x'], n, { type: n.endsWith('.txt') ? 'text/plain' : 'image/png' })),
+  });
   await fire(() => picker.dispatchEvent(new Event('change', { bubbles: true })));
 }
-const needsCount = (): number => Number(/· (\d+)/.exec(container.querySelector('[data-action="needs"]')?.textContent ?? '')?.[1] ?? 0);
+const needsCount = (): number =>
+  Number(/· (\d+)/.exec(container.querySelector('[data-action="needs"]')?.textContent ?? '')?.[1] ?? 0);
 const opts = () => [...container.querySelectorAll<HTMLButtonElement>('#headless-prompt .ask-opt:not(.ask-extra)')];
 const extras = () => [...container.querySelectorAll<HTMLButtonElement>('#headless-prompt .ask-extra')];
 const question = () => $('#headless-prompt .chat-prompt-q').textContent;
@@ -122,7 +195,11 @@ const question = () => $('#headless-prompt .chat-prompt-q').textContent;
 const own = () => $<HTMLTextAreaElement>('#headless-prompt-text');
 const next = () => $<HTMLButtonElement>('#headless-prompt-next');
 const select = () => $<HTMLSelectElement>('#desk-model');
-const change = (v: string) => fire(() => { select().value = v; select().dispatchEvent(new Event('change', { bubbles: true })); });
+const change = (v: string) =>
+  fire(() => {
+    select().value = v;
+    select().dispatchEvent(new Event('change', { bubbles: true }));
+  });
 const chatField = () => $<HTMLTextAreaElement>('#headless-prompt-chat-text');
 /** Chat about this, opened and written in. */
 async function chatAbout(text: string): Promise<void> {
@@ -130,10 +207,11 @@ async function chatAbout(text: string): Promise<void> {
   await type(chatField(), text);
 }
 /** Types into a React-controlled field (the native setter, so React sees the change). */
-const type = (el: HTMLTextAreaElement, value: string): Promise<void> => fire(() => {
-  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')!.set!.call(el, value);
-  el.dispatchEvent(new Event('input', { bubbles: true }));
-});
+const type = (el: HTMLTextAreaElement, value: string): Promise<void> =>
+  fire(() => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')!.set!.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
 
 beforeEach(() => {
   reqs = holdBridge();
@@ -147,7 +225,11 @@ afterEach(async () => {
   closeDeskDrawer(); // its registry outlives a test
   // a send left in flight would stay on its way in Composer.tsx (sendingDrafts, onTheWay), which outlive the test
   await act(async () => {
-    for (const q of reqs) if (!q.answered && q.method === 'POST' && q.url.endsWith('/send')) { q.answered = true; q.answer(200, { ok: true }); }
+    for (const q of reqs)
+      if (!q.answered && q.method === 'POST' && q.url.endsWith('/send')) {
+        q.answered = true;
+        q.answer(200, { ok: true });
+      }
     await flush();
   });
   await unmount();
@@ -155,18 +237,28 @@ afterEach(async () => {
 });
 
 describe('the pane made for a headless orchestrator', () => {
-  it('findPane has it while it runs, never in the State\'s workspaces; stopped, it has none', () => {
+  it("findPane has it while it runs, never in the State's workspaces; stopped, it has none", () => {
     setAppState(withPilot());
     const f = findPane('hl:pilot')!;
     assert.equal(f.ws.label, 'Pilot');
     assert.deepEqual([f.pane.agent!.status, f.pane.agent!.completionSeq], ['blocked', 3]);
-    assert.ok(!store.appState!.workspaces.some((w) => w.tabs.some((t) => t.panes.some((p) => p.paneId.startsWith('hl:')))));
-    setAppState(withPilot((p) => { p.paneId = null; p.headless!.status = 'stopped'; }));
+    assert.ok(
+      !store.appState!.workspaces.some((w) => w.tabs.some((t) => t.panes.some((p) => p.paneId.startsWith('hl:')))),
+    );
+    setAppState(
+      withPilot((p) => {
+        p.paneId = null;
+        p.headless!.status = 'stopped';
+      }),
+    );
     assert.equal(findPane('hl:pilot'), null);
   });
 
   it('a done one seen on this phone shows idle, and stays seen when another pane is marked', () => {
-    const s = withPilot((p) => { idle(p); p.headless!.status = 'done'; });
+    const s = withPilot((p) => {
+      idle(p);
+      p.headless!.status = 'done';
+    });
     s.workspaces[0].tabs[0].panes[0].agent!.status = 'done'; // p1
     s.workspaces[0].tabs[0].panes[0].agent!.completionSeq = 7;
     setAppState(s);
@@ -178,39 +270,65 @@ describe('the pane made for a headless orchestrator', () => {
   });
 
   it('hl:<name> is its orchestrator, stopped too: a late link opens its Desk', () => {
-    const s = withPilot((p) => { p.paneId = null; });
+    const s = withPilot((p) => {
+      p.paneId = null;
+    });
     assert.equal(orchestratorOfPane(s, 'hl:pilot')?.name, 'pilot');
-    assert.deepEqual(resolveRoute('#/pane/hl%3Apilot', s, null), { kind: 'redirect', hash: '#/desk/pilot', replace: true });
+    assert.deepEqual(resolveRoute('#/pane/hl%3Apilot', s, null), {
+      kind: 'redirect',
+      hash: '#/desk/pilot',
+      replace: true,
+    });
   });
 
   it('is watched for its transcript only, whatever the mode', () =>
-    assert.deepEqual(watchMessages('hl:pilot', 'terminal', true), [{ type: 'unwatch_pane' }, { type: 'watch_transcript', paneId: 'hl:pilot' }]));
+    assert.deepEqual(watchMessages('hl:pilot', 'terminal', true), [
+      { type: 'unwatch_pane' },
+      { type: 'watch_transcript', paneId: 'hl:pilot' },
+    ]));
 });
 
 describe("a headless orchestrator's Desk", () => {
   it('is the chat alone: no terminal read, no toggle or keys, empty until its transcript has a line', async () => {
-    await desk(withPilot((p) => { idle(p); p.headless!.outbox = []; })); // nothing sent either (its outbox)
+    await desk(
+      withPilot((p) => {
+        idle(p);
+        p.headless!.outbox = [];
+      }),
+    ); // nothing sent either (its outbox)
     // and its activity log, for its topics' dots (topics/Topics.tsx)
     assert.deepEqual(sent(reqs), ['GET /api/orchestrators/pilot/activity', 'GET /api/panes/hl%3Apilot/transcript']);
     await answer('/transcript', { available: false });
     assert.equal($('#chat-log').textContent, 'No messages yet.');
-    assert.ok(container.querySelector('#btn-view-toggle') === null && container.querySelector('#quickkey-row') === null, 'no terminal to toggle to, nor its keys');
+    assert.ok(
+      container.querySelector('#btn-view-toggle') === null && container.querySelector('#quickkey-row') === null,
+      'no terminal to toggle to, nor its keys',
+    );
   });
 
-  it("on a PC its header is the topbar: its state, then its usage, model and ⋮; under it only its warnings (its column in the sidebar has the rest)", async () => {
+  it('on a PC its header is the topbar: its state, then its usage, model and ⋮; under it only its warnings (its column in the sidebar has the rest)', async () => {
     const setWide = fakeMedia(WIDE_QUERY, true);
     await desk(withPilot(), ACTIONS);
     assert.ok(container.querySelector('#tb .desk-switch') === null, 'no switcher: the sidebar lists the Desks');
     assert.equal($('#tb .desk-state').textContent, 'needs you');
     assert.ok(!$('#tb').textContent!.includes('pilot'), "not its name: the Desk's column has it");
-    for (const id of ['#desk-usage', '#desk-model', '#btn-desk-menu']) assert.ok(container.querySelector(`#tb ${id}`), `${id} in the topbar`);
+    for (const id of ['#desk-usage', '#desk-model', '#btn-desk-menu'])
+      assert.ok(container.querySelector(`#tb ${id}`), `${id} in the topbar`);
     assert.ok(container.querySelector('#tb #btn-settings') === null, "⚙ is the sidebar's");
-    assert.ok($('#desk-status #desk-warnings') && container.querySelector('#desk-status .desk-row') === null, 'its bar: the warnings alone');
+    assert.ok(
+      $('#desk-status #desk-warnings') && container.querySelector('#desk-status .desk-row') === null,
+      'its bar: the warnings alone',
+    );
     await desk(withPilot(idle), ACTIONS);
     assert.ok(container.querySelector('#desk-status') === null, 'no warnings: no bar');
     await setWide(false);
-    assert.ok($('#desk-status .desk-row #btn-desk-menu') && $('#desk-status #desk-usage') && container.querySelector('#tb #btn-settings') === null
-      && container.querySelector('#tb #btn-desk-menu') === null, "a phone: the tools on its bar, ⚙ in its drawer of Desks");
+    assert.ok(
+      $('#desk-status .desk-row #btn-desk-menu') &&
+        $('#desk-status #desk-usage') &&
+        container.querySelector('#tb #btn-settings') === null &&
+        container.querySelector('#tb #btn-desk-menu') === null,
+      'a phone: the tools on its bar, ⚙ in its drawer of Desks',
+    );
   });
 
   it('attaches picked images (thumbnails, removable), sends them with the text and clears them once sent', async () => {
@@ -226,9 +344,16 @@ describe("a headless orchestrator's Desk", () => {
     assert.ok(container.querySelector('#input-images') === null, 'thumbnails cleared');
     await pick('c.png');
     await fire(() => $('#btn-send-enter').click());
-    await answer('POST /api/orchestrators/pilot/send', { error: { code: 'invalid_params', message: 'the images are over 1 MiB in all' } }, 400);
+    await answer(
+      'POST /api/orchestrators/pilot/send',
+      { error: { code: 'invalid_params', message: 'the images are over 1 MiB in all' } },
+      400,
+    );
     assert.deepEqual(thumbs(), ['data:image/jpeg;base64,c.png']); // kept on a failure
-    assert.deepEqual(getToasts().map((t) => t.body), ['the images are over 1 MiB in all']);
+    assert.deepEqual(
+      getToasts().map((t) => t.body),
+      ['the images are over 1 MiB in all'],
+    );
   });
 
   it('an image picked mid-send, ready in the same step as the send is answered, is the one left', async () => {
@@ -236,11 +361,14 @@ describe("a headless orchestrator's Desk", () => {
     await pick('a.png');
     await fire(() => $('#btn-send-enter').click());
     let ready!: () => void;
-    scaled = new Promise((r) => { ready = r; });
+    scaled = new Promise((r) => {
+      ready = r;
+    });
     await pick('b.png'); // being scaled while a.png's send is on its way
     const send = reqs.find((q) => !q.answered && q.url.endsWith('/send'))!;
     send.answered = true;
-    await act(async () => { // one render after the two: the send's answer first, then the image
+    await act(async () => {
+      // one render after the two: the send's answer first, then the image
       send.answer(200, { ok: true });
       await flush();
       ready();
@@ -255,7 +383,8 @@ describe("a headless orchestrator's Desk", () => {
     const png = 'data:image/png;base64,iVBORw0KGgo=';
     await chat([{ ...user(''), images: [png] }]);
     await pick('a.png');
-    const shown = () => [...container.querySelectorAll<HTMLImageElement>('.image-preview img')].map((i) => `${i.src} ${i.alt}`);
+    const shown = () =>
+      [...container.querySelectorAll<HTMLImageElement>('.image-preview img')].map((i) => `${i.src} ${i.alt}`);
     await fire(() => $('#input-images [aria-label="View image"]').click());
     assert.deepEqual(shown(), ['data:image/jpeg;base64,a.png Attached image']);
     await fire(() => $('.image-preview-close').click());
@@ -271,10 +400,19 @@ describe("a headless orchestrator's Desk", () => {
     location.hash = '#/desk/pilot';
     await chat([user('[yoicks] w-review: working → done\n[yoicks] w-gone: working → done')]);
     const names = [...container.querySelectorAll<HTMLElement>('#chat-log .chat-notice-agent')];
-    assert.deepEqual(names.map((b) => b.dataset.agent), ['w-review', 'w-gone']);
+    assert.deepEqual(
+      names.map((b) => b.dataset.agent),
+      ['w-review', 'w-gone'],
+    );
     await fire(() => names[0].click());
-    assert.deepEqual(store.topic, { desk: 'pilot', slug: 'w-review' }, 'its topic: its own name, no tag naming another');
-    await fire(() => container.querySelector<HTMLElement>('#chat-log .chat-notice-agent[data-agent="w-gone"]')!.click());
+    assert.deepEqual(
+      store.topic,
+      { desk: 'pilot', slug: 'w-review' },
+      'its topic: its own name, no tag naming another',
+    );
+    await fire(() =>
+      container.querySelector<HTMLElement>('#chat-log .chat-notice-agent[data-agent="w-gone"]')!.click(),
+    );
     assert.deepEqual(store.topic, { desk: 'pilot', slug: 'w-gone' }, 'gone: its topic still');
     await fire(() => setTopic('pilot', null));
     // a name the chat has no topic of (a to-do item's worker the chat never named), or one filtered to already: the agent
@@ -283,22 +421,36 @@ describe("a headless orchestrator's Desk", () => {
     location.hash = '#/desk/pilot';
     await fire(() => openAgentNamed('w-gone'));
     assert.equal(location.hash, '#/desk/pilot');
-    assert.deepEqual(getToasts().map((t) => t.body), ["w-gone isn't known yet, or is gone: try again in a moment."], 'p1, p6, p7 have no name yet');
+    assert.deepEqual(
+      getToasts().map((t) => t.body),
+      ["w-gone isn't known yet, or is gone: try again in a moment."],
+      'p1, p6, p7 have no name yet',
+    );
     clearToasts();
     const named = withPilot(idle);
-    for (const p of named.workspaces.flatMap((w) => w.tabs.flatMap((t) => t.panes))) if (p.agent) p.agent.herdrName ??= `w-${p.paneId}`;
+    for (const p of named.workspaces.flatMap((w) => w.tabs.flatMap((t) => t.panes)))
+      if (p.agent) p.agent.herdrName ??= `w-${p.paneId}`;
     await fire(() => setAppState(named));
     await fire(() => openAgentNamed('w-gone'));
-    assert.deepEqual(getToasts().map((t) => t.body), ['No running agent is named w-gone.'], 'every name known');
+    assert.deepEqual(
+      getToasts().map((t) => t.body),
+      ['No running agent is named w-gone.'],
+      'every name known',
+    );
   });
 
   it('a caption sent, then sent again with an image picked meanwhile, is a second message', async () => {
     await desk(withPilot(idle));
-    await fire(() => { input().value = 'see this'; });
+    await fire(() => {
+      input().value = 'see this';
+    });
     await fire(() => $('#btn-send-enter').click());
     await pick('a.png');
     await fire(() => $('#btn-send-enter').click());
-    assert.deepEqual(posts('send'), [{ text: 'see this' }, { text: 'see this', images: [{ mediaType: 'image/jpeg', data: 'a.png' }] }]);
+    assert.deepEqual(posts('send'), [
+      { text: 'see this' },
+      { text: 'see this', images: [{ mediaType: 'image/jpeg', data: 'a.png' }] },
+    ]);
     await answer('/send', { ok: true }); // the caption went first: the images are still on their way
     await fire(() => $('#btn-send-enter').click());
     assert.equal(posts('send').length, 2);
@@ -307,13 +459,20 @@ describe("a headless orchestrator's Desk", () => {
   it('sends nothing while an image is still being scaled', async () => {
     await desk(withPilot(idle));
     let release = () => {};
-    scaled = new Promise((r) => { release = r; });
+    scaled = new Promise((r) => {
+      release = r;
+    });
     await pick('a.png');
-    await fire(() => { input().value = 'see this'; });
+    await fire(() => {
+      input().value = 'see this';
+    });
     assert.equal($<HTMLButtonElement>('#btn-send-enter').disabled, true);
     await fire(() => $('#btn-send-enter').click());
     assert.deepEqual(posts('send'), []);
-    await act(async () => { release(); await flush(); });
+    await act(async () => {
+      release();
+      await flush();
+    });
     scaled = Promise.resolve();
     assert.equal($<HTMLButtonElement>('#btn-send-enter').disabled, false);
     await fire(() => $('#btn-send-enter').click());
@@ -321,23 +480,38 @@ describe("a headless orchestrator's Desk", () => {
   });
 
   it("Needs you's popover says where its own question is answered, until it is", async () => {
-    const logIn = (p: OrchestratorView): void => { p.todos = [item('t1', 'log in')]; };
+    const logIn = (p: OrchestratorView): void => {
+      p.todos = [item('t1', 'log in')];
+    };
     await desk(withPilot(logIn));
     await fire(() => $('[data-action="needs"]').click());
     assert.equal($('[data-asks]').textContent, 'Pilot is waiting for your answer, below the chat.');
-    await fire(() => setAppState(withPilot((p) => { idle(p); logIn(p); })));
+    await fire(() =>
+      setAppState(
+        withPilot((p) => {
+          idle(p);
+          logIn(p);
+        }),
+      ),
+    );
     assert.equal(container.querySelector('[data-asks]'), null, 'answered');
   });
 
-  it("answers its question with one POST per tap; a stale one says so and frees the options", async () => {
+  it('answers its question with one POST per tap; a stale one says so and frees the options', async () => {
     await desk(withPilot());
     assert.equal(question(), 'Which fruit?');
-    assert.deepEqual(opts().map((b) => b.textContent), ['1applered', '2cherry']);
+    assert.deepEqual(
+      opts().map((b) => b.textContent),
+      ['1applered', '2cherry'],
+    );
     await fire(() => opts()[1].click());
     await fire(() => opts()[1].click());
     assert.deepEqual(posts('answer'), [{ id: '1a2b3c4d', answers: { 'Which fruit?': 'cherry' } }]);
     await answer('POST /api/orchestrators/pilot/answer', { error: { code: 'stale_question', message: 'gone' } }, 409);
-    assert.deepEqual(getToasts().map((t) => t.title), ['Question changed']);
+    assert.deepEqual(
+      getToasts().map((t) => t.title),
+      ['Question changed'],
+    );
     await fire(() => opts()[0].click());
     assert.equal(posts('answer').length, 2);
     await fire(() => setAppState(withPilot(idle)));
@@ -345,7 +519,12 @@ describe("a headless orchestrator's Desk", () => {
   });
 
   it('asks several questions in turn, a multiSelect one with checks, then sends them together', async () => {
-    await desk(withPilot((p) => { p.headless!.pending!.questions[0].multiSelect = true; asking(SIZE)(p); }));
+    await desk(
+      withPilot((p) => {
+        p.headless!.pending!.questions[0].multiSelect = true;
+        asking(SIZE)(p);
+      }),
+    );
     assert.match($('#headless-prompt .chat-prompt-head').textContent!, /Fruit \(1\/2\)/);
     assert.equal(next().disabled, true);
     await fire(() => opts()[1].click()); // cherry, then apple: sent in the options' order
@@ -358,7 +537,8 @@ describe("a headless orchestrator's Desk", () => {
 
   it("takes Enter in a question's own answer as its Next (Send on the last) on a PC; a held one and a phone's don't", async () => {
     await desk(withPilot(asking(ask('Size?', 'Size', false, 'S'))));
-    const enter = async (init: KeyboardEventInit = {}): Promise<boolean> => { // whether it kept the newline from going in
+    const enter = async (init: KeyboardEventInit = {}): Promise<boolean> => {
+      // whether it kept the newline from going in
       const ev = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init });
       await fire(() => own().dispatchEvent(ev));
       return ev.defaultPrevented;
@@ -377,13 +557,20 @@ describe("a headless orchestrator's Desk", () => {
     assert.equal(question(), 'Size?');
     await type(own(), 'XL');
     await enter();
-    assert.deepEqual(posts('answer'), [{ id: '1a2b3c4d', answers: { 'Which fruit?': 'a ripe one', 'Size?': 'XL' } }], 'Send: all of them');
+    assert.deepEqual(
+      posts('answer'),
+      [{ id: '1a2b3c4d', answers: { 'Which fruit?': 'a ripe one', 'Size?': 'XL' } }],
+      'Send: all of them',
+    );
   });
 
   it("types a question's own answer under its options: that question's alone, a multiSelect's with its checks", async () => {
     await desk(withPilot(asking(ask('Size?', 'Size', true, 'S', 'L'), ask('When?', 'When', false, 'now'))));
     // as Claude Code's TUI numbers them: the options, then Type something., then Chat about this
-    assert.deepEqual(extras().map((b) => b.textContent), ['3Type something.', '4Chat about thisWrite about it below instead of answering']);
+    assert.deepEqual(
+      extras().map((b) => b.textContent),
+      ['3Type something.', '4Chat about thisWrite about it below instead of answering'],
+    );
     assert.ok(container.querySelector('#headless-prompt-next') === null, 'a single choice needs no Next until typing');
     await fire(() => $('#headless-prompt-own').click());
     assert.equal(next().disabled, true, 'nothing typed yet');
@@ -399,14 +586,21 @@ describe("a headless orchestrator's Desk", () => {
     await type(own(), 'XL');
     await fire(() => next().click());
     await fire(() => opts()[0].click());
-    assert.deepEqual(posts('answer'), [{ id: '1a2b3c4d', answers: { 'Which fruit?': 'a ripe one', 'Size?': 'L, XL', 'When?': 'now' } }]);
+    assert.deepEqual(posts('answer'), [
+      { id: '1a2b3c4d', answers: { 'Which fruit?': 'a ripe one', 'Size?': 'L, XL', 'When?': 'now' } },
+    ]);
   });
 
   // a question put off: the State's headless.deferred (the open one moved there)
-  const putOff = (p: OrchestratorView): void => { const q = p.headless!.pending!; idle(p); p.headless!.deferred = [q]; };
+  const putOff = (p: OrchestratorView): void => {
+    const q = p.headless!.pending!;
+    idle(p);
+    p.headless!.deferred = [q];
+  };
   const later = (id = '1a2b3c4d') => $(`[data-deferred="${id}"]`);
   const laterOpts = () => [...later().querySelectorAll<HTMLButtonElement>('.ask-opt')];
-  const laterAct = (action: string): Promise<void> => fire(() => later().querySelector<HTMLElement>(`[data-action="question-${action}"]`)!.click());
+  const laterAct = (action: string): Promise<void> =>
+    fire(() => later().querySelector<HTMLElement>(`[data-action="question-${action}"]`)!.click());
 
   it('puts its question off with Answer later: one POST, then it waits as a line above the composer, free again', async () => {
     await desk(withPilot());
@@ -415,7 +609,10 @@ describe("a headless orchestrator's Desk", () => {
     await fire(() => $('#headless-prompt-later').click());
     assert.deepEqual(posts('answer'), [{ id: '1a2b3c4d', defer: true }], 'once');
     await answer('POST /api/orchestrators/pilot/answer', { ok: true });
-    assert.ok(container.querySelector('#headless-prompt[data-minimized]') !== null, 'out of the way before the State says so');
+    assert.ok(
+      container.querySelector('#headless-prompt[data-minimized]') !== null,
+      'out of the way before the State says so',
+    );
     await fire(() => setAppState(withPilot(putOff)));
     assert.ok(container.querySelector('#headless-prompt') === null, 'no open question');
     assert.ok(later().hasAttribute('data-minimized'));
@@ -423,37 +620,74 @@ describe("a headless orchestrator's Desk", () => {
     assert.equal(input().disabled, false, 'the composer is free');
     assert.ok(container.querySelector('#composer-locked') === null);
     // a refusal (answered or withdrawn meanwhile) says so, and the panel is usable again
-    await desk(withPilot((p) => { p.headless!.pending!.id = 'q2'; }));
+    await desk(
+      withPilot((p) => {
+        p.headless!.pending!.id = 'q2';
+      }),
+    );
     await fire(() => $('#headless-prompt-later').click());
     await answer('POST /api/orchestrators/pilot/answer', { error: { code: 'stale_question', message: 'gone' } }, 409);
-    assert.deepEqual(getToasts().map((t) => t.title), ['Question changed']);
+    assert.deepEqual(
+      getToasts().map((t) => t.title),
+      ['Question changed'],
+    );
     assert.ok(container.querySelector('#headless-prompt[data-minimized]') === null, 'still in full');
     assert.equal($<HTMLButtonElement>('#headless-prompt-later').disabled, false);
   });
 
   it('answers a question put off as an open one (the same POST), or dismisses it; it comes as its line, with no Chat about this', async () => {
-    await desk(withPilot((p) => { asking(SIZE)(p); putOff(p); }));
+    await desk(
+      withPilot((p) => {
+        asking(SIZE)(p);
+        putOff(p);
+      }),
+    );
     assert.match(later().textContent!, /^⏳ Later: Which fruit\? \(\+1\)/);
     assert.equal(laterOpts().length, 0, 'as its line until tapped');
     await laterAct('expand');
     assert.match(later().querySelector('.chat-prompt-head')!.textContent!, /Later · Fruit \(1\/2\)/);
-    assert.deepEqual(laterOpts().map((b) => b.textContent), ['1applered', '2cherry', '3Type something.', '✕DismissNo answer needed any more: the orchestrator is told']);
+    assert.deepEqual(
+      laterOpts().map((b) => b.textContent),
+      ['1applered', '2cherry', '3Type something.', '✕DismissNo answer needed any more: the orchestrator is told'],
+    );
     // (its steps' radios have the ids Mantine gives each of them: none of the open question's)
-    assert.ok(later().id === '' && later().querySelector('[id^="headless-prompt"]') === null, "no ids: they are the open question's");
-    assert.equal(later().querySelectorAll('[data-action="question-steps"] input').length, 2, 'its steps, as an open one has');
+    assert.ok(
+      later().id === '' && later().querySelector('[id^="headless-prompt"]') === null,
+      "no ids: they are the open question's",
+    );
+    assert.equal(
+      later().querySelectorAll('[data-action="question-steps"] input').length,
+      2,
+      'its steps, as an open one has',
+    );
     await fire(() => laterOpts()[1].click());
     await laterAct('own');
     await type(later().querySelector<HTMLTextAreaElement>('textarea')!, 'XL');
     await laterAct('next');
     assert.deepEqual(posts('answer'), [{ id: '1a2b3c4d', answers: { 'Which fruit?': 'cherry', 'Size?': 'XL' } }]);
     // refused (another question came first: the bridge would leave it behind that one): it stays as it is, to send again
-    await answer('POST /api/orchestrators/pilot/answer', { error: { code: 'question_pending', message: 'a question waits for its answer' } }, 409);
-    assert.deepEqual(getToasts().map((t) => [t.title, t.body]), [['Answer failed', 'a question waits for its answer']]);
+    await answer(
+      'POST /api/orchestrators/pilot/answer',
+      { error: { code: 'question_pending', message: 'a question waits for its answer' } },
+      409,
+    );
+    assert.deepEqual(
+      getToasts().map((t) => [t.title, t.body]),
+      [['Answer failed', 'a question waits for its answer']],
+    );
     assert.match(later().querySelector('.chat-prompt-head')!.textContent!, /Later · Size \(2\/2\)/, 'where it was');
     assert.equal(later().querySelector<HTMLTextAreaElement>('textarea')!.value, 'XL', 'what was typed kept');
     await laterAct('next');
-    assert.deepEqual(posts('answer')[1], { id: '1a2b3c4d', answers: { 'Which fruit?': 'cherry', 'Size?': 'XL' } }, 'sent again as it was');
-    await answer('POST /api/orchestrators/pilot/answer', { error: { code: 'question_pending', message: 'a question waits for its answer' } }, 409);
+    assert.deepEqual(
+      posts('answer')[1],
+      { id: '1a2b3c4d', answers: { 'Which fruit?': 'cherry', 'Size?': 'XL' } },
+      'sent again as it was',
+    );
+    await answer(
+      'POST /api/orchestrators/pilot/answer',
+      { error: { code: 'question_pending', message: 'a question waits for its answer' } },
+      409,
+    );
     clearToasts();
     // Dismiss asks first: it can't be taken back (and stands where Chat about this did, were the question put off under the finger)
     await laterAct('dismiss');
@@ -473,17 +707,35 @@ describe("a headless orchestrator's Desk", () => {
     const panel = $('#headless-prompt');
     await fire(() => opts()[1].click()); // cherry: on to 2/2
     await chatAbout('how big is L?');
-    await fire(() => setAppState(withPilot((p) => { asking(SIZE)(p); putOff(p); }))); // a wake-up waited behind it for a minute
+    await fire(() =>
+      setAppState(
+        withPilot((p) => {
+          asking(SIZE)(p);
+          putOff(p);
+        }),
+      ),
+    ); // a wake-up waited behind it for a minute
     assert.ok(later() === panel, 'the same element, in full');
     assert.match(later().querySelector('.chat-prompt-head')!.textContent!, /Later · Size \(2\/2\)/, 'where it was');
-    assert.deepEqual(laterOpts().map((b) => b.textContent), ['1S', '2L', '3Type something.', '✕DismissNo answer needed any more: the orchestrator is told']);
-    assert.deepEqual([input().disabled, input().value], [false, 'how big is L?'], 'written about it and unsent: in the composer, free again');
+    assert.deepEqual(
+      laterOpts().map((b) => b.textContent),
+      ['1S', '2L', '3Type something.', '✕DismissNo answer needed any more: the orchestrator is told'],
+    );
+    assert.deepEqual(
+      [input().disabled, input().value],
+      [false, 'how big is L?'],
+      'written about it and unsent: in the composer, free again',
+    );
     assert.ok(document.activeElement === input(), 'the typing goes on there');
     await fire(() => laterOpts()[1].click());
-    assert.deepEqual(posts('answer'), [{ id: '1a2b3c4d', answers: { 'Which fruit?': 'cherry', 'Size?': 'L' } }], 'the answer so far, with the rest');
+    assert.deepEqual(
+      posts('answer'),
+      [{ id: '1a2b3c4d', answers: { 'Which fruit?': 'cherry', 'Size?': 'L' } }],
+      'the answer so far, with the rest',
+    );
   });
 
-  it("leaves a message about the question that is on its way as it is put off: not copied to the composer, the panel free again; failing then, it is kept", async () => {
+  it('leaves a message about the question that is on its way as it is put off: not copied to the composer, the panel free again; failing then, it is kept', async () => {
     await desk(withPilot());
     await chatAbout('why cherry?');
     await fire(() => $('#headless-prompt-chat-send').click());
@@ -496,26 +748,61 @@ describe("a headless orchestrator's Desk", () => {
     assert.equal(laterOpts()[0].disabled, false, 'it takes taps again: the question stays');
     await fire(() => laterOpts()[0].click());
     assert.deepEqual(posts('answer'), [{ id: '1a2b3c4d', answers: { 'Which fruit?': 'apple' } }]);
-    await desk(withPilot((p) => { p.headless!.pending!.id = 'q3'; }));
+    await desk(
+      withPilot((p) => {
+        p.headless!.pending!.id = 'q3';
+      }),
+    );
     await chatAbout('and apple?');
     await fire(() => $('#headless-prompt-chat-send').click());
-    await fire(() => setAppState(withPilot((p) => { p.headless!.pending!.id = 'q3'; putOff(p); })));
+    await fire(() =>
+      setAppState(
+        withPilot((p) => {
+          p.headless!.pending!.id = 'q3';
+          putOff(p);
+        }),
+      ),
+    );
     await answer('POST /api/orchestrators/pilot/send', { error: { code: 'write_failed', message: 'no' } }, 502);
     assert.equal(input().value, 'and apple?', 'not sent after all: kept');
   });
 
   it('holds a question put off as its line while another is open, and counts it on Needs you', async () => {
-    const both = (p: OrchestratorView): void => { p.headless!.deferred = [{ id: 'old1', questions: [ask('Deploy\nnow?', 'Deploy', false, 'yes')] }]; };
+    const both = (p: OrchestratorView): void => {
+      p.headless!.deferred = [{ id: 'old1', questions: [ask('Deploy\nnow?', 'Deploy', false, 'yes')] }];
+    };
     await desk(withPilot(both));
     // one box, column-reverse (it scrolls from its end): the open one first in the DOM, last on screen
-    assert.ok($('#headless-prompt').parentElement === $('[data-questions]') && later('old1').parentElement === $('[data-questions]'));
-    assert.ok($('#headless-prompt').compareDocumentPosition(later('old1')) & Node.DOCUMENT_POSITION_FOLLOWING, 'above the open one on screen');
+    assert.ok(
+      $('#headless-prompt').parentElement === $('[data-questions]') &&
+        later('old1').parentElement === $('[data-questions]'),
+    );
+    assert.ok(
+      $('#headless-prompt').compareDocumentPosition(later('old1')) & Node.DOCUMENT_POSITION_FOLLOWING,
+      'above the open one on screen',
+    );
     assert.match(later('old1').textContent!, /^⏳ Later: Deploy now\?$/);
-    assert.equal(later('old1').querySelector<HTMLButtonElement>('[data-action="question-expand"]')!.disabled, true, 'the open one first');
-    assert.deepEqual(opts().map((b) => b.textContent), ['1applered', '2cherry'], "the open question's options alone");
+    assert.equal(
+      later('old1').querySelector<HTMLButtonElement>('[data-action="question-expand"]')!.disabled,
+      true,
+      'the open one first',
+    );
+    assert.deepEqual(
+      opts().map((b) => b.textContent),
+      ['1applered', '2cherry'],
+      "the open question's options alone",
+    );
     assert.equal(input().disabled, true);
     // the open one answered: the other can be opened
-    await fire(() => setAppState(withPilot((p) => { both(p); idle(p); p.headless!.deferred = [{ id: 'old1', questions: pilot().headless!.pending!.questions }]; })));
+    await fire(() =>
+      setAppState(
+        withPilot((p) => {
+          both(p);
+          idle(p);
+          p.headless!.deferred = [{ id: 'old1', questions: pilot().headless!.pending!.questions }];
+        }),
+      ),
+    );
     assert.equal(later('old1').querySelector<HTMLButtonElement>('[data-action="question-expand"]')!.disabled, false);
     const one = needsCount();
     await fire(() => $('[data-action="needs"]').click());
@@ -529,17 +816,27 @@ describe("a headless orchestrator's Desk", () => {
     const three = asking(ask('Size?', 'Size', true, 'S', 'L'), ask('When?', 'When', false, 'now', 'later'));
     const steps = () => [...container.querySelectorAll<HTMLInputElement>('#headless-prompt-steps input')];
     // each step: its header, whether it has an answer, whether it can be gone to; and the one on show
-    const shown = (): string => steps().map((s) => `${s.checked ? '>' : ''}${s.labels![0].textContent}${s.disabled ? ' (off)' : ''}`).join(' | ');
+    const shown = (): string =>
+      steps()
+        .map((s) => `${s.checked ? '>' : ''}${s.labels![0].textContent}${s.disabled ? ' (off)' : ''}`)
+        .join(' | ');
     const pressed = () => opts().map((b) => b.getAttribute('aria-pressed') === 'true');
     const back = () => $<HTMLButtonElement>('#headless-prompt-back');
     // which of Back and Next show, and whether each can be pressed: none where it has nothing to do
-    const nav = (): string => ['back', 'next'].map((id) => container.querySelector<HTMLButtonElement>(`#headless-prompt-${id}`))
-      .map((b) => (b ? `${b.textContent}${b.disabled ? ' (off)' : ''}` : '-')).join(' | ');
-    const fail = (): Promise<void> => answer('POST /api/orchestrators/pilot/answer', { error: { code: 'internal', message: 'boom' } }, 500);
+    const nav = (): string =>
+      ['back', 'next']
+        .map((id) => container.querySelector<HTMLButtonElement>(`#headless-prompt-${id}`))
+        .map((b) => (b ? `${b.textContent}${b.disabled ? ' (off)' : ''}` : '-'))
+        .join(' | ');
+    const fail = (): Promise<void> =>
+      answer('POST /api/orchestrators/pilot/answer', { error: { code: 'internal', message: 'boom' } }, 500);
 
     it('a single question has no steps and no Back', async () => {
       await desk(withPilot());
-      assert.ok(container.querySelector('#headless-prompt-steps') === null && container.querySelector('#headless-prompt-back') === null);
+      assert.ok(
+        container.querySelector('#headless-prompt-steps') === null &&
+          container.querySelector('#headless-prompt-back') === null,
+      );
     });
 
     it('a single question whose tap was not sent shows as not answered again: it has no Send to try it with', async () => {
@@ -547,7 +844,10 @@ describe("a headless orchestrator's Desk", () => {
       await fire(() => opts()[1].click());
       assert.deepEqual(pressed(), [false, true], 'on its way: the tapped one');
       await fail();
-      assert.deepEqual([getToasts().map((t) => t.title), pressed(), nav()], [['Answer failed'], [false, false], '- | -']);
+      assert.deepEqual(
+        [getToasts().map((t) => t.title), pressed(), nav()],
+        [['Answer failed'], [false, false], '- | -'],
+      );
       await fire(() => opts()[1].click());
       assert.equal(posts('answer').length, 2, 'another tap sends it');
       await fail();
@@ -567,9 +867,16 @@ describe("a headless orchestrator's Desk", () => {
 
     it('Back and the steps show each question as it was left, a typed answer too; a changed one is what is sent, all at the end', async () => {
       await desk(withPilot(three));
-      assert.deepEqual([$('#headless-prompt-steps').getAttribute('role'), $('#headless-prompt-steps').getAttribute('aria-label')], ['radiogroup', 'Questions']);
+      assert.deepEqual(
+        [$('#headless-prompt-steps').getAttribute('role'), $('#headless-prompt-steps').getAttribute('aria-label')],
+        ['radiogroup', 'Questions'],
+      );
       assert.equal(shown(), '>Fruit | Size (off) | When (off)', 'no step past a question without an answer');
-      assert.deepEqual(steps().map((s) => s.labels![0].querySelector('[title]')!.getAttribute('title')), ['Fruit', 'Size', 'When'], 'a header cut short is whole in its title');
+      assert.deepEqual(
+        steps().map((s) => s.labels![0].querySelector('[title]')!.getAttribute('title')),
+        ['Fruit', 'Size', 'When'],
+        'a header cut short is whole in its title',
+      );
       assert.equal(nav(), '- | -', 'the first question, a tap away from its answer: neither');
       await fire(() => $('#headless-prompt-own').click());
       assert.equal(nav(), '- | Next (off)');
@@ -582,7 +889,10 @@ describe("a headless orchestrator's Desk", () => {
       await type(own(), 'XL');
       await fire(() => back().click());
       assert.equal(nav(), '- | Next', 'an answered one is left by Next');
-      assert.deepEqual([question(), own().value, $('#headless-prompt-own').getAttribute('aria-pressed')], ['Which fruit?', 'a ripe one', 'true']);
+      assert.deepEqual(
+        [question(), own().value, $('#headless-prompt-own').getAttribute('aria-pressed')],
+        ['Which fruit?', 'a ripe one', 'true'],
+      );
       assert.ok(document.activeElement !== own(), "found open, its field doesn't take the focus (a phone's keyboard)");
       assert.equal(shown(), '>✓ answered: Fruit | ✓ answered: Size | When');
       await fire(() => opts()[1].click()); // cherry instead: on to the next
@@ -595,8 +905,13 @@ describe("a headless orchestrator's Desk", () => {
       assert.deepEqual([question(), nav()], ['When?', '← Back | -'], 'the last one: a tap on its option sends');
       assert.deepEqual(posts('answer'), [], 'nothing sent before the last one has its answer');
       await fire(() => opts()[0].click());
-      assert.deepEqual(posts('answer'), [{ id: '1a2b3c4d', answers: { 'Which fruit?': 'cherry', 'Size?': 'L, XL', 'When?': 'now' } }]);
-      assert.ok(steps().every((s) => s.disabled), 'on its way: nothing to change');
+      assert.deepEqual(posts('answer'), [
+        { id: '1a2b3c4d', answers: { 'Which fruit?': 'cherry', 'Size?': 'L, XL', 'When?': 'now' } },
+      ]);
+      assert.ok(
+        steps().every((s) => s.disabled),
+        'on its way: nothing to change',
+      );
       assert.equal(nav(), '← Back (off) | Send (off)');
     });
 
@@ -607,8 +922,15 @@ describe("a headless orchestrator's Desk", () => {
       await fire(() => next().click());
       await fire(() => opts()[1].click()); // later: sent
       await fail();
-      assert.deepEqual(getToasts().map((t) => t.title), ['Answer failed']);
-      assert.deepEqual([question(), pressed(), shown()], ['When?', [false, true], '✓ answered: Fruit | ✓ answered: Size | >✓ answered: When'], 'as they were');
+      assert.deepEqual(
+        getToasts().map((t) => t.title),
+        ['Answer failed'],
+      );
+      assert.deepEqual(
+        [question(), pressed(), shown()],
+        ['When?', [false, true], '✓ answered: Fruit | ✓ answered: Size | >✓ answered: When'],
+        'as they were',
+      );
       await fire(() => steps()[1].click());
       await fire(() => opts()[0].click()); // S unchecked: no answer
       assert.equal(shown(), '✓ answered: Fruit | >Size | ✓ answered: When (off)');
@@ -616,11 +938,19 @@ describe("a headless orchestrator's Desk", () => {
       await fire(() => opts()[1].click()); // L
       await fire(() => next().click());
       await fire(() => next().click()); // Send, the last one's answer as it was
-      assert.deepEqual(posts('answer').at(-1), { id: '1a2b3c4d', answers: { 'Which fruit?': 'apple', 'Size?': 'L', 'When?': 'later' } });
+      assert.deepEqual(posts('answer').at(-1), {
+        id: '1a2b3c4d',
+        answers: { 'Which fruit?': 'apple', 'Size?': 'L', 'When?': 'later' },
+      });
     });
 
     it('Chat about this sends the answers the questions have now, a later one too; an option without a label is off, no answer', async () => {
-      await desk(withPilot((p) => { three(p); for (const q of p.headless!.pending!.questions.slice(1)) q.options[0].label = ''; }));
+      await desk(
+        withPilot((p) => {
+          three(p);
+          for (const q of p.headless!.pending!.questions.slice(1)) q.options[0].label = '';
+        }),
+      );
       await fire(() => opts()[0].click()); // apple
       await fire(() => opts()[0].click()); // a check without a label: off, no part of the answer
       assert.deepEqual([opts()[0].disabled, pressed(), next().disabled], [true, [false, false], true]);
@@ -630,7 +960,9 @@ describe("a headless orchestrator's Desk", () => {
       await fire(() => steps()[0].click());
       await chatAbout('why?');
       await fire(() => $('#headless-prompt-chat-send').click());
-      assert.deepEqual(posts('send'), [{ text: 'why?', question: '1a2b3c4d', answers: { 'Which fruit?': 'cherry', 'Size?': 'L' } }]);
+      assert.deepEqual(posts('send'), [
+        { text: 'why?', question: '1a2b3c4d', answers: { 'Which fruit?': 'cherry', 'Size?': 'L' } },
+      ]);
       await answer('POST /api/orchestrators/pilot/send', { error: { code: 'internal', message: 'boom' } }, 500); // the panel is free again
       await fire(() => steps()[2].click());
       await fire(() => opts()[0].click()); // the one without a label
@@ -640,19 +972,40 @@ describe("a headless orchestrator's Desk", () => {
     it('the focus, when it was in the panel, is on the step shown as the question changes: a keyboard goes on from there', async () => {
       await desk(withPilot(three));
       const current = () => steps().find((s) => s.checked)!;
-      await fire(() => { opts()[0].focus(); opts()[0].click(); }); // Enter on apple: its button goes with the question
+      await fire(() => {
+        opts()[0].focus();
+        opts()[0].click();
+      }); // Enter on apple: its button goes with the question
       assert.ok(document.activeElement === current() && current() === steps()[1], 'on the second step');
-      await fire(() => { back().focus(); back().click(); });
+      await fire(() => {
+        back().focus();
+        back().click();
+      });
       assert.ok(nav() === '- | Next' && document.activeElement === steps()[0], 'no Back on the first');
-      await fire(() => { next().focus(); next().click(); });
+      await fire(() => {
+        next().focus();
+        next().click();
+      });
       assert.ok(document.activeElement === steps()[1], 'Next is off until the second has an answer');
-      await fire(() => { opts()[0].focus(); opts()[0].click(); }); // S, a check: nothing moves
+      await fire(() => {
+        opts()[0].focus();
+        opts()[0].click();
+      }); // S, a check: nothing moves
       assert.ok(document.activeElement === opts()[0]);
-      await fire(() => { next().focus(); next().click(); }); // the third has no answer: no Send yet
+      await fire(() => {
+        next().focus();
+        next().click();
+      }); // the third has no answer: no Send yet
       assert.ok(document.activeElement === steps()[2]);
-      await fire(() => { back().focus(); back().click(); }); // Back stays on, but under the options: out of view at the panel's top
+      await fire(() => {
+        back().focus();
+        back().click();
+      }); // Back stays on, but under the options: out of view at the panel's top
       assert.ok(!back().disabled && document.activeElement === steps()[1]);
-      await fire(() => { steps()[1].blur(); back().click(); }); // the focus elsewhere (a tap): none taken
+      await fire(() => {
+        steps()[1].blur();
+        back().click();
+      }); // the focus elsewhere (a tap): none taken
       assert.ok(question() === 'Which fruit?' && !$('#headless-prompt').contains(document.activeElement));
     });
   });
@@ -674,19 +1027,31 @@ describe("a headless orchestrator's Desk", () => {
     await fire(() => $('#headless-prompt-minimize').click());
     await desk(withPilot(three)); // the Desk again, the same question open
     assert.ok(container.querySelector('#headless-prompt[data-minimized]') !== null, 'still minimized');
-    await fire(() => setAppState(withPilot((p) => { three(p); p.headless!.pending!.id = 'q2'; })));
+    await fire(() =>
+      setAppState(
+        withPilot((p) => {
+          three(p);
+          p.headless!.pending!.id = 'q2';
+        }),
+      ),
+    );
     assert.ok(container.querySelector('#headless-prompt[data-minimized]') === null, 'a new question comes in full');
     await fire(() => opts()[0].click());
     await fire(() => opts()[0].click());
     await fire(() => opts()[0].click());
-    assert.deepEqual(posts('answer'), [{ id: 'q2', answers: { 'Which fruit?': 'apple', 'Size?': 'S', 'When?': 'now' } }], 'one per question, then together');
+    assert.deepEqual(
+      posts('answer'),
+      [{ id: 'q2', answers: { 'Which fruit?': 'apple', 'Size?': 'S', 'When?': 'now' } }],
+      'one per question, then together',
+    );
   });
 
   describe('its composer, while its question is open', () => {
-    const enter = (): Promise<void> => fire(() => {
-      vi.stubGlobal('matchMedia', () => ({ matches: true })); // a PC: Enter sends
-      input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    });
+    const enter = (): Promise<void> =>
+      fire(() => {
+        vi.stubGlobal('matchMedia', () => ({ matches: true })); // a PC: Enter sends
+        input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      });
 
     it('the race: Enter pressed the moment a question comes sends nothing; the draft is kept, and goes once the question is gone', async () => {
       await desk(withPilot(idle));
@@ -695,21 +1060,34 @@ describe("a headless orchestrator's Desk", () => {
       await enter(); // …as Enter is pressed
       await fire(() => $('#btn-send-enter').click());
       assert.deepEqual(posts('send'), []);
-      assert.deepEqual([input().disabled, input().value, $<HTMLButtonElement>('#btn-send-enter').disabled], [true, 'and run the tests', true]);
-      assert.equal($('#composer-locked').textContent!.trim(), 'Answer the question above, press Chat about this to write about it, or Answer later to go on without it.');
+      assert.deepEqual(
+        [input().disabled, input().value, $<HTMLButtonElement>('#btn-send-enter').disabled],
+        [true, 'and run the tests', true],
+      );
+      assert.equal(
+        $('#composer-locked').textContent!.trim(),
+        'Answer the question above, press Chat about this to write about it, or Answer later to go on without it.',
+      );
       await fire(() => setAppState(withPilot(idle))); // answered
       assert.ok(container.querySelector('#composer-locked') === null, 'unlocked');
       await enter();
       assert.deepEqual(posts('send'), [{ text: 'and run the tests' }]);
     });
 
-    it("one sent before the State shows the question is refused by the bridge (409): kept, and it says why", async () => {
+    it('one sent before the State shows the question is refused by the bridge (409): kept, and it says why', async () => {
       await desk(withPilot(idle));
       await type(input(), 'hello');
       await fire(() => $('#btn-send-enter').click());
-      await answer('POST /api/orchestrators/pilot/send', { error: { code: 'question_pending', message: 'a question waits' } }, 409);
+      await answer(
+        'POST /api/orchestrators/pilot/send',
+        { error: { code: 'question_pending', message: 'a question waits' } },
+        409,
+      );
       assert.equal(input().value, 'hello');
-      assert.deepEqual(getToasts().map((t) => t.title), ['Not sent: a question came first']);
+      assert.deepEqual(
+        getToasts().map((t) => t.title),
+        ['Not sent: a question came first'],
+      );
       await fire(() => setAppState(withPilot()));
       assert.deepEqual([input().disabled, input().value, getDraft(key)], [true, 'hello', 'hello']);
     });
@@ -717,9 +1095,10 @@ describe("a headless orchestrator's Desk", () => {
     describe('Chat about this', () => {
       const chat = (): Promise<void> => fire(() => $('#headless-prompt-chat').click());
       const send = (): Promise<void> => fire(() => $('#headless-prompt-chat-send').click());
-      const key_ = (k: string, init: KeyboardEventInit = {}): Promise<void> => fire(() => {
-        chatField().dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init }));
-      });
+      const key_ = (k: string, init: KeyboardEventInit = {}): Promise<void> =>
+        fire(() => {
+          chatField().dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init }));
+        });
 
       it("opens a field of its own under the question, the composer's draft and images as they were; its message names the question, with the panel's answers so far", async () => {
         setDraft(key, 'my draft');
@@ -727,31 +1106,48 @@ describe("a headless orchestrator's Desk", () => {
         await pick('a.png');
         await fire(() => setAppState(withPilot(asking(ask('Size?', 'Size', false, 'S')))));
         const untouched = (why: string): void =>
-          assert.deepEqual([input().disabled, input().value, getDraft(key), thumbs().length], [true, 'my draft', 'my draft', 1], why);
+          assert.deepEqual(
+            [input().disabled, input().value, getDraft(key), thumbs().length],
+            [true, 'my draft', 'my draft', 1],
+            why,
+          );
         untouched('locked by the question');
         await fire(() => opts()[1].click()); // cherry: answered so far
         assert.ok(container.querySelector('#headless-prompt-chat-text') === null, 'no field until asked for');
         await chat();
         assert.ok(document.activeElement === chatField(), 'its own field, focused');
         assert.ok($('#headless-prompt').contains(chatField()), 'in the question panel');
-        assert.deepEqual([chatField().value, chatField().placeholder, $('#headless-prompt-chat').getAttribute('aria-pressed')], ['', 'Write about the question…', 'true']);
+        assert.deepEqual(
+          [chatField().value, chatField().placeholder, $('#headless-prompt-chat').getAttribute('aria-pressed')],
+          ['', 'Write about the question…', 'true'],
+        );
         assert.equal($<HTMLButtonElement>('#headless-prompt-chat-send').disabled, true, 'nothing written yet');
         untouched('opening it');
         await type(chatField(), '  why S?  ');
         untouched('typing in it');
         assert.deepEqual([posts('answer'), posts('send')], [[], []], 'nothing declined until it is sent');
         await send();
-        assert.deepEqual(posts('send'), [{ text: 'why S?', question: '1a2b3c4d', answers: { 'Which fruit?': 'cherry' } }]);
-        assert.deepEqual([chatField().disabled, $<HTMLButtonElement>('#headless-prompt-chat-send').disabled], [true, true], 'on its way: once');
+        assert.deepEqual(posts('send'), [
+          { text: 'why S?', question: '1a2b3c4d', answers: { 'Which fruit?': 'cherry' } },
+        ]);
+        assert.deepEqual(
+          [chatField().disabled, $<HTMLButtonElement>('#headless-prompt-chat-send').disabled],
+          [true, true],
+          'on its way: once',
+        );
         await send();
         assert.equal(posts('send').length, 1);
         await answer('POST /api/orchestrators/pilot/send', { ok: true });
         untouched('sent');
         await fire(() => setAppState(withPilot(idle))); // the bridge declined the question
-        assert.deepEqual([input().disabled, input().value, getDraft(key), thumbs().length], [false, 'my draft', 'my draft', 1], 'the draft as it was, to go on with');
+        assert.deepEqual(
+          [input().disabled, input().value, getDraft(key), thumbs().length],
+          [false, 'my draft', 'my draft', 1],
+          'the draft as it was, to go on with',
+        );
       });
 
-      it("Enter in it sends on a PC; Escape, or the option again, closes it with what was written kept", async () => {
+      it('Enter in it sends on a PC; Escape, or the option again, closes it with what was written kept', async () => {
         await desk(withPilot());
         await chatAbout('why?');
         vi.stubGlobal('matchMedia', () => ({ matches: true })); // a PC
@@ -774,12 +1170,18 @@ describe("a headless orchestrator's Desk", () => {
         await typeOwn();
         await type(own(), 'a ripe one');
         await fire(() => own().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
-        assert.ok(container.querySelector('#headless-prompt-text') === null && document.activeElement === $('#headless-prompt-own'));
+        assert.ok(
+          container.querySelector('#headless-prompt-text') === null &&
+            document.activeElement === $('#headless-prompt-own'),
+        );
         assert.equal($('#headless-prompt-own').getAttribute('aria-pressed'), 'false');
         await typeOwn();
         assert.deepEqual([own().value, $('#headless-prompt-own').getAttribute('aria-pressed')], ['a ripe one', 'true']);
         await typeOwn(); // the option again
-        assert.ok(container.querySelector('#headless-prompt-text') === null && container.querySelector('#headless-prompt-next') === null);
+        assert.ok(
+          container.querySelector('#headless-prompt-text') === null &&
+            container.querySelector('#headless-prompt-next') === null,
+        );
       });
 
       it("the question gone while an agent's drawer covers its Desk: what was written is in the Desk's composer, after its draft, and stays as it is typed on", async () => {
@@ -801,7 +1203,10 @@ describe("a headless orchestrator's Desk", () => {
         await chatAbout('why?');
         await send();
         await answer('POST /api/orchestrators/pilot/send', { error: { code: 'x', message: 'down' } }, 500);
-        assert.deepEqual(getToasts().map((t) => t.title), ['Send failed']);
+        assert.deepEqual(
+          getToasts().map((t) => t.title),
+          ['Send failed'],
+        );
         assert.deepEqual([chatField().value, chatField().disabled, getDraft(key)], ['why?', false, '']);
         await send();
         assert.equal(posts('send').length, 2);
@@ -838,7 +1243,13 @@ describe("a headless orchestrator's Desk", () => {
         await answer('POST /api/orchestrators/pilot/send', { ok: true });
         assert.deepEqual([input().value, getDraft(key)], ['my draft', 'my draft']);
         // closed (Escape) before the question went: dropped with it
-        await fire(() => setAppState(withPilot((p) => { p.headless!.pending!.id = 'q2'; })));
+        await fire(() =>
+          setAppState(
+            withPilot((p) => {
+              p.headless!.pending!.id = 'q2';
+            }),
+          ),
+        );
         await chatAbout('never mind');
         await key_('Escape');
         await fire(() => setAppState(withPilot(idle)));
@@ -887,7 +1298,10 @@ describe("a headless orchestrator's Desk", () => {
       await type(input(), 'my draft');
       await interrupt({ text: 'deploy it' });
       assert.deepEqual([input().value, getDraft(key)], ['my draft\n\ndeploy it', 'my draft\n\ndeploy it']);
-      assert.deepEqual(getToasts().map((t) => t.title), ['Your message is back']);
+      assert.deepEqual(
+        getToasts().map((t) => t.title),
+        ['Your message is back'],
+      );
     });
 
     it('a message still on its way is no draft: once sent it goes from the composer, and the one given back is what is left', async () => {
@@ -898,7 +1312,11 @@ describe("a headless orchestrator's Desk", () => {
       input().setSelectionRange(10, 10); // the user is at it already: in "first", after "fi"
       await answer('POST /api/orchestrators/pilot/send', { ok: true });
       assert.deepEqual([input().value, getDraft(key)], ['first', 'first'], 'sent: never sent again');
-      assert.deepEqual([input().selectionStart, input().selectionEnd], [2, 2], 'the caret where it was in what is left');
+      assert.deepEqual(
+        [input().selectionStart, input().selectionEnd],
+        [2, 2],
+        'the caret where it was in what is left',
+      );
       await fire(() => $('#btn-send-enter').click());
       assert.deepEqual(posts('send'), [{ text: 'second' }, { text: 'first' }]);
     });
@@ -908,7 +1326,10 @@ describe("a headless orchestrator's Desk", () => {
       await interrupt({ text: 'first' });
       await answer('POST /api/orchestrators/pilot/send', { error: { code: 'error', message: 'offline' } }, 502);
       assert.deepEqual([input().value, getDraft(key)], ['second\n\nfirst', 'second\n\nfirst']);
-      assert.deepEqual(getToasts().map((t) => t.title), ['Send failed']);
+      assert.deepEqual(
+        getToasts().map((t) => t.title),
+        ['Send failed'],
+      );
     });
 
     it('the two sent together while the first is still on its way: each send takes what it sent, and nothing is left', async () => {
@@ -948,20 +1369,33 @@ describe("a headless orchestrator's Desk", () => {
       assert.deepEqual(thumbs(), ['data:image/jpeg;base64,a', 'data:image/jpeg;base64,b']);
       assert.deepEqual([input().value, getDraft(key)], ['', '']);
       await interrupt({ text: 'look', images: [img('c'), img('d'), img('e')] });
-      assert.deepEqual(thumbs().map((s) => s.slice(-1)), ['a', 'b', 'c', 'd']);
-      assert.deepEqual(getToasts().map((t) => t.title), ['Not every image was added']);
+      assert.deepEqual(
+        thumbs().map((s) => s.slice(-1)),
+        ['a', 'b', 'c', 'd'],
+      );
+      assert.deepEqual(
+        getToasts().map((t) => t.title),
+        ['Not every image was added'],
+      );
     });
 
     it('two messages coming back before the composer is drawn again both keep their images', async () => {
-      await fire(() => { $('#btn-desk-interrupt').click(); $('#btn-desk-interrupt').click(); });
+      await fire(() => {
+        $('#btn-desk-interrupt').click();
+        $('#btn-desk-interrupt').click();
+      });
       const open = reqs.filter((q) => !q.answered && q.url.endsWith('/interrupt'));
       for (const r of open) r.answered = true;
-      await act(async () => { // both answers in one step: one render after the two
+      await act(async () => {
+        // both answers in one step: one render after the two
         open[0].answer(200, { ok: true, restore: { text: '', images: [{ mediaType: 'image/jpeg', data: 'a' }] } });
         open[1].answer(200, { ok: true, restore: { text: '', images: [{ mediaType: 'image/jpeg', data: 'b' }] } });
         await flush();
       });
-      assert.deepEqual(thumbs().map((s) => s.slice(-1)), ['a', 'b']);
+      assert.deepEqual(
+        thumbs().map((s) => s.slice(-1)),
+        ['a', 'b'],
+      );
     });
 
     it('a Desk left before the answer keeps it as its draft, after the one it had', async () => {
@@ -974,16 +1408,28 @@ describe("a headless orchestrator's Desk", () => {
     });
   });
 
-  it("compacts from its ⋮ between turns, with a focus if given; a refusal stays in the dialog", async () => {
-    let cleared = 0, reloaded = 0;
-    await desk(withPilot(idle), { clear: () => { cleared++; }, stop: () => {}, reload: () => { reloaded++; } });
+  it('compacts from its ⋮ between turns, with a focus if given; a refusal stays in the dialog', async () => {
+    let cleared = 0,
+      reloaded = 0;
+    await desk(withPilot(idle), {
+      clear: () => {
+        cleared++;
+      },
+      stop: () => {},
+      reload: () => {
+        reloaded++;
+      },
+    });
     const menu = () => fire(() => $('#btn-desk-menu').click());
     const item = (id: string) => document.querySelector<HTMLButtonElement>(`#hm-${id}`)!;
     await menu();
     // its conversation alone (its settings are in Settings; a phone's topics are its topbar's Topics); the recorded one runs
     // on rules from before a save: Reload rules
     assert.equal(document.querySelector('.mantine-Menu-label')!.textContent, 'Conversation');
-    assert.deepEqual([...document.querySelectorAll('[id^=hm-]')].map((e) => e.textContent), ['Compact…', 'Reload rulesrules changed', 'Clear (fresh session)…', 'Stop…']);
+    assert.deepEqual(
+      [...document.querySelectorAll('[id^=hm-]')].map((e) => e.textContent),
+      ['Compact…', 'Reload rulesrules changed', 'Clear (fresh session)…', 'Stop…'],
+    );
     await fire(() => item('reload').click());
     assert.equal(reloaded, 1);
     await menu();
@@ -992,16 +1438,28 @@ describe("a headless orchestrator's Desk", () => {
     await menu();
     await fire(() => item('compact').click());
     const focus = document.querySelector<HTMLInputElement>('#cp-focus')!;
-    await fire(() => { focus.value = '  the open PRs  '; });
+    await fire(() => {
+      focus.value = '  the open PRs  ';
+    });
     await fire(() => document.querySelector<HTMLElement>('#cp-ok')!.click());
     assert.deepEqual(posts('compact'), [{ focus: 'the open PRs' }]);
-    await answer('POST /api/orchestrators/pilot/compact', { error: { code: 'busy', message: 'it is working: compact once its turn has ended' } }, 409);
+    await answer(
+      'POST /api/orchestrators/pilot/compact',
+      { error: { code: 'busy', message: 'it is working: compact once its turn has ended' } },
+      409,
+    );
     assert.equal(document.querySelector('#cp-error')!.textContent, 'it is working: compact once its turn has ended');
     await fire(() => document.querySelector<HTMLElement>('#cp-ok')!.click());
     await answer('POST /api/orchestrators/pilot/compact', { ok: true });
     assert.ok(document.querySelector('#cp-focus') === null, 'closed once sent');
     for (const status of ['working', 'blocked'] as const) {
-      await desk(withPilot((p) => { idle(p); p.headless!.status = status; }), ACTIONS);
+      await desk(
+        withPilot((p) => {
+          idle(p);
+          p.headless!.status = status;
+        }),
+        ACTIONS,
+      );
       await menu();
       assert.ok(item('compact').disabled && item('compact').textContent === 'Compact…after this turn', status);
       assert.ok(item('reload').disabled && item('reload').textContent === 'Reload rulesafter this turn', status);
@@ -1009,8 +1467,16 @@ describe("a headless orchestrator's Desk", () => {
       assert.ok(document.querySelector('#cp-focus') === null, `no dialog while ${status}`);
     }
     // no actions (a stopped Desk's bar): no ⋮ at all, so no Compact hint either
-    await desk(withPilot((p) => { idle(p); p.headless!.usage!.contextPct = 90; }));
-    assert.ok(container.querySelector('#btn-desk-menu') === null && container.querySelector('#desk-status [data-hint]') === null);
+    await desk(
+      withPilot((p) => {
+        idle(p);
+        p.headless!.usage!.contextPct = 90;
+      }),
+    );
+    assert.ok(
+      container.querySelector('#btn-desk-menu') === null &&
+        container.querySelector('#desk-status [data-hint]') === null,
+    );
   });
 
   it('suggests a Compact once the context is 70% full (a dot on ⋮, the context on its item), and never runs one', async () => {
@@ -1019,7 +1485,13 @@ describe("a headless orchestrator's Desk", () => {
     assert.ok(hint() === null);
     assert.equal($('#desk-usage .high'), null);
     assert.equal($('#btn-desk-menu').getAttribute('aria-label'), 'Orchestrator actions');
-    await desk(withPilot((p) => { idle(p); p.headless!.usage!.contextPct = 71.4; }), ACTIONS);
+    await desk(
+      withPilot((p) => {
+        idle(p);
+        p.headless!.usage!.contextPct = 71.4;
+      }),
+      ACTIONS,
+    );
     assert.ok(hint() !== null && hint()!.contains($('#btn-desk-menu')));
     assert.equal($('#btn-desk-menu').getAttribute('aria-label'), 'Orchestrator actions (ctx 71%: Compact suggested)');
     assert.equal($('#desk-usage .high').textContent, ' · ctx 71%');
@@ -1029,79 +1501,192 @@ describe("a headless orchestrator's Desk", () => {
   });
 
   it('says it compacts to a screen reader; where one cut, or failed, is a divider in its chat, with what its State says', async () => {
-    const dividers = () => [...container.querySelectorAll<HTMLElement>('#chat-log .chat-compaction')].map((d) => `${d.dataset.compaction}: ${d.textContent}`);
-    const onState = (s: AppState): void => { setAppState(s); paneViewOnState(); }; // app/routing.tsx's, on each State
+    const dividers = () =>
+      [...container.querySelectorAll<HTMLElement>('#chat-log .chat-compaction')].map(
+        (d) => `${d.dataset.compaction}: ${d.textContent}`,
+      );
+    const onState = (s: AppState): void => {
+      setAppState(s);
+      paneViewOnState();
+    }; // app/routing.tsx's, on each State
     // `figures`: its State's compactions, once Claude Code has said the context one left (b0: an old one, its context after unknown)
-    const compact = (c: Partial<NonNullable<OrchestratorView['headless']>['compact']>, status: 'idle' | 'working' = 'idle', figures = false) =>
+    const compact = (
+      c: Partial<NonNullable<OrchestratorView['headless']>['compact']>,
+      status: 'idle' | 'working' = 'idle',
+      figures = false,
+    ) =>
       withPilot((p) => {
         idle(p);
         p.headless!.status = status;
         p.headless!.compact = { state: 'done', from: null, to: null, error: '', ...c };
-        p.headless!.compactions = figures ? [{ id: 'b0', from: 80, to: null, auto: false }, { id: 'b2', from: 64.2, to: 12.5, auto: false }] : [];
+        p.headless!.compactions = figures
+          ? [
+              { id: 'b0', from: 80, to: null, auto: false },
+              { id: 'b2', from: 64.2, to: 12.5, auto: false },
+            ]
+          : [];
       });
     await desk(compact({ state: 'running', from: 64 }, 'working'));
     assert.equal($('#screen-pane > [role="status"]').textContent, 'The orchestrator is compacting its conversation.');
     const line = (text: string, id?: string) => ({ ...user(text), ...(id && { id }) });
-    await chat([line('[yoicks] compaction failed: Not enough messages to compact.', 'b1'), line('hello'),
-      line('[yoicks] compacted automatically', 'b0'), line('[yoicks] compacted', 'b2'), line('[yoicks] compacted the list, as asked')]);
-    assert.deepEqual(dividers(), ['failed: Compaction failed: Not enough messages to compact.', 'done: Compacted automatically', 'done: Compacted']);
+    await chat([
+      line('[yoicks] compaction failed: Not enough messages to compact.', 'b1'),
+      line('hello'),
+      line('[yoicks] compacted automatically', 'b0'),
+      line('[yoicks] compacted', 'b2'),
+      line('[yoicks] compacted the list, as asked'),
+    ]);
+    assert.deepEqual(dividers(), [
+      'failed: Compaction failed: Not enough messages to compact.',
+      'done: Compacted automatically',
+      'done: Compacted',
+    ]);
     await fire(() => onState(compact({ from: 64, to: 12.5 }, 'idle', true)));
-    assert.deepEqual(dividers(), ['failed: Compaction failed: Not enough messages to compact.', 'done: Compacted automatically', 'done: Compacted · context 64% → 13%']);
+    assert.deepEqual(dividers(), [
+      'failed: Compaction failed: Not enough messages to compact.',
+      'done: Compacted automatically',
+      'done: Compacted · context 64% → 13%',
+    ]);
     assert.ok(container.querySelector('#desk-activity') === null, 'nothing over the composer');
     await fire(() => onState(compact({ from: 64, to: 12.5 }, 'working', true))); // the next turn: its own
     assert.equal(dividers().length, 3);
     // one the bridge made itself (past the Desk's auto_compact): its line says manual, its figures automatic
-    await fire(() => onState(withPilot((p) => { idle(p); p.headless!.compactions = [{ id: 'b2', from: 64.2, to: 12.5, auto: true }]; })));
+    await fire(() =>
+      onState(
+        withPilot((p) => {
+          idle(p);
+          p.headless!.compactions = [{ id: 'b2', from: 64.2, to: 12.5, auto: true }];
+        }),
+      ),
+    );
     assert.equal(dividers()[2], 'done: Compacted automatically · context 64% → 13%');
   });
 
   it('shows its model and switches it, but not mid-turn; none without a list', async () => {
     await desk(withPilot()); // blocked: its turn runs
-    assert.deepEqual([...select().options].map((o) => `${o.value}:${o.text}`), ['opus:Opus 5.5', 'sonnet:Sonnet 5.5']);
+    assert.deepEqual(
+      [...select().options].map((o) => `${o.value}:${o.text}`),
+      ['opus:Opus 5.5', 'sonnet:Sonnet 5.5'],
+    );
     assert.equal(select().value, 'sonnet');
     assert.equal(select().disabled, true);
     await desk(withPilot(idle));
     assert.equal(select().disabled, false);
     await change('opus');
     assert.deepEqual(posts('model'), [{ model: 'opus' }]);
-    await answer('POST /api/orchestrators/pilot/model', { error: { code: 'busy', message: 'it is working: change the model once its turn has ended' } }, 409);
-    assert.deepEqual(getToasts().map((t) => `${t.title}: ${t.body}`), ['Model not changed: it is working: change the model once its turn has ended']);
+    await answer(
+      'POST /api/orchestrators/pilot/model',
+      { error: { code: 'busy', message: 'it is working: change the model once its turn has ended' } },
+      409,
+    );
+    assert.deepEqual(
+      getToasts().map((t) => `${t.title}: ${t.body}`),
+      ['Model not changed: it is working: change the model once its turn has ended'],
+    );
     await change('opus');
-    await answer('POST /api/orchestrators/pilot/model', { error: { code: 'model_pending', message: "Claude Code hasn't answered within 10s" } }, 504);
+    await answer(
+      'POST /api/orchestrators/pilot/model',
+      { error: { code: 'model_pending', message: "Claude Code hasn't answered within 10s" } },
+      504,
+    );
     assert.equal(getToasts().at(-1)!.title, 'Model change pending');
-    await desk(withPilot((p) => { idle(p); p.headless!.model = p.headless!.activeModel = 'claude-gone-1'; })); // saved, no longer listed
-    assert.deepEqual([...select().options].map((o) => o.value), ['claude-gone-1', 'opus', 'sonnet']);
+    await desk(
+      withPilot((p) => {
+        idle(p);
+        p.headless!.model = p.headless!.activeModel = 'claude-gone-1';
+      }),
+    ); // saved, no longer listed
+    assert.deepEqual(
+      [...select().options].map((o) => o.value),
+      ['claude-gone-1', 'opus', 'sonnet'],
+    );
     assert.equal(select().value, 'claude-gone-1');
-    await desk(withPilot((p) => { idle(p); p.headless!.models = []; }));
+    await desk(
+      withPilot((p) => {
+        idle(p);
+        p.headless!.models = [];
+      }),
+    );
     assert.ok(container.querySelector('#desk-model') === null);
   });
 
   it('shows the model in effect: with none chosen, a session resumed on Fable shows Fable; not said yet, the choice or …', async () => {
-    await desk(withPilot((p) => {
-      idle(p);
-      p.headless!.model = '';
-      p.headless!.activeModel = 'claude-fable-5-2';
-      p.headless!.models.push({ value: 'claude-fable-5-2[1m]', displayName: 'Fable', description: 'Fable 5.2 · Most capable', resolvedModel: 'claude-fable-5-2' },
-        { value: 'fable', displayName: 'Fable 5.2', description: 'For your toughest challenges', resolvedModel: 'claude-fable-5-2' });
-    }));
+    await desk(
+      withPilot((p) => {
+        idle(p);
+        p.headless!.model = '';
+        p.headless!.activeModel = 'claude-fable-5-2';
+        p.headless!.models.push(
+          {
+            value: 'claude-fable-5-2[1m]',
+            displayName: 'Fable',
+            description: 'Fable 5.2 · Most capable',
+            resolvedModel: 'claude-fable-5-2',
+          },
+          {
+            value: 'fable',
+            displayName: 'Fable 5.2',
+            description: 'For your toughest challenges',
+            resolvedModel: 'claude-fable-5-2',
+          },
+        );
+      }),
+    );
     assert.equal(`${select().value}:${select().selectedOptions[0].text}`, 'claude-fable-5-2[1m]:Fable');
     await change('opus');
     assert.deepEqual(posts('model'), [{ model: 'opus' }]);
-    await desk(withPilot((p) => { idle(p); p.headless!.activeModel = ''; }));
+    await desk(
+      withPilot((p) => {
+        idle(p);
+        p.headless!.activeModel = '';
+      }),
+    );
     assert.equal(select().value, 'sonnet');
-    await desk(withPilot((p) => { idle(p); p.headless!.model = p.headless!.activeModel = ''; }));
-    assert.equal(`${select().value}:${select().selectedOptions[0].text}:${select().selectedOptions[0].disabled}`, ':…:true');
+    await desk(
+      withPilot((p) => {
+        idle(p);
+        p.headless!.model = p.headless!.activeModel = '';
+      }),
+    );
+    assert.equal(
+      `${select().value}:${select().selectedOptions[0].text}:${select().selectedOptions[0].disabled}`,
+      ':…:true',
+    );
   });
 
   it('shows its usage (old limits dimmed, the missing left out) and its warnings with what they offer', async () => {
     let cleared = 0;
-    await desk(withPilot((p) => {
-      p.headless!.warnings.push({ kind: 'version', message: 'Claude Code 9.9.9 is newer than the supported versions (2.1.331–2.1.341): not in the list yet; it keeps running', since: Date.now(), actions: [] });
-    }), { ...ACTIONS, clear: () => { cleared++; } });
-    assert.deepEqual([...container.querySelectorAll('#desk-usage span')].map((e) => `${e.textContent}|${e.classList.contains('stale') ? 'stale' : ''}`), ['5h 35%|stale', ' · fable 47%|stale', ' · ctx 13%|']);
+    await desk(
+      withPilot((p) => {
+        p.headless!.warnings.push({
+          kind: 'version',
+          message:
+            'Claude Code 9.9.9 is newer than the supported versions (2.1.331–2.1.341): not in the list yet; it keeps running',
+          since: Date.now(),
+          actions: [],
+        });
+      }),
+      {
+        ...ACTIONS,
+        clear: () => {
+          cleared++;
+        },
+      },
+    );
+    assert.deepEqual(
+      [...container.querySelectorAll('#desk-usage span')].map(
+        (e) => `${e.textContent}|${e.classList.contains('stale') ? 'stale' : ''}`,
+      ),
+      ['5h 35%|stale', ' · fable 47%|stale', ' · ctx 13%|'],
+    );
     const rows = [...container.querySelectorAll<HTMLElement>('.desk-warning')];
-    assert.deepEqual(rows.map((r) => `${r.dataset.kind}:${[...r.querySelectorAll<HTMLElement>('button')].map((b) => b.dataset.action).join(',')}`),
-      ['silent:interrupt,clear', 'unknown_event:', 'version:']);
+    assert.deepEqual(
+      rows.map(
+        (r) =>
+          `${r.dataset.kind}:${[...r.querySelectorAll<HTMLElement>('button')].map((b) => b.dataset.action).join(',')}`,
+      ),
+      ['silent:interrupt,clear', 'unknown_event:', 'version:'],
+    );
     await fire(() => rows[0].querySelector<HTMLElement>('[data-action=clear]')!.click());
     assert.equal(cleared, 1);
   });
@@ -1110,23 +1695,36 @@ describe("a headless orchestrator's Desk", () => {
     const T = new Date(2026, 0, 15, 9, 0).getTime(); // local time, as the clock times are; the limits read at T, the page opened 30 s on
     vi.useFakeTimers({ now: T + 30_000, toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     try {
-      setAppState(withPilot((p) => {
-        idle(p);
-        p.headless!.usage = { fiveHour: { utilization: 0.42, resetsAt: T + (2 * 60 + 13) * 60_000 }, sevenDay: { utilization: 0.34, resetsAt: T + (3 * 24 + 4) * 3_600_000 },
-          scoped: null, contextPct: 23, at: T };
-      }));
+      setAppState(
+        withPilot((p) => {
+          idle(p);
+          p.headless!.usage = {
+            fiveHour: { utilization: 0.42, resetsAt: T + (2 * 60 + 13) * 60_000 },
+            sevenDay: { utilization: 0.34, resetsAt: T + (3 * 24 + 4) * 3_600_000 },
+            scoped: null,
+            contextPct: 23,
+            at: T,
+          };
+        }),
+      );
       location.hash = '#/desk/pilot';
       store.view.activePaneId = 'hl:pilot';
       store.view.deskMode = true;
       ({ container, unmount } = await render(<Pane paneId="hl:pilot" desk={true} name="pilot" />));
       await settle(0);
       const btn = $('[data-action=usage]');
-      const rows = () => [...container.querySelectorAll('[data-usage-resets] [data-limit]')].map((r) => [...r.children].map((c) => c.textContent).join(' '));
+      const rows = () =>
+        [...container.querySelectorAll('[data-usage-resets] [data-limit]')].map((r) =>
+          [...r.children].map((c) => c.textContent).join(' '),
+        );
       assert.equal(btn.tagName, 'BUTTON'); // a keyboard's Tab reaches it, Enter or Space opens it
       assert.equal($('#desk-usage').textContent, '5h 42% · 7d 34% · ctx 23%'); // the figures as they were: no time in them
       assert.deepEqual([btn.getAttribute('aria-expanded'), rows()], ['false', []]);
 
-      await fire(() => { btn.focus(); btn.click(); }); // as a keyboard does: Tab to it, then Enter
+      await fire(() => {
+        btn.focus();
+        btn.click();
+      }); // as a keyboard does: Tab to it, then Enter
       await settle(0);
       assert.equal(btn.getAttribute('aria-expanded'), 'true');
       assert.deepEqual(rows(), ['5h 42% resets in 2h13m · today 11:13', '7d 34% resets in 3d4h · 1/18 13:00']);
@@ -1139,7 +1737,9 @@ describe("a headless orchestrator's Desk", () => {
       assert.deepEqual(rows(), ['5h 42% has reset (today 11:13)', '7d 34% resets in 3d1h · 1/18 13:00']);
 
       // Escape closes it, the focus back on the figures; so does a tap outside
-      await fire(() => $('[data-usage-resets]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+      await fire(() =>
+        $('[data-usage-resets]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+      );
       await settle(0);
       assert.deepEqual([btn.getAttribute('aria-expanded'), rows()], ['false', []]);
       assert.ok(document.activeElement === btn, 'the focus is back on the figures');
@@ -1155,19 +1755,34 @@ describe("a headless orchestrator's Desk", () => {
   });
 
   it('has no popover while no limit is known: the context alone', async () => {
-    await desk(withPilot((p) => { idle(p); p.headless!.usage = { fiveHour: null, sevenDay: null, scoped: null, contextPct: 23, at: 0 }; }));
+    await desk(
+      withPilot((p) => {
+        idle(p);
+        p.headless!.usage = { fiveHour: null, sevenDay: null, scoped: null, contextPct: 23, at: 0 };
+      }),
+    );
     assert.equal($('#desk-usage').textContent, 'ctx 23%');
     assert.equal(container.querySelector('[data-action=usage]'), null);
   });
 });
 
 describe('replying on a Desk, and asking about a to-do item', () => {
-  const said = { kind: 'assistant' as const, text: 'The **PR** is ready:\nhttps://github.com/o/r/pull/7', sidechain: false, ts: null };
+  const said = {
+    kind: 'assistant' as const,
+    text: 'The **PR** is ready:\nhttps://github.com/o/r/pull/7',
+    sidechain: false,
+    ts: null,
+  };
   const mine = user('deploy it');
   // a PC's right click (Mantine's Menu.ContextMenu); its menu in #modal-root (the chat's own root)
-  const menu = (el: Element): Promise<void> => fire(() => { el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })); });
-  const choose = (action: string): Promise<void> => fire(() => document.querySelector<HTMLElement>(`#modal-root [data-action="${action}"]`)!.click());
-  const items = () => [...document.querySelectorAll<HTMLElement>('#modal-root [data-action]')].map((e) => e.dataset.action);
+  const menu = (el: Element): Promise<void> =>
+    fire(() => {
+      el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+    });
+  const choose = (action: string): Promise<void> =>
+    fire(() => document.querySelector<HTMLElement>(`#modal-root [data-action="${action}"]`)!.click());
+  const items = () =>
+    [...document.querySelectorAll<HTMLElement>('#modal-root [data-action]')].map((e) => e.dataset.action);
   const todo = { ...item('t1', 'merge PR #7'), agent: 'w-review', url: 'https://github.com/o/r/pull/7' };
   const todoMenu = async (): Promise<void> => {
     await fire(() => $('[data-action="needs"]').click());
@@ -1177,7 +1792,9 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     document.body.insertAdjacentHTML('beforeend', '<div id="modal-root"></div>');
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === DESKTOP_QUERY })); // a PC, but where a test says a phone
   });
-  afterEach(() => { document.querySelector('#modal-root')?.remove(); });
+  afterEach(() => {
+    document.querySelector('#modal-root')?.remove();
+  });
 
   it("on a phone a long press is the OS's (its text selection), and a tap opens the menu; not on a link, nor a tap ending a selection", async () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
@@ -1185,25 +1802,30 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     const msg = $('#chat-log .chat-assistant');
     assert.equal(msg.getAttribute('style'), null, 'no user-select: none, no -webkit-touch-callout: none');
     const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
-    await fire(() => { msg.dispatchEvent(ev); }); // Android's long press
+    await fire(() => {
+      msg.dispatchEvent(ev);
+    }); // Android's long press
     assert.deepEqual([ev.defaultPrevented, items()], [false, []], "the OS's: selecting words, its own Copy");
     // `select`: a selection made between its touchstart and its click (a long press's); else a tap drops any
-    const tap = (el: Element, { held = 0, select = false } = {}): Promise<void> => fire(() => {
-      const down = new Event('touchstart', { bubbles: true });
-      el.dispatchEvent(down);
-      if (select) getSelection()!.selectAllChildren(msg.querySelector('.chat-md')!);
-      else getSelection()!.removeAllRanges(); // what a tap does to a selection, maybe before its click
-      const click = new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 20, clientY: 30 });
-      Object.defineProperty(click, 'timeStamp', { value: down.timeStamp + held });
-      el.dispatchEvent(click);
-    });
+    const tap = (el: Element, { held = 0, select = false } = {}): Promise<void> =>
+      fire(() => {
+        const down = new Event('touchstart', { bubbles: true });
+        el.dispatchEvent(down);
+        if (select) getSelection()!.selectAllChildren(msg.querySelector('.chat-md')!);
+        else getSelection()!.removeAllRanges(); // what a tap does to a selection, maybe before its click
+        const click = new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 20, clientY: 30 });
+        Object.defineProperty(click, 'timeStamp', { value: down.timeStamp + held });
+        el.dispatchEvent(click);
+      });
     await tap(msg, { held: 600 });
     assert.deepEqual(items(), [], 'a held press is no tap');
     await tap(msg, { select: true });
     assert.deepEqual(items(), [], 'a press that selected words');
     getSelection()!.removeAllRanges();
     const link = $('#chat-log .chat-assistant a');
-    link.addEventListener('click', (e) => { e.preventDefault(); }); // no navigation in happy-dom (it would fetch the URL)
+    link.addEventListener('click', (e) => {
+      e.preventDefault();
+    }); // no navigation in happy-dom (it would fetch the URL)
     await tap(link);
     assert.deepEqual(items(), [], 'a link opens itself');
     getSelection()!.selectAllChildren(msg.querySelector('.chat-md')!);
@@ -1212,26 +1834,43 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     await tap(msg);
     assert.deepEqual(items(), ['reply', 'todo', 'copy', 'raw']);
     const at = document.querySelector<HTMLElement>('#modal-root [role="menu"]')!.style;
-    assert.deepEqual([at.left, Math.abs(parseFloat(at.top) - 30)], ['20px', 8], 'where it was tapped (its offset from the point)');
+    assert.deepEqual(
+      [at.left, Math.abs(parseFloat(at.top) - 30)],
+      ['20px', 8],
+      'where it was tapped (its offset from the point)',
+    );
     // a tap with it open only closes it (its click-outside, a touchstart on the document)
     await tap(msg);
-    await act(() => new Promise<void>((r) => { setTimeout(r, 300); })); // past its closing transition
+    await act(
+      () =>
+        new Promise<void>((r) => {
+          setTimeout(r, 300);
+        }),
+    ); // past its closing transition
     assert.deepEqual(items(), [], 'closed, not opened again');
     await tap(msg);
     await choose('reply');
     assert.equal(getQuote(key), '> Replying to your message: The PR is ready: https://github.com/o/r/pull/7');
   });
 
-  it("on a phone a tap on a code block shows its Copy (no menu of the message), which copies it; a touch elsewhere hides it", async () => {
+  it('on a phone a tap on a code block shows its Copy (no menu of the message), which copies it; a touch elsewhere hides it', async () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
     const copied: string[] = [];
-    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (t: string) => { copied.push(t); } } });
-    await deskChat([{ ...said, text: 'Run it:\n\n```sh\ngh pr merge 7\n```' }]);
-    const tap = (el: Element): Promise<void> => fire(() => {
-      el.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-      el.dispatchEvent(new Event('touchstart', { bubbles: true }));
-      el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      clipboard: {
+        writeText: async (t: string) => {
+          copied.push(t);
+        },
+      },
     });
+    await deskChat([{ ...said, text: 'Run it:\n\n```sh\ngh pr merge 7\n```' }]);
+    const tap = (el: Element): Promise<void> =>
+      fire(() => {
+        el.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        el.dispatchEvent(new Event('touchstart', { bubbles: true }));
+        el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      });
     const copy = $('#chat-log .chat-assistant .chat-code-copy');
     assert.equal(copy.dataset.shown, undefined, 'hidden until then');
     await tap($('#chat-log .chat-assistant .chat-code code'));
@@ -1239,12 +1878,18 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     await tap(copy);
     assert.deepEqual([copied, items(), copy.getAttribute('aria-label')], [['gh pr merge 7'], [], 'Copied']);
     await tap($('#chat-log .chat-assistant .chat-p'));
-    assert.deepEqual([copy.dataset.shown, items()], [undefined, ['reply', 'todo', 'copy', 'raw']], "hidden; the message's own words open its menu");
+    assert.deepEqual(
+      [copy.dataset.shown, items()],
+      [undefined, ['reply', 'todo', 'copy', 'raw']],
+      "hidden; the message's own words open its menu",
+    );
   });
 
   it("on a phone a tap on a long post's Show more opens it, no menu of the message", async () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
-    await deskChat([{ ...said, text: `<!-- topic site: the plan -->\n${['Tapped.', '2', '3', '4', '5', '6', '7'].join('\n\n')}` }]);
+    await deskChat([
+      { ...said, text: `<!-- topic site: the plan -->\n${['Tapped.', '2', '3', '4', '5', '6', '7'].join('\n\n')}` },
+    ]);
     const fold = $('#chat-log .chat-assistant [data-fold] > summary');
     await fire(() => {
       fold.dispatchEvent(new Event('touchstart', { bubbles: true }));
@@ -1253,22 +1898,27 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     assert.deepEqual([fold.textContent, items()], ['Show less', []]);
   });
 
-  it("on a PC a click on a code block leaves its Copy to the hover, as ↩", async () => {
+  it('on a PC a click on a code block leaves its Copy to the hover, as ↩', async () => {
     await deskChat([{ ...said, text: 'Run it:\n\n```sh\ngh pr merge 7\n```' }]);
     await fire(() => $('#chat-log .chat-assistant .chat-code code').click());
     assert.equal($('#chat-log .chat-assistant .chat-code-copy').dataset.shown, undefined);
   });
 
-  it("Reply on a message quotes it above the composer, focused, and sends the quote first; the ↩ beside one too; ✕ drops it", async () => {
+  it('Reply on a message quotes it above the composer, focused, and sends the quote first; the ↩ beside one too; ✕ drops it', async () => {
     await deskChat([said, mine]);
     await menu($('#chat-log .chat-assistant'));
     await choose('reply');
     assert.equal($('#composer-quote').dataset.quoteOf, 'you');
-    assert.equal($('#composer-quote').textContent, 'Replying to the orchestratorThe PR is ready: https://github.com/o/r/pull/7');
+    assert.equal(
+      $('#composer-quote').textContent,
+      'Replying to the orchestratorThe PR is ready: https://github.com/o/r/pull/7',
+    );
     assert.ok(document.activeElement === input(), 'focused, to type at once');
     await type(input(), 'merge it');
     await fire(() => $('#btn-send-enter').click());
-    assert.deepEqual(posts('send'), [{ text: '> Replying to your message: The PR is ready: https://github.com/o/r/pull/7\n\nmerge it' }]);
+    assert.deepEqual(posts('send'), [
+      { text: '> Replying to your message: The PR is ready: https://github.com/o/r/pull/7\n\nmerge it' },
+    ]);
     await answer('POST /api/orchestrators/pilot/send', { ok: true });
     assert.ok(container.querySelector('#composer-quote') === null && getQuote(key) === '', 'sent: gone');
     await fire(() => $('#chat-log .chat-user [aria-label="Reply"]').click()); // the user's own, from its ↩
@@ -1278,9 +1928,15 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     assert.ok(container.querySelector('#composer-quote') === null && getQuote(key) === '', 'dropped');
   });
 
-  const past = (ms: number): Promise<void> => act(() => new Promise<void>((r) => { setTimeout(r, ms); }));
+  const past = (ms: number): Promise<void> =>
+    act(
+      () =>
+        new Promise<void>((r) => {
+          setTimeout(r, ms);
+        }),
+    );
 
-  it("its menu (its ⋮ on a PC too) shows its Markdown as written, to select and copy, then formatted again", async () => {
+  it('its menu (its ⋮ on a PC too) shows its Markdown as written, to select and copy, then formatted again', async () => {
     await deskChat([said, mine]);
     const msg = $('#chat-log .chat-assistant');
     const more = msg.querySelector<HTMLElement>('[aria-label="Message actions"]')!;
@@ -1302,15 +1958,18 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     document.querySelector<HTMLElement>('#modal-root [data-action="raw"]')!.focus();
     await choose('raw');
     assert.ok(msg.querySelector('.chat-raw') === null);
-    assert.ok(document.activeElement !== more, 'a right click\'s menu: not to the ⋮, which would show it');
+    assert.ok(document.activeElement !== more, "a right click's menu: not to the ⋮, which would show it");
     assert.equal(msg.querySelector('.chat-md strong')!.textContent, 'PR');
   });
 
-  it("a [yoicks] notice has no Reply: no ↩, its menu Copy only", async () => {
+  it('a [yoicks] notice has no Reply: no ↩, its menu Copy only', async () => {
     await deskChat([user('[yoicks] w-a: working → done'), said]);
     const notice = $('#chat-log .chat-notice');
     assert.ok(notice.querySelector('.chat-reply') === null, 'no ↩');
-    assert.ok(container.querySelector('#chat-log .chat-assistant .chat-reply') !== null, "the Desk's own message keeps its ↩");
+    assert.ok(
+      container.querySelector('#chat-log .chat-assistant .chat-reply') !== null,
+      "the Desk's own message keeps its ↩",
+    );
     await menu(notice);
     assert.deepEqual(items(), ['copy']);
   });
@@ -1326,33 +1985,64 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     assert.ok(container.querySelector('#composer-quote') === null, 'not sent again with the next message');
   });
 
-  it('Copy copies its words; on a link (or with its text selected) the menu is the browser\'s', async () => {
+  it("Copy copies its words; on a link (or with its text selected) the menu is the browser's", async () => {
     const copied: string[] = [];
-    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (t: string) => { copied.push(t); } } });
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      clipboard: {
+        writeText: async (t: string) => {
+          copied.push(t);
+        },
+      },
+    });
     await deskChat([said]);
     await menu($('#chat-log .chat-assistant'));
     await choose('copy');
     await flush();
     assert.deepEqual(copied, [said.text]);
-    assert.deepEqual(getToasts().map((t) => t.title), ['Copied']);
+    assert.deepEqual(
+      getToasts().map((t) => t.title),
+      ['Copied'],
+    );
     const link = $('#chat-log .chat-assistant a');
-    await fire(() => { link.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 2 })); });
+    await fire(() => {
+      link.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 2 }));
+    });
     const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
-    await fire(() => { link.dispatchEvent(ev); });
+    await fire(() => {
+      link.dispatchEvent(ev);
+    });
     assert.equal(ev.defaultPrevented, false, "the browser's menu: open, copy the link");
     assert.equal($('#chat-log .chat-assistant').hasAttribute('data-expanded'), false, 'no menu of ours');
   });
 
   it("Copy copies a post's Markdown as written: its tag, comment lines and suggestions out, its code blocks whole", async () => {
     const copied: string[] = [];
-    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (t: string) => { copied.push(t); } } });
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      clipboard: {
+        writeText: async (t: string) => {
+          copied.push(t);
+        },
+      },
+    });
     const code = '````md\n```sh\nmake test\n```\n<!-- a comment in the code: kept -->\n````';
     const list = '## Plan\n\n- **build** it with `make`\n  - then read [the docs](https://example.com/docs)\n1. ship';
-    await deskChat([{ ...said, text: `<!-- topic site (w-a): the plan -->\n\n${list}\n<!-- topic site: a stray tag -->\n${code}\n\n---\n\nNext.\n\n<!-- suggest\n- go\n-->` }]);
+    await deskChat([
+      {
+        ...said,
+        text: `<!-- topic site (w-a): the plan -->\n\n${list}\n<!-- topic site: a stray tag -->\n${code}\n\n---\n\nNext.\n\n<!-- suggest\n- go\n-->`,
+      },
+    ]);
     const [first, second] = [...container.querySelectorAll<HTMLElement>('#chat-log .chat-assistant')];
     await menu(first);
     await choose('copy');
-    await act(() => new Promise<void>((r) => { setTimeout(r, 300); })); // past its menu's closing transition
+    await act(
+      () =>
+        new Promise<void>((r) => {
+          setTimeout(r, 300);
+        }),
+    ); // past its menu's closing transition
     await menu(second);
     await choose('copy');
     await flush();
@@ -1361,7 +2051,14 @@ describe('replying on a Desk, and asking about a to-do item', () => {
 
   it('Copy and Show raw text take a folded post whole', async () => {
     const copied: string[] = [];
-    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (t: string) => { copied.push(t); } } });
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      clipboard: {
+        writeText: async (t: string) => {
+          copied.push(t);
+        },
+      },
+    });
     const body = ['One.', 'Two.', 'Three.', 'Four.', 'Five.', 'Six.', 'Seven.'].join('\n\n');
     await deskChat([{ ...said, text: `<!-- topic site: the plan -->\n${body}` }]);
     const msg = $('#chat-log .chat-assistant');
@@ -1377,15 +2074,28 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     assert.ok(msg.querySelector('[data-fold]') === null, 'no fold over its raw text');
   });
 
-  it('Copy on the user\'s message copies it as sent, its quote and repository lines too, never the topic it was sent reading; Reply quotes its words; one of such lines alone has Copy only', async () => {
+  it("Copy on the user's message copies it as sent, its quote and repository lines too, never the topic it was sent reading; Reply quotes its words; one of such lines alone has Copy only", async () => {
     const copied: string[] = [];
-    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (t: string) => { copied.push(t); } } });
-    const sent = '> Replying to your message: The PR is ready\n\n> Reading: site — the plan\n\n> Repository: /home/u/site\n\nmerge **it**:\n\n```sh\ngh pr merge 7\n```';
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      clipboard: {
+        writeText: async (t: string) => {
+          copied.push(t);
+        },
+      },
+    });
+    const sent =
+      '> Replying to your message: The PR is ready\n\n> Reading: site — the plan\n\n> Repository: /home/u/site\n\nmerge **it**:\n\n```sh\ngh pr merge 7\n```';
     await deskChat([user(sent), user('> Add to to-do: The PR is ready')]);
     const [mineSent, added] = [...container.querySelectorAll<HTMLElement>('#chat-log .chat-user')];
     await menu(mineSent);
     await choose('copy');
-    await act(() => new Promise<void>((r) => { setTimeout(r, 300); })); // past its menu's closing transition
+    await act(
+      () =>
+        new Promise<void>((r) => {
+          setTimeout(r, 300);
+        }),
+    ); // past its menu's closing transition
     assert.equal(mineSent.dataset.quote, '> Replying to my message: merge it: gh pr merge 7');
     assert.ok(added.querySelector('.chat-reply') === null, 'no words to reply to: no ↩');
     await menu(added);
@@ -1397,17 +2107,31 @@ describe('replying on a Desk, and asking about a to-do item', () => {
 
   it('takes a tap on what a reply quotes to that message, marking it, or says it is not shown; a reply to it quotes its words', async () => {
     const scrolled: Element[] = [];
-    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) { scrolled.push(this); });
-    await deskChat([said, mine, user(`${quoteLine('you', said.text)}\n\nmerge it`), user('> Replying to your message: long gone\n\nand?')]);
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      scrolled.push(this);
+    });
+    await deskChat([
+      said,
+      mine,
+      user(`${quoteLine('you', said.text)}\n\nmerge it`),
+      user('> Replying to your message: long gone\n\nand?'),
+    ]);
     const [, reply, lost] = [...container.querySelectorAll<HTMLElement>('#chat-log .chat-user')];
-    assert.equal(reply.dataset.quote, '> Replying to my message: merge it', 'a reply to it quotes its words, not its quote');
+    assert.equal(
+      reply.dataset.quote,
+      '> Replying to my message: merge it',
+      'a reply to it quotes its words, not its quote',
+    );
     await fire(() => reply.querySelector<HTMLElement>('.chat-quote-ref')!.click());
     const original = $('#chat-log .chat-assistant');
     assert.ok(scrolled.length === 1 && scrolled[0] === original, 'scrolled to the original');
     assert.equal(original.dataset.flash, '');
     await fire(() => lost.querySelector<HTMLElement>('.chat-quote-ref')!.click());
     assert.equal(scrolled.length, 1);
-    assert.deepEqual(getToasts().map((t) => t.title), ['Not in this chat']);
+    assert.deepEqual(
+      getToasts().map((t) => t.title),
+      ['Not in this chat'],
+    );
     vi.restoreAllMocks();
   });
 
@@ -1422,7 +2146,10 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     await choose('todo');
     assert.deepEqual(posts('send'), [{ text: '> Add to to-do: The PR is ready: https://github.com/o/r/pull/7' }]);
     await answer('POST /api/orchestrators/pilot/send', { ok: true });
-    assert.deepEqual(getToasts().map((t) => t.title), ['Sent']);
+    assert.deepEqual(
+      getToasts().map((t) => t.title),
+      ['Sent'],
+    );
     assert.deepEqual([input().value, getQuote(key)], ['my draft', ''], 'the draft stays; no quote in the composer');
     playNews({ todos: ['pilot'] });
     assert.deepEqual(audio.tones, [], 'the item it asked for: no sound');
@@ -1430,7 +2157,7 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     assert.ok(audio.tones.length > 0, 'one more: the sound');
   });
 
-  it("■ gives an Add to to-do back to the composer, where Send sends its line alone", async () => {
+  it('■ gives an Add to to-do back to the composer, where Send sends its line alone', async () => {
     await desk(withPilot(working));
     const line = quoteLine('add', said.text);
     await interrupt({ text: line });
@@ -1439,19 +2166,27 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     assert.deepEqual(posts('send'), [{ text: line }]);
   });
 
-  it("an Add to to-do shows the message on top of its bubble, a tap scrolls to it; refused while its question is open", async () => {
+  it('an Add to to-do shows the message on top of its bubble, a tap scrolls to it; refused while its question is open', async () => {
     const scrolled: Element[] = [];
-    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) { scrolled.push(this); });
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      scrolled.push(this);
+    });
     await deskChat([said, user(quoteLine('add', said.text))], withPilot()); // blocked on its question
     const added = $('#chat-log .chat-user');
-    assert.equal(added.querySelector('.chat-quote-ref')!.textContent, 'Add to to-doThe PR is ready: https://github.com/o/r/pull/7');
+    assert.equal(
+      added.querySelector('.chat-quote-ref')!.textContent,
+      'Add to to-doThe PR is ready: https://github.com/o/r/pull/7',
+    );
     await fire(() => added.querySelector<HTMLElement>('.chat-quote-ref')!.click());
     assert.ok(scrolled.length === 1 && scrolled[0] === $('#chat-log .chat-assistant'), 'scrolled to the original');
     vi.restoreAllMocks();
     await menu($('#chat-log .chat-assistant'));
     await choose('todo');
     assert.deepEqual(posts('send'), [], 'not sent');
-    assert.deepEqual(getToasts().map((t) => t.title), ['Answer the question first']);
+    assert.deepEqual(
+      getToasts().map((t) => t.title),
+      ['Answer the question first'],
+    );
   });
 
   it('keeps the quote with the draft (stored: a reload too); while its question is open: shown with the locked draft, not sent with what is written about the question, no new one', async () => {
@@ -1459,11 +2194,17 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     setQuote(key, quoteLine('you', 'earlier words'));
     await deskChat([said], withPilot()); // blocked on its question
     const kept = (): unknown[] => [$('#composer-quote').dataset.quoteOf, input().value, getQuote(key)];
-    assert.deepEqual([...kept(), input().disabled], ['you', 'my draft', '> Replying to your message: earlier words', true]);
+    assert.deepEqual(
+      [...kept(), input().disabled],
+      ['you', 'my draft', '> Replying to your message: earlier words', true],
+    );
     await fire(() => $('#headless-prompt-chat').click());
     await menu($('#chat-log .chat-assistant'));
     await choose('reply');
-    assert.deepEqual(getToasts().map((t) => t.title), ['Answer the question first']);
+    assert.deepEqual(
+      getToasts().map((t) => t.title),
+      ['Answer the question first'],
+    );
     await type(chatField(), 'why?');
     await fire(() => $('#headless-prompt-chat-send').click());
     assert.deepEqual(posts('send'), [{ text: 'why?', question: '1a2b3c4d' }]);
@@ -1473,40 +2214,79 @@ describe('replying on a Desk, and asking about a to-do item', () => {
   });
 
   it('a Reply or an Ask is set beside what is typed, never in its place', async () => {
-    await deskChat([said], withPilot((p) => { idle(p); p.todos = [todo]; }));
+    await deskChat(
+      [said],
+      withPilot((p) => {
+        idle(p);
+        p.todos = [todo];
+      }),
+    );
     await type(input(), 'half a thought');
     await fire(() => $('#chat-log .chat-assistant [aria-label="Reply"]').click());
-    assert.deepEqual([$('#composer-quote').dataset.quoteOf, input().value, getDraft(key)], ['you', 'half a thought', 'half a thought']);
+    assert.deepEqual(
+      [$('#composer-quote').dataset.quoteOf, input().value, getDraft(key)],
+      ['you', 'half a thought', 'half a thought'],
+    );
     await todoMenu();
     await fire(() => $('[data-action="todo-ask"]').click());
-    assert.deepEqual([$('#composer-quote').dataset.quoteOf, input().value, getDraft(key)], ['todo', 'half a thought', 'half a thought']);
+    assert.deepEqual(
+      [$('#composer-quote').dataset.quoteOf, input().value, getDraft(key)],
+      ['todo', 'half a thought', 'half a thought'],
+    );
   });
 
   it('Ask on a to-do item closes the drawer of Desks and quotes the item (text, id, worker, link) in the composer, focused', async () => {
-    await desk(withPilot((p) => { idle(p); p.todos = [todo]; }));
+    await desk(
+      withPilot((p) => {
+        idle(p);
+        p.todos = [todo];
+      }),
+    );
     await todoMenu();
     await fire(() => $('[data-action="todo-ask"]').click());
     assert.ok(container.querySelector('[data-desk-drawer]') === null, 'closed');
-    assert.deepEqual([$('#composer-quote').dataset.quoteOf, $('#composer-quote').textContent], ['todo', 'Asking about a to-domerge PR #7']);
-    await act(() => new Promise<void>((r) => { setTimeout(r, 30); })); // past a focus return (the drawer's, Mantine's: none after an Ask)
+    assert.deepEqual(
+      [$('#composer-quote').dataset.quoteOf, $('#composer-quote').textContent],
+      ['todo', 'Asking about a to-domerge PR #7'],
+    );
+    await act(
+      () =>
+        new Promise<void>((r) => {
+          setTimeout(r, 30);
+        }),
+    ); // past a focus return (the drawer's, Mantine's: none after an Ask)
     assert.ok(document.activeElement === input(), 'in the composer, not back on Needs you');
     await type(input(), 'is CI green?');
     await fire(() => $('#btn-send-enter').click());
-    assert.deepEqual(posts('send'), [{ text: '> To-do: merge PR #7 (id t1, worker w-review, https://github.com/o/r/pull/7)\n\nis CI green?' }]);
+    assert.deepEqual(posts('send'), [
+      { text: '> To-do: merge PR #7 (id t1, worker w-review, https://github.com/o/r/pull/7)\n\nis CI green?' },
+    ]);
   });
 
   it('has Ask off while its question is open, and none on a stopped Desk (no composer)', async () => {
-    await desk(withPilot((p) => { p.todos = [todo]; }));
+    await desk(
+      withPilot((p) => {
+        p.todos = [todo];
+      }),
+    );
     await todoMenu();
     assert.equal($<HTMLButtonElement>('[data-action="todo-ask"]').disabled, true);
-    await stoppedDesk((p) => { p.todos = [todo]; });
+    await stoppedDesk((p) => {
+      p.todos = [todo];
+    });
     await todoMenu();
-    assert.ok(container.querySelector('[data-action="todo-done"]') && container.querySelector('[data-action="todo-ask"]') === null);
+    assert.ok(
+      container.querySelector('[data-action="todo-done"]') &&
+        container.querySelector('[data-action="todo-ask"]') === null,
+    );
   });
 
   it("counts a stopped Desk's questions put off too, and says they wait for its start", async () => {
     const q = pilot().headless!.pending!;
-    await stoppedDesk((p) => { p.todos = []; p.headless!.deferred = [q, { ...q, id: 'q2' }]; });
+    await stoppedDesk((p) => {
+      p.todos = [];
+      p.headless!.deferred = [q, { ...q, id: 'q2' }];
+    });
     assert.match($('[data-action="needs"]').textContent!, /^Needs you · 2/);
     await fire(() => $('[data-action="needs"]').click());
     assert.equal($('[data-put-off]').textContent, '2 questions wait for your answer later, once it is started.');
@@ -1514,41 +2294,82 @@ describe('replying on a Desk, and asking about a to-do item', () => {
 
   it("a phone's bar on a stopped Desk never run (no usage, no models), with a warning: the warning alone, no row of tools", async () => {
     await stoppedDesk((p) => {
-      p.headless!.usage = null; p.headless!.models = []; p.schedules = [];
-      p.headless!.warnings = [{ kind: 'canary', message: 'The Claude Code check failed', since: Date.now(), actions: [] }];
+      p.headless!.usage = null;
+      p.headless!.models = [];
+      p.schedules = [];
+      p.headless!.warnings = [
+        { kind: 'canary', message: 'The Claude Code check failed', since: Date.now(), actions: [] },
+      ];
     });
     assert.ok(container.querySelector('#desk-status .desk-row') === null, 'no row');
-    assert.match($('#desk-status').textContent!, /^⚠ The Claude Code check failed/, 'the warning first: nothing (a stray 0) before it');
+    assert.match(
+      $('#desk-status').textContent!,
+      /^⚠ The Claude Code check failed/,
+      'the warning first: nothing (a stray 0) before it',
+    );
   });
 });
 
-describe('the repository a Desk\'s message is about', () => {
+describe("the repository a Desk's message is about", () => {
   // its own list: one directory; its agents (p1, p3, p4) are all in /home/u/repo's workspaces (p3 in its linked worktree)
-  const withRepos = (repos: string[]) => ({ ...config, orchestrators: [{ ...config.orchestrators[0], name: 'pilot', repos }] });
-  const shownItems = () => [...document.querySelectorAll<HTMLElement>('[data-repo-picker] [data-repo]')].map((e) => e.dataset.repo);
-  const pickRepo = (path: string): Promise<void> => fire(() => document.querySelector<HTMLElement>(`[data-repo-picker] [data-repo="${path}"]`)!.click());
+  const withRepos = (repos: string[]) => ({
+    ...config,
+    orchestrators: [{ ...config.orchestrators[0], name: 'pilot', repos }],
+  });
+  const shownItems = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-repo-picker] [data-repo]')].map((e) => e.dataset.repo);
+  const pickRepo = (path: string): Promise<void> =>
+    fire(() => document.querySelector<HTMLElement>(`[data-repo-picker] [data-repo="${path}"]`)!.click());
   const openPicker = async (repos: string[] = ['/home/u/site']): Promise<void> => {
     await fire(() => $('#btn-repo').click());
     await answer('GET /api/config', withRepos(repos));
   };
-  beforeEach(() => { document.body.insertAdjacentHTML('beforeend', '<div id="modal-root"></div>'); });
-  afterEach(() => { document.querySelector('#modal-root')?.remove(); });
+  beforeEach(() => {
+    document.body.insertAdjacentHTML('beforeend', '<div id="modal-root"></div>');
+  });
+  afterEach(() => {
+    document.querySelector('#modal-root')?.remove();
+  });
 
-  it('agentRepos: where the Desk\'s agents are, each once (a linked worktree\'s main checkout); no other Desk\'s', () => {
+  it("agentRepos: where the Desk's agents are, each once (a linked worktree's main checkout); no other Desk's", () => {
     assert.deepEqual(agentRepos(withPilot(), 'pilot'), ['/home/u/repo']);
-    assert.deepEqual(agentRepos(withPilot((p) => { p.agents = ['p5']; }), 'pilot'), [], 'nowhere known');
+    assert.deepEqual(
+      agentRepos(
+        withPilot((p) => {
+          p.agents = ['p5'];
+        }),
+        'pilot',
+      ),
+      [],
+      'nowhere known',
+    );
     assert.deepEqual(agentRepos(withPilot(), 'nope'), []);
   });
 
-  it('shows a path from ~ under the bridge\'s desk, its last part kept whole, all of it on hover; Edit… opens Settings on the Desk\'s Repositories', async () => {
+  it("shows a path from ~ under the bridge's desk, its last part kept whole, all of it on hover; Edit… opens Settings on the Desk's Repositories", async () => {
     await desk(withPilot(idle));
     await fire(() => $('#btn-repo').click());
-    await answer('GET /api/config', { ...withRepos(['/home/u/src/a-long-repository-name', '/srv/site']), home: '/home/u' });
-    const path = (repo: string) => document.querySelector<HTMLElement>(`[data-repo-picker] [data-repo="${repo}"] [data-path]`)!;
-    assert.deepEqual([...path('/home/u/src/a-long-repository-name').children].map((c) => c.textContent), ['~/src/', 'a-long-repository-name'], 'cut before its last part');
+    await answer('GET /api/config', {
+      ...withRepos(['/home/u/src/a-long-repository-name', '/srv/site']),
+      home: '/home/u',
+    });
+    const path = (repo: string) =>
+      document.querySelector<HTMLElement>(`[data-repo-picker] [data-repo="${repo}"] [data-path]`)!;
+    assert.deepEqual(
+      [...path('/home/u/src/a-long-repository-name').children].map((c) => c.textContent),
+      ['~/src/', 'a-long-repository-name'],
+      'cut before its last part',
+    );
     assert.equal(path('/home/u/src/a-long-repository-name').title, '/home/u/src/a-long-repository-name');
-    assert.deepEqual([path('/srv/site').textContent, path('/home/u/repo').textContent], ['/srv/site', '~/repo'], 'elsewhere as it is; an agent\'s too');
-    assert.ok(document.querySelector('[data-repo-picker] [data-repo="/srv/site"] .mantine-Menu-itemLabel.min-w-0') !== null, 'its label may shrink: no sideways scroll');
+    assert.deepEqual(
+      [path('/srv/site').textContent, path('/home/u/repo').textContent],
+      ['/srv/site', '~/repo'],
+      "elsewhere as it is; an agent's too",
+    );
+    assert.ok(
+      document.querySelector('[data-repo-picker] [data-repo="/srv/site"] .mantine-Menu-itemLabel.min-w-0') !== null,
+      'its label may shrink: no sideways scroll',
+    );
     await fire(() => document.querySelector<HTMLElement>('[data-repo-picker] [data-action=repos-edit]')!.click());
     assert.equal(location.hash, '#/settings');
     assert.equal(settingsFieldAsked(), 'repos', 'its Repositories');
@@ -1562,7 +2383,10 @@ describe('the repository a Desk\'s message is about', () => {
     assert.equal($('#btn-repo').getAttribute('aria-label'), 'Pick a repository');
     await openPicker();
     assert.deepEqual(shownItems(), ['', '/home/u/site', '/home/u/repo']);
-    assert.ok(document.querySelector('[data-repo-picker] [data-repo=""] [aria-label=picked]') !== null, 'Any is the one picked');
+    assert.ok(
+      document.querySelector('[data-repo-picker] [data-repo=""] [aria-label=picked]') !== null,
+      'Any is the one picked',
+    );
     await pickRepo('/home/u/site');
     assert.equal($('#composer-repo').dataset.repo, '/home/u/site');
     assert.equal($('#composer-repo').textContent, 'In site/home/u/site');
@@ -1579,7 +2403,7 @@ describe('the repository a Desk\'s message is about', () => {
     assert.deepEqual(shownItems(), ['', '/home/u/repo']);
   });
 
-  it('✕ drops it; a failed read still offers Any and the agents\' repositories; a locked composer offers nothing', async () => {
+  it("✕ drops it; a failed read still offers Any and the agents' repositories; a locked composer offers nothing", async () => {
     await desk(withPilot(idle));
     await fire(() => $('#btn-repo').click());
     await answer('GET /api/config', { error: { code: 'error', message: 'down' } }, 500);
@@ -1597,7 +2421,10 @@ describe('the repository a Desk\'s message is about', () => {
   it('■ gives its repository back to the picker, unless another is picked; the chat shows it over the words', async () => {
     await desk(withPilot(working));
     await interrupt({ text: '> Replying to your message: The PR is ready\n\n> Repository: /home/u/site\n\nmerge it' });
-    assert.deepEqual([getQuote(key), getRepo(key), input().value], ['> Replying to your message: The PR is ready', '/home/u/site', 'merge it']);
+    assert.deepEqual(
+      [getQuote(key), getRepo(key), input().value],
+      ['> Replying to your message: The PR is ready', '/home/u/site', 'merge it'],
+    );
     setRepo(key, '/home/u/repo');
     await interrupt({ text: '> Repository: /home/u/site\n\nagain' });
     assert.equal(getRepo(key), '/home/u/repo', 'the one on show stays');
@@ -1610,8 +2437,13 @@ describe('the repository a Desk\'s message is about', () => {
   });
 });
 
-describe('the topic a Desk\'s message says was read while its chat is filtered to one', () => {
-  const post = { kind: 'assistant' as const, text: '<!-- topic img (w-review): PR #1 is open -->\nIt waits for CI.', sidechain: false, ts: null };
+describe("the topic a Desk's message says was read while its chat is filtered to one", () => {
+  const post = {
+    kind: 'assistant' as const,
+    text: '<!-- topic img (w-review): PR #1 is open -->\nIt waits for CI.',
+    sidechain: false,
+    ts: null,
+  };
   const said = user('> Reading: img — PR #1 is open\n\n> Repository: /home/u/site\n\nand the docs?');
   const send = async (text: string): Promise<void> => {
     await type(input(), text);
@@ -1621,7 +2453,9 @@ describe('the topic a Desk\'s message says was read while its chat is filtered t
   beforeEach(async () => {
     await deskChat([post, said]);
   });
-  afterEach(() => { setTopic('pilot', null); });
+  afterEach(() => {
+    setTopic('pilot', null);
+  });
 
   it('not filtered: the message as ever', async () => {
     await send('hi');
@@ -1633,18 +2467,27 @@ describe('the topic a Desk\'s message says was read while its chat is filtered t
     const outsideChat = container.cloneNode(true) as HTMLElement;
     outsideChat.querySelector('#chat-log')!.remove();
     assert.ok(!outsideChat.textContent!.includes('reading'), 'no reading hint drawn over the composer');
-    await fire(() => { setQuote(key, quoteLine('you', 'It waits for CI.')); setRepo(key, '/home/u/site'); });
+    await fire(() => {
+      setQuote(key, quoteLine('you', 'It waits for CI.'));
+      setRepo(key, '/home/u/site');
+    });
     await send('and the docs?');
     await send('thanks');
     await fire(() => setTopic('pilot', null));
     await send('hi');
     await fire(() => setTopic('pilot', 'img'));
     await send('again');
-    assert.deepEqual(posts('send'), [{ text: '> Replying to your message: It waits for CI.\n\n> Reading: img — PR #1 is open\n\n> Repository: /home/u/site\n\nand the docs?' },
-      { text: '> Reading: img — PR #1 is open\n\nthanks' }, { text: 'hi' }, { text: '> Reading: img — PR #1 is open\n\nagain' }]);
+    assert.deepEqual(posts('send'), [
+      {
+        text: '> Replying to your message: It waits for CI.\n\n> Reading: img — PR #1 is open\n\n> Repository: /home/u/site\n\nand the docs?',
+      },
+      { text: '> Reading: img — PR #1 is open\n\nthanks' },
+      { text: 'hi' },
+      { text: '> Reading: img — PR #1 is open\n\nagain' },
+    ]);
   });
 
-  it('a topic that is no slug (a worker\'s tab title) is never sent; ■ gives a message back without its topic line', async () => {
+  it("a topic that is no slug (a worker's tab title) is never sent; ■ gives a message back without its topic line", async () => {
     await fire(() => setTopic('pilot', 'Tab 1'));
     await send('hi');
     assert.deepEqual(posts('send'), [{ text: 'hi' }]);
@@ -1655,18 +2498,32 @@ describe('the topic a Desk\'s message says was read while its chat is filtered t
 });
 
 describe("what a Desk's latest reply suggests sending next", () => {
-  const reply = { kind: 'assistant' as const, text: 'PR #7 is ready.\n\n<!-- suggest\nマージした\nnot yet\n-->', sidechain: false, ts: null };
-  const chips = () => [...container.querySelectorAll<HTMLElement>('#composer-suggestions [data-suggestion]')].map((e) => e.dataset.suggestion);
-  const chip = (s: string, action: 'send' | 'edit') => $<HTMLButtonElement>(`#composer-suggestions [data-suggestion="${s}"] [data-action=suggestion-${action}]`);
+  const reply = {
+    kind: 'assistant' as const,
+    text: 'PR #7 is ready.\n\n<!-- suggest\nマージした\nnot yet\n-->',
+    sidechain: false,
+    ts: null,
+  };
+  const chips = () =>
+    [...container.querySelectorAll<HTMLElement>('#composer-suggestions [data-suggestion]')].map(
+      (e) => e.dataset.suggestion,
+    );
+  const chip = (s: string, action: 'send' | 'edit') =>
+    $<HTMLButtonElement>(`#composer-suggestions [data-suggestion="${s}"] [data-action=suggestion-${action}]`);
 
   it('shows them over the composer, never in the chat; a tap sends one as written, after the quote and repository, and they go; the draft stays', async () => {
     await deskChat([reply]);
     assert.deepEqual(chips(), ['マージした', 'not yet']);
     assert.equal($('#chat-log .chat-assistant .chat-md').textContent, 'PR #7 is ready.');
     await type(input(), 'a draft');
-    await fire(() => { setQuote(key, '> To-do: review it (id t1)'); setRepo(key, '/home/u/site'); });
+    await fire(() => {
+      setQuote(key, '> To-do: review it (id t1)');
+      setRepo(key, '/home/u/site');
+    });
     await fire(() => chip('マージした', 'send').click());
-    assert.deepEqual(posts('send'), [{ text: '> To-do: review it (id t1)\n\n> Repository: /home/u/site\n\nマージした' }]);
+    assert.deepEqual(posts('send'), [
+      { text: '> To-do: review it (id t1)\n\n> Repository: /home/u/site\n\nマージした' },
+    ]);
     assert.ok(chip('not yet', 'send').disabled, 'one at a time');
     await answer('POST /api/orchestrators/pilot/send', { ok: true });
     assert.ok(container.querySelector('#composer-suggestions') === null, 'gone once sent');
@@ -1692,10 +2549,16 @@ describe("what a Desk's latest reply suggests sending next", () => {
     assert.deepEqual(chips(), []);
     await deskChat([reply]);
     // none while it works (a wake-up's turn: the reply's suggestions would go once its line came, dropping ■ under them)
-    await fire(() => { setAppState(withPilot(working)); paneViewOnState(); });
+    await fire(() => {
+      setAppState(withPilot(working));
+      paneViewOnState();
+    });
     assert.ok(container.querySelector('#chat-log [data-typing] #btn-desk-interrupt') !== null);
     assert.deepEqual(chips(), [], 'none while it works');
-    await fire(() => { setAppState(withPilot(idle)); paneViewOnState(); });
+    await fire(() => {
+      setAppState(withPilot(idle));
+      paneViewOnState();
+    });
     assert.deepEqual(chips(), ['マージした', 'not yet'], 'back once it is done, nothing having followed the reply');
     await fire(() => chip('not yet', 'send').click());
     await answer('POST /api/orchestrators/pilot/send', { error: { code: 'error', message: 'down' } }, 500);
@@ -1714,13 +2577,18 @@ describe("a PC's keys on a Desk: r, Enter, the numbers and ? (chat/post-keys.ts)
     return e.defaultPrevented;
   };
   // a post selected, as j leaves it
-  const select = (post: Element): void => { (post as HTMLElement).tabIndex = -1; (post as HTMLElement).focus(); };
+  const select = (post: Element): void => {
+    (post as HTMLElement).tabIndex = -1;
+    (post as HTMLElement).focus();
+  };
   const LONG = `<!-- topic site: the plan -->\n${['One.', '2', '3', '4', '5', '6', '7'].join('\n\n')}`;
   beforeEach(() => {
     document.body.insertAdjacentHTML('beforeend', '<div id="modal-root"></div>');
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === DESKTOP_QUERY }));
   });
-  afterEach(() => { document.querySelector('#modal-root')?.remove(); });
+  afterEach(() => {
+    document.querySelector('#modal-root')?.remove();
+  });
 
   it('r replies to the post selected as its ↩ does: its quote over the composer, focused, the r not typed; from its ⋮ too', async () => {
     await deskChat([said('The PR is ready'), user('deploy it')]);
@@ -1751,8 +2619,16 @@ describe("a PC's keys on a Desk: r, Enter, the numbers and ? (chat/post-keys.ts)
   });
 
   it("1…9 answer the Desk's open question as a tap: a multiSelect's ticked, a single choice's going on; Type something and Chat about this never", async () => {
-    await desk(withPilot((p) => { p.headless!.pending!.questions[0].multiSelect = true; asking(SIZE)(p); }));
-    const ticked = (): string[] => opts().filter((b) => b.classList.contains('ask-opt-sent')).map((b) => b.textContent!);
+    await desk(
+      withPilot((p) => {
+        p.headless!.pending!.questions[0].multiSelect = true;
+        asking(SIZE)(p);
+      }),
+    );
+    const ticked = (): string[] =>
+      opts()
+        .filter((b) => b.classList.contains('ask-opt-sent'))
+        .map((b) => b.textContent!);
     assert.equal(await press('2', { repeat: true }), false, "a held key's repeats: never, nor a step after another");
     assert.deepEqual(ticked(), []);
     assert.equal(await press('2'), true);
@@ -1769,7 +2645,13 @@ describe("a PC's keys on a Desk: r, Enter, the numbers and ? (chat/post-keys.ts)
   });
 
   it('1…9 answer a question put off, opened, the focus in it', async () => {
-    await desk(withPilot((p) => { const q = p.headless!.pending!; idle(p); p.headless!.deferred = [q]; }));
+    await desk(
+      withPilot((p) => {
+        const q = p.headless!.pending!;
+        idle(p);
+        p.headless!.deferred = [q];
+      }),
+    );
     await fire(() => $('[data-deferred] [data-action="question-expand"]').click());
     $('[data-deferred] .ask-opt').focus();
     assert.equal(await press('2'), true);
@@ -1805,39 +2687,109 @@ describe("a PC's keys on a Desk: r, Enter, the numbers and ? (chat/post-keys.ts)
 describe('around a headless orchestrator', () => {
   it('usageParts leaves out what is unknown', () => {
     const now = 1_000_000_000;
-    assert.deepEqual(usageParts({ fiveHour: { utilization: 0.344, resetsAt: 0 }, sevenDay: { utilization: 0.69, resetsAt: 0 }, scoped: null, contextPct: null, at: now - 1000 }, now),
-      [{ text: '5h 34%', stale: false }, { text: '7d 69%', stale: false }]);
-    assert.deepEqual(usageParts({ fiveHour: null, sevenDay: null, scoped: [{ name: 'Fable', utilization: 0.04, resetsAt: 0 }, { name: 'Other', utilization: 0.5, resetsAt: 0 }], contextPct: 7, at: now - 11 * 60_000 }, now),
-      [{ text: 'fable 4%', stale: true }, { text: 'other 50%', stale: true }, { text: 'ctx 7%', stale: false }]);
+    assert.deepEqual(
+      usageParts(
+        {
+          fiveHour: { utilization: 0.344, resetsAt: 0 },
+          sevenDay: { utilization: 0.69, resetsAt: 0 },
+          scoped: null,
+          contextPct: null,
+          at: now - 1000,
+        },
+        now,
+      ),
+      [
+        { text: '5h 34%', stale: false },
+        { text: '7d 69%', stale: false },
+      ],
+    );
+    assert.deepEqual(
+      usageParts(
+        {
+          fiveHour: null,
+          sevenDay: null,
+          scoped: [
+            { name: 'Fable', utilization: 0.04, resetsAt: 0 },
+            { name: 'Other', utilization: 0.5, resetsAt: 0 },
+          ],
+          contextPct: 7,
+          at: now - 11 * 60_000,
+        },
+        now,
+      ),
+      [
+        { text: 'fable 4%', stale: true },
+        { text: 'other 50%', stale: true },
+        { text: 'ctx 7%', stale: false },
+      ],
+    );
     assert.deepEqual(usageParts({ fiveHour: null, sevenDay: null, scoped: [], contextPct: null, at: 0 }, now), []);
   });
 
   it('resetRows says when each known limit resets: the time left and the clock time, or that it has reset', () => {
     const now = new Date(2026, 0, 15, 9, 0, 30).getTime(); // local: the clock times are
     const w = (utilization: number, resetsAt: number) => ({ utilization, resetsAt });
-    assert.deepEqual(resetRows({ fiveHour: w(0.42, now + 45 * 60_000 - 30_000), sevenDay: w(0.34, now - 30_000), scoped: [{ name: 'Fable', ...w(0.04, now + 6 * 86_400_000 - 30_000) }],
-      contextPct: 12, at: now - 1000 }, now), [
-      { name: '5h', used: '42%', when: 'resets in 45m · today 09:45' },
-      { name: '7d', used: '34%', when: 'has reset (today 09:00)' },
-      { name: 'fable', used: '4%', when: 'resets in 6d · 1/21 09:00' }]);
-    assert.deepEqual(resetRows({ fiveHour: w(0.1, 0), sevenDay: null, scoped: null, contextPct: 12, at: now }, now), [{ name: '5h', used: '10%', when: 'reset time unknown' }]);
+    assert.deepEqual(
+      resetRows(
+        {
+          fiveHour: w(0.42, now + 45 * 60_000 - 30_000),
+          sevenDay: w(0.34, now - 30_000),
+          scoped: [{ name: 'Fable', ...w(0.04, now + 6 * 86_400_000 - 30_000) }],
+          contextPct: 12,
+          at: now - 1000,
+        },
+        now,
+      ),
+      [
+        { name: '5h', used: '42%', when: 'resets in 45m · today 09:45' },
+        { name: '7d', used: '34%', when: 'has reset (today 09:00)' },
+        { name: 'fable', used: '4%', when: 'resets in 6d · 1/21 09:00' },
+      ],
+    );
+    assert.deepEqual(resetRows({ fiveHour: w(0.1, 0), sevenDay: null, scoped: null, contextPct: 12, at: now }, now), [
+      { name: '5h', used: '10%', when: 'reset time unknown' },
+    ]);
     assert.deepEqual(resetRows({ fiveHour: null, sevenDay: null, scoped: null, contextPct: 12, at: now }, now), []);
   });
 
   it('untilText rounds up to whole minutes and names the two largest units', () => {
     const now = Date.UTC(2026, 0, 15, 9, 0, 30);
-    const m = 60_000, h = 60 * m, d = 24 * h;
-    assert.deepEqual([1, 30_000, m, m + 1, 45 * m, h, h + 1, 2 * h + 13 * m, 23 * h + 59 * m + 1, d, 3 * d + 4 * h + 59 * m, 7 * d].map((ms) => untilText(now + ms, now)),
-      ['1m', '1m', '1m', '2m', '45m', '1h', '1h1m', '2h13m', '1d', '1d', '3d4h', '7d']);
-    assert.deepEqual([0, -1, -h].map((ms) => untilText(now + ms, now)), ['', '', '']);
+    const m = 60_000,
+      h = 60 * m,
+      d = 24 * h;
+    assert.deepEqual(
+      [
+        1,
+        30_000,
+        m,
+        m + 1,
+        45 * m,
+        h,
+        h + 1,
+        2 * h + 13 * m,
+        23 * h + 59 * m + 1,
+        d,
+        3 * d + 4 * h + 59 * m,
+        7 * d,
+      ].map((ms) => untilText(now + ms, now)),
+      ['1m', '1m', '1m', '2m', '45m', '1h', '1h1m', '2h13m', '1d', '1d', '3d4h', '7d'],
+    );
+    assert.deepEqual(
+      [0, -1, -h].map((ms) => untilText(now + ms, now)),
+      ['', '', ''],
+    );
   });
 
   it('the Claude Code check reads as off when none has run or the last is over a day old', () => {
     const now = Date.now();
     assert.match(claudeCheckText(null, now), /none yet: the periodic check is off/);
-    assert.match(claudeCheckText({ at: now - 60_000, version: '2.1.322', ok: true, failed: [] }, now), /^2\.1\.322 passed, 1m ago$/);
-    assert.match(claudeCheckText({ at: now - 30 * 3_600_000, version: '2.1.330', ok: false, failed: ['interrupt'] }, now),
-      /^2\.1\.330 failed \(interrupt\), 30h ago: none since, the periodic check looks off$/);
+    assert.match(
+      claudeCheckText({ at: now - 60_000, version: '2.1.322', ok: true, failed: [] }, now),
+      /^2\.1\.322 passed, 1m ago$/,
+    );
+    assert.match(
+      claudeCheckText({ at: now - 30 * 3_600_000, version: '2.1.330', ok: false, failed: ['interrupt'] }, now),
+      /^2\.1\.330 failed \(interrupt\), 30h ago: none since, the periodic check looks off$/,
+    );
   });
-
 });

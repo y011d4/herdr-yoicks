@@ -14,7 +14,12 @@ let wanted = ''; // the Desk last asked for
 let again = false; // asked for while a read was on its way: read once more
 let busy = false;
 const listeners = new Set<() => void>();
-const subscribeLog = (fn: () => void): (() => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
+const subscribeLog = (fn: () => void): (() => void) => {
+  listeners.add(fn);
+  return () => {
+    listeners.delete(fn);
+  };
+};
 
 const markOf = (desk: string) => store.appState?.orchestrators.find((o) => o.name === desk)?.activity;
 const url = (desk: string): string => `/api/orchestrators/${encodeURIComponent(desk)}/activity`;
@@ -47,14 +52,16 @@ export function useActivity(desk: string): { events: ActivityEvent[]; seen: numb
   const last = useSyncExternalStore(subscribeStore, () => markOf(desk)?.last ?? 0);
   const seen = useSyncExternalStore(subscribeStore, () => markOf(desk)?.seen ?? 0);
   const up = useSyncExternalStore(subscribeStore, () => store.wsConnected);
-  useEffect(() => { void readActivity(desk); }, [desk, last, up]);
+  useEffect(() => {
+    void readActivity(desk);
+  }, [desk, last, up]);
   const l = useSyncExternalStore(subscribeLog, () => log);
   return { events: l?.desk === desk ? l.events : NONE, seen };
 }
 
 /** The user has looked at Desk `desk`'s events, up to the newest read. */
 export function markSeen(desk: string): void {
-  const newest = log?.desk === desk ? log.events[0]?.id ?? 0 : 0;
+  const newest = log?.desk === desk ? (log.events[0]?.id ?? 0) : 0;
   if (newest > (markOf(desk)?.seen ?? 0)) apiPost(`${url(desk)}/seen`, { id: newest }).catch(() => {});
 }
 
@@ -63,11 +70,18 @@ const OWN = new Set<string>(['worker_answered', 'todo_done', 'todo_dismissed', '
 
 /** Each of `topics`' newest event among `events` (newest first), by slug: an event's own topic (a report's), else, for one
  *  without (a worker's status, an older bridge's report), its worker's (the first topic of `topics` that has it). */
-export function topicNews(events: ActivityEvent[], topics: { slug: string; workers: string[] }[]): Map<string, ActivityEvent> {
+export function topicNews(
+  events: ActivityEvent[],
+  topics: { slug: string; workers: string[] }[],
+): Map<string, ActivityEvent> {
   const news = new Map<string, ActivityEvent>();
   for (const ev of events) {
     if (OWN.has(ev.kind)) continue;
-    const slug = ev.topic ? topics.find((x) => x.slug === ev.topic)?.slug : ev.agent ? topics.find((x) => x.workers.includes(ev.agent!))?.slug : undefined;
+    const slug = ev.topic
+      ? topics.find((x) => x.slug === ev.topic)?.slug
+      : ev.agent
+        ? topics.find((x) => x.workers.includes(ev.agent!))?.slug
+        : undefined;
     if (slug && !news.has(slug)) news.set(slug, ev);
   }
   return news;

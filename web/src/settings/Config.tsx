@@ -4,22 +4,40 @@
  */
 import { Button, Paper, Text } from '@mantine/core';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { confirmModal } from '../app/Modals.tsx';
+import { orchestratorLabel } from '../desk/AgentRow.tsx';
 import { apiGet, apiPatch, apiPost } from '../shared/api.ts';
 import { showToast } from '../shared/notify.ts';
 import { store, subscribe } from '../shared/store.ts';
 import type { AppState, ConfigEdit, ConfigResponse, ConfigSaved } from '../types.ts';
-import { orchestratorLabel } from '../desk/AgentRow.tsx';
-import { confirmModal } from '../app/Modals.tsx';
 
 // config.json's keys as the app names what they set
-const KEY_NAMES: Record<string, string> = { host: 'the host', port: 'the port', notify_url: 'ntfy', orchestrators: 'the Desks', launch_profiles: 'the launch profiles' };
+const KEY_NAMES: Record<string, string> = {
+  host: 'the host',
+  port: 'the port',
+  notify_url: 'ntfy',
+  orchestrators: 'the Desks',
+  launch_profiles: 'the launch profiles',
+};
 
 /** The bridge runs itself again (POST /api/bridge/restart), after a word on what that cuts: it takes config.json up.
  *  true once the bridge said yes. */
 async function restartBridge(state: AppState | null): Promise<boolean> {
-  const busy = (state?.orchestrators ?? []).filter((o) => o.headless.status === 'working' || o.headless.status === 'blocked').map(orchestratorLabel);
-  const cut = busy.length ? `${busy.join(', ')} ${busy.length > 1 ? 'are' : 'is'} in the middle of a turn: it is cut short, and told so. ` : '';
-  if (!(await confirmModal('Restart the bridge?', `${cut}The Desks that run are resumed on their sessions. The app reconnects in a few seconds.`, 'Restart', busy.length > 0))) return false;
+  const busy = (state?.orchestrators ?? [])
+    .filter((o) => o.headless.status === 'working' || o.headless.status === 'blocked')
+    .map(orchestratorLabel);
+  const cut = busy.length
+    ? `${busy.join(', ')} ${busy.length > 1 ? 'are' : 'is'} in the middle of a turn: it is cut short, and told so. `
+    : '';
+  if (
+    !(await confirmModal(
+      'Restart the bridge?',
+      `${cut}The Desks that run are resumed on their sessions. The app reconnects in a few seconds.`,
+      'Restart',
+      busy.length > 0,
+    ))
+  )
+    return false;
   try {
     await apiPost('/api/bridge/restart');
     showToast('Restarting the bridge', 'The app reconnects in a few seconds');
@@ -41,23 +59,57 @@ export function ConfigStale({ state }: { state: AppState | null }) {
   // back, when the State says what is still to take up
   const [asked, setAsked] = useState(false);
   const link = useLink();
-  useEffect(() => { if (!link) return () => setAsked(false); }, [link]);
+  useEffect(() => {
+    if (!link) return () => setAsked(false);
+  }, [link]);
   if (!keys.length) return null;
   const listen = keys.includes('host') || keys.includes('port');
   return (
-    <Paper id="config-stale" withBorder radius={10} bg="dark.6" mb={20} px={16} py={12} className="border-(--color-blocked)">
-      <Text fz={14}>{`config.json changed: ${keys.map((k) => KEY_NAMES[k] ?? k).join(', ')}. The bridge takes it up when it restarts.`}</Text>
-      {listen
-        ? <Text fz={13} c="dimmed" mt={6}>The host or port changed: restart it at the PC.</Text>
-        : <Button id="btn-restart-bridge" variant="default" mt={10} h={36} fz={13} disabled={asked}
-          onClick={() => { void restartBridge(state).then((yes) => { if (yes) setAsked(true); }); }}>{asked ? 'Restarting…' : 'Restart the bridge…'}</Button>}
+    <Paper
+      id="config-stale"
+      withBorder
+      radius={10}
+      bg="dark.6"
+      mb={20}
+      px={16}
+      py={12}
+      className="border-(--color-blocked)"
+    >
+      <Text
+        fz={14}
+      >{`config.json changed: ${keys.map((k) => KEY_NAMES[k] ?? k).join(', ')}. The bridge takes it up when it restarts.`}</Text>
+      {listen ? (
+        <Text fz={13} c="dimmed" mt={6}>
+          The host or port changed: restart it at the PC.
+        </Text>
+      ) : (
+        <Button
+          id="btn-restart-bridge"
+          variant="default"
+          mt={10}
+          h={36}
+          fz={13}
+          disabled={asked}
+          onClick={() => {
+            void restartBridge(state).then((yes) => {
+              if (yes) setAsked(true);
+            });
+          }}
+        >
+          {asked ? 'Restarting…' : 'Restart the bridge…'}
+        </Button>
+      )}
     </Paper>
   );
 }
 
 /** How a save went: `failed` is why not ('' = saved, or the file had changed, `conflict`: told by a toast, the change
  *  not made); `config` is the file as read right after (null: that read failed). */
-export interface SaveResult { failed: string; conflict: boolean; config: ConfigResponse | null }
+export interface SaveResult {
+  failed: string;
+  conflict: boolean;
+  config: ConfigResponse | null;
+}
 
 const REREAD_MS = 1500; // a save's read that failed is made again this much later
 
@@ -74,8 +126,20 @@ export function useConfig(state: AppState | null) {
   // the reads begun (only the last one's answer is shown), whether a PATCH is out (a read begun before it lets nothing
   // go), whether a save's file is still to be read (`owed`), the read whose answer is shown and that answer, and
   // whether there is still a place to show anything in
-  const at = useRef({ reads: 0, patching: false, owed: false, alive: true, shown: 0, config: null as ConfigResponse | null });
-  useEffect(() => { at.current.alive = true; return () => { at.current.alive = false; }; }, []);
+  const at = useRef({
+    reads: 0,
+    patching: false,
+    owed: false,
+    alive: true,
+    shown: 0,
+    config: null as ConfigResponse | null,
+  });
+  useEffect(() => {
+    at.current.alive = true;
+    return () => {
+      at.current.alive = false;
+    };
+  }, []);
   const read = async (): Promise<ConfigResponse | null> => {
     const n = ++at.current.reads;
     const last = (): boolean => at.current.alive && n === at.current.reads;
@@ -94,21 +158,26 @@ export function useConfig(state: AppState | null) {
       if (!last()) return null;
       setError((err as Error).message);
       // what is shown is from before the save: held, and read again (unless a newer read is on its way by then)
-      if (at.current.owed) setTimeout(() => { if (last() && at.current.owed) void read(); }, REREAD_MS);
+      if (at.current.owed)
+        setTimeout(() => {
+          if (last() && at.current.owed) void read();
+        }, REREAD_MS);
       else if (!at.current.patching) setBusy(false);
       return null;
     }
   };
   const stale = (state?.configStale ?? []).join();
   const link = useLink();
-  useEffect(() => { void read(); }, [stale, link]);
+  useEffect(() => {
+    void read();
+  }, [stale, link]);
 
   const save = async (change: Omit<ConfigEdit, 'baseRev'>, rev = config?.rev ?? ''): Promise<SaveResult> => {
     setBusy(true);
     at.current.patching = true;
     let conflict = false;
     try {
-      await apiPatch('/api/config', { baseRev: rev, ...change }) as ConfigSaved;
+      (await apiPatch('/api/config', { baseRev: rev, ...change })) as ConfigSaved;
     } catch (err) {
       const e = err as Error & { code?: string };
       if (e.code !== 'conflict') {

@@ -7,7 +7,8 @@ const YOICKS_NOTICE = /^\[yoicks\] /;
 // a notice about a worker, named as herdr names agents: its status change (`<name>: <from> → <to>`), start
 // (`started <name> (pane …`) or task (`sent to <name>: …`, `not sent to <name>: …`); the name is a button that
 // opens it (chat/Workers.tsx's Notice): [1] what comes before it, [2] the name, [3] the rest
-export const WORKER_NOTICE = /^(\[yoicks\] (?:started |(?:not )?sent to )?)([a-z][a-z0-9_-]{0,31})((?:: | \(pane ).*)$/s;
+export const WORKER_NOTICE =
+  /^(\[yoicks\] (?:started |(?:not )?sent to )?)([a-z][a-z0-9_-]{0,31})((?:: | \(pane ).*)$/s;
 // a schedule's wake-up (internal/schedule/schedule.go's message): the user's instruction, each later line of it a `[yoicks] | …`
 export const INSTRUCTION = /^\[yoicks\] the user's instruction for it: /;
 const INSTRUCTION_MORE = /^\[yoicks\] \|(?: |$)/;
@@ -26,7 +27,8 @@ export const isInterrupt = (it: TimelineItem): boolean =>
   it.kind === 'user' && !it.images?.length && !fromTool.has(it) && INTERRUPTED.test(it.text.trim());
 // where a compaction cut the conversation, or a /compact failed (the bridge's lines at the transcript's own: chat/ChatItem.tsx's
 // divider): Claude Code's own, mid-turn, is no turn's start
-export const COMPACTION = /^\[yoicks\] (?:compacted(?<auto> automatically)?|compaction (?<failed>failed)(?:: (?<why>[\s\S]*))?)$/;
+export const COMPACTION =
+  /^\[yoicks\] (?:compacted(?<auto> automatically)?|compaction (?<failed>failed)(?:: (?<why>[\s\S]*))?)$/;
 
 /** What an interrupt did to a chat's item: 'sent', the user's message it cut short; 'reply', the last thing said in
  *  answer to it; 'mark', the interrupt's own line when the item right over it says so already. */
@@ -53,7 +55,8 @@ export function cuts(items: TimelineItem[]): Map<number, Cut> {
       if (p.kind !== 'user' || fromTool.has(p)) continue;
       const pictured = !!p.images?.length; // its words are a caption then: the user's, whatever they say
       if (!pictured && COMPACTION.test(p.text)) continue;
-      if (pictured || (!isInterrupt(p) && !INJECTED_USER_TURN.test(p.text) && splitNotices(p.text).body)) out.set(j, 'sent');
+      if (pictured || (!isInterrupt(p) && !INJECTED_USER_TURN.test(p.text) && splitNotices(p.text).body))
+        out.set(j, 'sent');
       break;
     }
     const over = out.get(i - 1);
@@ -75,11 +78,16 @@ export function splitNotices(text: string): { before: string[]; body: string; af
   let b = lines.length;
   while (a < b && edge(lines[a])) a++;
   while (b > a && edge(lines[b - 1])) b--;
-  const notices = (ls: string[]): string[] => ls.filter((l) => YOICKS_NOTICE.test(l)).map((l) => l.trim()).reduce<string[]>((out, l) => {
-    if (INSTRUCTION_MORE.test(l) && INSTRUCTION.test(out.at(-1) ?? '')) out[out.length - 1] += `\n${l.replace(INSTRUCTION_MORE, '')}`;
-    else out.push(l);
-    return out;
-  }, []);
+  const notices = (ls: string[]): string[] =>
+    ls
+      .filter((l) => YOICKS_NOTICE.test(l))
+      .map((l) => l.trim())
+      .reduce<string[]>((out, l) => {
+        if (INSTRUCTION_MORE.test(l) && INSTRUCTION.test(out.at(-1) ?? ''))
+          out[out.length - 1] += `\n${l.replace(INSTRUCTION_MORE, '')}`;
+        else out.push(l);
+        return out;
+      }, []);
   return { before: notices(lines.slice(0, a)), body: lines.slice(a, b).join('\n'), after: notices(lines.slice(b)) };
 }
 
@@ -109,4 +117,5 @@ export function lastBlocked(items: TimelineItem[]): Map<number, number[]> {
 // User turns Claude Code writes itself: background-task wakeups, reminders, slash
 // commands and their output, `!` shell runs. (`<pasted_content>` is the user's
 // own paste, so it stays.)
-export const INJECTED_USER_TURN = /^\s*<(task-notification|system-reminder|local-command-[\w-]+|command-(name|message|args)|bash-(input|stdout|stderr))>/;
+export const INJECTED_USER_TURN =
+  /^\s*<(task-notification|system-reminder|local-command-[\w-]+|command-(name|message|args)|bash-(input|stdout|stderr))>/;

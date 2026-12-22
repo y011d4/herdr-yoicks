@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 
 // A WebSocket the test drives: open() and drop() fire their events at once; close()
 // fires its close event a moment later, as a browser does.
@@ -16,21 +16,37 @@ class FakeWebSocket extends EventTarget {
   constructor(url: string, protocols: string[] = []) {
     super();
     // as a browser: a protocol that isn't an HTTP token is a SyntaxError
-    if (protocols.some((p) => !/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(p))) throw new SyntaxError(`bad protocol in ${protocols.join(',')}`);
+    if (protocols.some((p) => !/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(p)))
+      throw new SyntaxError(`bad protocol in ${protocols.join(',')}`);
     this.url = url;
     this.protocols = protocols;
     FakeWebSocket.all.push(this);
   }
-  send(data: string) { this.sent.push(JSON.parse(data)); }
-  open() { this.readyState = 1; this.dispatchEvent(new Event('open')); }
+  send(data: string) {
+    this.sent.push(JSON.parse(data));
+  }
+  open() {
+    this.readyState = 1;
+    this.dispatchEvent(new Event('open'));
+  }
   /** the server or the network ends it (or it never connected) */
-  drop() { this.readyState = 3; this.dispatchEvent(new Event('close')); }
+  drop() {
+    this.readyState = 3;
+    this.dispatchEvent(new Event('close'));
+  }
   close() {
     this.readyState = 2;
-    setTimeout(() => { this.readyState = 3; this.dispatchEvent(new Event('close')); }, 0);
+    setTimeout(() => {
+      this.readyState = 3;
+      this.dispatchEvent(new Event('close'));
+    }, 0);
   }
-  receive(data: string) { this.dispatchEvent(new MessageEvent('message', { data })); }
-  pings() { return this.sent.filter((m) => m.type === 'ping').length; }
+  receive(data: string) {
+    this.dispatchEvent(new MessageEvent('message', { data }));
+  }
+  pings() {
+    return this.sent.filter((m) => m.type === 'ping').length;
+  }
 }
 
 const sockets = () => FakeWebSocket.all;
@@ -49,8 +65,12 @@ beforeEach(async () => {
   const storage = new Map<string, string>();
   vi.stubGlobal('localStorage', {
     getItem: (k: string) => storage.get(k) ?? null,
-    setItem: (k: string, v: string) => { storage.set(k, v); },
-    removeItem: (k: string) => { storage.delete(k); },
+    setItem: (k: string, v: string) => {
+      storage.set(k, v);
+    },
+    removeItem: (k: string) => {
+      storage.delete(k);
+    },
   });
   vi.stubGlobal('location', { protocol: 'http:', host: 'bridge:8390' });
   vi.stubGlobal('document', { hidden: false });
@@ -64,7 +84,9 @@ beforeEach(async () => {
   received = [];
   ws.onWsMessage((m) => received.push(m));
   emits = 0;
-  store.subscribe(() => { emits++; });
+  store.subscribe(() => {
+    emits++;
+  });
   api.setToken('tok-en');
 });
 
@@ -139,8 +161,14 @@ describe('ws — open and close', () => {
     dropped();
     await vi.advanceTimersByTimeAsync(10_000); // the reconnect attempt (at 1s) is still connecting
     assert.equal(sockets().length, 2);
-    assert.deepEqual(fetchMock.mock.calls.map((c) => c[0]), ['/api/state']);
-    assert.equal((fetchMock.mock.calls[0][1] as { headers: Record<string, string> }).headers.Authorization, 'Bearer tok-en');
+    assert.deepEqual(
+      fetchMock.mock.calls.map((c) => c[0]),
+      ['/api/state'],
+    );
+    assert.equal(
+      (fetchMock.mock.calls[0][1] as { headers: Record<string, string> }).headers.Authorization,
+      'Bearer tok-en',
+    );
     assert.deepEqual(received, [{ type: 'state', state: { polled: true } }]);
     await vi.advanceTimersByTimeAsync(10_000);
     assert.equal(fetchMock.mock.calls.length, 2);
@@ -156,7 +184,12 @@ describe('ws — open and close', () => {
 
   it("drops a poll's State that lands once the socket is back: the socket's own is newer, and a State on it is its", async () => {
     let answer = (_: Response): void => {};
-    fetchMock.mockImplementationOnce(() => new Promise<Response>((res) => { answer = res; }));
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise<Response>((res) => {
+          answer = res;
+        }),
+    );
     dropped();
     await vi.advanceTimersByTimeAsync(10_000); // the poll asked, not answered yet
     last().open();

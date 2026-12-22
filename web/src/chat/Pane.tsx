@@ -12,17 +12,17 @@
  */
 import { ActionIcon, Button, Indicator } from '@mantine/core';
 import { useEffect, useRef, useState } from 'react';
+import { HeadlessQuestions, PromptPanel } from '../questions/PromptPanel.tsx';
 import { apiPost, headlessName } from '../shared/api.ts';
 import { draftKey, setQuote } from '../shared/drafts.ts';
 import { showToast } from '../shared/notify.ts';
-import { createPaneView, type PanelPrompt, type PaneView } from './pane-view.ts';
 import { findPane, store } from '../shared/store.ts';
-import { createChatLog } from './ChatLog.tsx';
-import { HeadlessQuestions, PromptPanel } from '../questions/PromptPanel.tsx';
 import { TopicBar, TopicSheet } from '../topics/Topics.tsx';
+import { createChatLog } from './ChatLog.tsx';
 import { addToDraft, addToTodo, Composer, inputUrl, interrupt } from './Composer.tsx';
-import { DeskStatus, type DeskActions } from './DeskBar.tsx';
+import { type DeskActions, DeskStatus } from './DeskBar.tsx';
 import { mountView, paneView, setSuggestions, setToggle, useAppState, useToggle } from './pane-state.ts';
+import { createPaneView, type PanelPrompt, type PaneView } from './pane-view.ts';
 import './post-keys.ts'; // j and k, Escape in a Desk's composer: a PC's keys for the chat on show
 
 const KEYS: Array<[string, Record<string, unknown>]> = [
@@ -50,7 +50,17 @@ async function sendKey(paneId: string, payload: Record<string, unknown>): Promis
 }
 
 /** A pane, or (with `desk`: the orchestrator `name`) a running orchestrator's Desk. */
-export function Pane({ paneId, desk, actions, name = '' }: { paneId: string; desk: boolean; actions?: DeskActions; name?: string }) {
+export function Pane({
+  paneId,
+  desk,
+  actions,
+  name = '',
+}: {
+  paneId: string;
+  desk: boolean;
+  actions?: DeskActions;
+  name?: string;
+}) {
   const state = useAppState();
   const { mode } = useToggle(paneId);
   const [prompt, setPrompt] = useState<PanelPrompt | null>(null); // the answer panel's, while blocked in chat
@@ -72,9 +82,14 @@ export function Pane({ paneId, desk, actions, name = '' }: { paneId: string; des
         }
         setQuote(draftKey(paneId, name), quote);
       },
-      todo: (line) => { void addToTodo(paneId, line); },
+      todo: (line) => {
+        void addToTodo(paneId, line);
+      },
       suggest: (list) => setSuggestions(paneId, list),
-      interrupt: () => { const hl = headlessName(paneId); if (hl) void interrupt(hl); },
+      interrupt: () => {
+        const hl = headlessName(paneId);
+        if (hl) void interrupt(hl);
+      },
       chatLog: createChatLog,
     });
     own.current = view;
@@ -96,52 +111,129 @@ export function Pane({ paneId, desk, actions, name = '' }: { paneId: string; des
   const pending = headless?.pending;
   // a compaction running: the typing bubble says "compacting…"; where it cut, or failed, is a divider in the chat (ChatItem.tsx)
   const compacting = headless?.compact?.state === 'running';
-  return (<>
-    <div id="screen-pane" className={desk ? 'screen-desk' : undefined} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
-      {desk && <DeskStatus name={name} state={state} actions={actions} />}
-      {desk && <TopicBar desk={name} />}
-      {/* the engine's (pane-view.ts): the terminal and the chat (its images and workers' names: chat/ChatItem.tsx, chat/Workers.tsx) */}
-      <div id="pane-view" ref={body} style={{ display: 'contents' }}></div>
-      {/* over the chat's bottom-right corner, above whatever is under it; with nothing under it (a pane's chat
+  return (
+    <>
+      <div
+        id="screen-pane"
+        className={desk ? 'screen-desk' : undefined}
+        style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}
+      >
+        {desk && <DeskStatus name={name} state={state} actions={actions} />}
+        {desk && <TopicBar desk={name} />}
+        {/* the engine's (pane-view.ts): the terminal and the chat (its images and workers' names: chat/ChatItem.tsx, chat/Workers.tsx) */}
+        <div id="pane-view" ref={body} style={{ display: 'contents' }}></div>
+        {/* over the chat's bottom-right corner, above whatever is under it; with nothing under it (a pane's chat
           at rest), above the phone's home indicator. On a PC at the readable column's edge. */}
-      {jump && (
-        <div className="relative z-[1] h-0 shrink-0">
-          <Indicator className={`absolute right-4 lg:right-(--wide-gutter) ${readOnly && !working && !prompt ? 'bottom-[calc(var(--safe-bottom)+12px)]' : 'bottom-3'}`}
-            color="accent" size={10} offset={5} withBorder disabled={!jump.unread}>
-            <ActionIcon id="btn-chat-bottom" variant="default" size="xl" radius="xl" fz={18} className="shadow-md"
-              aria-label={jump.unread ? 'Jump to the latest message (new messages)' : 'Jump to the latest message'} title="Jump to the latest message"
-              onClick={() => own.current?.toBottom()}>&#8595;</ActionIcon>
-          </Indicator>
-        </div>
-      )}
-      {prompt && paneView && <PromptPanel paneId={paneId} prompt={prompt} view={paneView} />}
-      {hl && headless && <HeadlessQuestions name={hl} pending={headless.pending} deferred={headless.deferred ?? []} keep={(text, focus) => addToDraft(draftKey(paneId, name), text, focus)} />}
-      {/* what its chat's typing bubble shows (ChatLog.tsx's Typing), for a screen reader: always there, so a change is heard */}
-      {desk && <div className="sr-only" role="status">{!working ? '' : compacting ? 'The orchestrator is compacting its conversation.' : 'The orchestrator is working on a reply.'}</div>}
-      {/* Esc: Claude Code's interrupt, the one key a read-only chat keeps */}
-      {readOnly && working && (
-        <div className={`${BAR} px-3 pt-2 pb-[calc(var(--safe-bottom)+8px)]`}>
-          <Button variant="default" fullWidth id="btn-pane-interrupt" onClick={() => { void sendKey(paneId, { keys: ['esc'] }); }}>&#9632; Interrupt</Button>
-        </div>
-      )}
-      {/* hidden, not unmounted: what is typed stays, as across a terminal ⇄ chat switch */}
-      <InputBar paneId={paneId} desk={desk} name={name} locked={!!pending} working={working} hidden={readOnly} />
-      {desk && <TopicSheet desk={name} />}
-    </div>
-  </>);
+        {jump && (
+          <div className="relative z-[1] h-0 shrink-0">
+            <Indicator
+              className={`absolute right-4 lg:right-(--wide-gutter) ${readOnly && !working && !prompt ? 'bottom-[calc(var(--safe-bottom)+12px)]' : 'bottom-3'}`}
+              color="accent"
+              size={10}
+              offset={5}
+              withBorder
+              disabled={!jump.unread}
+            >
+              <ActionIcon
+                id="btn-chat-bottom"
+                variant="default"
+                size="xl"
+                radius="xl"
+                fz={18}
+                className="shadow-md"
+                aria-label={jump.unread ? 'Jump to the latest message (new messages)' : 'Jump to the latest message'}
+                title="Jump to the latest message"
+                onClick={() => own.current?.toBottom()}
+              >
+                &#8595;
+              </ActionIcon>
+            </Indicator>
+          </div>
+        )}
+        {prompt && paneView && <PromptPanel paneId={paneId} prompt={prompt} view={paneView} />}
+        {hl && headless && (
+          <HeadlessQuestions
+            name={hl}
+            pending={headless.pending}
+            deferred={headless.deferred ?? []}
+            keep={(text, focus) => addToDraft(draftKey(paneId, name), text, focus)}
+          />
+        )}
+        {/* what its chat's typing bubble shows (ChatLog.tsx's Typing), for a screen reader: always there, so a change is heard */}
+        {desk && (
+          <div className="sr-only" role="status">
+            {!working
+              ? ''
+              : compacting
+                ? 'The orchestrator is compacting its conversation.'
+                : 'The orchestrator is working on a reply.'}
+          </div>
+        )}
+        {/* Esc: Claude Code's interrupt, the one key a read-only chat keeps */}
+        {readOnly && working && (
+          <div className={`${BAR} px-3 pt-2 pb-[calc(var(--safe-bottom)+8px)]`}>
+            <Button
+              variant="default"
+              fullWidth
+              id="btn-pane-interrupt"
+              onClick={() => {
+                void sendKey(paneId, { keys: ['esc'] });
+              }}
+            >
+              &#9632; Interrupt
+            </Button>
+          </div>
+        )}
+        {/* hidden, not unmounted: what is typed stays, as across a terminal ⇄ chat switch */}
+        <InputBar paneId={paneId} desk={desk} name={name} locked={!!pending} working={working} hidden={readOnly} />
+        {desk && <TopicSheet desk={name} />}
+      </div>
+    </>
+  );
 }
 
 /** The bar under a pane or a Desk: its composer and, a pane's (a Desk has no terminal), the terminal keys, a row that
  *  scrolls sideways, its scrollbar hidden. */
-export function InputBar({ paneId, desk, name, locked, working = false, hidden = false }: { paneId: string; desk: boolean; name: string; locked: boolean; working?: boolean; hidden?: boolean }) {
+export function InputBar({
+  paneId,
+  desk,
+  name,
+  locked,
+  working = false,
+  hidden = false,
+}: {
+  paneId: string;
+  desk: boolean;
+  name: string;
+  locked: boolean;
+  working?: boolean;
+  hidden?: boolean;
+}) {
   return (
     <div className={`input-bar ${BAR} pb-(--safe-bottom)`} style={hidden ? { display: 'none' } : undefined}>
       <Composer paneId={paneId} desk={desk} name={name} locked={locked} working={working} />
       {!desk && (
-        <div id="quickkey-row" className="flex gap-1.5 overflow-x-auto px-3 pb-2 [scrollbar-width:none] lg:px-(--wide-gutter)">
+        <div
+          id="quickkey-row"
+          className="flex gap-1.5 overflow-x-auto px-3 pb-2 [scrollbar-width:none] lg:px-(--wide-gutter)"
+        >
           {KEYS.map(([label, payload]) => (
-            <Button key={label} className={QKEY} variant="default" size="compact-md" h={36} radius={6} ff="monospace" fz={12} fw={400}
-              onClick={() => { void sendKey(paneId, payload); }}>{label}</Button>
+            <Button
+              key={label}
+              className={QKEY}
+              variant="default"
+              size="compact-md"
+              h={36}
+              radius={6}
+              ff="monospace"
+              fz={12}
+              fw={400}
+              onClick={() => {
+                void sendKey(paneId, payload);
+              }}
+            >
+              {label}
+            </Button>
           ))}
         </div>
       )}
@@ -151,4 +243,5 @@ export function InputBar({ paneId, desk, name, locked, working = false, hidden =
 
 // the bottom bars: the composer's and a read-only chat's ■
 const BAR = 'shrink-0 border-t border-(--color-border) bg-(--color-surface)';
-const QKEY = 'qkey shrink-0 text-(--color-text-dim) active:border-(--color-accent) active:bg-(--color-accent) active:text-white';
+const QKEY =
+  'qkey shrink-0 text-(--color-text-dim) active:border-(--color-accent) active:bg-(--color-accent) active:text-white';

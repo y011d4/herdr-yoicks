@@ -1,26 +1,37 @@
 // @vitest-environment happy-dom
-import { useState, type ReactNode } from 'react';
-import { afterEach, beforeEach, describe, it, onTestFinished, vi } from 'vitest';
+
 import assert from 'node:assert/strict';
+import { type ReactNode, useState } from 'react';
+import { afterEach, beforeEach, describe, it, onTestFinished, vi } from 'vitest';
+import { holdBridge, type Req, sent } from '../../test/bridge.ts';
+import { state as recorded } from '../../test/contract.gen.ts';
+import { fakeMedia, fire, render } from '../../test/render.ts';
 import { clearToasts, getToasts } from '../shared/notify.ts';
 import { setAppState, setDeskChat, setTopic, store } from '../shared/store.ts';
-import { WIDE_QUERY } from '../theme.ts';
-import { topicColor } from '../shared/topic-colors.ts';
-import { snoozeChoices, UNDO_WINDOW } from './todos.ts';
 import { LONG_PRESS } from '../shared/swipe.ts';
+import { topicColor } from '../shared/topic-colors.ts';
+import { WIDE_QUERY } from '../theme.ts';
 import { conversationItems } from '../transcript/conversation.ts';
 import { quoteLine } from '../transcript/quotes.ts';
 import type { TimelineItem } from '../transcript.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../types.ts';
 import { needsYou, Todos, useMinute } from './Todos.tsx';
-import { state as recorded } from '../../test/contract.gen.ts';
-import { fakeMedia, fire, render } from '../../test/render.ts';
-import { holdBridge, sent, type Req } from '../../test/bridge.ts';
+import { snoozeChoices, UNDO_WINDOW } from './todos.ts';
 
 const at = (d: string): number => new Date(d).getTime(); // local time, as the labels are
 const NOW = at('2026-11-27T12:00:00');
-const item = (id: string, text: string, rest: Partial<TodoItem> = {}): TodoItem =>
-  ({ id, text, agent: null, url: null, due: null, createdAt: NOW - 60_000, note: null, topic: null, source: null, ...rest });
+const item = (id: string, text: string, rest: Partial<TodoItem> = {}): TodoItem => ({
+  id,
+  text,
+  agent: null,
+  url: null,
+  due: null,
+  createdAt: NOW - 60_000,
+  note: null,
+  topic: null,
+  source: null,
+  ...rest,
+});
 const DISK_FULL = { error: { code: 'error', message: 'could not save the to-do list: disk full' } };
 const DELETE_A = 'DELETE /api/orchestrators/personal/todos/a1b2c3';
 
@@ -46,31 +57,58 @@ const withClose = async (o: OrchestratorView): Promise<void> => {
 };
 // the Desk's chat on show, as its chat log publishes it (the afterEach takes it down)
 const owner = {};
-const chatOf = (o: OrchestratorView, ...items: TimelineItem[]): void => setDeskChat(owner, { desk: o.name, items: conversationItems(items, new Map()) });
+const chatOf = (o: OrchestratorView, ...items: TimelineItem[]): void =>
+  setDeskChat(owner, { desk: o.name, items: conversationItems(items, new Map()) });
 const said = (text: string): TimelineItem => ({ kind: 'assistant', text, sidechain: false, ts: null });
-const todoCall = (id: string): TimelineItem =>
-  ({ kind: 'tool_use', id, name: 'mcp__yoicks__todo', summary: '', todos: null, ask: null, sidechain: false, ts: null });
+const todoCall = (id: string): TimelineItem => ({
+  kind: 'tool_use',
+  id,
+  name: 'mcp__yoicks__todo',
+  summary: '',
+  todos: null,
+  ask: null,
+  sidechain: false,
+  ts: null,
+});
 const row = (id: string): HTMLElement => container.querySelector<HTMLElement>(`[data-todo="${id}"]`)!;
 const menu = (): HTMLElement | null => container.querySelector<HTMLElement>('[role="menu"]');
 const open = (id = 'a1b2c3'): Promise<void> => fire(() => row(id).click());
-const choose = (action: string): Promise<void> => fire(() => menu()!.querySelector<HTMLElement>(`[data-action="${action}"]`)!.click());
+const choose = (action: string): Promise<void> =>
+  fire(() => menu()!.querySelector<HTMLElement>(`[data-action="${action}"]`)!.click());
 // its items, each divider between them a "—"
-const items = (): string[] => [...menu()!.querySelectorAll<HTMLElement>('[role="menuitem"], .mantine-Menu-divider')]
-  .map((b) => b.getAttribute('role') === 'menuitem' ? b.querySelector('.mantine-Menu-itemLabel')!.textContent! : '—');
+const items = (): string[] =>
+  [...menu()!.querySelectorAll<HTMLElement>('[role="menuitem"], .mantine-Menu-divider')].map((b) =>
+    b.getAttribute('role') === 'menuitem' ? b.querySelector('.mantine-Menu-itemLabel')!.textContent! : '—',
+  );
 // an item as it shows: `<id>:<its text>` (not its buttons'), or once acted on `<id>~<its line>` (not Undo)
-const rows = (): string[] => [...container.querySelectorAll<HTMLElement>('.desk-todo')].map((r) => {
-  const c = r.cloneNode(true) as HTMLElement;
-  for (const b of c.querySelectorAll(r.dataset.todoUndo != null ? '[data-action], [aria-hidden]' : '[data-action]')) b.remove(); // a line's mark too
-  return r.dataset.todoUndo != null ? `${r.dataset.todoUndo}~${c.textContent}` : `${r.dataset.todo}:${c.textContent}`;
-});
-const check = (id: string): Promise<void> => fire(() => row(id).querySelector<HTMLElement>('[data-action="todo-check"]')!.click());
-const undoOf = (id: string): HTMLElement | null => container.querySelector<HTMLElement>(`[data-todo-undo="${id}"] [data-action="todo-undo"]`);
-const pass = (ms: number): Promise<void> => fire(() => { vi.advanceTimersByTime(ms); });
+const rows = (): string[] =>
+  [...container.querySelectorAll<HTMLElement>('.desk-todo')].map((r) => {
+    const c = r.cloneNode(true) as HTMLElement;
+    for (const b of c.querySelectorAll(r.dataset.todoUndo != null ? '[data-action], [aria-hidden]' : '[data-action]'))
+      b.remove(); // a line's mark too
+    return r.dataset.todoUndo != null ? `${r.dataset.todoUndo}~${c.textContent}` : `${r.dataset.todo}:${c.textContent}`;
+  });
+const check = (id: string): Promise<void> =>
+  fire(() => row(id).querySelector<HTMLElement>('[data-action="todo-check"]')!.click());
+const undoOf = (id: string): HTMLElement | null =>
+  container.querySelector<HTMLElement>(`[data-todo-undo="${id}"] [data-action="todo-undo"]`);
+const pass = (ms: number): Promise<void> =>
+  fire(() => {
+    vi.advanceTimersByTime(ms);
+  });
 const toasts = (): string[] => getToasts().map((t) => `${t.title}: ${t.body}`);
 const key = (k: string, on = document.activeElement!): Promise<void> =>
-  fire(() => { on.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })); });
+  fire(() => {
+    on.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  });
 // Mantine puts the focus back 10 ms after its menu closes
-const refocused = (): Promise<void> => fire(() => new Promise<void>((res) => { setTimeout(res, 30); }));
+const refocused = (): Promise<void> =>
+  fire(
+    () =>
+      new Promise<void>((res) => {
+        setTimeout(res, 30);
+      }),
+  );
 
 beforeEach(() => {
   reqs = holdBridge();
@@ -97,26 +135,40 @@ describe('Todos', () => {
   });
 
   describe('a list', () => {
-    beforeEach(() => show(desk([
-      item('a1b2c3', 'merge PR #119', { agent: 'w-todo', url: 'https://github.com/o/r/pull/119' }),
-      item('d4e5f6', 'delete ~/backup.tgz', { due: at('2026-11-28T09:00:00') }),
-      item('0a0b0c', 'run /login in side', { due: at('2026-11-27T09:00:00') }),
-    ])));
+    beforeEach(() =>
+      show(
+        desk([
+          item('a1b2c3', 'merge PR #119', { agent: 'w-todo', url: 'https://github.com/o/r/pull/119' }),
+          item('d4e5f6', 'delete ~/backup.tgz', { due: at('2026-11-28T09:00:00') }),
+          item('0a0b0c', 'run /login in side', { due: at('2026-11-27T09:00:00') }),
+        ]),
+      ),
+    );
 
     it('lists the items due now with their worker, their link (a PR by its repository and number) and their due', () =>
       assert.deepEqual(rows(), ['a1b2c3:merge PR #119w-todor#119 ↗', '0a0b0c:run /login in sidedue today 09:00']));
 
     it('opens a link in a new tab, with no opener', () => {
       const link = container.querySelector<HTMLAnchorElement>('[data-link="r#119"]')!;
-      assert.deepEqual(['href', 'target', 'rel'].map((a) => link.getAttribute(a)), ['https://github.com/o/r/pull/119', '_blank', 'noopener noreferrer']);
+      assert.deepEqual(
+        ['href', 'target', 'rel'].map((a) => link.getAttribute(a)),
+        ['https://github.com/o/r/pull/119', '_blank', 'noopener noreferrer'],
+      );
     });
 
     it("marks its link and its worker's name with an icon, hidden from assistive tech (their names stay their text)", () => {
       const named = [...row('a1b2c3').querySelectorAll<HTMLElement>('[data-agent], [data-link]')];
-      assert.deepEqual(named.map((a) => [a.textContent, a.querySelectorAll('svg[aria-hidden="true"]').length]), [['w-todo', 1], ['r#119 ↗', 1]]);
+      assert.deepEqual(
+        named.map((a) => [a.textContent, a.querySelectorAll('svg[aria-hidden="true"]').length]),
+        [
+          ['w-todo', 1],
+          ['r#119 ↗', 1],
+        ],
+      );
     });
 
-    it('marks a due that has come as past', () => assert.equal(row('0a0b0c').querySelector<HTMLElement>('[data-due]')!.dataset.due, 'past'));
+    it('marks a due that has come as past', () =>
+      assert.equal(row('0a0b0c').querySelector<HTMLElement>('[data-due]')!.dataset.due, 'past'));
 
     it('keeps the items due later under Later, closed until tapped', async () => {
       const later = container.querySelector<HTMLElement>('[data-action="todo-later"]')!;
@@ -128,14 +180,25 @@ describe('Todos', () => {
   });
 
   it('marks a link to a github.com page with the GitHub mark, any other link with a link', async () => {
-    await show(desk([item('a1b2c3', 'read it', { url: 'https://github.com/o/r' }), item('d4e5f6', 'read that', { url: 'https://example.com/doc' })]));
-    assert.deepEqual(['a1b2c3', 'd4e5f6'].map((id) => row(id).querySelector<HTMLElement>('[data-link]')!.dataset.mark), ['github', 'link']);
+    await show(
+      desk([
+        item('a1b2c3', 'read it', { url: 'https://github.com/o/r' }),
+        item('d4e5f6', 'read that', { url: 'https://example.com/doc' }),
+      ]),
+    );
+    assert.deepEqual(
+      ['a1b2c3', 'd4e5f6'].map((id) => row(id).querySelector<HTMLElement>('[data-link]')!.dataset.mark),
+      ['github', 'link'],
+    );
   });
 
   it('shows its note as a dim line under its text, cut at two lines and whole on hover, none without one', async () => {
     await show(desk([item('a1b2c3', 'merge it', { note: 'the release waits on it' }), item('d4e5f6', 'log in')]));
     const note = row('a1b2c3').querySelector<HTMLElement>('[data-todo-note]')!;
-    assert.deepEqual([note.textContent, note.title, note.dataset.lineClamp], ['the release waits on it', 'the release waits on it', 'true']);
+    assert.deepEqual(
+      [note.textContent, note.title, note.dataset.lineClamp],
+      ['the release waits on it', 'the release waits on it', 'true'],
+    );
     assert.ok(note.previousElementSibling?.textContent === 'merge it', 'under its text');
     assert.equal(row('d4e5f6').querySelector('[data-todo-note]'), null);
   });
@@ -145,9 +208,17 @@ describe('Todos', () => {
     let post: HTMLElement;
     let scrolled: ReturnType<typeof vi.spyOn>;
     beforeEach(async () => {
-      const o = desk([item('a1b2c3', 'merge it', { source: 'toolu_1' }), item('d4e5f6', 'log in'), item('0a0b0c', 'older', { source: 'toolu_9' })]);
-      chatOf(o, { kind: 'user', text: 'what is left?', sidechain: false, ts: null }, todoCall('toolu_1'),
-        said('<!-- thread w-review: PR #1 -->\nPR #1 is ready to merge.')); // w-review: p3's herdr name
+      const o = desk([
+        item('a1b2c3', 'merge it', { source: 'toolu_1' }),
+        item('d4e5f6', 'log in'),
+        item('0a0b0c', 'older', { source: 'toolu_9' }),
+      ]);
+      chatOf(
+        o,
+        { kind: 'user', text: 'what is left?', sidechain: false, ts: null },
+        todoCall('toolu_1'),
+        said('<!-- thread w-review: PR #1 -->\nPR #1 is ready to merge.'),
+      ); // w-review: p3's herdr name
       screen = document.body.appendChild(document.createElement('div'));
       screen.id = 'screen';
       post = screen.appendChild(document.createElement('div')).appendChild(document.createElement('div'));
@@ -161,7 +232,14 @@ describe('Todos', () => {
 
     it('is in its menu, last', async () => {
       await open();
-      assert.deepEqual(items(), ['Mark done', 'DismissNot needed: no follow-up', '—', 'Snooze…Remind me later', '—', 'Show in chatThe post it came from']);
+      assert.deepEqual(items(), [
+        'Mark done',
+        'DismissNot needed: no follow-up',
+        '—',
+        'Snooze…Remind me later',
+        '—',
+        'Show in chatThe post it came from',
+      ]);
     });
 
     it('closes the drawer of Desks first, the focus left where it is, then scrolls to the post and marks it on the next frame', async () => {
@@ -213,18 +291,33 @@ describe('Todos', () => {
     };
 
     it("shows its slug, its latest summary in the Desk's chat on show only on hover, and filters the chat to it after `close`, not the row's menu", async () => {
-      chatOf(o, said('<!-- topic release: PR #1 を開いた -->\nPR #1 is open.'), said('<!-- topic release: CI は緑 -->\nGreen.'));
+      chatOf(
+        o,
+        said('<!-- topic release: PR #1 を開いた -->\nPR #1 is open.'),
+        said('<!-- topic release: CI は緑 -->\nGreen.'),
+      );
       onShow();
       await withClose(o);
-      assert.deepEqual([topic().textContent, topic().title], ['# release', 'Show only #release — CI は緑'], 'its name; its latest summary on hover');
+      assert.deepEqual(
+        [topic().textContent, topic().title],
+        ['# release', 'Show only #release — CI は緑'],
+        'its name; its latest summary on hover',
+      );
       assert.ok(topic().querySelector(':scope > .truncate'), 'one line');
-      assert.equal(topic().querySelector<HTMLElement>('[data-topic-mark]')?.dataset.topicMark, topicColor('release'), 'its color before it');
+      assert.equal(
+        topic().querySelector<HTMLElement>('[data-topic-mark]')?.dataset.topicMark,
+        topicColor('release'),
+        'its color before it',
+      );
       await fire(() => topic().click());
       assert.deepEqual([closed, store.topic, menu()], [[false], { desk: o.name, slug: 'release' }, null]);
     });
 
     describe("under an agent's drawer (a PC's sidebar stays usable under it)", () => {
-      const hashed = (): Promise<void> => new Promise((r) => { addEventListener('hashchange', () => r(), { once: true }); });
+      const hashed = (): Promise<void> =>
+        new Promise((r) => {
+          addEventListener('hashchange', () => r(), { once: true });
+        });
       const to = async (hash: string): Promise<void> => {
         if (location.hash === hash) return; // no hashchange
         const moved = hashed();
@@ -236,10 +329,17 @@ describe('Todos', () => {
       beforeEach(async () => {
         chatOf(o, said('<!-- topic release: CI は緑 -->\nGreen.'));
         const { paneBackRoute, paneOverBase } = store.view;
-        onTestFinished(() => { Object.assign(store.view, { paneBackRoute, paneOverBase }); });
+        onTestFinished(() => {
+          Object.assign(store.view, { paneBackRoute, paneOverBase });
+        });
         await to(`#/desk/${o.name}`);
         await to('#/pane/p3');
-        Object.assign(store.view, { deskMode: false, activePaneId: 'p3', paneBackRoute: `#/desk/${o.name}`, paneOverBase: true });
+        Object.assign(store.view, {
+          deskMode: false,
+          activePaneId: 'p3',
+          paneBackRoute: `#/desk/${o.name}`,
+          paneOverBase: true,
+        });
       });
 
       it('closes it, back to the Desk, then filters the chat', async () => {
@@ -247,13 +347,19 @@ describe('Todos', () => {
         const back = hashed();
         await fire(() => topic().click());
         await back;
-        assert.deepEqual([location.hash, store.topic, getToasts().length], [`#/desk/${o.name}`, { desk: o.name, slug: 'release' }, 0]);
+        assert.deepEqual(
+          [location.hash, store.topic, getToasts().length],
+          [`#/desk/${o.name}`, { desk: o.name, slug: 'release' }, 0],
+        );
       });
 
       it("leaves it open and says the Desk isn't running once it stopped (its chat still published), nothing filtered", async () => {
         await withClose({ ...o, paneId: null });
         await fire(() => topic().click());
-        assert.deepEqual([location.hash, store.topic, getToasts().at(-1)?.title], ['#/pane/p3', null, 'Desk not running']);
+        assert.deepEqual(
+          [location.hash, store.topic, getToasts().at(-1)?.title],
+          ['#/pane/p3', null, 'Desk not running'],
+        );
       });
     });
 
@@ -290,7 +396,15 @@ describe('Todos', () => {
     let asked: number;
     const withAsk = async (o: OrchestratorView): Promise<void> => {
       asked = 0;
-      ({ container, unmount } = await render(<Todos o={o} now={NOW} ask={() => { asked++; }} />));
+      ({ container, unmount } = await render(
+        <Todos
+          o={o}
+          now={NOW}
+          ask={() => {
+            asked++;
+          }}
+        />,
+      ));
     };
 
     it('opens at a tap, Mark done and Dismiss, then Snooze…', async () => {
@@ -303,21 +417,31 @@ describe('Todos', () => {
     it('has Ask the orchestrator last where the Desk has a composer, which closes it', async () => {
       await withAsk(desk([item('a1b2c3', 'merge it')]));
       await open();
-      assert.deepEqual(items(), ['Mark done', 'DismissNot needed: no follow-up', '—', 'Snooze…Remind me later', '—', 'Ask the orchestrator']);
+      assert.deepEqual(items(), [
+        'Mark done',
+        'DismissNot needed: no follow-up',
+        '—',
+        'Snooze…Remind me later',
+        '—',
+        'Ask the orchestrator',
+      ]);
       await choose('todo-ask');
       assert.deepEqual([asked, menu()], [1, null]);
     });
 
     it("has Ask the orchestrator off while the Desk's question is open", async () => {
       const o = desk([item('a1b2c3', 'merge it')]);
-      o.headless = { ...structuredClone(recorded.orchestrators[0]).headless!, pending: { id: 'q', questions: [] } } as OrchestratorView['headless'];
+      o.headless = {
+        ...structuredClone(recorded.orchestrators[0]).headless!,
+        pending: { id: 'q', questions: [] },
+      } as OrchestratorView['headless'];
       await withAsk(o);
       await open();
       const ask = menu()!.querySelector<HTMLButtonElement>('[data-action="todo-ask"]')!;
       assert.deepEqual([ask.disabled, items()[5]], [true, 'Ask the orchestratorAnswer its question first']);
     });
 
-    it('opens at ⋯ (a mouse\'s, on hover), its own', async () => {
+    it("opens at ⋯ (a mouse's, on hover), its own", async () => {
       await two();
       await fire(() => row('d4e5f6').querySelector<HTMLElement>('[data-action="todo-more"]')!.click());
       assert.ok(container.querySelector('[data-todo-menu="d4e5f6"]') && menu());
@@ -368,7 +492,10 @@ describe('Todos', () => {
 
         it('the arrows go on from Snooze… into its choices, down to Pick a date & time…', async () => {
           await key('ArrowDown');
-          assert.ok(document.activeElement === menu()!.querySelector('[data-snooze-at]'), 'on In 1 hour, right under it');
+          assert.ok(
+            document.activeElement === menu()!.querySelector('[data-snooze-at]'),
+            'on In 1 hour, right under it',
+          );
           for (let i = 0; i < 4; i++) await key('ArrowDown');
           assert.ok(document.activeElement === menu()!.querySelector('[data-action="snooze-own"]'));
         });
@@ -393,21 +520,48 @@ describe('Todos', () => {
   // each way to act on an item, from its row or its menu
   describe.each<[string, () => Promise<void>, string, string, { due: number } | undefined, string]>([
     ['Mark done at ○', () => check('a1b2c3'), 'Done', DELETE_A, undefined, 'Could not tick it off'],
-    ["Mark done at ✓ (a mouse's, on hover)", () => fire(() => row('a1b2c3').querySelector<HTMLElement>('[data-action="todo-row-done"]')!.click()),
-      'Done', DELETE_A, undefined, 'Could not tick it off'],
-    ["⋯'s Mark done", async () => {
-      await fire(() => row('a1b2c3').querySelector<HTMLElement>('[data-action="todo-more"]')!.click());
-      await choose('todo-done');
-    }, 'Done', DELETE_A, undefined, 'Could not tick it off'],
-    ['Dismiss', async () => {
-      await open();
-      await choose('todo-dismiss');
-    }, 'Dismissed', `${DELETE_A}?dismiss=1`, undefined, 'Could not dismiss it'],
-    ["a Snooze… preset (In 3 hours)", async () => {
-      await open();
-      await choose('todo-snooze');
-      await fire(() => menu()!.querySelectorAll<HTMLElement>('[data-snooze-at]')[1].click());
-    }, 'Snoozed until Fri 11/27 15:00', 'PATCH /api/orchestrators/personal/todos/a1b2c3', { due: at('2026-11-27T15:00:00') }, 'Could not snooze it'],
+    [
+      "Mark done at ✓ (a mouse's, on hover)",
+      () => fire(() => row('a1b2c3').querySelector<HTMLElement>('[data-action="todo-row-done"]')!.click()),
+      'Done',
+      DELETE_A,
+      undefined,
+      'Could not tick it off',
+    ],
+    [
+      "⋯'s Mark done",
+      async () => {
+        await fire(() => row('a1b2c3').querySelector<HTMLElement>('[data-action="todo-more"]')!.click());
+        await choose('todo-done');
+      },
+      'Done',
+      DELETE_A,
+      undefined,
+      'Could not tick it off',
+    ],
+    [
+      'Dismiss',
+      async () => {
+        await open();
+        await choose('todo-dismiss');
+      },
+      'Dismissed',
+      `${DELETE_A}?dismiss=1`,
+      undefined,
+      'Could not dismiss it',
+    ],
+    [
+      'a Snooze… preset (In 3 hours)',
+      async () => {
+        await open();
+        await choose('todo-snooze');
+        await fire(() => menu()!.querySelectorAll<HTMLElement>('[data-snooze-at]')[1].click());
+      },
+      'Snoozed until Fri 11/27 15:00',
+      'PATCH /api/orchestrators/personal/todos/a1b2c3',
+      { due: at('2026-11-27T15:00:00') },
+      'Could not snooze it',
+    ],
   ])('%s', (_, act, line, request, body, failed) => {
     beforeEach(async () => {
       vi.useFakeTimers();
@@ -426,7 +580,10 @@ describe('Todos', () => {
       await pass(UNDO_WINDOW - 1);
       assert.deepEqual(sent(reqs), []);
       await pass(1);
-      assert.deepEqual(reqs.map((r) => [`${r.method} ${r.url}`, r.body]), [[request, body]]);
+      assert.deepEqual(
+        reqs.map((r) => [`${r.method} ${r.url}`, r.body]),
+        [[request, body]],
+      );
     });
 
     it('brings it back at a failure and says so', async () => {
@@ -473,7 +630,11 @@ describe('Todos', () => {
     await check('d4e5f6');
     await fire(() => undoOf('d4e5f6')!.click());
     await pass(UNDO_WINDOW - 2_000);
-    assert.deepEqual(reqs.map((r) => r.url), ['/api/orchestrators/personal/todos/a1b2c3'], "the first's window over, the second undone");
+    assert.deepEqual(
+      reqs.map((r) => r.url),
+      ['/api/orchestrators/personal/todos/a1b2c3'],
+      "the first's window over, the second undone",
+    );
     await pass(60_000);
     assert.equal(reqs.length, 1);
   });
@@ -482,12 +643,18 @@ describe('Todos', () => {
     vi.useFakeTimers();
     const o = desk([item('a1b2c3', 'merge it'), item('d4e5f6', 'log in')]);
     let push: (o: OrchestratorView) => void = () => {};
-    const Live = (): ReactNode => { const [now, set] = useState(o); push = set; return <Todos o={now} now={NOW} />; };
+    const Live = (): ReactNode => {
+      const [now, set] = useState(o);
+      push = set;
+      return <Todos o={now} now={NOW} />;
+    };
     ({ container, unmount } = await render(<Live />));
     await check('a1b2c3');
     await check('d4e5f6');
     // the list as the bridge has it now, one more item on it
-    await fire(() => push({ ...structuredClone(o), todos: [...structuredClone(o.todos!), item('0a0b0c', 'rotate it')] }));
+    await fire(() =>
+      push({ ...structuredClone(o), todos: [...structuredClone(o.todos!), item('0a0b0c', 'rotate it')] }),
+    );
     assert.deepEqual(rows(), ['a1b2c3~Done: merge it', 'd4e5f6~Done: log in', '0a0b0c:rotate it']);
   });
 
@@ -520,28 +687,45 @@ describe('Todos', () => {
     const wrap = (id: string): HTMLElement => row(id).parentElement!;
     const sheet = (): HTMLElement | null => container.querySelector<HTMLElement>('[data-todo-sheet]');
     const acts = (id: string): HTMLElement => container.querySelector<HTMLElement>(`[data-todo-acts="${id}"]`)!;
-    const actions = (el: HTMLElement): string[] => [...el.querySelectorAll<HTMLElement>('[data-action]')].map((b) => b.dataset.action!);
+    const actions = (el: HTMLElement): string[] =>
+      [...el.querySelectorAll<HTMLElement>('[data-action]')].map((b) => b.dataset.action!);
     const touch = (el: Element, type: string, x: number, y: number, t?: number): TouchEvent => {
       const p = new Touch({ identifier: 1, target: el, clientX: x, clientY: y });
-      const e = new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [p], changedTouches: [p] });
+      const e = new TouchEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        touches: type === 'touchend' ? [] : [p],
+        changedTouches: [p],
+      });
       if (t !== undefined) Object.defineProperty(e, 'timeStamp', { value: t });
       el.dispatchEvent(e);
       return e;
     };
     // a finger on `el` at time 0: each point `[x, y, ms]` a move, the last one where it lifts; returns that touchend
     const finger = async (el: Element, ...pts: [number, number, number][]): Promise<TouchEvent> => {
-      await fire(() => { touch(el, 'touchstart', 100, 20, 0); });
-      for (const [x, y, t] of pts.slice(0, -1)) await fire(() => { touch(el, 'touchmove', x, y, t); });
+      await fire(() => {
+        touch(el, 'touchstart', 100, 20, 0);
+      });
+      for (const [x, y, t] of pts.slice(0, -1))
+        await fire(() => {
+          touch(el, 'touchmove', x, y, t);
+        });
       let end!: TouchEvent;
-      await fire(() => { end = touch(el, 'touchend', ...pts.at(-1)!); });
+      await fire(() => {
+        end = touch(el, 'touchend', ...pts.at(-1)!);
+      });
       return end;
     };
     // a finger held still on `el` past LONG_PRESS, its timer run, then lifted
     const press = async (el: Element): Promise<TouchEvent> => {
-      await fire(() => { touch(el, 'touchstart', 100, 20, 0); });
+      await fire(() => {
+        touch(el, 'touchstart', 100, 20, 0);
+      });
       await pass(LONG_PRESS);
       let end!: TouchEvent;
-      await fire(() => { end = touch(el, 'touchend', 100, 20, LONG_PRESS + 100); });
+      await fire(() => {
+        end = touch(el, 'touchend', 100, 20, LONG_PRESS + 100);
+      });
       return end;
     };
 
@@ -579,8 +763,15 @@ describe('Todos', () => {
       let t: HTMLElement;
       // each event sent: whether it was cancelled
       let cancelled: boolean[];
-      const send = (type: string, x: number, y: number): void => { cancelled.push(touch(t, type, x, y).defaultPrevented); };
-      const across = (): Promise<void> => fire(() => { send('touchstart', 100, 20); send('touchmove', 104, 20); send('touchmove', 150, 20); });
+      const send = (type: string, x: number, y: number): void => {
+        cancelled.push(touch(t, type, x, y).defaultPrevented);
+      };
+      const across = (): Promise<void> =>
+        fire(() => {
+          send('touchstart', 100, 20);
+          send('touchmove', 104, 20);
+          send('touchmove', 150, 20);
+        });
       beforeEach(async () => {
         await show(desk([item('a1b2c3', 'merge it')]));
         t = row('a1b2c3');
@@ -594,21 +785,35 @@ describe('Todos', () => {
 
       it('moves the face with the finger, its done armed past DONE_AT and disarmed back under it', async () => {
         await across();
-        assert.deepEqual([t.style.transform, wrap('a1b2c3').dataset.swipe, wrap('a1b2c3').hasAttribute('data-armed')], ['translateX(50px)', 'right', false]);
-        await fire(() => { send('touchmove', 210, 20); });
+        assert.deepEqual(
+          [t.style.transform, wrap('a1b2c3').dataset.swipe, wrap('a1b2c3').hasAttribute('data-armed')],
+          ['translateX(50px)', 'right', false],
+        );
+        await fire(() => {
+          send('touchmove', 210, 20);
+        });
         assert.deepEqual([t.style.transform, wrap('a1b2c3').hasAttribute('data-armed')], ['translateX(110px)', true]);
-        await fire(() => { send('touchmove', 100, 20); });
+        await fire(() => {
+          send('touchmove', 100, 20);
+        });
         assert.equal(wrap('a1b2c3').hasAttribute('data-armed'), false);
       });
 
       it('puts the face back at a touchcancel', async () => {
         await across();
-        await fire(() => { t.dispatchEvent(new TouchEvent('touchcancel', { bubbles: true })); });
+        await fire(() => {
+          t.dispatchEvent(new TouchEvent('touchcancel', { bubbles: true }));
+        });
         assert.equal(t.style.transform, '');
       });
 
       it("leaves a vertical drag's moves to the list's scroll", async () => {
-        await fire(() => { send('touchstart', 100, 20); send('touchmove', 102, 40); send('touchmove', 160, 50); t.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true })); });
+        await fire(() => {
+          send('touchstart', 100, 20);
+          send('touchmove', 102, 40);
+          send('touchmove', 160, 50);
+          t.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true }));
+        });
         assert.deepEqual(cancelled, [false, false, false]);
       });
 
@@ -621,8 +826,11 @@ describe('Todos', () => {
     });
 
     describe('a swipe left', () => {
-      const uncover = async (): Promise<void> => { await finger(row('a1b2c3'), [80, 20, 20], [20, 21, 40], [-200, 22, 60]); };
-      const tapAct = (action: string): Promise<void> => fire(() => acts('a1b2c3').querySelector<HTMLElement>(`[data-action="${action}"]`)!.click());
+      const uncover = async (): Promise<void> => {
+        await finger(row('a1b2c3'), [80, 20, 20], [20, 21, 40], [-200, 22, 60]);
+      };
+      const tapAct = (action: string): Promise<void> =>
+        fire(() => acts('a1b2c3').querySelector<HTMLElement>(`[data-action="${action}"]`)!.click());
       beforeEach(async () => {
         await two();
         await uncover();
@@ -630,8 +838,10 @@ describe('Todos', () => {
 
       it('uncovers Snooze, Dismiss and More, as far as its actions and no further', () => {
         assert.deepEqual([row('a1b2c3').style.transform, wrap('a1b2c3').dataset.swipe], ['translateX(-216px)', 'left']);
-        assert.deepEqual([...acts('a1b2c3').querySelectorAll('button')].map((b) => `${b.dataset.action}:${b.textContent}`),
-          ['swipe-snooze:Snooze', 'swipe-dismiss:Dismiss', 'swipe-more:More']);
+        assert.deepEqual(
+          [...acts('a1b2c3').querySelectorAll('button')].map((b) => `${b.dataset.action}:${b.textContent}`),
+          ['swipe-snooze:Snooze', 'swipe-dismiss:Dismiss', 'swipe-more:More'],
+        );
       });
 
       it('puts them away at a tap on the item, which is no click (its menu stays shut)', async () => {
@@ -641,7 +851,9 @@ describe('Todos', () => {
       });
 
       it('puts them away at a tap elsewhere', async () => {
-        await fire(() => { row('d4e5f6').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); });
+        await fire(() => {
+          row('d4e5f6').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        });
         assert.equal(row('a1b2c3').style.transform, '');
       });
 
@@ -649,8 +861,18 @@ describe('Todos', () => {
         await tapAct('swipe-snooze');
         const panel = container.querySelector<HTMLElement>('[data-snooze-panel="a1b2c3"]');
         assert.ok(panel !== null && wrap('a1b2c3').nextElementSibling === panel, 'its panel, next to the item');
-        assert.deepEqual([...panel!.querySelectorAll<HTMLElement>('[data-snooze-at], [data-action="snooze-own"]')].map((b) => b.textContent),
-          ['In 1 hourFri 11/27 13:00', 'In 3 hoursFri 11/27 15:00', 'This eveningFri 11/27 18:00', 'Tomorrow morningSat 11/28 09:00', 'Pick a date & time…›']);
+        assert.deepEqual(
+          [...panel!.querySelectorAll<HTMLElement>('[data-snooze-at], [data-action="snooze-own"]')].map(
+            (b) => b.textContent,
+          ),
+          [
+            'In 1 hourFri 11/27 13:00',
+            'In 3 hoursFri 11/27 15:00',
+            'This eveningFri 11/27 18:00',
+            'Tomorrow morningSat 11/28 09:00',
+            'Pick a date & time…›',
+          ],
+        );
         assert.equal(row('a1b2c3').style.transform, '', 'they went');
         await fire(() => panel!.querySelector<HTMLElement>('[data-action="snooze-cancel"]')!.click());
         assert.ok(container.querySelector('[data-snooze-panel]') === null);
@@ -677,9 +899,14 @@ describe('Todos', () => {
         assert.deepEqual(rows(), ['a1b2c3:merge it', 'd4e5f6:log in']);
         const still = await finger(row('a1b2c3'), [100, 20, 50]);
         assert.equal(still.defaultPrevented, false, 'a tap is its click (its menu), not one putting actions away');
-        await fire(() => { touch(row('a1b2c3'), 'touchstart', 100, 20); touch(row('a1b2c3'), 'touchmove', 140, 20); });
+        await fire(() => {
+          touch(row('a1b2c3'), 'touchstart', 100, 20);
+          touch(row('a1b2c3'), 'touchmove', 140, 20);
+        });
         assert.equal(row('a1b2c3').style.transform, 'translateX(40px)', 'a swipe from where it rests');
-        await fire(() => { row('a1b2c3').dispatchEvent(new TouchEvent('touchcancel', { bubbles: true })); });
+        await fire(() => {
+          row('a1b2c3').dispatchEvent(new TouchEvent('touchcancel', { bubbles: true }));
+        });
       });
     });
 
@@ -688,7 +915,15 @@ describe('Todos', () => {
       beforeEach(async () => {
         vi.setSystemTime(NOW);
         asked = 0;
-        ({ container, unmount } = await render(<Todos o={desk([item('a1b2c3', 'merge it'), item('d4e5f6', 'log in')])} now={NOW} ask={() => { asked++; }} />));
+        ({ container, unmount } = await render(
+          <Todos
+            o={desk([item('a1b2c3', 'merge it'), item('d4e5f6', 'log in')])}
+            now={NOW}
+            ask={() => {
+              asked++;
+            }}
+          />,
+        ));
       });
 
       it("opens its sheet over the list, its menu's actions then Cancel, the pressed item as it was and no click after the lift", async () => {
@@ -720,9 +955,16 @@ describe('Todos', () => {
         const sn = sheet()!.querySelector<HTMLElement>('[data-action="todo-snooze"]')!;
         await fire(() => sn.click());
         const choices = sheet()!.querySelector<HTMLElement>('[data-snooze="d4e5f6"]');
-        assert.ok(choices !== null && sn.nextElementSibling?.firstElementChild === choices, 'right under Snooze…, in the sheet');
+        assert.ok(
+          choices !== null && sn.nextElementSibling?.firstElementChild === choices,
+          'right under Snooze…, in the sheet',
+        );
         assert.deepEqual([sn.getAttribute('aria-expanded'), sn.textContent], ['true', 'Snooze…Remind me later▾']);
-        assert.deepEqual(actions(sheet()!), ['todo-done', 'todo-dismiss', 'todo-snooze', 'snooze-own', 'todo-ask', 'sheet-cancel'], 'the presets (no data-action) and Pick a date & time… under it');
+        assert.deepEqual(
+          actions(sheet()!),
+          ['todo-done', 'todo-dismiss', 'todo-snooze', 'snooze-own', 'todo-ask', 'sheet-cancel'],
+          'the presets (no data-action) and Pick a date & time… under it',
+        );
         await fire(() => [...choices!.querySelectorAll<HTMLElement>('[data-snooze-at]')].at(-1)!.click()); // tomorrow morning
         assert.ok(!sheet());
         assert.deepEqual(rows(), ['a1b2c3:merge it', 'd4e5f6~Snoozed until Sat 11/28 09:00: log in']);
@@ -742,8 +984,11 @@ describe('Todos', () => {
     const presets = (): HTMLButtonElement[] => [...choices()!.querySelectorAll<HTMLButtonElement>('[data-snooze-at]')];
     const openOwn = async (): Promise<[HTMLInputElement, HTMLInputElement, HTMLElement]> => {
       await fire(() => choices()!.querySelector<HTMLElement>('[data-action="snooze-own"]')!.click());
-      return [choices()!.querySelector<HTMLInputElement>('[data-snooze-day]')!, choices()!.querySelector<HTMLInputElement>('[data-snooze-time]')!,
-        choices()!.querySelector<HTMLElement>('[data-action="snooze-at"]')!];
+      return [
+        choices()!.querySelector<HTMLInputElement>('[data-snooze-day]')!,
+        choices()!.querySelector<HTMLInputElement>('[data-snooze-time]')!,
+        choices()!.querySelector<HTMLElement>('[data-action="snooze-at"]')!,
+      ];
     };
     const own = async (day: string, time: string): Promise<void> => {
       const [d, t, go] = await openOwn();
@@ -762,9 +1007,26 @@ describe('Todos', () => {
     it('opens its choices right under it, as menu items (so the arrows go through them), the menu staying open', () => {
       assert.ok(menu() !== null && snoozeItem().nextElementSibling === choices());
       assert.equal(snoozeItem().getAttribute('aria-expanded'), 'true');
-      assert.deepEqual(items(), ['Mark done', 'DismissNot needed: no follow-up', '—', 'Snooze…Remind me later',
-        'In 1 hour', 'In 3 hours', 'This evening', 'Tomorrow morning', 'Pick a date & time…']);
-      assert.deepEqual(presets().map((b) => b.textContent), ['In 1 hourFri 11/27 13:00', 'In 3 hoursFri 11/27 15:00', 'This eveningFri 11/27 18:00', 'Tomorrow morningSat 11/28 09:00']);
+      assert.deepEqual(items(), [
+        'Mark done',
+        'DismissNot needed: no follow-up',
+        '—',
+        'Snooze…Remind me later',
+        'In 1 hour',
+        'In 3 hours',
+        'This evening',
+        'Tomorrow morning',
+        'Pick a date & time…',
+      ]);
+      assert.deepEqual(
+        presets().map((b) => b.textContent),
+        [
+          'In 1 hourFri 11/27 13:00',
+          'In 3 hoursFri 11/27 15:00',
+          'This eveningFri 11/27 18:00',
+          'Tomorrow morningSat 11/28 09:00',
+        ],
+      );
     });
 
     it('folds its choices at Snooze… again, the menu still open', async () => {
@@ -779,7 +1041,10 @@ describe('Todos', () => {
       await fire(() => reqs[0].answer(200, { ok: true }));
       assert.deepEqual(rows(), ['a1b2c3~Snoozed until Fri 11/27 15:00: merge it', 'd4e5f6:log in']);
       const pushed = structuredClone(recorded);
-      pushed.orchestrators[0].todos = [item('a1b2c3', 'merge it', { due: at('2026-11-27T15:00:00') }), item('d4e5f6', 'log in')];
+      pushed.orchestrators[0].todos = [
+        item('a1b2c3', 'merge it', { due: at('2026-11-27T15:00:00') }),
+        item('d4e5f6', 'log in'),
+      ];
       await unmount(); // drawn nowhere, the State ends it
       await fire(() => setAppState(pushed));
       await two();
@@ -794,16 +1059,22 @@ describe('Todos', () => {
       assert.deepEqual([day.type, day.value, day.min, time.value], ['date', '2026-11-28', '2026-11-27', '09:00']);
     });
 
-    it.each([['2026-11-27', '11:00', 'Pick a time ahead.'], ['2026-11-27', '25:00', 'Pick a day, and a time as 18:30.'], ['', '20:30', 'Pick a day, and a time as 18:30.']])(
-      'refuses its own day %j and time %j, saying %j', async (d, t, said) => {
-        await own(d, t);
-        assert.equal(choices()!.querySelector('[data-snooze-error]')?.textContent, said);
-      });
+    it.each([
+      ['2026-11-27', '11:00', 'Pick a time ahead.'],
+      ['2026-11-27', '25:00', 'Pick a day, and a time as 18:30.'],
+      ['', '20:30', 'Pick a day, and a time as 18:30.'],
+    ])('refuses its own day %j and time %j, saying %j', async (d, t, said) => {
+      await own(d, t);
+      assert.equal(choices()!.querySelector('[data-snooze-error]')?.textContent, said);
+    });
 
     it('puts it off to its own day and time (24-hour) after the window', async () => {
       await own('2026-11-29', '2030');
       await pass(UNDO_WINDOW);
-      assert.deepEqual(reqs.map((r) => r.body), [{ due: at('2026-11-29T20:30:00') }]);
+      assert.deepEqual(
+        reqs.map((r) => r.body),
+        [{ due: at('2026-11-29T20:30:00') }],
+      );
     });
   });
 
@@ -820,7 +1091,10 @@ describe('Todos', () => {
     assert.ok(container.querySelector('[data-todo-undo]') === null, 'snoozed to the due it has: itself at once');
     await check('a1b2c3');
     await fire(() => reqs[0].answer(500, { error: { code: 'error', message: 'disk full' } }));
-    assert.deepEqual(getToasts().map((t) => t.title), ['Could not snooze it']);
+    assert.deepEqual(
+      getToasts().map((t) => t.title),
+      ['Could not snooze it'],
+    );
     assert.ok(undoOf('a1b2c3') !== null, 'the done, still in its window');
     await pass(UNDO_WINDOW);
     assert.deepEqual(sent(reqs), ['PATCH /api/orchestrators/personal/todos/a1b2c3', DELETE_A]);
@@ -864,9 +1138,25 @@ describe('Todos', () => {
     });
 
     it("say what each comes to as the clock goes on, tomorrow morning that same day's 09:00", async () => {
-      assert.deepEqual(presets().map((b) => b.textContent), ['In 1 hourSun 11/29 02:31', 'In 3 hoursSun 11/29 04:31', 'Tomorrow morningSun 11/29 09:00', 'This eveningSun 11/29 18:00']);
+      assert.deepEqual(
+        presets().map((b) => b.textContent),
+        [
+          'In 1 hourSun 11/29 02:31',
+          'In 3 hoursSun 11/29 04:31',
+          'Tomorrow morningSun 11/29 09:00',
+          'This eveningSun 11/29 18:00',
+        ],
+      );
       await pass(30 * 60_000);
-      assert.deepEqual(presets().map((b) => b.textContent), ['In 1 hourSun 11/29 03:00', 'In 3 hoursSun 11/29 05:00', 'Tomorrow morningSun 11/29 09:00', 'This eveningSun 11/29 18:00']);
+      assert.deepEqual(
+        presets().map((b) => b.textContent),
+        [
+          'In 1 hourSun 11/29 03:00',
+          'In 3 hoursSun 11/29 05:00',
+          'Tomorrow morningSun 11/29 09:00',
+          'This eveningSun 11/29 18:00',
+        ],
+      );
     });
 
     it('start a day of its own on that same morning', async () => {
@@ -882,11 +1172,14 @@ describe('Todos', () => {
     });
 
     // the minute just turned, its tick not run yet; a tick a moment late: the clock is not behind (under 2 minutes)
-    it.each([[at('2026-11-29T01:31:00') + 5], [at('2026-11-29T01:32:00') + 5]])('pick the time they show at %d, the clock not behind', async (t) => {
-      vi.setSystemTime(t);
-      assert.equal(await picked(1), 'a1b2c3~Snoozed until Sun 11/29 04:31: merge it');
-      assert.deepEqual(reqs, [], 'undone');
-    });
+    it.each([[at('2026-11-29T01:31:00') + 5], [at('2026-11-29T01:32:00') + 5]])(
+      'pick the time they show at %d, the clock not behind',
+      async (t) => {
+        vi.setSystemTime(t);
+        assert.equal(await picked(1), 'a1b2c3~Snoozed until Sun 11/29 04:31: merge it');
+        assert.deepEqual(reqs, [], 'undone');
+      },
+    );
 
     // the clock behind (a phone just woken): picked at 07:00
     it.each([
@@ -934,20 +1227,37 @@ describe('needsYou', () => {
     setAppState(s);
     return needsYou(s.orchestrators[0], s, now);
   };
-  const todos = (_: AppState, o: OrchestratorView): void => { o.todos = [item('a', 'now'), item('b', 'later', { due: NOW + 1 })]; };
-  const p4 = (s: AppState): void => { s.workspaces.flatMap((w) => w.tabs.flatMap((t) => t.panes)).find((p) => p.paneId === 'p4')!.agent!.status = 'blocked'; };
+  const todos = (_: AppState, o: OrchestratorView): void => {
+    o.todos = [item('a', 'now'), item('b', 'later', { due: NOW + 1 })];
+  };
+  const p4 = (s: AppState): void => {
+    s.workspaces.flatMap((w) => w.tabs.flatMap((t) => t.panes)).find((p) => p.paneId === 'p4')!.agent!.status =
+      'blocked';
+  };
 
   it("counts its account's blocked agents", () => assert.equal(count(), 1));
 
-  it('counts its items due now, one due later once it comes due', () => assert.deepEqual([count(todos), count(todos, NOW + 1)], [2, 3]));
+  it('counts its items due now, one due later once it comes due', () =>
+    assert.deepEqual([count(todos), count(todos, NOW + 1)], [2, 3]));
 
   it('counts an agent of its account at a prompt', () => assert.equal(count(p4), 2));
 
   it('counts its orchestrator waiting on its question', () => {
     const asking = (_: AppState, o: OrchestratorView): void => {
       o.paneId = 'hl:personal';
-      o.headless = { ...o.headless!, status: 'blocked', completionSeq: 0, pending: { id: 'q', questions: [] }, deferred: [], usage: null, warnings: [],
-        model: '', activeModel: '', models: [], compact: null };
+      o.headless = {
+        ...o.headless!,
+        status: 'blocked',
+        completionSeq: 0,
+        pending: { id: 'q', questions: [] },
+        deferred: [],
+        usage: null,
+        warnings: [],
+        model: '',
+        activeModel: '',
+        models: [],
+        compact: null,
+      };
     };
     assert.equal(count(asking), 2, 'its question, and p6');
   });

@@ -33,7 +33,12 @@ export function enterSends(e: Key, desktop: boolean): boolean {
 /** What a terminal's editing key does to `text`, its selection `start`–`end`: the range it selects, deleted when `del` (a
  *  move selects nothing, the caret at `from`); null for any other key. A line is the text between line breaks (not as
  *  wrapped); a selection goes as Backspace takes it. */
-export function terminalEdit(e: Key, text: string, start: number, end: number): { from: number; to: number; del: boolean } | null {
+export function terminalEdit(
+  e: Key,
+  text: string,
+  start: number,
+  end: number,
+): { from: number; to: number; del: boolean } | null {
   if (composing(e) || !e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return null;
   const k = e.key.toLowerCase(); // Caps Lock gives 'W'
   const lineStart = start ? text.lastIndexOf('\n', start - 1) + 1 : 0;
@@ -44,9 +49,14 @@ export function terminalEdit(e: Key, text: string, start: number, end: number): 
   if (start !== end) return { from: start, to: end, del: true };
   const before = text.slice(0, start);
   if (k === 'k') return { from: start, to: lineEnd > start ? lineEnd : Math.min(start + 1, text.length), del: true }; // at a line's end, its break
-  const from = k === 'u' ? (lineStart < start ? lineStart : Math.max(start - 1, 0))
-    : k === 'h' ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(before)].at(-1)?.index ?? 0
-    : wordStart(before);
+  const from =
+    k === 'u'
+      ? lineStart < start
+        ? lineStart
+        : Math.max(start - 1, 0)
+      : k === 'h'
+        ? ([...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(before)].at(-1)?.index ?? 0)
+        : wordStart(before);
   return { from, to: start, del: true };
 }
 /** Where Ctrl+W deletes back to from the end of `before`: the spaces and punctuation there, then the word (an emoji, a

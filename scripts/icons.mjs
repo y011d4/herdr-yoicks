@@ -41,7 +41,7 @@ const band = ([x0, y0, x1, y1, x2, y2, x3, y3], half, t0 = 0, t1 = 1, off = () =
   const a = [];
   const b = [];
   for (let i = 0; i <= 32; i++) {
-    const t = t0 + (t1 - t0) * i / 32;
+    const t = t0 + ((t1 - t0) * i) / 32;
     const u = 1 - t;
     const x = u ** 3 * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t ** 3 * x3;
     const y = u ** 3 * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t ** 3 * y3;
@@ -60,24 +60,38 @@ const band = ([x0, y0, x1, y1, x2, y2, x3, y3], half, t0 = 0, t1 = 1, off = () =
 // as wide as the band's end, so the two meet without a step). g: grown by that much all round (the line in the tile's
 // blue around the lead).
 const EAR = [28, 25.5, 24.6, 18.6, 19.4, 10.6, 13.6, 9.4];
-const earHalf = (t) => 5 + 1.6 * Math.sin(Math.PI * Math.min(t, 0.85) / 1.7);
-const ear = (c, g) => `<path fill="${c}" stroke="${c}" stroke-width="${2 * g}" stroke-linejoin="round" d="M${band(EAR, earHalf)} Z"/>` +
+const earHalf = (t) => 5 + 1.6 * Math.sin((Math.PI * Math.min(t, 0.85)) / 1.7);
+const ear = (c, g) =>
+  `<path fill="${c}" stroke="${c}" stroke-width="${2 * g}" stroke-linejoin="round" d="M${band(EAR, earHalf)} Z"/>` +
   `<circle cx="${EAR[6]}" cy="${EAR[7]}" r="${f(earHalf(1) + g)}" fill="${c}"/>`;
 const ears = (c, g = 0) => ear(c, g) + mirror(ear(c, g));
 // The inside of the lead's ears, seen as they are flung up: a darker leaf along each one's inner side, from where it
 // leaves the head to near its end.
 const inside = (c) => {
   const s = (t) => (t - 0.34) / 0.63;
-  const one = `<path fill="${c}" d="M${band(EAR, (t) => 0.5 * earHalf(t) * Math.max(0, Math.sin(Math.PI * s(t))) ** 0.6, 0.34, 0.97, (t) => 0.18 * earHalf(t))} Z"/>`;
+  const one = `<path fill="${c}" d="M${band(
+    EAR,
+    (t) => 0.5 * earHalf(t) * Math.max(0, Math.sin(Math.PI * s(t))) ** 0.6,
+    0.34,
+    0.97,
+    (t) => 0.18 * earHalf(t),
+  )} Z"/>`;
   return one + mirror(one);
 };
-const head = (c) => `<path d="M18 29.5 C18 21 24 16 32 16 C40 16 46 21 46 29.5 C46 36.5 41.5 41.5 32 41.5 C22.5 41.5 18 36.5 18 29.5 Z" fill="${c}"/>`;
+const head = (c) =>
+  `<path d="M18 29.5 C18 21 24 16 32 16 C40 16 46 21 46 29.5 C46 36.5 41.5 41.5 32 41.5 C22.5 41.5 18 36.5 18 29.5 Z" fill="${c}"/>`;
 // The blaze, widening into the muzzle: down to 58, 21 wide, square at its end with a notch in the middle (the jowls).
-const muzzle = (c) => `<path d="M30.2 16.3 C30.6 15.4 33.4 15.4 33.8 16.3 L35 31 C40 31.8 42.5 35.6 42.5 41 V51 C42.5 55.6 40 58 36.8 58 C34.9 58 33.2 57.1 32 55.6 C30.8 57.1 29.1 58 27.2 58 C24 58 21.5 55.6 21.5 51 V41 C21.5 35.6 24 31.8 29 31 Z" fill="${c}"/>`;
-const silhouette = (c, g = 0) => ears(c, g) + `<g stroke="${c}" stroke-width="${2 * g}" stroke-linejoin="round">${head(c)}${muzzle(c)}</g>`;
+const muzzle = (c) =>
+  `<path d="M30.2 16.3 C30.6 15.4 33.4 15.4 33.8 16.3 L35 31 C40 31.8 42.5 35.6 42.5 41 V51 C42.5 55.6 40 58 36.8 58 C34.9 58 33.2 57.1 32 55.6 C30.8 57.1 29.1 58 27.2 58 C24 58 21.5 55.6 21.5 51 V41 C21.5 35.6 24 31.8 29 31 Z" fill="${c}"/>`;
+const silhouette = (c, g = 0) =>
+  ears(c, g) + `<g stroke="${c}" stroke-width="${2 * g}" stroke-linejoin="round">${head(c)}${muzzle(c)}</g>`;
 // The eyes: ">" and "_" 2.25 apart (the ">" stroke's edge to the "_"), as close as a prompt's while a light column
 // still parts them at 32px. The nose: wide, flat on top, a rounded point below; under it the philtrum and the mouth.
-const hound = ears(BROWN) + inside(INSIDE) + head(TAN) + muzzle(WHITE) +
+const hound =
+  ears(BROWN) +
+  inside(INSIDE) +
+  head(TAN) +
+  muzzle(WHITE) +
   `<path d="M24.6 24 L29.6 27.4 L24.6 30.8" fill="none" stroke="${INK}" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>` +
   `<rect x="33.2" y="28.4" width="7" height="2.9" rx="1.2" fill="${INK}"/>` +
   `<path d="M26.4 44.6 C26.4 41.5 37.6 41.5 37.6 44.6 C37.6 47.9 34.6 50.4 32 50.4 C29.4 50.4 26.4 47.9 26.4 44.6 Z" fill="${INK}"/>` +
@@ -95,7 +109,9 @@ const behind = (i) => {
 const MARK = behind(2) + behind(1) + at(silhouette(GROUND, 2.6), K, 32, Y) + at(hound, K, 32, Y);
 
 // "Yoicks" in monoline strokes (no font): baseline 50, x-height 20..50, the Y and the k up to 4.
-const wordmark = (color) => `<g fill="none" stroke="${color}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+const wordmark = (
+  color,
+) => `<g fill="none" stroke="${color}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
 <path d="M0 4 L15 28 L30 4 M15 28 L15 50"/><circle cx="41" cy="35" r="15"/>
 <path d="M65 20 L65 50"/><circle cx="65" cy="7" r="4.2" stroke="none" fill="${color}"/>
 <path d="M100.5 25.4 A15 15 0 1 0 100.5 44.6"/><path d="M111 4 L111 50 M131 20 L112 37 M120 30 L132.5 50"/>
@@ -103,11 +119,13 @@ const wordmark = (color) => `<g fill="none" stroke="${color}" stroke-width="7" s
 
 const svg = (viewBox, body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}">${body}</svg>\n`;
 // The tile, its corners rounded by rx (0: full bleed, for an OS that rounds it), the hounds at `scale`.
-const tile = (rx, scale = 1) => `<clipPath id="tile"><rect width="64" height="64" rx="${rx}"/></clipPath>` +
+const tile = (rx, scale = 1) =>
+  `<clipPath id="tile"><rect width="64" height="64" rx="${rx}"/></clipPath>` +
   `<g clip-path="url(#tile)"><rect width="64" height="64" fill="${GROUND}"/>${scale === 1 ? MARK : at(MARK, scale, 32, 32)}</g>`;
 // The wordmark at 3/4 beside the tile, its cap height (4..50: the Y, the k) centred on the tile's middle, 32 - 27 × .75:
 // with no descender, centring the x-height as the lowercase one did left it high.
-const lockup = (text) => svg('0 0 209 64', `${tile(14)}<g transform="translate(83 11.75) scale(.75)">${wordmark(text)}</g>`);
+const lockup = (text) =>
+  svg('0 0 209 64', `${tile(14)}<g transform="translate(83 11.75) scale(.75)">${wordmark(text)}</g>`);
 const png = (source, width) => execFileSync('rsvg-convert', ['-w', String(width)], { input: source });
 
 const favicon = svg('0 0 64 64', tile(14));

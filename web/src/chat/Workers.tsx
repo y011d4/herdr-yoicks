@@ -3,24 +3,36 @@
 import { Anchor, UnstyledButton } from '@mantine/core';
 import { useContext, useSyncExternalStore } from 'react';
 import { openWorker, paneNamed } from '../app/nav.ts';
+import { QuestionCard } from '../questions/QuestionCard.tsx';
 import { atChatEnd } from '../questions/questions.ts';
+import { StatusDot } from '../shared/Status.tsx';
 import { bridgePosts, deskTopics, findPane, setTopic, store, subscribe } from '../shared/store.ts';
+import { TopicMark } from '../topics/Topics.tsx';
 import { inlineMarkdown } from '../transcript/markdown.ts';
 import { WORKER_NOTICE } from '../transcript/notices.ts';
-import { QuestionCard } from '../questions/QuestionCard.tsx';
-import { StatusDot } from '../shared/Status.tsx';
-import { TopicMark } from '../topics/Topics.tsx';
 import { DeskOf, ItemOf } from './chat-context.ts';
 
 /** A topic of Desk `desk`'s chat, its color (TopicMark) and `# slug`: a tap filters the chat to it (store.ts's setTopic),
-  *  or, filtered to it already, shows the whole chat again. */
+ *  or, filtered to it already, shows the whole chat again. */
 function TopicChip({ desk, slug }: { desk: string; slug: string }) {
   const on = useSyncExternalStore(subscribe, () => store.topic?.desk === desk && store.topic.slug === slug);
   return (
-    <UnstyledButton className={`inline-flex h-5 max-w-full shrink-0 items-center gap-1 rounded-md border px-1.5 text-[12px] leading-none font-semibold whitespace-nowrap ${
-      on ? 'border-(--color-accent)/60 bg-(--color-accent)/18' : 'border-(--color-border) bg-(--color-surface-2) hover:border-(--color-accent)/60'}`}
-      data-topic={slug} aria-pressed={on} title={on ? 'Show the whole chat' : `Show only #${slug}`} onClick={() => setTopic(desk, on ? null : slug)}>
-      <TopicMark slug={slug} /><span className="font-bold text-(--color-accent)" aria-hidden="true">#</span><span className="min-w-0 truncate">{slug}</span>
+    <UnstyledButton
+      className={`inline-flex h-5 max-w-full shrink-0 items-center gap-1 rounded-md border px-1.5 text-[12px] leading-none font-semibold whitespace-nowrap ${
+        on
+          ? 'border-(--color-accent)/60 bg-(--color-accent)/18'
+          : 'border-(--color-border) bg-(--color-surface-2) hover:border-(--color-accent)/60'
+      }`}
+      data-topic={slug}
+      aria-pressed={on}
+      title={on ? 'Show the whole chat' : `Show only #${slug}`}
+      onClick={() => setTopic(desk, on ? null : slug)}
+    >
+      <TopicMark slug={slug} />
+      <span className="font-bold text-(--color-accent)" aria-hidden="true">
+        #
+      </span>
+      <span className="min-w-0 truncate">{slug}</span>
     </UnstyledButton>
   );
 }
@@ -35,7 +47,11 @@ function useWorker(name: string): { status: string; open: () => void } {
     const t = deskTopics();
     // an older post the bridge read is in its own topic, the one on show
     const own = item && bridgePosts.has(item) ? store.topic?.slug : undefined;
-    openWorker(name, desk, (t?.desk === desk && item && (t.of.get(item)?.find((s) => t.workers.get(s)?.includes(name)) ?? own)) || null);
+    openWorker(
+      name,
+      desk,
+      (t?.desk === desk && item && (t.of.get(item)?.find((s) => t.workers.get(s)?.includes(name)) ?? own)) || null,
+    );
   };
   return { status, open };
 }
@@ -43,14 +59,31 @@ function useWorker(name: string): { status: string; open: () => void } {
 /** A notice line: a worker's name in it is a link-like button (useWorker: in a Desk's chat, its topic there). */
 export function Notice({ line }: { line: string }) {
   const m = WORKER_NOTICE.exec(line);
-  return m ? <>{m[1]}<NoticeName name={m[2]} />{m[3]}</> : <>{line}</>;
+  return m ? (
+    <>
+      {m[1]}
+      <NoticeName name={m[2]} />
+      {m[3]}
+    </>
+  ) : (
+    <>{line}</>
+  );
 }
 
 function NoticeName({ name }: { name: string }) {
   const { open } = useWorker(name);
   return (
-    <Anchor component="button" type="button" className="chat-notice-agent py-1 underline-offset-2 hover:text-(--color-text)" underline="always" inherit
-      data-agent={name} onClick={open}>{name}</Anchor>
+    <Anchor
+      component="button"
+      type="button"
+      className="chat-notice-agent py-1 underline-offset-2 hover:text-(--color-text)"
+      underline="always"
+      inherit
+      data-agent={name}
+      onClick={open}
+    >
+      {name}
+    </Anchor>
   );
 }
 
@@ -70,10 +103,20 @@ export function ThreadHead({ names, summary, topic }: { names: string[]; summary
   });
   if (!summary && !slugs && names.length < (desk ? 1 : 2)) return null;
   return (
-    <div className="chat-thread mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px]" data-thread={names.join(' ')}>
+    <div
+      className="chat-thread mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px]"
+      data-thread={names.join(' ')}
+    >
       {slugs !== '' && slugs.split(' ').map((s) => <TopicChip key={s} desk={desk!} slug={s} />)}
-      {names.map((n) => <WorkerName key={n} name={n} />)}
-      {summary && <span className="basis-full text-[16px] font-bold text-(--color-text) wrap-anywhere" dangerouslySetInnerHTML={{ __html: inlineMarkdown(summary) }} />}
+      {names.map((n) => (
+        <WorkerName key={n} name={n} />
+      ))}
+      {summary && (
+        <span
+          className="basis-full text-[16px] font-bold text-(--color-text) wrap-anywhere"
+          dangerouslySetInnerHTML={{ __html: inlineMarkdown(summary) }}
+        />
+      )}
     </div>
   );
 }
@@ -83,8 +126,15 @@ export function ThreadHead({ names, summary, topic }: { names: string[]; summary
 function WorkerName({ name }: { name: string }) {
   const { status, open } = useWorker(name);
   return (
-    <UnstyledButton className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-left font-semibold underline-offset-2 hover:underline" fz="inherit"
-      data-agent={name} onClick={open}><StatusDot status={status} /><span className="min-w-0 wrap-anywhere">{name}</span></UnstyledButton>
+    <UnstyledButton
+      className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-left font-semibold underline-offset-2 hover:underline"
+      fz="inherit"
+      data-agent={name}
+      onClick={open}
+    >
+      <StatusDot status={status} />
+      <span className="min-w-0 wrap-anywhere">{name}</span>
+    </UnstyledButton>
   );
 }
 
@@ -92,7 +142,10 @@ function WorkerName({ name }: { name: string }) {
  *  the State has it blocked still: what it waits on, as a card answered there (QuestionCard.tsx). Nothing read, or the
  *  worker moved on: nothing, the notice alone. */
 export function WorkerAsks({ name }: { name: string }) {
-  const paneId = useSyncExternalStore(subscribe, () => { const p = paneNamed(name); return p?.agent?.status === 'blocked' ? p.paneId : ''; });
+  const paneId = useSyncExternalStore(subscribe, () => {
+    const p = paneNamed(name);
+    return p?.agent?.status === 'blocked' ? p.paneId : '';
+  });
   return paneId ? <QuestionCard paneId={paneId} name={name} at="notice" /> : null;
 }
 
@@ -100,10 +153,15 @@ export function WorkerAsks({ name }: { name: string }) {
  *  started by hand, one whose watch ended, one whose notice waits behind the Desk's question, every one after a Clear or in a fresh session), and of those whose
  *  card was drawn here (a notice coming in later leaves it: questions.ts's atChatEnd). `noticed`: the panes the notices carry. */
 export function EndAsks({ desk, noticed }: { desk: string; noticed: string[] }) {
-  const ids = useSyncExternalStore(subscribe, () => (store.appState?.orchestrators.find((o) => o.name === desk)?.agents ?? [])
-    .filter((id) => findPane(id)?.pane?.agent?.status === 'blocked' && (!noticed.includes(id) || atChatEnd(id))).join(' '));
-  return ids ? ids.split(' ').map((id) => {
-    const p = findPane(id);
-    return <QuestionCard key={id} paneId={id} name={p?.pane.agent?.herdrName || p?.tab.label || id} at="end" />;
-  }) : null;
+  const ids = useSyncExternalStore(subscribe, () =>
+    (store.appState?.orchestrators.find((o) => o.name === desk)?.agents ?? [])
+      .filter((id) => findPane(id)?.pane?.agent?.status === 'blocked' && (!noticed.includes(id) || atChatEnd(id)))
+      .join(' '),
+  );
+  return ids
+    ? ids.split(' ').map((id) => {
+        const p = findPane(id);
+        return <QuestionCard key={id} paneId={id} name={p?.pane.agent?.herdrName || p?.tab.label || id} at="end" />;
+      })
+    : null;
 }

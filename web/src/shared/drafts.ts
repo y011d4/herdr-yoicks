@@ -17,7 +17,11 @@ const load = (name = STORAGE_DRAFTS): Drafts => stored(name, {});
 
 function save(d: Drafts, name = STORAGE_DRAFTS): void {
   // best-effort: without storage a draft lasts as long as its textarea (a quote, as its composer)
-  try { localStorage.setItem(name, JSON.stringify(d)); } catch { /* not kept */ }
+  try {
+    localStorage.setItem(name, JSON.stringify(d));
+  } catch {
+    /* not kept */
+  }
 }
 
 /** Where a composer's draft is kept: a Desk's orchestrator (`desk`: its name), else the pane. */
@@ -51,7 +55,9 @@ function part(storage: string) {
     },
     on(fn: (key: string, v: string) => void): () => void {
       fns.add(fn);
-      return () => { fns.delete(fn); };
+      return () => {
+        fns.delete(fn);
+      };
     },
   };
 }
@@ -73,7 +79,9 @@ export const setRepo = repos.set;
 export function pruneDrafts(state: AppState): void {
   if (!state.connected) return; // herdr out of reach: its panes aren't known to be gone
   const live = new Set([
-    ...(state.workspaces ?? []).flatMap((ws) => (ws.tabs ?? []).flatMap((t) => (t.panes ?? []).map((p) => draftKey(p.paneId)))),
+    ...(state.workspaces ?? []).flatMap((ws) =>
+      (ws.tabs ?? []).flatMap((t) => (t.panes ?? []).map((p) => draftKey(p.paneId))),
+    ),
     ...(state.orchestrators ?? []).map((o) => draftKey('', o.name)),
     ...(state.orchestrators ?? []).map((o) => rulesDraftKey(o.name)),
   ]);

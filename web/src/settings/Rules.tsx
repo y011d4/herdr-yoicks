@@ -71,7 +71,12 @@ export function Rules({ name }: { name: string }) {
   const alive = useRef(true);
   // a save is on its way: the file is about to be what it sent, so what is typed meanwhile is a draft whatever it equals
   const saving = useRef(false);
-  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const key = rulesDraftKey(name);
   // its orchestrator: its child on rules from before the file changed (stale), and mid-turn (no Reload then)
   const o = useSyncExternalStore(subscribeStore, () => store.appState?.orchestrators?.find((x) => x.name === name));
@@ -96,17 +101,30 @@ export function Rules({ name }: { name: string }) {
 
   useEffect(() => {
     let gone = false;
-    apiGet<RulesResponse>(`/api/orchestrators/${encodeURIComponent(name)}/rules`).then((r) => {
-      if (gone) return;
-      setData(r);
-      base.current = { rev: r.rev, text: r.local };
-      const draft = loadDraft(name);
-      if (!r.editable) show(r.local); // read only: a draft from before stays stored, for when it can be saved again
-      // on from the rev it began at: a save tells when the file moved on. As it would be stored, it is the file: no draft
-      else if (draft && draft.text !== r.local && rulesText(draft.text) !== r.local) { base.current.rev = draft.rev; show(draft.text); }
-      else { show(r.local); setDraft(key, ''); }
-    }, (err: Error) => { if (!gone) setError(err.message); });
-    return () => { gone = true; };
+    apiGet<RulesResponse>(`/api/orchestrators/${encodeURIComponent(name)}/rules`).then(
+      (r) => {
+        if (gone) return;
+        setData(r);
+        base.current = { rev: r.rev, text: r.local };
+        const draft = loadDraft(name);
+        if (!r.editable)
+          show(r.local); // read only: a draft from before stays stored, for when it can be saved again
+        // on from the rev it began at: a save tells when the file moved on. As it would be stored, it is the file: no draft
+        else if (draft && draft.text !== r.local && rulesText(draft.text) !== r.local) {
+          base.current.rev = draft.rev;
+          show(draft.text);
+        } else {
+          show(r.local);
+          setDraft(key, '');
+        }
+      },
+      (err: Error) => {
+        if (!gone) setError(err.message);
+      },
+    );
+    return () => {
+      gone = true;
+    };
   }, [name]);
 
   const save = async (rev = base.current.rev): Promise<void> => {
@@ -117,10 +135,15 @@ export function Rules({ name }: { name: string }) {
     setError('');
     saving.current = true;
     try {
-      const res = await apiPut<RulesSaved | RulesConflict>(`/api/orchestrators/${encodeURIComponent(name)}/rules`, { text, baseRev: rev });
-      const done = res.body as RulesSaved, c = res.body as RulesConflict;
+      const res = await apiPut<RulesSaved | RulesConflict>(`/api/orchestrators/${encodeURIComponent(name)}/rules`, {
+        text,
+        baseRev: rev,
+      });
+      const done = res.body as RulesSaved,
+        c = res.body as RulesConflict;
       if (res.status === 200 && typeof done.rev === 'string') {
-        if (!alive.current) { // closed meanwhile: the draft it sent is settled; any other (typed since, or in a sheet opened again) stays
+        if (!alive.current) {
+          // closed meanwhile: the draft it sent is settled; any other (typed since, or in a sheet opened again) stays
           if (getDraft(key) === sent) setDraft(key, '');
           return;
         }
@@ -128,14 +151,22 @@ export function Rules({ name }: { name: string }) {
         base.current = { rev: done.rev, text };
         setConflict(null);
         const now = input.current!.value;
-        if (now === raw) { show(text); setDraft(key, ''); setSaved(true); } else keep(now); // typed on while it saved: that stays, a draft on the new rev
+        if (now === raw) {
+          show(text);
+          setDraft(key, '');
+          setSaved(true);
+        } else keep(now); // typed on while it saved: that stays, a draft on the new rev
       } else if (!alive.current) {
         // nothing to show it in: the draft is still stored
       } else if (res.status === 409 && c.error?.code === 'conflict') {
         setConflict({ local: c.local, rev: c.rev });
       } else {
         // a 200 whose body didn't arrive: the file may be saved, under a rev this sheet doesn't know
-        setError(res.status === 200 ? 'The save’s answer was cut off: close the sheet and open it again before saving more.' : c.error?.message ?? `HTTP ${res.status}`);
+        setError(
+          res.status === 200
+            ? 'The save’s answer was cut off: close the sheet and open it again before saving more.'
+            : (c.error?.message ?? `HTTP ${res.status}`),
+        );
       }
     } catch (err) {
       if (alive.current) setError((err as Error).message);
@@ -178,65 +209,194 @@ export function Rules({ name }: { name: string }) {
   return (
     // display-none: Mantine's default hides a panel in React's Activity, which takes the editor's ref away while
     // the other tab is on show (a text read meanwhile would never reach it)
-    <Tabs id="rules-files" keepMountedMode="display-none" className="flex min-h-0 flex-1 flex-col" value={file} onChange={(v) => setFile((v ?? 'local') as File)}>
+    <Tabs
+      id="rules-files"
+      keepMountedMode="display-none"
+      className="flex min-h-0 flex-1 flex-col"
+      value={file}
+      onChange={(v) => setFile((v ?? 'local') as File)}
+    >
       <Tabs.List grow className="bg-(--color-surface)">
         <FileTab value="local" name="Your rules" file="local.md" />
         <FileTab value="builtin" name="Built-in rules" file="rules.md · read only" />
       </Tabs.List>
-      <Text {...note} py={6} id="rules-both" className="border-b border-(--color-border)">CLAUDE.md loads both: built-in rules first, then yours.</Text>
+      <Text {...note} py={6} id="rules-both" className="border-b border-(--color-border)">
+        CLAUDE.md loads both: built-in rules first, then yours.
+      </Text>
       {/* over either file: one read brings both, and its failure would else show on Your rules alone */}
-      {error && <Text id="rules-error" c="blocked" fz={13} px={16} py={8}>{error}</Text>}
+      {error && (
+        <Text id="rules-error" c="blocked" fz={13} px={16} py={8}>
+          {error}
+        </Text>
+      )}
       {/* always mounted: the text typed lives in its editor */}
       <Tabs.Panel value="local" className={`${panel} ${file === 'local' ? 'flex' : ''}`}>
         <Group className="border-b border-(--color-border) px-4 py-2.5" gap={10} wrap="nowrap">
-          <SegmentedControl id="rules-view" size="xs" value={view} onChange={pick}
-            data={[{ value: 'edit', label: 'Edit' }, { value: 'preview', label: 'Preview' }]} />
-          <Button id="rules-save" className="ml-auto" size="xs" h={32} px={16} disabled={busy || !data?.editable || !dirty || !!conflict}
-            onClick={() => { void save(); }}>Save</Button>
+          <SegmentedControl
+            id="rules-view"
+            size="xs"
+            value={view}
+            onChange={pick}
+            data={[
+              { value: 'edit', label: 'Edit' },
+              { value: 'preview', label: 'Preview' },
+            ]}
+          />
+          <Button
+            id="rules-save"
+            className="ml-auto"
+            size="xs"
+            h={32}
+            px={16}
+            disabled={busy || !data?.editable || !dirty || !!conflict}
+            onClick={() => {
+              void save();
+            }}
+          >
+            Save
+          </Button>
         </Group>
         {conflict && (
           <div id="rules-conflict" className="border-b border-(--color-border) bg-(--color-surface) px-4 py-3">
-            <Text fz={14} fw={600}>local.md changed on the PC</Text>
+            <Text fz={14} fw={600}>
+              local.md changed on the PC
+            </Text>
             <Text fz={13} c="dimmed" mt={2} mb={10}>
-              {conflict.uncopied ? 'What you typed could not be copied to the clipboard here. Copy it from the editor yourself if you need it, then choose.'
+              {conflict.uncopied
+                ? 'What you typed could not be copied to the clipboard here. Copy it from the editor yourself if you need it, then choose.'
                 : 'It was edited after this sheet read it. Keep which?'}
             </Text>
             <Group gap={10}>
-              {conflict.uncopied
-                ? <Button id="rules-discard" variant="default" size="xs" h={36} onClick={() => { void takeTheirs(true); }}>Discard mine, load the PC&rsquo;s</Button>
-                : <Button id="rules-theirs" variant="default" size="xs" h={36} disabled={busy} onClick={() => { void takeTheirs(false); }}>Load the PC&rsquo;s</Button>}
-              <Button id="rules-mine" size="xs" h={36} color="blocked" disabled={busy} onClick={() => { void save(conflict.rev); }}>Overwrite with mine</Button>
+              {conflict.uncopied ? (
+                <Button
+                  id="rules-discard"
+                  variant="default"
+                  size="xs"
+                  h={36}
+                  onClick={() => {
+                    void takeTheirs(true);
+                  }}
+                >
+                  Discard mine, load the PC&rsquo;s
+                </Button>
+              ) : (
+                <Button
+                  id="rules-theirs"
+                  variant="default"
+                  size="xs"
+                  h={36}
+                  disabled={busy}
+                  onClick={() => {
+                    void takeTheirs(false);
+                  }}
+                >
+                  Load the PC&rsquo;s
+                </Button>
+              )}
+              <Button
+                id="rules-mine"
+                size="xs"
+                h={36}
+                color="blocked"
+                disabled={busy}
+                onClick={() => {
+                  void save(conflict.rev);
+                }}
+              >
+                Overwrite with mine
+              </Button>
             </Group>
-            {!conflict.uncopied && <Text fz={12} c="dimmed" mt={8}>Loading the PC&rsquo;s copies what you typed to the clipboard first.</Text>}
+            {!conflict.uncopied && (
+              <Text fz={12} c="dimmed" mt={8}>
+                Loading the PC&rsquo;s copies what you typed to the clipboard first.
+              </Text>
+            )}
           </div>
         )}
         {stale && !dirty && !conflict && (
-          <Group id="rules-stale" className="border-b border-(--color-border) bg-(--color-surface) px-4 py-2.5" gap={10} wrap="nowrap">
+          <Group
+            id="rules-stale"
+            className="border-b border-(--color-border) bg-(--color-surface) px-4 py-2.5"
+            gap={10}
+            wrap="nowrap"
+          >
             <Text fz={13} flex={1}>
-              The orchestrator hasn&rsquo;t read this version yet: it reads local.md at its next start.{working ? ' Reload once its turn has ended.' : ''}
+              The orchestrator hasn&rsquo;t read this version yet: it reads local.md at its next start.
+              {working ? ' Reload once its turn has ended.' : ''}
             </Text>
-            <Button id="rules-reload" variant="default" size="xs" h={36} disabled={working} onClick={() => { closeRules(); reloadRules(name); }}>Reload now</Button>
+            <Button
+              id="rules-reload"
+              variant="default"
+              size="xs"
+              h={36}
+              disabled={working}
+              onClick={() => {
+                closeRules();
+                reloadRules(name);
+              }}
+            >
+              Reload now
+            </Button>
           </Group>
         )}
         <div className={`min-h-0 flex-1 flex-col ${view === 'edit' ? 'flex' : 'hidden'}`}>
-          <Textarea id="rules-input" ref={input} aria-label="local.md" readOnly={!data?.editable} disabled={!data} autoCorrect="off" autoCapitalize="off" spellCheck={false}
-            className="flex min-h-0 flex-1 flex-col" classNames={{ wrapper: 'flex min-h-0 flex-1 flex-col', input: 'min-h-0 flex-1 resize-none rounded-none border-0 font-mono' }}
+          <Textarea
+            id="rules-input"
+            ref={input}
+            aria-label="local.md"
+            readOnly={!data?.editable}
+            disabled={!data}
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            className="flex min-h-0 flex-1 flex-col"
+            classNames={{
+              wrapper: 'flex min-h-0 flex-1 flex-col',
+              input: 'min-h-0 flex-1 resize-none rounded-none border-0 font-mono',
+            }}
             styles={{ input: { fontSize: 16, lineHeight: 1.5, padding: '12px 16px', background: 'var(--color-bg)' } }}
-            placeholder={data ? 'Which repositories this orchestrator takes on, the language it answers in, when it may deploy…' : 'Loading…'}
-            onInput={(e) => keep(e.currentTarget.value)} />
-          <Text fz={note.fz} c={note.c} px={note.px} id="rules-note" className="border-t border-(--color-border) pt-2 pb-[calc(var(--safe-bottom)+8px)]">
-            {!data ? '' : !data.editable ? 'local.md is a link to another file, or not a file: it isn\u2019t read or saved here. Edit it where it lives.'
-              : outside ? 'A line imports a file outside this Desk’s directory (@…): Claude Code doesn’t load those for an orchestrator.'
-                : `${saved ? 'Saved. ' : dirty ? 'Unsaved draft, kept on this device. ' : ''}Yours: Yoicks never changes this file. No secrets here: it goes into every turn.`}
+            placeholder={
+              data
+                ? 'Which repositories this orchestrator takes on, the language it answers in, when it may deploy…'
+                : 'Loading…'
+            }
+            onInput={(e) => keep(e.currentTarget.value)}
+          />
+          <Text
+            fz={note.fz}
+            c={note.c}
+            px={note.px}
+            id="rules-note"
+            className="border-t border-(--color-border) pt-2 pb-[calc(var(--safe-bottom)+8px)]"
+          >
+            {!data
+              ? ''
+              : !data.editable
+                ? 'local.md is a link to another file, or not a file: it isn\u2019t read or saved here. Edit it where it lives.'
+                : outside
+                  ? 'A line imports a file outside this Desk’s directory (@…): Claude Code doesn’t load those for an orchestrator.'
+                  : `${saved ? 'Saved. ' : dirty ? 'Unsaved draft, kept on this device. ' : ''}Yours: Yoicks never changes this file. No secrets here: it goes into every turn.`}
           </Text>
         </div>
-        {view === 'preview' && <Typography id="rules-preview" className="chat-md wrap-anywhere min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-[calc(var(--safe-bottom)+12px)]" dangerouslySetInnerHTML={{ __html: renderMarkdown(shown) }} />}
+        {view === 'preview' && (
+          <Typography
+            id="rules-preview"
+            className="chat-md wrap-anywhere min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-[calc(var(--safe-bottom)+12px)]"
+            dangerouslySetInnerHTML={{ __html: renderMarkdown(shown) }}
+          />
+        )}
       </Tabs.Panel>
       <Tabs.Panel value="builtin" className={`${panel} ${file === 'builtin' ? 'flex' : ''}`}>
         {file === 'builtin' && (
           <div id="rules-builtin" className="min-h-0 flex-1 overflow-y-auto">
-            <Text {...note} className="border-b border-(--color-border)">From Yoicks, not yours to edit: an update replaces it. What this orchestrator should do differently goes in Your rules.</Text>
-            <Typography className="chat-md wrap-anywhere px-4 pt-3 pb-[calc(var(--safe-bottom)+12px)]" dangerouslySetInnerHTML={{ __html: renderMarkdown(data?.builtin ?? '') }} />
+            <Text {...note} className="border-b border-(--color-border)">
+              From Yoicks, not yours to edit: an update replaces it. What this orchestrator should do differently goes
+              in Your rules.
+            </Text>
+            <Typography
+              className="chat-md wrap-anywhere px-4 pt-3 pb-[calc(var(--safe-bottom)+12px)]"
+              dangerouslySetInnerHTML={{ __html: renderMarkdown(data?.builtin ?? '') }}
+            />
           </div>
         )}
       </Tabs.Panel>

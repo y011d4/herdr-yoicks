@@ -1,44 +1,63 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+
 import assert from 'node:assert/strict';
 import { act, useState } from 'react';
-import { draftKey, setDraft, setQuote } from '../shared/drafts.ts';
-import { clearToasts, getToasts } from '../shared/notify.ts';
-import { setAppState, store } from '../shared/store.ts';
-import type { AppState, WsMessage } from '../types.ts';
-import { orchestratorOfPane } from '../app/routes.ts';
-import { quoteLine } from '../transcript/quotes.ts';
-import { WIDE_QUERY } from '../theme.ts';
+import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { holdBridge, type Req } from '../../test/bridge.ts';
+import { read, state as recorded, transcript } from '../../test/contract.gen.ts';
+import { fakeMedia, fire, render } from '../../test/render.ts';
+import { item } from '../../test/rows.ts';
 import { AgentDrawer } from '../app/AgentDrawer.tsx';
+import { orchestratorOfPane } from '../app/routes.ts';
 import type { Sheet } from '../app/shell.ts';
 import { closeDeskDrawer, DeskDrawer } from '../desk/DeskDrawer.tsx';
 import { DeskPanel } from '../desk/DeskPanel.tsx';
+import { draftKey, setDraft, setQuote } from '../shared/drafts.ts';
+import { clearToasts, getToasts } from '../shared/notify.ts';
+import { setAppState, store } from '../shared/store.ts';
+import { WIDE_QUERY } from '../theme.ts';
+import { quoteLine } from '../transcript/quotes.ts';
+import type { AppState, WsMessage } from '../types.ts';
 import { deskTopbar } from './DeskBar.tsx';
 import { Pane } from './Pane.tsx';
 import { paneViewOnState } from './pane-state.ts';
-import { read, state as recorded, transcript } from '../../test/contract.gen.ts';
-import { fakeMedia, fire, render } from '../../test/render.ts';
-import { holdBridge, type Req } from '../../test/bridge.ts';
-import { item } from '../../test/rows.ts';
 
 // The socket: pane-view.ts subscribes itself; the test delivers messages to whoever listens.
 const wsListeners = new Set<(msg: WsMessage) => void>();
 vi.mock('../shared/ws.ts', () => ({
-  onWsMessage: (fn: (msg: WsMessage) => void) => { wsListeners.add(fn); return () => { wsListeners.delete(fn); }; },
+  onWsMessage: (fn: (msg: WsMessage) => void) => {
+    wsListeners.add(fn);
+    return () => {
+      wsListeners.delete(fn);
+    };
+  },
   wsSendWatch: () => {},
 }));
 
 // The bridge: every request waits until the test answers it.
 let reqs: Req[];
-const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+const flush = async () => {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+};
 async function answer(match: string, body: unknown, status = 200, nth = 0): Promise<void> {
   const r = reqs.filter((q) => !q.answered && `${q.method} ${q.url}`.includes(match))[nth]; // nth: the nth still open
-  assert.ok(r, `no open request ${match} (open: ${reqs.filter((q) => !q.answered).map((q) => `${q.method} ${q.url}`).join(', ')})`);
+  assert.ok(
+    r,
+    `no open request ${match} (open: ${reqs
+      .filter((q) => !q.answered)
+      .map((q) => `${q.method} ${q.url}`)
+      .join(', ')})`,
+  );
   r.answered = true;
-  await act(async () => { r.answer(status, body); await flush(); });
+  await act(async () => {
+    r.answer(status, body);
+    await flush();
+  });
 }
-const posts = (paneId: string) => reqs.filter((q) => q.method === 'POST' && q.url === `/api/panes/${paneId}/input`).map((q) => q.body);
-const deskPosts = () => reqs.filter((q) => q.method === 'POST' && q.url === '/api/orchestrators/personal/send').map((q) => q.body);
+const posts = (paneId: string) =>
+  reqs.filter((q) => q.method === 'POST' && q.url === `/api/panes/${paneId}/input`).map((q) => q.body);
+const deskPosts = () =>
+  reqs.filter((q) => q.method === 'POST' && q.url === '/api/orchestrators/personal/send').map((q) => q.body);
 const BOOM = { error: { code: 'x', message: 'boom' } };
 const P2_INPUT = 'POST /api/panes/p2/input';
 
@@ -49,20 +68,41 @@ let container: HTMLElement;
 
 const noActions = () => ({ rename: () => {}, clear: () => {}, stop: () => {}, openInHerdr: () => {} });
 /** A pane as mounted, in its drawer over `back`; a Desk with its topbar's slots, then the screen, and (a phone's) its drawer of Desks. */
-async function show(paneId: string, desk = false, back = '#/desk/work', name = desk ? orchestratorOfPane(store.appState, paneId)?.name : undefined): Promise<void> {
+async function show(
+  paneId: string,
+  desk = false,
+  back = '#/desk/work',
+  name = desk ? orchestratorOfPane(store.appState, paneId)?.name : undefined,
+): Promise<void> {
   store.view.activePaneId = paneId;
   store.view.deskMode = desk;
   store.view.paneBackRoute = back;
   store.view.paneOverBase = false;
   const t = deskTopbar(paneId, name ?? '');
-  ({ container, unmount } = await render(desk ? <><div id="tb">{t.left}{t.title}{t.right}</div><Pane paneId={paneId} desk name={name} /><DeskDrawer desk={name ?? null} dot={null} /></>
-    : <AgentDrawer sheet={{ paneId, key: 1, open: true, opener: null, openedPane: paneId }} actions={noActions} />));
+  ({ container, unmount } = await render(
+    desk ? (
+      <>
+        <div id="tb">
+          {t.left}
+          {t.title}
+          {t.right}
+        </div>
+        <Pane paneId={paneId} desk name={name} />
+        <DeskDrawer desk={name ?? null} dot={null} />
+      </>
+    ) : (
+      <AgentDrawer sheet={{ paneId, key: 1, open: true, opener: null, openedPane: paneId }} actions={noActions} />
+    ),
+  ));
 }
 const showDesk = async (): Promise<void> => {
   location.hash = '#/desk/personal';
   await show('hl:personal', true);
 };
-const reopen = async (paneId: string, desk = false): Promise<void> => { await unmount(); await show(paneId, desk); };
+const reopen = async (paneId: string, desk = false): Promise<void> => {
+  await unmount();
+  await show(paneId, desk);
+};
 /** p1, claude and working, on its chat with its transcript. */
 async function onChat(): Promise<void> {
   await show('p1');
@@ -72,15 +112,25 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string): T => container.que
 const ta = () => $<HTMLTextAreaElement>('#pane-input');
 // a pane's view toggle (Chat | Term): the mode on show, and a tap on a segment
 const shownMode = (): string => $<HTMLInputElement>('#btn-view-toggle input:checked').value;
-const pick = (mode: 'chat' | 'terminal'): Promise<void> => fire(() => $(`#btn-view-toggle [data-mode="${mode}"]`).click());
-const type = (text: string) => fire(() => { ta().value = text; ta().dispatchEvent(new Event('input', { bubbles: true })); });
+const pick = (mode: 'chat' | 'terminal'): Promise<void> =>
+  fire(() => $(`#btn-view-toggle [data-mode="${mode}"]`).click());
+const type = (text: string) =>
+  fire(() => {
+    ta().value = text;
+    ta().dispatchEvent(new Event('input', { bubbles: true }));
+  });
 /** A keydown on the composer; true when it was not prevented (a newline goes in). */
 async function key(init: KeyboardEventInit & { keyCode?: number }): Promise<boolean> {
   let ok = true;
-  await fire(() => { ok = ta().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init })); });
+  await fire(() => {
+    ok = ta().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init }));
+  });
   return ok;
 }
-const send = async (text: string): Promise<void> => { await type(text); await key({}); };
+const send = async (text: string): Promise<void> => {
+  await type(text);
+  await key({});
+};
 const drafts = (): Record<string, string> => JSON.parse(localStorage.getItem('herdr_drafts') ?? '{}');
 
 beforeEach(() => {
@@ -97,7 +147,11 @@ beforeEach(() => {
 afterEach(async () => {
   // a send left in flight would keep its text in Composer.tsx's sendingDrafts, which outlives the test
   await act(async () => {
-    for (const q of reqs) if (!q.answered && q.method === 'POST') { q.answered = true; q.answer(200, { ok: true }); }
+    for (const q of reqs)
+      if (!q.answered && q.method === 'POST') {
+        q.answered = true;
+        q.answer(200, { ok: true });
+      }
     await flush();
   });
   await unmount();
@@ -134,7 +188,9 @@ describe('composer', () => {
 
     describe("a terminal's editing keys", () => {
       const ctrlW = { key: 'w', ctrlKey: true };
-      afterEach(() => { delete (document as { execCommand?: unknown }).execCommand; });
+      afterEach(() => {
+        delete (document as { execCommand?: unknown }).execCommand;
+      });
 
       it('with Settings’ switch on, on a PC: Ctrl+W deletes the word before the caret, its draft too, and the browser’s own is prevented', async () => {
         localStorage.setItem('herdr_terminal_keys', 'true');
@@ -188,7 +244,10 @@ describe('composer', () => {
       await send('one');
       await send('two');
       await send('one');
-      assert.deepEqual(posts('p2').map((b) => b.text), ['one', 'two']);
+      assert.deepEqual(
+        posts('p2').map((b) => b.text),
+        ['one', 'two'],
+      );
     });
 
     it('a failed send can be sent again', async () => {
@@ -214,7 +273,10 @@ describe('composer', () => {
       await send('bad');
       await answer(P2_INPUT, BOOM, 500);
       assert.equal(ta().value, 'bad');
-      assert.deepEqual(getToasts().map((t) => `${t.title}: ${t.body}`), ['Send failed: boom']);
+      assert.deepEqual(
+        getToasts().map((t) => `${t.title}: ${t.body}`),
+        ['Send failed: boom'],
+      );
     });
 
     it('keeps an unsent draft per pane and per Desk, stored, across leaving and reopening', async () => {
@@ -302,7 +364,10 @@ describe('composer', () => {
     });
   });
 
-  it.each([['p1', 'claude', { clear: true }], ['p7', 'codex', {}]])('a send on %s (%s) asks for clear only on a claude pane', async (paneId, _, extra) => {
+  it.each([
+    ['p1', 'claude', { clear: true }],
+    ['p7', 'codex', {}],
+  ])('a send on %s (%s) asks for clear only on a claude pane', async (paneId, _, extra) => {
     await show(paneId);
     await type('hi');
     await fire(() => $('#btn-send-enter').click());
@@ -332,7 +397,10 @@ describe('composer', () => {
     await send('two');
     await answer('POST /api/orchestrators/personal/send', { ok: true }); // one went, and its quote with it
     await key({});
-    assert.deepEqual(deskPosts().map((b) => b.text), ['> Replying to your message: done\n\none', '> Replying to your message: done\n\ntwo']);
+    assert.deepEqual(
+      deskPosts().map((b) => b.text),
+      ['> Replying to your message: done\n\none', '> Replying to your message: done\n\ntwo'],
+    );
   });
 
   it("a Desk's Add to to-do line ■ gave back, sent alone, goes once however often Enter is pressed", async () => {
@@ -366,15 +434,31 @@ describe('composer', () => {
   });
 
   const storedKeys = (): void => {
-    for (const k of [draftKey('p2'), draftKey('p99'), draftKey('p4', 'personal'), draftKey('', 'gone'), 'thread:personal:p2']) setDraft(k, k);
+    for (const k of [
+      draftKey('p2'),
+      draftKey('p99'),
+      draftKey('p4', 'personal'),
+      draftKey('', 'gone'),
+      'thread:personal:p2',
+    ])
+      setDraft(k, k);
     for (const k of [draftKey('p4', 'personal'), draftKey('', 'gone')]) setQuote(k, k);
   };
 
   it('keeps every draft and quote while herdr is out of reach', () => {
     storedKeys();
     setAppState({ ...fresh(), connected: false, workspaces: [], orchestrators: [] });
-    assert.deepEqual(Object.keys(drafts()), ['pane:p2', 'pane:p99', 'home:personal', 'home:gone', 'thread:personal:p2']);
-    assert.deepEqual(Object.keys(JSON.parse(localStorage.getItem('herdr_draft_quotes')!)), ['home:personal', 'home:gone']);
+    assert.deepEqual(Object.keys(drafts()), [
+      'pane:p2',
+      'pane:p99',
+      'home:personal',
+      'home:gone',
+      'thread:personal:p2',
+    ]);
+    assert.deepEqual(Object.keys(JSON.parse(localStorage.getItem('herdr_draft_quotes')!)), [
+      'home:personal',
+      'home:gone',
+    ]);
   });
 
   it('drops the drafts and quotes of panes and orchestrators the State no longer has, and thread reply drafts', () => {
@@ -397,8 +481,16 @@ describe('composer', () => {
 });
 
 describe('answer panel', () => {
-  const ASK = ['─'.repeat(28), ' ☐ Fruit', 'Pick a fruit', '', '❯ 1. apple', '  2. banana', '  3. cherry',
-    'Enter to select · ↑/↓ to navigate · Esc to cancel'].join('\n');
+  const ASK = [
+    '─'.repeat(28),
+    ' ☐ Fruit',
+    'Pick a fruit',
+    '',
+    '❯ 1. apple',
+    '  2. banana',
+    '  3. cherry',
+    'Enter to select · ↑/↓ to navigate · Esc to cancel',
+  ].join('\n');
   const options = () => [...container.querySelectorAll<HTMLButtonElement>('#chat-prompt .ask-opt')];
 
   it("shows the prompt's options between the pane body and the input bar while the pane is blocked in chat", async () => {
@@ -407,7 +499,10 @@ describe('answer panel', () => {
     await answer('/read?source=visible&format=ansi', { ansi: ASK });
     const panel = $('#chat-prompt');
     assert.ok(panel.previousElementSibling === $('#pane-view') && panel.nextElementSibling === $('.input-bar'));
-    assert.deepEqual(options().map((b) => b.textContent), ['1apple', '2banana', '3cherry']);
+    assert.deepEqual(
+      options().map((b) => b.textContent),
+      ['1apple', '2banana', '3cherry'],
+    );
   });
 });
 
@@ -415,19 +510,40 @@ describe('quick keys', () => {
   it('POSTs each of the 12 payloads exactly once', async () => {
     await show('p2');
     const keys = [...container.querySelectorAll<HTMLButtonElement>('.qkey')];
-    assert.deepEqual(keys.map((b) => b.textContent), ['Enter', '⌫', 'Esc', 'Ctrl+C', '↑', '↓', 'Tab', 'y', 'n', '1', '2', '3']);
+    assert.deepEqual(
+      keys.map((b) => b.textContent),
+      ['Enter', '⌫', 'Esc', 'Ctrl+C', '↑', '↓', 'Tab', 'y', 'n', '1', '2', '3'],
+    );
     for (const b of keys) await fire(() => b.click());
     assert.deepEqual(posts('p2'), [
-      { keys: ['enter'] }, { keys: ['backspace'] }, { keys: ['esc'] }, { keys: ['ctrl+c'] }, { keys: ['up'] }, { keys: ['down'] },
-      { keys: ['tab'] }, { text: 'y', enter: true }, { text: 'n', enter: true }, { text: '1' }, { text: '2' }, { text: '3' },
+      { keys: ['enter'] },
+      { keys: ['backspace'] },
+      { keys: ['esc'] },
+      { keys: ['ctrl+c'] },
+      { keys: ['up'] },
+      { keys: ['down'] },
+      { keys: ['tab'] },
+      { text: 'y', enter: true },
+      { text: 'n', enter: true },
+      { text: '1' },
+      { text: '2' },
+      { text: '3' },
     ]);
   });
 });
 
 describe('pane header', () => {
-  const wide = () => vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === WIDE_QUERY, addEventListener() {}, removeEventListener() {} }));
+  const wide = () =>
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: q === WIDE_QUERY,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
 
-  it.each([['a phone', false, 'true'], ['a wide screen (the sidebar beside it usable)', true, 'false']])('on %s its sheet has aria-modal %s', async (_, isWide, modal) => {
+  it.each([
+    ['a phone', false, 'true'],
+    ['a wide screen (the sidebar beside it usable)', true, 'false'],
+  ])('on %s its sheet has aria-modal %s', async (_, isWide, modal) => {
     if (isWide) wide();
     await show('p2');
     assert.equal($('[role="dialog"]').getAttribute('aria-modal'), modal);
@@ -442,11 +558,28 @@ describe('pane header', () => {
       const [k, setK] = useState(0); // the screen under it drawn afresh (a Desk): a new chip
       set = setS;
       screen = setK;
-      return <><aside id="sidebar"><button type="button" id="side">a</button></aside><main id="screen" key={k}><button type="button" data-pane-id="p2">chip</button></main><AgentDrawer sheet={s} actions={noActions} /></>;
+      return (
+        <>
+          <aside id="sidebar">
+            <button type="button" id="side">
+              a
+            </button>
+          </aside>
+          <main id="screen" key={k}>
+            <button type="button" data-pane-id="p2">
+              chip
+            </button>
+          </main>
+          <AgentDrawer sheet={s} actions={noActions} />
+        </>
+      );
     }
-    const host = async (opener: HTMLElement | null): Promise<void> => { ({ container, unmount } = await render(<Host opener={opener} />)); };
+    const host = async (opener: HTMLElement | null): Promise<void> => {
+      ({ container, unmount } = await render(<Host opener={opener} />));
+    };
     // closed on p7, opened on p2 (pane to pane in between): the chip is p2's
-    const close = (opener: HTMLElement | null) => fire(() => set({ paneId: 'p7', key: 3, open: false, opener, openedPane: 'p2' }));
+    const close = (opener: HTMLElement | null) =>
+      fire(() => set({ paneId: 'p7', key: 3, open: false, opener, openedPane: 'p2' }));
     beforeEach(() => {
       wide();
       outside = document.body.appendChild(document.createElement('button'));
@@ -468,7 +601,7 @@ describe('pane header', () => {
       assert.ok(document.activeElement === $('#screen [data-pane-id="p2"]'));
     });
 
-    it("the pane it opened on gone too, to the control for the pane on show", async () => {
+    it('the pane it opened on gone too, to the control for the pane on show', async () => {
       await host(outside);
       outside.remove();
       await fire(() => set({ paneId: 'p2', key: 4, open: false, opener: outside, openedPane: 'p9' })); // p9 cleared into p2: no p9 chip
@@ -536,15 +669,22 @@ describe('read-only chat', () => {
 
   // a message's menu (in #modal-root, the theme's portal): Copy and its Markdown as written (no Reply, no ↩: a pane's
   // chat is read-only)
-  const actions = () => [...document.querySelectorAll<HTMLElement>('#modal-root [data-action]')].map((e) => e.dataset.action);
-  beforeEach(() => { document.body.insertAdjacentHTML('beforeend', '<div id="modal-root"></div>'); });
-  afterEach(() => { document.querySelector('#modal-root')?.remove(); });
+  const actions = () =>
+    [...document.querySelectorAll<HTMLElement>('#modal-root [data-action]')].map((e) => e.dataset.action);
+  beforeEach(() => {
+    document.body.insertAdjacentHTML('beforeend', '<div id="modal-root"></div>');
+  });
+  afterEach(() => {
+    document.querySelector('#modal-root')?.remove();
+  });
 
   it("a message's menu, from a right click on a PC, has Copy and Show raw text", async () => {
     await onChat();
     const msg = $('#chat-log .chat-assistant');
     assert.ok(msg.querySelector('.chat-reply') === null, 'no ↩');
-    await fire(() => { msg.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })); });
+    await fire(() => {
+      msg.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+    });
     assert.deepEqual(actions(), ['copy', 'raw']);
     await fire(() => document.querySelector<HTMLElement>('#modal-root [data-action="raw"]')!.click());
     assert.equal(msg.querySelector('.chat-raw')!.textContent, 'Done: fixed it.');
@@ -554,7 +694,10 @@ describe('read-only chat', () => {
     desktop = false;
     await onChat();
     const msg = $('#chat-log .chat-assistant');
-    await fire(() => { msg.dispatchEvent(new Event('touchstart', { bubbles: true })); msg.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    await fire(() => {
+      msg.dispatchEvent(new Event('touchstart', { bubbles: true }));
+      msg.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
     assert.deepEqual(actions(), ['copy', 'raw']);
   });
 
@@ -607,14 +750,30 @@ describe('the chat’s ↓', () => {
   const log = () => $('#chat-log');
   // happy-dom lays nothing out: the log is 500px tall, each item 100px over 1800px of the rest
   const layout = (): void => {
-    Object.defineProperty(log(), 'scrollHeight', { configurable: true, get: () => 1800 + 100 * log().querySelectorAll('.chat-item').length });
+    Object.defineProperty(log(), 'scrollHeight', {
+      configurable: true,
+      get: () => 1800 + 100 * log().querySelectorAll('.chat-item').length,
+    });
     Object.defineProperty(log(), 'clientHeight', { configurable: true, get: () => 500 });
   };
-  const scroll = (top: number): Promise<void> => fire(() => { log().scrollTop = top; log().dispatchEvent(new Event('scroll')); });
-  const more = (): Promise<void> => fire(() => {
-    for (const fn of wsListeners) fn({ type: 'transcript_items', paneId: 'p1', available: true, sessionId: transcript[0].sessionId!,
-      items: [{ kind: 'assistant', text: 'more', sidechain: false, ts: null }], cursor: 300, reset: false });
-  });
+  const scroll = (top: number): Promise<void> =>
+    fire(() => {
+      log().scrollTop = top;
+      log().dispatchEvent(new Event('scroll'));
+    });
+  const more = (): Promise<void> =>
+    fire(() => {
+      for (const fn of wsListeners)
+        fn({
+          type: 'transcript_items',
+          paneId: 'p1',
+          available: true,
+          sessionId: transcript[0].sessionId!,
+          items: [{ kind: 'assistant', text: 'more', sidechain: false, ts: null }],
+          cursor: 300,
+          reset: false,
+        });
+    });
   /** p1's chat (or the Desk's) on show, at its newest message, as a browser tells its jump there. */
   async function atEnd(desk = false): Promise<void> {
     if (desk) await showDesk();
@@ -624,7 +783,9 @@ describe('the chat’s ↓', () => {
     await scroll(log().scrollTop);
   }
   const indicator = () => container.querySelector('.mantine-Indicator-indicator');
-  beforeEach(() => { vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(prefers-reduced-motion: reduce)' })); });
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(prefers-reduced-motion: reduce)' }));
+  });
 
   it("a pane's ↓ is hidden at the chat's newest message", async () => {
     await atEnd();
@@ -642,7 +803,8 @@ describe('the chat’s ↓', () => {
       assert.ok(!indicator());
     });
 
-    it('sits over the chat, above the bar under it', () => assert.match(jump().parentElement!.className, /(^| )bottom-3( |$)/));
+    it('sits over the chat, above the bar under it', () =>
+      assert.match(jump().parentElement!.className, /(^| )bottom-3( |$)/));
 
     it('new messages leave the chat where the user reads and put a dot on it', async () => {
       await more();
@@ -683,22 +845,39 @@ describe('Desk', () => {
   };
   afterEach(() => closeDeskDrawer()); // its registry outlives a test
   // happy-dom fires hashchange on a timer
-  const hashSettled = (): Promise<void> => act(() => new Promise<void>((r) => { setTimeout(r, 0); }));
+  const hashSettled = (): Promise<void> =>
+    act(
+      () =>
+        new Promise<void>((r) => {
+          setTimeout(r, 0);
+        }),
+    );
   // Mantine puts the focus back 10 ms on
-  const later = (): Promise<void> => fire(() => new Promise<void>((res) => { setTimeout(res, 30); }));
+  const later = (): Promise<void> =>
+    fire(
+      () =>
+        new Promise<void>((res) => {
+          setTimeout(res, 30);
+        }),
+    );
   const working = (): AppState => {
     const s = fresh();
     s.orchestrators[0].headless.status = 'working';
     return s;
   };
   const told = () => $('#screen-pane > [role="status"]').textContent;
-  const escape = (on: EventTarget, repeat = false) => fire(() => on.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, repeat })));
+  const escape = (on: EventTarget, repeat = false) =>
+    fire(() => on.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, repeat })));
 
   describe('ready, on a phone', () => {
     beforeEach(() => desk());
 
     it("has in its topbar the Desk's square, its name and its state", () => {
-      assert.equal($('#tb #btn-desks').textContent, 'P', 'its square: its first letter, no count (nothing waits at work)');
+      assert.equal(
+        $('#tb #btn-desks').textContent,
+        'P',
+        'its square: its first letter, no count (nothing waits at work)',
+      );
       assert.equal($('#btn-desks').getAttribute('aria-label'), 'Desks');
       assert.equal($('#tb #desk-title').textContent, 'Personal');
       assert.equal($('#tb .desk-state').textContent, 'ready');
@@ -706,18 +885,27 @@ describe('Desk', () => {
 
     it("has in its topbar no Needs you with nothing waiting, nor ⚙ (its drawer's rail has it), switcher, counts, view toggle or ⋮ without actions", () => {
       assert.equal(container.querySelector('[data-action="needs"]'), null);
-      assert.ok(!container.querySelector('#btn-settings') && !container.querySelector('.desk-switch') && !container.querySelector('.desk-counts'));
-      assert.ok(container.querySelector('#btn-view-toggle') === null && container.querySelector('#btn-desk-menu') === null);
+      assert.ok(
+        !container.querySelector('#btn-settings') &&
+          !container.querySelector('.desk-switch') &&
+          !container.querySelector('.desk-counts'),
+      );
+      assert.ok(
+        container.querySelector('#btn-view-toggle') === null && container.querySelector('#btn-desk-menu') === null,
+      );
     });
 
     it('opens its drawer of Desks at its square, the rail then its column', async () => {
       assert.equal(container.querySelector('[data-desk-drawer]'), null, 'closed until tapped');
       await fire(() => $('#btn-desks').click());
-      assert.ok($('[data-desk-drawer] #desk-rail') && $('[data-desk-drawer] #desk-panel-name').textContent === 'Personal');
+      assert.ok(
+        $('[data-desk-drawer] #desk-rail') && $('[data-desk-drawer] #desk-panel-name').textContent === 'Personal',
+      );
       assert.equal($('#btn-desks').getAttribute('aria-expanded'), 'true');
     });
 
-    it('names itself in its composer', () => assert.equal($('#pane-input').getAttribute('placeholder'), 'Message Personal…'));
+    it('names itself in its composer', () =>
+      assert.equal($('#pane-input').getAttribute('placeholder'), 'Message Personal…'));
   });
 
   describe("p3's row's menu in the drawer of Desks", () => {
@@ -726,7 +914,8 @@ describe('Desk', () => {
       await fire(() => $('#btn-desks').click());
       await fire(() => $('[data-desk-drawer] [data-agent-menu="p3"]').click());
     });
-    const choose = (action: string): Promise<void> => fire(() => $(`[data-agent-more="p3"] [data-action="${action}"]`).click());
+    const choose = (action: string): Promise<void> =>
+      fire(() => $(`[data-agent-more="p3"] [data-action="${action}"]`).click());
     const keep = () => $('[data-desk-drawer] [data-agent-stop="p3"] [data-action="stop-keep"]');
 
     it('its Ask closes the drawer and quotes the agent in the composer', async () => {
@@ -756,8 +945,11 @@ describe('Desk', () => {
 
       it('is its Keep, the drawer staying open', () => {
         assert.ok(container.querySelector('[data-desk-drawer]'), 'the drawer stays open');
-        assert.ok(!container.querySelector('[data-agent-stop="p3"]')
-          && container.querySelector('[data-desk-drawer] .agent-row[data-pane-id="p3"]'), 'the row back');
+        assert.ok(
+          !container.querySelector('[data-agent-stop="p3"]') &&
+            container.querySelector('[data-desk-drawer] .agent-row[data-pane-id="p3"]'),
+          'the row back',
+        );
       });
 
       it("leaves the drawer open at that Escape's repeats, the key held", async () => {
@@ -787,7 +979,9 @@ describe('Desk', () => {
     });
 
     it('a click on the row closes its menu, the focus back on the row', async () => {
-      await fire(() => $$('[data-agent-more="p3"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
+      await fire(() =>
+        $$('[data-agent-more="p3"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })),
+      );
       assert.ok(document.activeElement === $$('[data-agent-more="p3"] [data-action="herdr"]'), 'the focus in the menu');
       await fire(() => row().click()); // not Escape: Mantine's puts the focus back whatever the menu was told
       assert.ok(!side.container.querySelector('[data-agent-more="p3"]'));
@@ -868,7 +1062,10 @@ describe('Desk', () => {
   it('once it stops working its ■ goes and its state reads ready', async () => {
     await desk(working());
     assert.equal($('.desk-state').textContent, 'working…');
-    await fire(() => { setAppState(fresh()); paneViewOnState(); }); // app/routing.tsx's, on each State
+    await fire(() => {
+      setAppState(fresh());
+      paneViewOnState();
+    }); // app/routing.tsx's, on each State
     assert.ok(container.querySelector('#btn-desk-interrupt') === null);
     assert.equal(told(), '');
     assert.equal($('.desk-state').textContent, 'ready');

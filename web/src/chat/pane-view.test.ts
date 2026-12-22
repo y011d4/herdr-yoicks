@@ -1,35 +1,51 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+
 import assert from 'node:assert/strict';
-import { read, state, transcript } from '../../test/contract.gen.ts';
-import { holdBridge, sent, type Req } from '../../test/bridge.ts';
+import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { holdBridge, type Req, sent } from '../../test/bridge.ts';
 import { said, user } from '../../test/chat.ts';
-import { clearToasts, getToasts } from '../shared/notify.ts';
-import { createPaneView, type PanelPrompt, type PaneView } from './pane-view.ts';
+import { read, state, transcript } from '../../test/contract.gen.ts';
 import { promptIdentity } from '../questions/prompt.ts';
+import { clearToasts, getToasts } from '../shared/notify.ts';
 import { setAppState, store } from '../shared/store.ts';
 import type { TimelineItem } from '../transcript.ts';
 import type { AgentStatus, WsMessage } from '../types.ts';
 import { createChatLog } from './ChatLog.tsx';
+import { createPaneView, type PanelPrompt, type PaneView } from './pane-view.ts';
 
 // The socket: the test delivers messages to whoever listens (pane-view.ts subscribes itself).
 const wsListeners = new Set<(msg: WsMessage) => void>();
 vi.mock('../shared/ws.ts', () => ({
-  onWsMessage: (fn: (msg: WsMessage) => void) => { wsListeners.add(fn); return () => { wsListeners.delete(fn); }; },
+  onWsMessage: (fn: (msg: WsMessage) => void) => {
+    wsListeners.add(fn);
+    return () => {
+      wsListeners.delete(fn);
+    };
+  },
   wsSendWatch: () => {},
 }));
-const push = (msg: WsMessage) => { for (const fn of wsListeners) fn(msg); };
+const push = (msg: WsMessage) => {
+  for (const fn of wsListeners) fn(msg);
+};
 const SESSION = transcript[0].sessionId!;
 const items = (paneId: string, list: TimelineItem[], cursor: number, reset = false, sessionId = SESSION): void =>
   push({ type: 'transcript_items', paneId, available: true, sessionId, items: list, cursor, reset });
 const lines = (word: string) => ({ ansi: Array.from({ length: 40 }, (_, i) => `${word}-${i}`).join('\n') });
 
 let reqs: Req[];
-const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+const flush = async () => {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+};
 /** Answers the first open request whose "METHOD url" contains `match`, and lets the app go on. */
 async function answer(match: string, body: unknown, status = 200): Promise<void> {
   const r = reqs.find((q) => !q.answered && `${q.method} ${q.url}`.includes(match));
-  assert.ok(r, `no open request ${match} (open: ${reqs.filter((q) => !q.answered).map((q) => `${q.method} ${q.url}`).join(', ')})`);
+  assert.ok(
+    r,
+    `no open request ${match} (open: ${reqs
+      .filter((q) => !q.answered)
+      .map((q) => `${q.method} ${q.url}`)
+      .join(', ')})`,
+  );
   r.answered = true;
   r.answer(status, body);
   await flush();
@@ -38,8 +54,16 @@ const count = (match: string) => reqs.filter((q) => `${q.method} ${q.url}`.inclu
 const waiting = (match: string) => reqs.filter((q) => !q.answered && q.url.startsWith(match));
 
 const PROMPT = 'GET /api/panes/p6/read?source=visible&format=ansi';
-const ASK = ['─'.repeat(28), ' ☐ Fruit', 'Pick a fruit', '', '❯ 1. apple', '  2. banana', '  3. cherry',
-  'Enter to select · ↑/↓ to navigate · Esc to cancel'].join('\n');
+const ASK = [
+  '─'.repeat(28),
+  ' ☐ Fruit',
+  'Pick a fruit',
+  '',
+  '❯ 1. apple',
+  '  2. banana',
+  '  3. cherry',
+  'Enter to select · ↑/↓ to navigate · Esc to cancel',
+].join('\n');
 
 let container: HTMLElement;
 let view: PaneView;
@@ -47,9 +71,12 @@ let calls: { toggle: boolean[]; modes: number; prompt: Array<PanelPrompt | null>
 function open(paneId: string, extra: Partial<Parameters<typeof createPaneView>[2]> = {}): void {
   calls = { toggle: [], modes: 0, prompt: [], jump: [] };
   view = createPaneView(container, paneId, {
-    showToggle: (v) => calls.toggle.push(v), modeChanged: () => calls.modes++,
-    prompt: (p) => calls.prompt.push(p), jump: (away, unread) => calls.jump.push(away ? (unread ? 'away+new' : 'away') : 'end'),
-    chatLog: createChatLog, ...extra,
+    showToggle: (v) => calls.toggle.push(v),
+    modeChanged: () => calls.modes++,
+    prompt: (p) => calls.prompt.push(p),
+    jump: (away, unread) => calls.jump.push(away ? (unread ? 'away+new' : 'away') : 'end'),
+    chatLog: createChatLog,
+    ...extra,
   });
 }
 async function openChat(paneId = 'p1'): Promise<void> {
@@ -86,7 +113,10 @@ afterEach(() => {
 describe('pane view: chat', () => {
   it('opens a Claude pane on its chat, reading its transcript before any screen', async () => {
     open('p1');
-    assert.deepEqual([store.view.paneViewMode, terminal().style.display, sent(reqs)], ['chat', 'none', ['GET /api/panes/p1/transcript']]);
+    assert.deepEqual(
+      [store.view.paneViewMode, terminal().style.display, sent(reqs)],
+      ['chat', 'none', ['GET /api/panes/p1/transcript']],
+    );
     await answer('/transcript', transcript[0]);
     assert.deepEqual([calls.toggle, chatLog().style.display, drawn()], [[true], '', 2]);
   });
@@ -108,16 +138,24 @@ describe('pane view: chat', () => {
     assert.ok(chatLog().firstElementChild !== first, 'no node, nor an open <details>, carries over');
   });
 
-  it.each([[false, true], [true, false]])('a tap on a link, text selected: %s, opens it: %s', async (selected, opens) => {
+  it.each([
+    [false, true],
+    [true, false],
+  ])('a tap on a link, text selected: %s, opens it: %s', async (selected, opens) => {
     await openChat();
     items('p1', [said('PR: https://example.com/pull/1')], 300);
     const sel = getSelection()!;
     sel.removeAllRanges();
     if (selected) sel.selectAllChildren(chatLog().lastElementChild!);
     let through = false;
-    const record = (e: Event) => { through = !e.defaultPrevented; e.preventDefault(); }; // the test itself never follows a link
+    const record = (e: Event) => {
+      through = !e.defaultPrevented;
+      e.preventDefault();
+    }; // the test itself never follows a link
     document.addEventListener('click', record);
-    chatLog().querySelector('a.chat-link')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    chatLog()
+      .querySelector('a.chat-link')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     document.removeEventListener('click', record);
     assert.equal(through, opens);
     assert.equal(sel.isCollapsed, true, 'a tap that ends a selection opens nothing');
@@ -146,7 +184,11 @@ describe('pane view: chat', () => {
     assert.equal(store.view.paneViewMode, 'chat', "the next pane's mode untouched");
     reqs.length = 0;
     open('p1');
-    assert.deepEqual(reqs.map((q) => q.url), ['/api/panes/p1/transcript'], 'no terminal choice kept');
+    assert.deepEqual(
+      reqs.map((q) => q.url),
+      ['/api/panes/p1/transcript'],
+      'no terminal choice kept',
+    );
   });
 
   it("keeps the toggle's choice as that pane's own, in memory only", async () => {
@@ -238,7 +280,8 @@ describe('pane view: suspended (a Desk under a drawer)', () => {
     await answer('/api/panes/p3/read?source=recent', lines('new'));
     view.suspend();
     view.resume();
-    while (waiting('/api/panes/p3/read?source=visible').length) await answer('/api/panes/p3/read?source=visible', read[1]);
+    while (waiting('/api/panes/p3/read?source=visible').length)
+      await answer('/api/panes/p3/read?source=visible', read[1]);
     assert.equal(count('/api/panes/p3/read?source=recent'), 2);
   });
 
@@ -272,7 +315,13 @@ describe('pane view: suspended (a Desk under a drawer)', () => {
     store.wsConnected = false;
     await vi.advanceTimersByTimeAsync(3000); // the socket down: a fallback poll
     view.suspend();
-    await answer('/transcript?session=', { available: true, sessionId: SESSION, cursor: 999, reset: false, items: [said('stale')] });
+    await answer('/transcript?session=', {
+      available: true,
+      sessionId: SESSION,
+      cursor: 999,
+      reset: false,
+      items: [said('stale')],
+    });
     view.resume();
     assert.ok(!/stale/.test(chatLog().textContent!));
   });
@@ -287,7 +336,10 @@ describe('pane view: the chat’s ↓', () => {
   const more = (text: string): void => items('p1', [said(text)], 300);
   const tail = (list: TimelineItem[], cursor: number): void => items('p1', list, cursor, true);
   /** the user (or a smooth scroll) moves the log to `top`: the browser tells it with a scroll event */
-  const scroll = (top: number): void => { chatLog().scrollTop = top; chatLog().dispatchEvent(new Event('scroll')); };
+  const scroll = (top: number): void => {
+    chatLog().scrollTop = top;
+    chatLog().dispatchEvent(new Event('scroll'));
+  };
   async function opened(): Promise<HTMLElement> {
     open('p1');
     Object.defineProperty(chatLog(), 'scrollHeight', { configurable: true, get: () => 1800 + 100 * drawn() + grown });
@@ -300,10 +352,21 @@ describe('pane view: the chat’s ↓', () => {
     reduced = false;
     grown = 0;
     tall = 500;
-    vi.stubGlobal('ResizeObserver', class { constructor(fn: () => void) { resized = fn; } observe() {} disconnect() {} });
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(fn: () => void) {
+          resized = fn;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(prefers-reduced-motion: reduce)' && reduced }));
   });
-  afterEach(() => { vi.unstubAllGlobals(); });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
 
   it('shows once the chat is more than 60px up from its newest item, told once', async () => {
     const log = await opened();
@@ -356,7 +419,9 @@ describe('pane view: the chat’s ↓', () => {
     async function away(): Promise<HTMLElement> {
       const log = await opened();
       to = [];
-      log.scrollTo = ((o: ScrollToOptions) => { to.push(o); }) as typeof log.scrollTo;
+      log.scrollTo = ((o: ScrollToOptions) => {
+        to.push(o);
+      }) as typeof log.scrollTo;
       scroll(500);
       return log;
     }
@@ -405,7 +470,10 @@ describe('pane view: the chat’s ↓', () => {
     assert.equal(log.scrollTop, 100);
   });
 
-  it.each([[true, 2250], [false, 1000]])('as an image loads and the box shrinks, a chat at its end: %s stays at %i', async (atEnd, top) => {
+  it.each([
+    [true, 2250],
+    [false, 1000],
+  ])('as an image loads and the box shrinks, a chat at its end: %s stays at %i', async (atEnd, top) => {
     const log = await opened();
     items('p1', [{ kind: 'user', text: '', images: ['data:image/png;base64,AAAA'], sidechain: false, ts: null }], 300);
     assert.equal(log.scrollTop, 2100);
@@ -436,7 +504,13 @@ describe('pane view: the chat’s ↓', () => {
     });
 
     it.each([
-      ["the user's own scroll to the end", (log: HTMLElement) => { log.dispatchEvent(new Event('touchmove')); scroll(1500); }],
+      [
+        "the user's own scroll to the end",
+        (log: HTMLElement) => {
+          log.dispatchEvent(new Event('touchmove'));
+          scroll(1500);
+        },
+      ],
       ['the ↓', () => view.toBottom()],
     ])('lets go at %s', async (_, release) => {
       const { log } = await unpinned();
@@ -446,11 +520,28 @@ describe('pane view: the chat’s ↓', () => {
     });
   });
 
-  it("unpins the chat as a tool result opens past its end, and is at its end once it closes", async () => {
+  it('unpins the chat as a tool result opens past its end, and is at its end once it closes', async () => {
     const log = await opened();
-    items('p1', [{ kind: 'tool_result', forId: 'u1', text: 'a long result', truncated: false, isError: false, sidechain: false, ts: null }], 300);
+    items(
+      'p1',
+      [
+        {
+          kind: 'tool_result',
+          forId: 'u1',
+          text: 'a long result',
+          truncated: false,
+          isError: false,
+          sidechain: false,
+          ts: null,
+        },
+      ],
+      300,
+    );
     scroll(1600); // as a browser clamps it and tells it
-    const toggle = (px: number) => { grown = px; log.querySelector('details')!.dispatchEvent(new Event('toggle')); }; // which doesn't bubble
+    const toggle = (px: number) => {
+      grown = px;
+      log.querySelector('details')!.dispatchEvent(new Event('toggle'));
+    }; // which doesn't bubble
     toggle(400);
     toggle(0);
     assert.deepEqual(calls.jump, ['away', 'end']);
@@ -471,7 +562,8 @@ describe('pane view: answer panel', () => {
   const shown = () => calls.prompt[calls.prompt.length - 1];
   const withStatus = (status: AgentStatus) => {
     const s = structuredClone(state);
-    for (const ws of s.workspaces) for (const t of ws.tabs) for (const p of t.panes) if (p.paneId === 'p6') p.agent!.status = status;
+    for (const ws of s.workspaces)
+      for (const t of ws.tabs) for (const p of t.panes) if (p.paneId === 'p6') p.agent!.status = status;
     setAppState(s);
     view.onState();
   };
@@ -479,7 +571,10 @@ describe('pane view: answer panel', () => {
   it('feeds the prompt read off the screen, its identity and the screen', async () => {
     await blocked();
     const { parsed, id } = shown()!;
-    assert.deepEqual([parsed!.options.map((o) => o.label), parsed!.question, id], [['apple', 'banana', 'cherry'], 'Pick a fruit', promptIdentity(ASK)]);
+    assert.deepEqual(
+      [parsed!.options.map((o) => o.label), parsed!.question, id],
+      [['apple', 'banana', 'cherry'], 'Pick a fruit', promptIdentity(ASK)],
+    );
     assert.match(shown()!.screen!, /banana/);
   });
 
@@ -512,7 +607,15 @@ describe('pane view: answer panel', () => {
 
   it('closes its drawer once a sent answer has the agent working', async () => {
     await answeredInDrawer(false);
-    push({ type: 'agent_status', paneId: 'p6', agent: 'claude', from: 'blocked', to: 'working', workspaceLabel: null, tabLabel: null });
+    push({
+      type: 'agent_status',
+      paneId: 'p6',
+      agent: 'claude',
+      from: 'blocked',
+      to: 'working',
+      workspaceLabel: null,
+      tabLabel: null,
+    });
     assert.equal(location.hash, '#/desk/personal');
   });
 
@@ -522,17 +625,26 @@ describe('pane view: answer panel', () => {
     assert.equal(location.hash, '#/pane/p6');
   });
 
-  it.each([[true, ['Answer not confirmed']], [false, []]])('a press that went out: %s, with the pane still blocked 10 s on, toasts %j', async (sent, toasts) => {
+  it.each([
+    [true, ['Answer not confirmed']],
+    [false, []],
+  ])('a press that went out: %s, with the pane still blocked 10 s on, toasts %j', async (sent, toasts) => {
     vi.useFakeTimers();
     await blocked();
     view.answered(shown()!.id, false, sent ? Promise.resolve() : Promise.reject(new Error('boom')));
     await vi.advanceTimersByTimeAsync(9_999);
     assert.deepEqual(getToasts(), []);
     await vi.advanceTimersByTimeAsync(1);
-    assert.deepEqual(getToasts().map((t) => t.title), toasts);
+    assert.deepEqual(
+      getToasts().map((t) => t.title),
+      toasts,
+    );
   });
 
-  it.each([[true, 'Pick another'], [false, 'Pick a fruit']])('after a 409, a re-read still current: %s, shows %s', async (current, question) => {
+  it.each([
+    [true, 'Pick another'],
+    [false, 'Pick a fruit'],
+  ])('after a 409, a re-read still current: %s, shows %s', async (current, question) => {
     await blocked();
     const done = view.reread(() => current);
     await answer(PROMPT, { ansi: ASK.replace('Pick a fruit', 'Pick another') });
@@ -572,18 +684,28 @@ describe("pane view: a Desk's outbox", () => {
     const WAITING = 'Waiting — the Desk reads it after its current step';
     const sending = (outbox: { id: string; text: string; state: 'queued' | 'taken' | 'undelivered' }[]): void => {
       const s = structuredClone(state);
-      s.orchestrators.find((o) => o.name === 'personal')!.headless.outbox = outbox.map((o) => ({ ...o, images: 0, at: 0 }));
+      s.orchestrators.find((o) => o.name === 'personal')!.headless.outbox = outbox.map((o) => ({
+        ...o,
+        images: 0,
+        at: 0,
+      }));
       setAppState(s);
     };
-    const shown = (): string[] => [...chatLog().querySelectorAll<HTMLElement>('[data-outbox]')]
-      .map((e) => `${e.querySelector('.chat-user')!.textContent} ${e.dataset.outbox}: ${e.querySelector('[data-note]')?.textContent}`);
+    const shown = (): string[] =>
+      [...chatLog().querySelectorAll<HTMLElement>('[data-outbox]')].map(
+        (e) =>
+          `${e.querySelector('.chat-user')!.textContent} ${e.dataset.outbox}: ${e.querySelector('[data-note]')?.textContent}`,
+      );
     store.view.deskMode = true;
     sending([{ id: 'b', text: 'second', state: 'queued' }]);
     open('hl:personal');
     assert.deepEqual(shown(), [`second queued: ${WAITING}`], 'before its transcript is read');
     await answer('/transcript', { ...transcript[0], items: [said('Ready.')] });
     assert.deepEqual(shown(), [`second queued: ${WAITING}`], 'after the chat read in');
-    sending([{ id: 'b', text: 'second', state: 'queued' }, { id: 'c', text: 'third', state: 'queued' }]);
+    sending([
+      { id: 'b', text: 'second', state: 'queued' },
+      { id: 'c', text: 'third', state: 'queued' },
+    ]);
     view.onState();
     assert.deepEqual(shown(), [`second queued: ${WAITING}`, `third queued: ${WAITING}`]);
     sending([{ id: 'c', text: 'third', state: 'undelivered' }]);
@@ -608,7 +730,16 @@ describe("pane view: a Desk's orchestrator at work", () => {
   // its words, then ■ where it has its button (drawn: no glyph)
   const shown = (): string => bubble()!.textContent + (stop()?.querySelector('svg') ? '■' : '');
   const turn = (list: TimelineItem[], cursor: number, reset = false): void => items('hl:personal', list, cursor, reset);
-  const tool: TimelineItem = { kind: 'tool_use', id: 't1', name: 'agent_read', summary: 'wc-shell', todos: null, ask: null, sidechain: false, ts: null };
+  const tool: TimelineItem = {
+    kind: 'tool_use',
+    id: 't1',
+    name: 'agent_read',
+    summary: 'wc-shell',
+    todos: null,
+    ask: null,
+    sidechain: false,
+    ts: null,
+  };
   async function working(list: TimelineItem[] = [user('look at it')]): Promise<void> {
     store.view.deskMode = true;
     stops = 0;
@@ -620,7 +751,14 @@ describe("pane view: a Desk's orchestrator at work", () => {
   it.each([
     ['thinking… before it says anything', () => {}, 'thinking…■'],
     ['the hidden tool call it runs', () => turn([tool], 301), 'agent_read wc-shell■'],
-    ['thinking… again once it has spoken', () => { turn([tool], 301); turn([said('It is fine.')], 302); }, 'thinking…■'],
+    [
+      'thinking… again once it has spoken',
+      () => {
+        turn([tool], 301);
+        turn([said('It is fine.')], 302);
+      },
+      'thinking…■',
+    ],
     ['compacting… while it compacts', () => at('working', true), 'compacting…■'],
     ["its tool call through a reconnect's re-watch", () => turn([tool], 10, true), 'agent_read wc-shell■'],
   ])('its bubble says %s', async (_, step, words) => {

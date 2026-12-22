@@ -11,15 +11,22 @@ import { env, js, sleep } from './util.ts';
 // the machine's own default font is one of those: its Latin text then comes from the next). Linux only: elsewhere
 // Chrome takes no fontconfig file, and the system has CJK fonts. Without the font (no network, and none cached) the
 // machine's fonts are used as they are: only what draws CJK text then fails, where they have none.
-const CJK_FONT = { file: 'NotoSansJP-VF.otf', sha256: '85e5ef353081175fb9f764f037c550dd4b5ad913cb030c0de98a5d4d4018014b',
+const CJK_FONT = {
+  file: 'NotoSansJP-VF.otf',
+  sha256: '85e5ef353081175fb9f764f037c550dd4b5ad913cb030c0de98a5d4d4018014b',
   // notofonts/noto-cjk at its Sans2.004 release (SIL OFL 1.1)
-  url: 'https://raw.githubusercontent.com/notofonts/noto-cjk/523d033d6cb47f4a80c58a35753646f5c3608a78/Sans/Variable/OTF/Subset/NotoSansJP-VF.otf' };
+  url: 'https://raw.githubusercontent.com/notofonts/noto-cjk/523d033d6cb47f4a80c58a35753646f5c3608a78/Sans/Variable/OTF/Subset/NotoSansJP-VF.otf',
+};
 
 /** The fontconfig file for this tool's Chrome (none off Linux, or when the font can't be fetched), the font fetched when
  *  the cache doesn't have it. */
 export async function fontsConf(): Promise<string | undefined> {
   if (process.platform !== 'linux') return undefined;
-  const dir = path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'herdr-yoicks-e2e', `fonts-${CJK_FONT.sha256.slice(0, 12)}`);
+  const dir = path.join(
+    process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'),
+    'herdr-yoicks-e2e',
+    `fonts-${CJK_FONT.sha256.slice(0, 12)}`,
+  );
   const file = path.join(dir, CJK_FONT.file);
   const sum = (b: Buffer) => createHash('sha256').update(b).digest('hex');
   if (!fs.existsSync(file) || sum(fs.readFileSync(file)) !== CJK_FONT.sha256) {
@@ -31,13 +38,16 @@ export async function fontsConf(): Promise<string | undefined> {
         const r = await fetch(CJK_FONT.url, { signal: AbortSignal.timeout(30_000) }); // the body too
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         got = Buffer.from(await r.arrayBuffer());
-      } catch (e) { why = (e as Error).message; }
+      } catch (e) {
+        why = (e as Error).message;
+      }
     }
     if (!got) {
       console.error(`the CJK font: ${why} (${CJK_FONT.url}): CJK text is left to this machine's fonts`);
       return undefined;
     }
-    if (sum(got) !== CJK_FONT.sha256) throw env(`the CJK font: its SHA-256 is ${sum(got)}, not ${CJK_FONT.sha256} (${CJK_FONT.url})`);
+    if (sum(got) !== CJK_FONT.sha256)
+      throw env(`the CJK font: its SHA-256 is ${sum(got)}, not ${CJK_FONT.sha256} (${CJK_FONT.url})`);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(`${file}.${process.pid}`, got);
     fs.renameSync(`${file}.${process.pid}`, file);
@@ -68,7 +78,9 @@ ${[0x3042, 0x4e00, 0x3001].map((c) => `      <pattern><patelt name="charset"><ch
 
 /** A page's expression: 'ok' when its Chrome draws each of `chars` as a character: none of them as the box drawn for
  *  a character no font has, or as nothing (nor the first two alike: that box, were the one compared with not it). */
-export const cjkDrawn = (chars: string) => `(() => { const c = document.createElement('canvas'); c.width = c.height = 48; const g = c.getContext('2d');
+export const cjkDrawn = (
+  chars: string,
+) => `(() => { const c = document.createElement('canvas'); c.width = c.height = 48; const g = c.getContext('2d');
   g.font = '32px system-ui, sans-serif'; g.textBaseline = 'top';
   const draw = (s) => { g.clearRect(0, 0, 48, 48); g.fillText(s, 4, 4); return c.toDataURL(); };
   const none = [draw('\\u0378'), draw(' ')], all = [...new Set(${js(chars)})].map((ch) => [ch, draw(ch)]);

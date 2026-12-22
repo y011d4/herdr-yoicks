@@ -37,7 +37,17 @@ import { topicsShots } from './topics.tsx';
 
 const PC_COLUMN = 712; // a Desk's chat column on a PC 1080px wide: the sidebar's 368px (the rail and the Desk's column) beside it
 
-const shots: Shot[] = [...chatShots, ...topicsShots, ...questionsShots, ...deskShots, ...reviewShots, ...todosShots, ...settingsShots, ...schedulesShots, ...appShots];
+const shots: Shot[] = [
+  ...chatShots,
+  ...topicsShots,
+  ...questionsShots,
+  ...deskShots,
+  ...reviewShots,
+  ...todosShots,
+  ...settingsShots,
+  ...schedulesShots,
+  ...appShots,
+];
 
 /** #/shot lists the shots: tools/e2e/shots.ts reads them, a person picks one */
 function Catalog() {
@@ -45,8 +55,19 @@ function Catalog() {
     // its own scroller: the app's body doesn't scroll
     <div style={{ height: '100dvh', overflowY: 'auto', padding: 16 }}>
       <h1 style={{ fontSize: 18, marginBottom: 4 }}>{`Components (${shots.length})`}</h1>
-      <p style={{ fontSize: 13, color: 'var(--color-text-dim)', marginBottom: 12 }}>Each is drawn at this window's width: a phone's (390px, 320px) or a PC's (1280px, as shot), as its sizes say.</p>
-      <ul>{shots.map((s) => <li key={s.name}><a href={`#/shot/${s.name}`} style={{ color: 'var(--color-accent)' }}>{s.name}</a>{` · ${(s.sizes ?? ['phone']).join(', ')}`}</li>)}</ul>
+      <p style={{ fontSize: 13, color: 'var(--color-text-dim)', marginBottom: 12 }}>
+        Each is drawn at this window's width: a phone's (390px, 320px) or a PC's (1280px, as shot), as its sizes say.
+      </p>
+      <ul>
+        {shots.map((s) => (
+          <li key={s.name}>
+            <a href={`#/shot/${s.name}`} style={{ color: 'var(--color-accent)' }}>
+              {s.name}
+            </a>
+            {` · ${(s.sizes ?? ['phone']).join(', ')}`}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -55,18 +76,26 @@ function Catalog() {
 function memoryStorage(): Storage {
   const m = new Map<string, string>();
   return {
-    get length() { return m.size; },
+    get length() {
+      return m.size;
+    },
     key: (i) => [...m.keys()][i] ?? null,
     getItem: (k) => m.get(k) ?? null,
-    setItem: (k, v) => { m.set(k, String(v)); },
-    removeItem: (k) => { m.delete(k); },
+    setItem: (k, v) => {
+      m.set(k, String(v));
+    },
+    removeItem: (k) => {
+      m.delete(k);
+    },
     clear: () => m.clear(),
   };
 }
 
 /** Draws #/shot/<name> (main.tsx; the stand-in's ?token= gives the api its token). */
 export async function mount(): Promise<void> {
-  const say = (v: string): void => { document.body.dataset.shot = v; };
+  const say = (v: string): void => {
+    document.body.dataset.shot = v;
+  };
   addEventListener('hashchange', () => location.reload()); // the catalog's links: each shot on a page of its own
   // in place of #app, the shell's column (index.html's first paint in it): the page has the component alone
   const host = document.createElement('div');
@@ -83,20 +112,36 @@ export async function mount(): Promise<void> {
     store.seenDone = {}; // read from storage as store.ts loaded
     if (!name) {
       (window as { shotList?: unknown }).shotList = shots.map((s) => ({ name: s.name, sizes: s.sizes ?? ['phone'] }));
-      root.render(<MantineProvider theme={theme} forceColorScheme="dark"><Catalog /></MantineProvider>);
+      root.render(
+        <MantineProvider theme={theme} forceColorScheme="dark">
+          <Catalog />
+        </MantineProvider>,
+      );
       say('index');
       return;
     }
     const shot = shots.find((s) => s.name === name);
-    if (!shot) { say('unknown'); return; }
+    if (!shot) {
+      say('unknown');
+      return;
+    }
     const base = await apiGet<AppState>('/api/state');
     setAppState(shot.state ? shot.state(base) : base);
     await prefetchScreens(); // a lazy screen (app/lazy.tsx) drawn at once, never its spinner
     shot.before?.();
     const node = await shot.draw();
-    const width = matchMedia(WIDE_QUERY).matches ? shot.pc ?? PC_COLUMN : innerWidth;
-    const box = { padding: shot.pad, ...(shot.height && { display: 'flex', flexDirection: 'column', height: shot.height } as const) };
-    root.render(<MantineProvider theme={theme} forceColorScheme="dark"><div id="shot" style={{ width, ...box }}>{node}</div></MantineProvider>);
+    const width = matchMedia(WIDE_QUERY).matches ? (shot.pc ?? PC_COLUMN) : innerWidth;
+    const box = {
+      padding: shot.pad,
+      ...(shot.height && ({ display: 'flex', flexDirection: 'column', height: shot.height } as const)),
+    };
+    root.render(
+      <MantineProvider theme={theme} forceColorScheme="dark">
+        <div id="shot" style={{ width, ...box }}>
+          {node}
+        </div>
+      </MantineProvider>,
+    );
     await shown('#shot');
     await shot.act?.();
     const clip = shot.clip ? await until(shot.clip, `${name}'s clip`) : $('#shot')!;

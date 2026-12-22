@@ -1,13 +1,13 @@
 /// <reference types="vitest/config" />
 // The web UI's build (web/ → web/dist, which the Go binary embeds), dev server and tests.
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { promisify } from 'node:util';
 import { brotliCompress, gzip } from 'node:zlib';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { defineConfig, transformWithOxc, type Plugin, type ResolvedConfig } from 'vite';
+import { defineConfig, type Plugin, type ResolvedConfig, transformWithOxc } from 'vite';
 
 export default defineConfig(({ command, mode }) => ({
   root: 'web',
@@ -31,14 +31,19 @@ export default defineConfig(({ command, mode }) => ({
     proxy: command === 'serve' && mode !== 'test' ? bridgeProxy() : undefined,
   },
   // `pnpm test --coverage`: every source file, read or not by a test
-  test: { include: ['src/**/*.test.{ts,tsx}', 'test/**/*.test.{ts,tsx}'], coverage: { include: ['src/**/*.{ts,tsx}'] } },
+  test: {
+    include: ['src/**/*.test.{ts,tsx}', 'test/**/*.test.{ts,tsx}'],
+    coverage: { include: ['src/**/*.{ts,tsx}'] },
+  },
 }));
 
 // pnpm run dev talks to a running bridge: /api and /ws go to YOICKS_DEV_BRIDGE.
 function bridgeProxy() {
   const target = process.env.YOICKS_DEV_BRIDGE;
   if (!target) {
-    throw new Error('pnpm run dev needs YOICKS_DEV_BRIDGE, the bridge to proxy /api and /ws to (e.g. YOICKS_DEV_BRIDGE=http://127.0.0.1:8394)');
+    throw new Error(
+      'pnpm run dev needs YOICKS_DEV_BRIDGE, the bridge to proxy /api and /ws to (e.g. YOICKS_DEV_BRIDGE=http://127.0.0.1:8394)',
+    );
   }
   return { '/api': target, '/ws': { target, ws: true } };
 }

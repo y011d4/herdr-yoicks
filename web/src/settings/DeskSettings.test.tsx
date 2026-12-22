@@ -2,39 +2,70 @@
 // Settings' Desks: a Desk's rules and schedules rows, then its entry (DeskSettings.tsx), and the form for one more Desk.
 // The recorded config: personal (label Personal, the default account) and work (its two directories, another env
 // variable, an account directory that isn't there).
+
+import assert from 'node:assert/strict';
 import { act } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, it, vi } from 'vitest';
-import { prefetchScreens } from '../app/lazy.tsx';
-import assert from 'node:assert/strict';
-import { getToasts } from '../shared/notify.ts';
-import { setAppState, STORAGE_DESK } from '../shared/store.ts';
-import type { AppState } from '../types.ts';
-import { addDesk, NEW_DESK, openSettings } from '../app/nav.ts';
-import { Modals } from '../app/Modals.tsx';
-import { RulesSheet } from './RulesSheet.tsx';
-import { SchedulesSheet } from '../schedules/SchedulesSheet.tsx';
-import { Settings } from './Settings.tsx';
-import { SettingsSheet } from './SettingsSheet.tsx';
 import { config as recorded } from '../../test/contract.gen.ts';
 import { fire } from '../../test/render.ts';
 import {
-  $, answer, confirm, conflict, container, down, draw, escape, fail, hashSettled, patches, pending, reply, reqs, saved, savedAt, settingsTests, shown,
-  stateWith, tap, text, type,
+  $,
+  answer,
+  confirm,
+  conflict,
+  container,
+  down,
+  draw,
+  escape,
+  fail,
+  hashSettled,
+  patches,
+  pending,
+  reply,
+  reqs,
+  saved,
+  savedAt,
+  settingsTests,
+  shown,
+  stateWith,
+  tap,
+  text,
+  type,
 } from '../../test/settings.ts';
+import { prefetchScreens } from '../app/lazy.tsx';
+import { Modals } from '../app/Modals.tsx';
+import { addDesk, NEW_DESK, openSettings } from '../app/nav.ts';
+import { SchedulesSheet } from '../schedules/SchedulesSheet.tsx';
+import { getToasts } from '../shared/notify.ts';
+import { STORAGE_DESK, setAppState } from '../shared/store.ts';
+import type { AppState } from '../types.ts';
+import { RulesSheet } from './RulesSheet.tsx';
+import { Settings } from './Settings.tsx';
+import { SettingsSheet } from './SettingsSheet.tsx';
 
 settingsTests();
 
-const withStale = (keys: string[], edit: (s: AppState) => void = () => {}): AppState => stateWith((s) => {
-  s.configStale = keys;
-  s.orchestrators[0].paneId = null; // none running, unless the test says
-  edit(s);
-});
+const withStale = (keys: string[], edit: (s: AppState) => void = () => {}): AppState =>
+  stateWith((s) => {
+    s.configStale = keys;
+    s.orchestrators[0].paneId = null; // none running, unless the test says
+    edit(s);
+  });
 /** The recorded file with work's entry changed. */
-const withWork = (rev: string, change: Partial<typeof recorded.orchestrators[number]>) =>
-  ({ ...recorded, rev, orchestrators: recorded.orchestrators.map((o) => (o.name === 'work' ? { ...o, ...change } : o)) });
+const withWork = (rev: string, change: Partial<(typeof recorded.orchestrators)[number]>) => ({
+  ...recorded,
+  rev,
+  orchestrators: recorded.orchestrators.map((o) => (o.name === 'work' ? { ...o, ...change } : o)),
+});
 // the recorded file's Desks, as the form sends them (a label that is the name's stand-in is none)
 const personal = { name: 'personal', label: 'Personal', claudeConfigDir: '', codexHome: '', color: '' };
-const work = { name: 'work', label: '', claudeConfigDir: '~/.config/claude/work', codexHome: '~/.config/codex/work', color: '' };
+const work = {
+  name: 'work',
+  label: '',
+  claudeConfigDir: '~/.config/claude/work',
+  codexHome: '~/.config/codex/work',
+  color: '',
+};
 
 const field = (name: string) => $<HTMLInputElement>(`[data-desk-editor] [data-field=${name}]`);
 const act1 = (action: string) => tap(`[data-desk-editor] [data-action=${action}]`);
@@ -42,16 +73,30 @@ const button = (action: string) => $<HTMLButtonElement>(`[data-desk-editor] [dat
 const envVars = () => [...container.querySelectorAll<HTMLElement>('[data-env-var]')];
 /** The Desk Settings shows ('+': the form for one more), as its chips mark it. */
 const title = () => text('[data-settings-desk][aria-current]');
-const formTitle = () => $('[data-desk-editor]').closest('.settings-section')!.querySelector('.settings-section-title')!.textContent;
+const formTitle = () =>
+  $('[data-desk-editor]').closest('.settings-section')!.querySelector('.settings-section-title')!.textContent;
 /** The Desk whose form shows ('': the form for one more). */
 const editing = () => $('[data-desk-editor]').dataset.deskEditor;
 /** Settings (in its sheet with `sheet`) opened on `name` (null: as ⚙ opens it, on the Desk on screen; NEW_DESK: the form
  *  for one more Desk), its read answered with `config` unless that is null. */
-async function open(name: string | null, state = withStale([]), config: typeof recorded | null = recorded, sheet = false): Promise<void> {
+async function open(
+  name: string | null,
+  state = withStale([]),
+  config: typeof recorded | null = recorded,
+  sheet = false,
+): Promise<void> {
   setAppState(state);
-  if (name === NEW_DESK) addDesk(); else openSettings(name);
+  if (name === NEW_DESK) addDesk();
+  else openSettings(name);
   const settings = <Settings onSignedOut={() => {}} />;
-  await draw(<>{sheet ? <SettingsSheet open>{settings}</SettingsSheet> : settings}<RulesSheet /><SchedulesSheet /><Modals /></>);
+  await draw(
+    <>
+      {sheet ? <SettingsSheet open>{settings}</SettingsSheet> : settings}
+      <RulesSheet />
+      <SchedulesSheet />
+      <Modals />
+    </>,
+  );
   if (config) await answer('GET /api/config', config);
 }
 
@@ -65,45 +110,69 @@ describe('work’s settings', () => {
   beforeEach(() => open('work'));
 
   it('are titled by its name, which stays', () => {
-    assert.deepEqual([title(), formTitle(), field('fixed-name').textContent],
-      ['work', 'Label, account and environment', 'Name work: its directory and its address in the app']);
+    assert.deepEqual(
+      [title(), formTitle(), field('fixed-name').textContent],
+      ['work', 'Label, account and environment', 'Name work: its directory and its address in the app'],
+    );
     assert.ok(field('name') === null);
   });
 
   it('have its fields from the file, no other Desk’s', () => {
     assert.equal(container.querySelectorAll('[data-desk-editor]').length, 1);
-    assert.deepEqual(['label', 'claude', 'codex'].map((f) => field(f).value), ['', '~/.config/claude/work', '~/.config/codex/work']);
+    assert.deepEqual(
+      ['label', 'claude', 'codex'].map((f) => field(f).value),
+      ['', '~/.config/claude/work', '~/.config/codex/work'],
+    );
   });
 
   it('say its place among the Desks, moving it only earlier', () => {
-    assert.deepEqual([field('place').textContent, button('desk-up').disabled, button('desk-down').disabled], ['2 of 2 in the list of Desks', false, true]);
+    assert.deepEqual(
+      [field('place').textContent, button('desk-up').disabled, button('desk-down').disabled],
+      ['2 of 2 in the list of Desks', false, true],
+    );
   });
 
-  it('list its env’s other variables by name alone', () => assert.deepEqual(envVars().map((e) => e.textContent), ['GH_HOST••••ReplaceTake out']));
-  it('say what is wrong with the Desk', () => assert.equal(text('[data-field=problem]'), 'its CLAUDE_CONFIG_DIR isn\'t a directory (yet)'));
-  it('say the bridge reads its Desks when it starts', () => assert.match(text('#desk-settings-note')!, /The bridge reads its Desks when it starts/));
+  it('list its env’s other variables by name alone', () =>
+    assert.deepEqual(
+      envVars().map((e) => e.textContent),
+      ['GH_HOST••••ReplaceTake out'],
+    ));
+  it('say what is wrong with the Desk', () =>
+    assert.equal(text('[data-field=problem]'), "its CLAUDE_CONFIG_DIR isn't a directory (yet)"));
+  it('say the bridge reads its Desks when it starts', () =>
+    assert.match(text('#desk-settings-note')!, /The bridge reads its Desks when it starts/));
 });
 
 describe('personal’s settings', () => {
   beforeEach(() => open('personal'));
 
   it('are titled by its label', () => assert.equal(title(), 'Personal'));
-  it('have its repositories one per line', () => assert.equal(field('repos').value, '/home/me/src/app\n/home/me/src/site'));
+  it('have its repositories one per line', () =>
+    assert.equal(field('repos').value, '/home/me/src/app\n/home/me/src/site'));
   it('offer to add a variable where its env has none', () => assert.ok(envVars().length === 0 && button('env-add')));
 
   it('have its fields from the file, no other Desk’s', () => {
     assert.equal(container.querySelectorAll('[data-desk-editor]').length, 1);
-    assert.deepEqual(['label', 'claude', 'codex'].map((f) => field(f).value), ['Personal', '', '']);
+    assert.deepEqual(
+      ['label', 'claude', 'codex'].map((f) => field(f).value),
+      ['Personal', '', ''],
+    );
   });
 
   it('say its place among the Desks, moving it only later', () => {
-    assert.deepEqual([field('place').textContent, button('desk-up').disabled, button('desk-down').disabled], ['1 of 2 in the list of Desks', true, false]);
+    assert.deepEqual(
+      [field('place').textContent, button('desk-up').disabled, button('desk-down').disabled],
+      ['1 of 2 in the list of Desks', true, false],
+    );
   });
 });
 
 describe('a Desk’s settings', () => {
   it('lock a file the app can’t edit, and say why', async () => {
-    await open('work', withStale([]), { ...recorded, problem: 'config.json isn\'t a regular file (a symlink?): edit it where it lives' });
+    await open('work', withStale([]), {
+      ...recorded,
+      problem: "config.json isn't a regular file (a symlink?): edit it where it lives",
+    });
     assert.ok(button('desk-save').disabled && button('desk-up').disabled && button('desk-remove').disabled);
     assert.match(text('#desk-settings-note')!, /isn't a regular file/);
   });
@@ -141,7 +210,10 @@ describe('its env’s other variables', () => {
 
     it('are in a field for the new value alone', () => {
       assert.equal($('[data-env-editor]').dataset.envEditor, 'GH_HOST');
-      assert.ok(!field('env-name') && value().value === '', 'its old value is not there to edit: the bridge never sent it');
+      assert.ok(
+        !field('env-name') && value().value === '',
+        'its old value is not there to edit: the bridge never sent it',
+      );
     });
 
     it('take a value hidden as it is typed, a new password no saved one fills', () => {
@@ -152,7 +224,8 @@ describe('its env’s other variables', () => {
     it('take a value whose eye, reached from the keyboard, shows it and hides it again', async () => {
       const eye = $<HTMLButtonElement>('[data-env-editor] [aria-label="Toggle password visibility"]');
       assert.ok(eye.tabIndex !== -1, 'as the token screen’s');
-      const press = () => fire(() => eye.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))); // Mantine toggles on the press
+      const press = () =>
+        fire(() => eye.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))); // Mantine toggles on the press
       await press();
       assert.ok(value().type === 'text', 'shown');
       await press();
@@ -177,7 +250,9 @@ describe('its env’s other variables', () => {
     ['are added by name and value', () => addVar('ANTHROPIC_API_KEY', 'sk'), { env: { ANTHROPIC_API_KEY: 'sk' } }],
   ])('%s', async (_, steps, change) => {
     await steps();
-    assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [personal, { ...work, repos: [], autoCompact: 0, ...change }] }]);
+    assert.deepEqual(patches(), [
+      { baseRev: recorded.rev, orchestrators: [personal, { ...work, repos: [], autoCompact: 0, ...change }] },
+    ]);
   });
 
   it('leave their value nowhere once saved', async () => {
@@ -194,7 +269,10 @@ describe('its env’s other variables', () => {
     });
 
     it('are asked about first, as the app can’t bring one back', () => {
-      assert.match(document.body.textContent!, /Take GH_HOST out of work’s env\?Its value can’t be shown here, so the app can’t bring it back/);
+      assert.match(
+        document.body.textContent!,
+        /Take GH_HOST out of work’s env\?Its value can’t be shown here, so the app can’t bring it back/,
+      );
     });
 
     it('send nothing when that is cancelled', async () => {
@@ -204,14 +282,24 @@ describe('its env’s other variables', () => {
 
     it('are sent by name with no value', async () => {
       await confirm('#cf-ok');
-      assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [personal, { ...work, repos: [], autoCompact: 0, env: { GH_HOST: null } }] }]);
+      assert.deepEqual(patches(), [
+        {
+          baseRev: recorded.rev,
+          orchestrators: [personal, { ...work, repos: [], autoCompact: 0, env: { GH_HOST: null } }],
+        },
+      ]);
       await saved(withWork('r2', { otherEnv: [] }));
       assert.equal(envVars().length, 0);
     });
   });
 
-  it.each([['', 'v', /Letters, digits and _/], ['1ST', 'v', /Letters, digits and _/], ['A-B', 'v', /Letters, digits and _/],
-    ['GH_HOST', 'v', /It is there: replace its value/], ['GH_PAGER', '', /A value/]])('are not added as %s=%s', async (name, val, why) => {
+  it.each([
+    ['', 'v', /Letters, digits and _/],
+    ['1ST', 'v', /Letters, digits and _/],
+    ['A-B', 'v', /Letters, digits and _/],
+    ['GH_HOST', 'v', /It is there: replace its value/],
+    ['GH_PAGER', '', /A value/],
+  ])('are not added as %s=%s', async (name, val, why) => {
     await addVar(name, val);
     assert.match(text('[data-env-editor=""]')!, why);
     assert.equal(patches().length, 0);
@@ -219,7 +307,8 @@ describe('its env’s other variables', () => {
 
   it('show the bridge’s refusal under the one added, kept to change', async () => {
     await addVar('ANTHROPIC_API_KEY', 'sk');
-    const refusal = 'orchestrators[1].env: ANTHROPIC_API_KEY: a headless orchestrator never runs with billing or auth variables';
+    const refusal =
+      'orchestrators[1].env: ANTHROPIC_API_KEY: a headless orchestrator never runs with billing or auth variables';
     await answer('PATCH /api/config', fail('invalid_params', refusal), 400);
     assert.deepEqual([field('env-error').textContent, field('env-name').value], [refusal, 'ANTHROPIC_API_KEY']);
   });
@@ -227,7 +316,10 @@ describe('its env’s other variables', () => {
   it('list one added once saved, its value nowhere', async () => {
     await addVar('GH_ENTERPRISE_TOKEN', 'ghe_s3cret');
     await saved(withWork('r2', { otherEnv: ['GH_ENTERPRISE_TOKEN', 'GH_HOST'] }));
-    assert.deepEqual(envVars().map((e) => e.dataset.envVar), ['GH_ENTERPRISE_TOKEN', 'GH_HOST']);
+    assert.deepEqual(
+      envVars().map((e) => e.dataset.envVar),
+      ['GH_ENTERPRISE_TOKEN', 'GH_HOST'],
+    );
     assert.ok(!document.body.innerHTML.includes('ghe_s3cret') && !shown('[data-env-editor]'));
   });
 });
@@ -236,7 +328,12 @@ describe('Settings opened from the repository picker’s Edit…', () => {
   /** Settings as the picker's Edit… opens it, on work's Repositories; its read answered unless `read` is false. */
   const openAsked = async (read = true): Promise<void> => {
     openSettings('work', 'repos');
-    await draw(<><Settings onSignedOut={() => {}} /><Modals /></>);
+    await draw(
+      <>
+        <Settings onSignedOut={() => {}} />
+        <Modals />
+      </>,
+    );
     if (read) await answer('GET /api/config', recorded);
   };
   const focused = () => document.activeElement === field('repos');
@@ -283,7 +380,12 @@ describe('a Desk’s Save', () => {
 
   it.each([
     ['directory', 'work', { claude: 'relative/dir' }, /A path starting with \/ or ~\//],
-    ['repository line', 'personal', { repos: '/home/me/src/app\n\n  ~/src/new  \nsrc/rel' }, /Each line a path starting with \/ or ~\//],
+    [
+      'repository line',
+      'personal',
+      { repos: '/home/me/src/app\n\n  ~/src/new  \nsrc/rel' },
+      /Each line a path starting with \/ or ~\//,
+    ],
   ])('sends no %s that is no path', async (_, name, typed, why) => {
     await saveTyped(name, typed);
     assert.equal(patches().length, 0);
@@ -291,10 +393,29 @@ describe('a Desk’s Save', () => {
   });
 
   it.each([
-    ['sends every Desk, that one changed and trimmed', 'work', { label: ' Work ', claude: '', codex: '/srv/codex' },
-      [personal, { name: 'work', label: 'Work', claudeConfigDir: '', codexHome: '/srv/codex', color: '', repos: [], autoCompact: 0 }]],
-    ['sends the repositories one per line, trimmed, blank lines dropped', 'personal', { repos: '/home/me/src/app\n\n  ~/src/new  ' },
-      [{ ...personal, repos: ['/home/me/src/app', '~/src/new'], autoCompact: 150_000 }, work]],
+    [
+      'sends every Desk, that one changed and trimmed',
+      'work',
+      { label: ' Work ', claude: '', codex: '/srv/codex' },
+      [
+        personal,
+        {
+          name: 'work',
+          label: 'Work',
+          claudeConfigDir: '',
+          codexHome: '/srv/codex',
+          color: '',
+          repos: [],
+          autoCompact: 0,
+        },
+      ],
+    ],
+    [
+      'sends the repositories one per line, trimmed, blank lines dropped',
+      'personal',
+      { repos: '/home/me/src/app\n\n  ~/src/new  ' },
+      [{ ...personal, repos: ['/home/me/src/app', '~/src/new'], autoCompact: 150_000 }, work],
+    ],
   ])('%s', async (_, name, typed, orchestrators) => {
     await saveTyped(name, typed);
     assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators }]);
@@ -315,25 +436,47 @@ describe('a Desk’s Save', () => {
     for (const [f, value] of Object.entries(typed)) await type(field(f), value);
     if (toggle) await tap('[data-desk-editor] [data-field=auto-compact]');
     await act1('desk-save');
-    assert.deepEqual(patches()[0].orchestrators![0], { ...personal, repos: ['/home/me/src/app', '/home/me/src/site'], autoCompact });
+    assert.deepEqual(patches()[0].orchestrators![0], {
+      ...personal,
+      repos: ['/home/me/src/app', '/home/me/src/site'],
+      autoCompact,
+    });
   });
 
-  it.each([['under its least', '1000'], ['none, while on', '']])('sends no early compaction %s', async (_, typed) => {
+  it.each([
+    ['under its least', '1000'],
+    ['none, while on', ''],
+  ])('sends no early compaction %s', async (_, typed) => {
     await saveTyped('personal', { 'auto-compact-at': typed });
     assert.equal(patches().length, 0);
     assert.match(text('[data-desk-editor]')!, /A whole number of tokens, at least 50000/);
   });
 
-  const swatches = () => [...container.querySelectorAll<HTMLInputElement>('[data-desk-editor] [data-field=color] input[type=radio]')];
+  const swatches = () => [
+    ...container.querySelectorAll<HTMLInputElement>('[data-desk-editor] [data-field=color] input[type=radio]'),
+  ];
   it('offers its color among none and the eight, the file’s picked', async () => {
     await open('work', withStale([]), withWork('r1', { color: 'cyan' }));
-    assert.deepEqual(swatches().map((s) => [s.getAttribute('aria-label'), s.checked]),
-      [['none', false], ...['red', 'orange', 'lime', 'green', 'cyan', 'blue', 'violet', 'pink'].map((c) => [c, c === 'cyan'])]);
+    assert.deepEqual(
+      swatches().map((s) => [s.getAttribute('aria-label'), s.checked]),
+      [
+        ['none', false],
+        ...['red', 'orange', 'lime', 'green', 'cyan', 'blue', 'violet', 'pink'].map((c) => [c, c === 'cyan']),
+      ],
+    );
     await open('personal');
-    assert.deepEqual(swatches().filter((s) => s.checked).map((s) => s.value), ['']);
+    assert.deepEqual(
+      swatches()
+        .filter((s) => s.checked)
+        .map((s) => s.value),
+      [''],
+    );
   });
 
-  it.each([['picked', 'blue'], ['none, taking it out', '']])('sends its color %s', async (_, color) => {
+  it.each([
+    ['picked', 'blue'],
+    ['none, taking it out', ''],
+  ])('sends its color %s', async (_, color) => {
     await open('work', withStale([]), withWork('r1', { color: 'cyan' }));
     await tap(`[data-desk-editor] [data-field=color] input[value="${color}"]`);
     await act1('desk-save');
@@ -342,8 +485,15 @@ describe('a Desk’s Save', () => {
 
   it('shows what the bridge refuses, what was typed kept', async () => {
     await saveWork();
-    await answer('PATCH /api/config', fail('invalid_params', 'orchestrators[1].label: at most 40 characters, on one line'), 400);
-    assert.deepEqual([field('error').textContent, field('label').value], ['orchestrators[1].label: at most 40 characters, on one line', ' Work ']);
+    await answer(
+      'PATCH /api/config',
+      fail('invalid_params', 'orchestrators[1].label: at most 40 characters, on one line'),
+      400,
+    );
+    assert.deepEqual(
+      [field('error').textContent, field('label').value],
+      ['orchestrators[1].label: at most 40 characters, on one line', ' Work '],
+    );
   });
 
   it('is held until the file is read again', async () => {
@@ -359,7 +509,10 @@ describe('a Desk’s Save', () => {
     });
 
     it('fills the fields again from the file, and says so', () => {
-      assert.deepEqual(['label', 'claude', 'codex'].map((f) => field(f).value), ['Work', '', '/srv/codex']);
+      assert.deepEqual(
+        ['label', 'claude', 'codex'].map((f) => field(f).value),
+        ['Work', '', '/srv/codex'],
+      );
       assert.deepEqual([field('saved').textContent, button('desk-save').disabled], ['Saved.', false]);
     });
 
@@ -376,7 +529,11 @@ describe('a Desk’s Save', () => {
 
   it.each([
     ['desk-up', recorded.orchestrators, [{ ...work, label: 'First', repos: [], autoCompact: 0 }, personal]],
-    ['desk-down', [recorded.orchestrators[1], recorded.orchestrators[0]], [personal, { ...work, label: 'First', repos: [], autoCompact: 0 }]],
+    [
+      'desk-down',
+      [recorded.orchestrators[1], recorded.orchestrators[0]],
+      [personal, { ...work, label: 'First', repos: [], autoCompact: 0 }],
+    ],
   ])('is made by %s, with what is typed, at the Desk’s new place', async (action, file, want) => {
     await open('work', withStale([]), { ...recorded, orchestrators: [...file] });
     await type(field('label'), 'First');
@@ -408,9 +565,15 @@ describe('a file read in under a Desk’s form', () => {
   it('is shown as it is after the save’s conflict, to save over', async () => {
     await act1('desk-save');
     await answer('PATCH /api/config', conflict, 409);
-    assert.deepEqual(getToasts().map((t) => t.title), ['config.json changed on the PC']);
+    assert.deepEqual(
+      getToasts().map((t) => t.title),
+      ['config.json changed on the PC'],
+    );
     await answer('GET /api/config', theirs);
-    assert.deepEqual(['label', 'codex'].map((f) => field(f).value), ['', '~/elsewhere']);
+    assert.deepEqual(
+      ['label', 'codex'].map((f) => field(f).value),
+      ['', '~/elsewhere'],
+    );
     assert.ok(!shown('[data-field=saved]'));
     await act1('desk-save');
     assert.equal(patches()[1].baseRev, 'r9');
@@ -450,7 +613,9 @@ describe('a Desk’s save whose own read failed', () => {
 
     describe('then landing', () => {
       beforeEach(async () => {
-        await act(async () => { vi.advanceTimersByTime(1500); });
+        await act(async () => {
+          vi.advanceTimersByTime(1500);
+        });
         await answer('GET /api/config', savedW);
         vi.useRealTimers();
       });
@@ -471,7 +636,14 @@ describe('a Desk’s Take out…', () => {
   const one = { ...recorded, rev: 'r2', orchestrators: [recorded.orchestrators[0]] };
 
   it.each([
-    ['a running Desk', withStale([], (s) => { s.orchestrators[0].paneId = 'hl:personal'; }), recorded, 'Stop it to take it out'],
+    [
+      'a running Desk',
+      withStale([], (s) => {
+        s.orchestrators[0].paneId = 'hl:personal';
+      }),
+      recorded,
+      'Stop it to take it out',
+    ],
     ['the only Desk', withStale([]), one, 'Take out…'],
   ])('is off for %s', async (_, state, config, label) => {
     await open('personal', state, config);
@@ -485,8 +657,13 @@ describe('a Desk’s Take out…', () => {
     });
 
     it('says first where the Desk’s directory goes', () => {
-      assert.match(document.body.textContent!, new RegExp('Take work out\\?Its directory \\(desks/work/ in yoicks\'s data directory on the PC\\), '
-        + 'with its rules \\(local\\.md\\), to-do list, session and env, moves to removed/'));
+      assert.match(
+        document.body.textContent!,
+        new RegExp(
+          "Take work out\\?Its directory \\(desks/work/ in yoicks's data directory on the PC\\), " +
+            'with its rules \\(local\\.md\\), to-do list, session and env, moves to removed/',
+        ),
+      );
     });
 
     it.each([
@@ -501,7 +678,10 @@ describe('a Desk’s Take out…', () => {
       await confirm('#cf-ok');
       await saved(one);
       assert.ok(!shown('[data-desk-editor]'));
-      assert.match(text('#desk-settings-gone')!, /^work is no longer a Desk on the PC: it leaves the app when the bridge restarts\./);
+      assert.match(
+        text('#desk-settings-gone')!,
+        /^work is no longer a Desk on the PC: it leaves the app when the bridge restarts\./,
+      );
     });
   });
 });
@@ -542,8 +722,23 @@ describe('Escape over a Desk’s settings', () => {
 });
 
 describe('one more Desk', () => {
-  const side = { name: 'side', label: '', claudeConfigDir: '~/.config/claude/side', codexHome: '', color: '', repos: [], autoCompact: 150_000 };
-  const withSide = { ...recorded, rev: 'r2', orchestrators: [...recorded.orchestrators, { ...side, label: 'side', otherEnv: [], problem: '', schedules: [], templates: [] }] };
+  const side = {
+    name: 'side',
+    label: '',
+    claudeConfigDir: '~/.config/claude/side',
+    codexHome: '',
+    color: '',
+    repos: [],
+    autoCompact: 150_000,
+  };
+  const withSide = {
+    ...recorded,
+    rev: 'r2',
+    orchestrators: [
+      ...recorded.orchestrators,
+      { ...side, label: 'side', otherEnv: [], problem: '', schedules: [], templates: [] },
+    ],
+  };
   beforeEach(() => open(NEW_DESK));
 
   it('is a form titled New Desk, with no rules, schedules, place or Take out', () => {
@@ -561,7 +756,11 @@ describe('one more Desk', () => {
     assert.equal(editing(), '');
   });
 
-  it.each([['', /Letters, digits/], ['a b', /Letters, digits/], ['work', /There is a Desk of that name/]])('is not sent named %j', async (name, why) => {
+  it.each([
+    ['', /Letters, digits/],
+    ['a b', /Letters, digits/],
+    ['work', /There is a Desk of that name/],
+  ])('is not sent named %j', async (name, why) => {
     await type(field('name'), name);
     await act1('desk-save');
     assert.match(text('[data-desk-editor=""]')!, why);
@@ -575,14 +774,22 @@ describe('one more Desk', () => {
       await act1('desk-save');
     });
 
-    it('is sent after the others', () => assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [personal, work, side] }]));
+    it('is sent after the others', () =>
+      assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [personal, work, side] }]));
 
     it('is that Desk’s settings once saved, before the bridge has taken it up', async () => {
       await saved(withSide);
       assert.deepEqual([title(), editing()], ['side', 'side']);
       assert.ok(field('name') === null);
-      assert.deepEqual([field('claude').value, field('place').textContent, button('desk-save').textContent, field('saved').textContent],
-        ['~/.config/claude/side', '3 of 3 in the list of Desks', 'Save', 'Saved.']);
+      assert.deepEqual(
+        [
+          field('claude').value,
+          field('place').textContent,
+          button('desk-save').textContent,
+          field('saved').textContent,
+        ],
+        ['~/.config/claude/side', '3 of 3 in the list of Desks', 'Save', 'Saved.'],
+      );
     });
 
     it('stays the form for one more after a conflict, filled again from the file', async () => {
@@ -605,7 +812,9 @@ describe('one more Desk', () => {
       });
 
       it('is that Desk’s form once the read lands', async () => {
-        await act(async () => { vi.advanceTimersByTime(1500); });
+        await act(async () => {
+          vi.advanceTimersByTime(1500);
+        });
         await answer('GET /api/config', withSide);
         vi.useRealTimers();
         assert.ok(!shown('#desk-settings-reading') && editing() === 'side');
@@ -616,7 +825,8 @@ describe('one more Desk', () => {
 });
 
 describe('Settings’ Desks', () => {
-  const picks = () => [...container.querySelectorAll<HTMLElement>('[data-settings-desk]')].map((e) => e.dataset.settingsDesk);
+  const picks = () =>
+    [...container.querySelectorAll<HTMLElement>('[data-settings-desk]')].map((e) => e.dataset.settingsDesk);
   const row = (action: string) => $(`[data-action=${action}]`);
   const rowValue = (action: string) => row(action).querySelector('.settings-row-value');
 
@@ -632,16 +842,25 @@ describe('Settings’ Desks', () => {
   });
 
   describe('of a Desk running on old rules', () => {
-    beforeEach(() => open('personal', withStale([], (s) => {
-      s.orchestrators[0].paneId = 'hl:personal';
-      s.orchestrators[0].headless.rulesStale = true;
-    })));
+    beforeEach(() =>
+      open(
+        'personal',
+        withStale([], (s) => {
+          s.orchestrators[0].paneId = 'hl:personal';
+          s.orchestrators[0].headless.rulesStale = true;
+        }),
+      ),
+    );
 
     it('title its rows by its label and state', () => {
-      assert.equal(row('rules').closest('.settings-section')!.querySelector('.settings-section-title')!.textContent, 'Personal · running');
+      assert.equal(
+        row('rules').closest('.settings-section')!.querySelector('.settings-section-title')!.textContent,
+        'Personal · running',
+      );
     });
     it('say it hasn’t read its new rules yet', () => assert.equal(rowValue('rules')!.textContent, 'not read yet'));
-    it('count its schedules on and failing', () => assert.equal(rowValue('schedules')!.textContent, '2 of 2 / 1 failing')); // reviews' check failed
+    it('count its schedules on and failing', () =>
+      assert.equal(rowValue('schedules')!.textContent, '2 of 2 / 1 failing')); // reviews' check failed
 
     it.each([
       ['rules', '.rules-sheet', '#btn-rules-close'],
@@ -659,7 +878,10 @@ describe('Settings’ Desks', () => {
     assert.equal(rowValue('schedules')!.textContent, 'none');
   });
 
-  it.each([['another Desk by its chip', 'work', 'work'], ['the form for one more by +', '+', '']])('pick %s', async (_, chip, form) => {
+  it.each([
+    ['another Desk by its chip', 'work', 'work'],
+    ['the form for one more by +', '+', ''],
+  ])('pick %s', async (_, chip, form) => {
     await open('personal');
     await tap(`[data-settings-desk="${chip}"]`);
     await answer('GET /api/config', recorded);
@@ -681,11 +903,14 @@ describe('Settings’ Desks', () => {
     });
 
     it('are a list at its left with their state, then Add a Desk and General', () => {
-      assert.deepEqual([...list().querySelectorAll('button')].map((b) => b.textContent),
-        ['Personalstopped', 'workstopped', '+Add a Desk', '⚙GeneralThis device, the bridge, launch profiles']);
+      assert.deepEqual(
+        [...list().querySelectorAll('button')].map((b) => b.textContent),
+        ['Personalstopped', 'workstopped', '+Add a Desk', '⚙GeneralThis device, the bridge, launch profiles'],
+      );
     });
 
-    it('mark the one on show', () => assert.ok(list().querySelector('[data-settings-desk=work]')!.matches('[data-active]')));
+    it('mark the one on show', () =>
+      assert.ok(list().querySelector('[data-settings-desk=work]')!.matches('[data-active]')));
 
     it('have General picked from that list', async () => {
       await fire(() => list().querySelector<HTMLElement>('[data-part=general]')!.click());

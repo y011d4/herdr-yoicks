@@ -7,7 +7,7 @@
  * load says so, with Reload: the app as deployed now.
  */
 import { Button, Center, Loader, Stack, Text } from '@mantine/core';
-import { useEffect, useState, type ComponentType } from 'react';
+import { type ComponentType, useEffect, useState } from 'react';
 
 const loaders: (() => Promise<unknown>)[] = [];
 
@@ -18,10 +18,14 @@ export const prefetchScreens = (): Promise<unknown> => Promise.all(loaders.map((
 export function lazyScreen<P extends object>(load: () => Promise<ComponentType<P>>): ComponentType<P> {
   let loaded: ComponentType<P> | undefined;
   let pending: Promise<ComponentType<P>> | undefined;
-  const get = (): Promise<ComponentType<P>> => pending ??= load().then((c) => (loaded = c), (err: unknown) => {
-    pending = undefined;
-    throw err;
-  });
+  const get = (): Promise<ComponentType<P>> =>
+    (pending ??= load().then(
+      (c) => (loaded = c),
+      (err: unknown) => {
+        pending = undefined;
+        throw err;
+      },
+    ));
   loaders.push(get);
   return function Lazy(props: P) {
     // a function in state: set as one (() => c), so React doesn't call it
@@ -30,18 +34,33 @@ export function lazyScreen<P extends object>(load: () => Promise<ComponentType<P
     useEffect(() => {
       if (Screen) return;
       let live = true;
-      get().then((c) => { if (live) setScreen(() => c); }, () => { if (live) setFailed(true); });
-      return () => { live = false; };
+      get().then(
+        (c) => {
+          if (live) setScreen(() => c);
+        },
+        () => {
+          if (live) setFailed(true);
+        },
+      );
+      return () => {
+        live = false;
+      };
     }, [Screen]);
     if (Screen) return <Screen {...props} />;
     return (
       <Center p="xl" data-lazy={failed ? 'failed' : 'loading'}>
         {failed ? (
           <Stack align="center" gap="xs">
-            <Text c="dimmed" fz="sm">Couldn’t load this part of the app.</Text>
-            <Button variant="default" onClick={() => location.reload()}>Reload</Button>
+            <Text c="dimmed" fz="sm">
+              Couldn’t load this part of the app.
+            </Text>
+            <Button variant="default" onClick={() => location.reload()}>
+              Reload
+            </Button>
           </Stack>
-        ) : <Loader size={20} />}
+        ) : (
+          <Loader size={20} />
+        )}
       </Center>
     );
   };

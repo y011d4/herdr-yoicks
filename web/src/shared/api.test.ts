@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 // loadToken: the token comes in by the connect link and leaves the address at once.
-import { describe, it } from 'vitest';
+
 import assert from 'node:assert/strict';
+import { describe, it } from 'vitest';
 import { loadToken } from './api.ts';
 
 const address = (): string => location.pathname + location.search + location.hash;
@@ -25,7 +26,7 @@ describe('loadToken', () => {
     assert.equal(address(), '/?x=1#/desk/a');
   });
 
-  it("reads a route as no token: the stored one, the route left as it was", () => {
+  it('reads a route as no token: the stored one, the route left as it was', () => {
     localStorage.setItem('herdr_token', 'old');
     history.replaceState(null, '', '/#/desk/a');
     assert.equal(loadToken(), 'old');

@@ -68,9 +68,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts --filter herdr-yoicks
 
-      # Biome over the TS/JS (biome.jsonc: its formatter and import sorting stay off until the format pass, so this is
-      # the lint); an error fails it, a warning is an annotation, the style infos left out
-      - name: Lint (Biome)
+      # Biome over the TS/JS (biome.jsonc): the format, the imports' order and the lint; an error (an unformatted file,
+      # unsorted imports) fails it, a warning is an annotation, the style infos left out
+      - name: Format and lint (Biome)
         run: pnpm exec biome ci --diagnostic-level=warn
 
       - name: Build the web UI (tsc type checks, vite build)

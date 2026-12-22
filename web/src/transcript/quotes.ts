@@ -17,7 +17,8 @@ const QUOTE_HEAD: Record<QuoteOf, string> = {
   add: 'Add to to-do', // an orchestrator's message, to the to-do list
 };
 const QUOTE_OF = new Map(Object.entries(QUOTE_HEAD).map(([of, head]) => [head, of as QuoteOf]));
-const QUOTE_RE = /^> (Replying to your message|Replying to my message|Replying to this notice|To-do|Agent|Add to to-do): (.+)(?:\n\n|\n?$)/;
+const QUOTE_RE =
+  /^> (Replying to your message|Replying to my message|Replying to this notice|To-do|Agent|Add to to-do): (.+)(?:\n\n|\n?$)/;
 const EXCERPT = 100; // characters of the quoted message, on one line
 
 const TODO_WORKER = / \(id \S+, worker ([a-z][a-z0-9_-]{0,31})(?:, \S+)?\)$/; // its last group, todoQuote's
@@ -72,7 +73,8 @@ const TOPIC_RE = /^> (?:Reading|Topic): ([a-z][a-z0-9_-]{0,47})(?: — .*)?(?:\n
 export const isTopicSlug = (s: string): boolean => /^[a-z][a-z0-9_-]{0,47}$/.test(s);
 
 /** The line that says topic `slug` was being read, with its latest summary. */
-export const topicLine = (slug: string, summary: string): string => `> Reading: ${slug}${summary ? ` — ${oneLine(summary)}` : ''}`;
+export const topicLine = (slug: string, summary: string): string =>
+  `> Reading: ${slug}${summary ? ` — ${oneLine(summary)}` : ''}`;
 
 /** The topic `text` (a message's words, after its quote) names first, and the words after it; or null. */
 export function parseTopic(text: string): { slug: string; body: string } | null {

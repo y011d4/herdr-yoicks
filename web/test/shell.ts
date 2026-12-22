@@ -10,7 +10,10 @@ export async function answerAll(reqs: Req[], match: string, body: unknown, statu
   const open = reqs.filter((q) => !q.answered && `${q.method} ${q.url}`.includes(match));
   assert.ok(open.length, `no open request ${match}`);
   await act(async () => {
-    for (const r of open) { r.answered = true; r.answer(status, body); }
+    for (const r of open) {
+      r.answered = true;
+      r.answer(status, body);
+    }
     for (let i = 0; i < 20; i++) await Promise.resolve();
   });
   await settle();

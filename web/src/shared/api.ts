@@ -19,7 +19,8 @@ export function loadToken(): string | null {
     localStorage.setItem(STORAGE_TOKEN, urlToken);
     params.delete('token');
     const newSearch = params.toString();
-    const newUrl = window.location.pathname + (newSearch ? '?' + newSearch : '') + (fromHash ? '' : window.location.hash);
+    const newUrl =
+      window.location.pathname + (newSearch ? '?' + newSearch : '') + (fromHash ? '' : window.location.hash);
     history.replaceState(null, '', newUrl);
     token = urlToken;
   } else {
@@ -70,14 +71,18 @@ type ErrorBody = (Partial<ApiErrorResponse> & { step?: number }) | null;
 export async function apiGet<T = unknown>(path: string): Promise<T> {
   const resp = await apiFetch(path);
   if (!resp.ok) {
-    const body = await resp.json().catch(() => ({})) as ErrorBody;
+    const body = (await resp.json().catch(() => ({}))) as ErrorBody;
     throw new Error(body?.error?.message ?? `HTTP ${resp.status}`);
   }
   return resp.json() as Promise<T>;
 }
 
 function apiError(data: ErrorBody, status: number): Error & { code?: string; status?: number; step?: number } {
-  const e = new Error(data?.error?.message ?? `HTTP ${status}`) as Error & { code?: string; status?: number; step?: number };
+  const e = new Error(data?.error?.message ?? `HTTP ${status}`) as Error & {
+    code?: string;
+    status?: number;
+    step?: number;
+  };
   e.code = data?.error?.code; // callers branch on it ('prompt_changed', 'no_profile'…)
   e.status = status;
   e.step = data?.step; // a pane answer's 409 question_changed: the question it stopped at (types.ts's AnswerConflict)
@@ -89,7 +94,7 @@ export async function apiPost<T = unknown>(path: string, body: Record<string, un
     method: 'POST',
     body: JSON.stringify(body),
   });
-  if (!resp.ok) throw apiError(await resp.json().catch(() => ({})) as ErrorBody, resp.status);
+  if (!resp.ok) throw apiError((await resp.json().catch(() => ({}))) as ErrorBody, resp.status);
   return resp.json() as Promise<T>;
 }
 
@@ -97,23 +102,29 @@ export async function apiPost<T = unknown>(path: string, body: Record<string, un
 export const headlessName = (paneId: string): string | null => (paneId.startsWith('hl:') ? paneId.slice(3) : null);
 
 /** A Desk's action: it has no herdr pane, so its actions go to POST /api/orchestrators/:name/<action>. */
-export const orchestratorPost = <T = unknown>(name: string, action: 'start' | 'send' | 'answer' | 'interrupt' | 'clear' | 'stop' | 'model' | 'compact' | 'reload' | 'undelivered', body: Record<string, unknown> = {}): Promise<T> =>
-  apiPost<T>(`/api/orchestrators/${encodeURIComponent(name)}/${action}`, body);
+export const orchestratorPost = <T = unknown>(
+  name: string,
+  action: 'start' | 'send' | 'answer' | 'interrupt' | 'clear' | 'stop' | 'model' | 'compact' | 'reload' | 'undelivered',
+  body: Record<string, unknown> = {},
+): Promise<T> => apiPost<T>(`/api/orchestrators/${encodeURIComponent(name)}/${action}`, body);
 
 export async function apiPatch(path: string, body: Record<string, unknown>): Promise<unknown> {
   const resp = await apiFetch(path, { method: 'PATCH', body: JSON.stringify(body) });
-  if (!resp.ok) throw apiError(await resp.json().catch(() => ({})) as ErrorBody, resp.status);
+  if (!resp.ok) throw apiError((await resp.json().catch(() => ({}))) as ErrorBody, resp.status);
   return resp.json();
 }
 
 export async function apiDelete(path: string): Promise<unknown> {
   const resp = await apiFetch(path, { method: 'DELETE' });
-  if (!resp.ok) throw apiError(await resp.json().catch(() => ({})) as ErrorBody, resp.status);
+  if (!resp.ok) throw apiError((await resp.json().catch(() => ({}))) as ErrorBody, resp.status);
   return resp.json();
 }
 
 /** PUT: the answer's JSON whatever its status, with that status (a 409's body says what the save ran into). */
-export async function apiPut<T = unknown>(path: string, body: Record<string, unknown>): Promise<{ status: number; body: T }> {
+export async function apiPut<T = unknown>(
+  path: string,
+  body: Record<string, unknown>,
+): Promise<{ status: number; body: T }> {
   const resp = await apiFetch(path, { method: 'PUT', body: JSON.stringify(body) });
-  return { status: resp.status, body: await resp.json().catch(() => ({})) as T };
+  return { status: resp.status, body: (await resp.json().catch(() => ({}))) as T };
 }

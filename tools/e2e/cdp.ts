@@ -6,51 +6,85 @@ import { fontsConf } from './fonts.ts';
 import { guard, save } from './herdr.ts';
 import { env, js, sleep, waitFn } from './util.ts';
 
-export type Cdp = { send: (method: string, params?: object, sessionId?: string) => Promise<any>; on: (fn: (m: any) => void) => void; close: () => void };
+export type Cdp = {
+  send: (method: string, params?: object, sessionId?: string) => Promise<any>;
+  on: (fn: (m: any) => void) => void;
+  close: () => void;
+};
 
 export async function connectCdp(url: string): Promise<Cdp> {
   const ws = new WebSocket(url);
-  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  await new Promise((res, rej) => {
+    ws.onopen = res;
+    ws.onerror = rej;
+  });
   let n = 0;
   const pending = new Map<number, { res: (v: any) => void; rej: (e: Error) => void; method: string }>();
   const fns: Array<(m: any) => void> = [];
   ws.onmessage = (e) => {
     const m = JSON.parse(String(e.data));
     const p = m.id ? pending.get(m.id) : undefined;
-    if (p) { pending.delete(m.id); if (m.error) p.rej(new Error(`${p.method}: ${m.error.message}`)); else p.res(m.result); }
-    else for (const f of fns) f(m);
+    if (p) {
+      pending.delete(m.id);
+      if (m.error) p.rej(new Error(`${p.method}: ${m.error.message}`));
+      else p.res(m.result);
+    } else for (const f of fns) f(m);
   };
   return {
-    send: (method, params = {}, sessionId) => new Promise((res, rej) => {
-      pending.set(++n, { res, rej, method });
-      ws.send(js({ id: n, method, params, sessionId }));
-    }),
+    send: (method, params = {}, sessionId) =>
+      new Promise((res, rej) => {
+        pending.set(++n, { res, rej, method });
+        ws.send(js({ id: n, method, params, sessionId }));
+      }),
     on: (f) => fns.push(f),
     close: () => ws.close(),
   };
 }
 
-export interface Req { t: number; method: string; url: string; body: any }
-interface Frame { t: number; payload: string; msg?: any }
+export interface Req {
+  t: number;
+  method: string;
+  url: string;
+  body: any;
+}
+interface Frame {
+  t: number;
+  payload: string;
+  msg?: any;
+}
 
 export class Page {
-  cdp!: Cdp; sid = ''; targetId = ''; proc!: ReturnType<typeof spawn>;
-  reqs: Req[] = []; resps: Array<{ t: number; id: string; url: string; status: number; type: string; sw: boolean }> = [];
-  wsSent: Frame[] = []; wsRecv: Frame[] = []; wsCreated: number[] = []; wsClosed: number[] = []; swFails = 0; refused: string[] = [];
+  cdp!: Cdp;
+  sid = '';
+  targetId = '';
+  proc!: ReturnType<typeof spawn>;
+  reqs: Req[] = [];
+  resps: Array<{ t: number; id: string; url: string; status: number; type: string; sw: boolean }> = [];
+  wsSent: Frame[] = [];
+  wsRecv: Frame[] = [];
+  wsCreated: number[] = [];
+  wsClosed: number[] = [];
+  swFails = 0;
+  refused: string[] = [];
   /** GETs whose URL contains `hold` are held unsent in `held` until release(): a bridge that answers late */
-  hold: string | null = null; held: any[] = [];
+  hold: string | null = null;
+  held: any[] = [];
   /** GETs answered here, not by the bridge: by a path the URL ends with, its JSON (W4: a question no transcript has) */
   fakes = new Map<string, unknown>();
   /** state frames aren't kept: stateMarkT is when the first one containing stateMark arrived (0: none yet) */
-  stateMark = ''; stateMarkT = 0;
+  stateMark = '';
+  stateMarkT = 0;
   c: Ctx;
-  constructor(c: Ctx) { this.c = c; }
+  constructor(c: Ctx) {
+    this.c = c;
+  }
 
   S = (method: string, params: object = {}) => this.cdp.send(method, params, this.sid);
 
   async ev(expr: string): Promise<any> {
     const r = await this.S('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
-    if (r.exceptionDetails) throw new Error(`eval: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`);
+    if (r.exceptionDetails)
+      throw new Error(`eval: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`);
     return r.result.value;
   }
   until = (expr: string, ms: number, step = 50) => waitFn(() => this.ev(expr), ms, step);
@@ -63,7 +97,10 @@ export class Page {
     for (let i = 0; ; i++) {
       if (await this.ev(drawer)) {
         await this.ev(`document.getElementById('btn-desk-drawer-close')?.click(), 1`);
-        await this.until(`!document.querySelector('[data-desk-drawer]') && history.state?.deskDrawer === undefined`, 3000);
+        await this.until(
+          `!document.querySelector('[data-desk-drawer]') && history.state?.deskDrawer === undefined`,
+          3000,
+        );
       }
       await this.ev(`location.hash = ${js(hash)}`);
       await sleep(300);
@@ -71,22 +108,38 @@ export class Page {
     }
   }
   async load(url: string) {
-    const loaded = new Promise<void>((res) => this.onceLoad = res);
+    const loaded = new Promise<void>((res) => (this.onceLoad = res));
     await this.S('Page.navigate', { url });
     await Promise.race([loaded, sleep(10_000)]);
   }
   onceLoad: () => void = () => {};
   /** `at`: the event's own time (ms since the epoch), its timeStamp in the page; else Chrome's when it dispatches it */
   touch = (type: string, pts: Array<[number, number]>, at?: number) =>
-    this.S('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })), ...(at === undefined ? {} : { timestamp: at / 1000 }) });
+    this.S('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: pts.map(([x, y], id) => ({ x, y, id })),
+      ...(at === undefined ? {} : { timestamp: at / 1000 }),
+    });
   /** `dx`: px across too, as `dy` (a swipe). `stamped`: each event carries its planned time (stepMs apart, the lift holdMs after the last move), so what the page
    *  measures from their timeStamps (terminal.ts's fling velocity) doesn't hang on how long Chrome takes to deliver each:
    *  CDP waits for the renderer per non-passive touchmove, 12-50ms on an idle machine, hundreds under a CPU's load. */
-  async drag(x: number, y: number, dy: number, steps: number, stepMs: number, holdMs = 0, stamped = false, dx = 0): Promise<number> {
+  async drag(
+    x: number,
+    y: number,
+    dy: number,
+    steps: number,
+    stepMs: number,
+    holdMs = 0,
+    stamped = false,
+    dx = 0,
+  ): Promise<number> {
     const t0 = Date.now();
     const at = (ms: number): number | undefined => (stamped ? t0 + ms : undefined);
     await this.touch('touchStart', [[x, y]], at(0));
-    for (let i = 1; i <= steps; i++) { await sleep(stepMs); await this.touch('touchMove', [[x + (dx * i) / steps, y + (dy * i) / steps]], at(i * stepMs)); }
+    for (let i = 1; i <= steps; i++) {
+      await sleep(stepMs);
+      await this.touch('touchMove', [[x + (dx * i) / steps, y + (dy * i) / steps]], at(i * stepMs));
+    }
     if (holdMs) await sleep(holdMs);
     await this.touch('touchEnd', [], at(steps * stepMs + holdMs));
     return Date.now();
@@ -98,8 +151,18 @@ export class Page {
     await this.touch('touchEnd', []);
   }
   async pinch(x: number, y: number, from: number, to: number) {
-    await this.touch('touchStart', [[x, y - from], [x, y + from]]);
-    for (let i = 1; i <= 10; i++) { const d = from + ((to - from) * i) / 10; await sleep(16); await this.touch('touchMove', [[x, y - d], [x, y + d]]); }
+    await this.touch('touchStart', [
+      [x, y - from],
+      [x, y + from],
+    ]);
+    for (let i = 1; i <= 10; i++) {
+      const d = from + ((to - from) * i) / 10;
+      await sleep(16);
+      await this.touch('touchMove', [
+        [x, y - d],
+        [x, y + d],
+      ]);
+    }
     await this.touch('touchEnd', []);
     await sleep(200);
   }
@@ -128,10 +191,17 @@ export class Page {
     if (!r) throw new Error(`no element: ${el}`);
     return r;
   }
-  async tapEl(el: string) { const p = await this.at(el); await this.tap(p.x, p.y); return Date.now(); }
+  async tapEl(el: string) {
+    const p = await this.at(el);
+    await this.tap(p.x, p.y);
+    return Date.now();
+  }
   /** Waits (10s at most) until a touch at p lands on `el`: a toast over it goes after 4s. */
   uncovered = (el: string, p: { x: number; y: number }) =>
-    this.until(`(() => { const e = ${el}; return !!e && e.contains(document.elementFromPoint(${p.x}, ${p.y})); })()`, 10_000);
+    this.until(
+      `(() => { const e = ${el}; return !!e && e.contains(document.elementFromPoint(${p.x}, ${p.y})); })()`,
+      10_000,
+    );
   /** Stops holding, and sends the held requests on; returns them (Fetch.requestPaused params). */
   async release(): Promise<any[]> {
     this.hold = null;
@@ -139,22 +209,36 @@ export class Page {
     for (const p of ps) await this.S('Fetch.continueRequest', { requestId: p.requestId });
     return ps;
   }
-  posts = (t: number, suffix: string) => this.reqs.filter((q) => q.t >= t && q.method === 'POST' && q.url.endsWith(suffix));
+  posts = (t: number, suffix: string) =>
+    this.reqs.filter((q) => q.t >= t && q.method === 'POST' && q.url.endsWith(suffix));
   /** The page's own API mutations go through the same guard: a UI bug must not reach a real agent. */
   async guardRequest(p: any) {
-    if (this.hold && p.request.method === 'GET' && p.request.url.includes(this.hold)) { this.held.push(p); return; }
+    if (this.hold && p.request.method === 'GET' && p.request.url.includes(this.hold)) {
+      this.held.push(p);
+      return;
+    }
     const u = new URL(p.request.url);
     const fake = p.request.method === 'GET' ? this.fakes.get(u.pathname) : undefined;
     if (fake !== undefined) {
-      await this.S('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'application/json' }],
-        body: Buffer.from(JSON.stringify(fake)).toString('base64') }).catch(() => {});
+      await this.S('Fetch.fulfillRequest', {
+        requestId: p.requestId,
+        responseCode: 200,
+        responseHeaders: [{ name: 'content-type', value: 'application/json' }],
+        body: Buffer.from(JSON.stringify(fake)).toString('base64'),
+      }).catch(() => {});
       return;
     }
     try {
       const id = u.pathname.match(/^\/api\/(?:panes|agents)\/([^/]+)/)?.[1];
       // (the bridge's own restart and config.json are the preview's: the page talks to no other bridge)
-      if (p.request.method !== 'GET' && u.pathname !== '/api/bridge/restart' && u.pathname !== '/api/config'
-        && !/^\/api\/orchestrators\/(?:wc-h[12]\/(?:start|send|answer|interrupt|clear|stop|reload|rules|activity\/seen|todos\/[0-9a-f]{6}))$/.test(u.pathname)) {
+      if (
+        p.request.method !== 'GET' &&
+        u.pathname !== '/api/bridge/restart' &&
+        u.pathname !== '/api/config' &&
+        !/^\/api\/orchestrators\/(?:wc-h[12]\/(?:start|send|answer|interrupt|clear|stop|reload|rules|activity\/seen|todos\/[0-9a-f]{6}))$/.test(
+          u.pathname,
+        )
+      ) {
         if (!id) throw new Error(`REFUSED ${p.request.method} ${u.pathname}`);
         guard(this.c.rec, decodeURIComponent(id));
       }
@@ -174,14 +258,30 @@ const CHROME_START_MS = 60_000;
 
 /** Headless Chrome on `dir` as its user-data-dir; `url` resolves to the browser's CDP WebSocket once it listens.
  *  `fonts`: its fontconfig file (fontsConf). */
-export function startChrome(dir: string, args: string[], fonts?: string): { proc: ReturnType<typeof spawn>; url: Promise<string> } {
+export function startChrome(
+  dir: string,
+  args: string[],
+  fonts?: string,
+): { proc: ReturnType<typeof spawn>; url: Promise<string> } {
   fs.rmSync(path.join(dir, 'DevToolsActivePort'), { force: true });
   const t0 = Date.now();
-  const proc = spawn('google-chrome-stable', ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`,
-    ...args, '--no-first-run', '--no-default-browser-check', 'about:blank'],
-    { stdio: ['ignore', 'ignore', 'pipe'], env: fonts ? { ...process.env, FONTCONFIG_FILE: fonts } : process.env });
+  const proc = spawn(
+    'google-chrome-stable',
+    [
+      '--headless=new',
+      '--remote-debugging-port=0',
+      `--user-data-dir=${dir}`,
+      ...args,
+      '--no-first-run',
+      '--no-default-browser-check',
+      'about:blank',
+    ],
+    { stdio: ['ignore', 'ignore', 'pipe'], env: fonts ? { ...process.env, FONTCONFIG_FILE: fonts } : process.env },
+  );
   let tail = '';
-  proc.stderr!.on('data', (b) => { tail = (tail + b).slice(-2000); });
+  proc.stderr!.on('data', (b) => {
+    tail = (tail + b).slice(-2000);
+  });
   // a spawn failure or an early exit rejects into the caller's teardown instead of waiting out the timeout
   const gone = new Promise<never>((_, rej) => {
     proc.on('error', (e) => rej(env(`chrome: ${e.message}`)));
@@ -195,8 +295,10 @@ export function startChrome(dir: string, args: string[], fonts?: string): { proc
   gone.catch(() => {});
   const url = (async () => {
     // a port from a Chrome that has exited since is no port: its exit reports it
-    const listening = () => proc.exitCode === null && proc.signalCode === null
-      && fs.readFileSync(path.join(dir, 'DevToolsActivePort'), 'utf8').split('\n')[0];
+    const listening = () =>
+      proc.exitCode === null &&
+      proc.signalCode === null &&
+      fs.readFileSync(path.join(dir, 'DevToolsActivePort'), 'utf8').split('\n')[0];
     const port = await Promise.race([waitFn(listening, CHROME_START_MS), gone]);
     if (port.timeout) throw env(`chrome did not start in ${CHROME_START_MS / 1000} s:\n${tail}`);
     console.log(`chrome started in ${Date.now() - t0} ms`);
@@ -211,10 +313,19 @@ export async function openPage(c: Ctx, profile?: string): Promise<Page> {
   fs.mkdirSync(dir, { recursive: true });
   // headless Linux swallows touchmoves within ~30px of the touchstart; 3 makes it ~8px, a phone's 8dp. Without touch
   // emulation headless has no pointer: the blink settings make it a PC's mouse (hover, fine), from the next document on
-  const chrome = startChrome(dir, ['--touch-slop-distance=3',
-    '--blink-settings=primaryPointerType=4,primaryHoverType=2,availablePointerTypes=4,availableHoverTypes=2'], await fontsConf());
+  const chrome = startChrome(
+    dir,
+    [
+      '--touch-slop-distance=3',
+      '--blink-settings=primaryPointerType=4,primaryHoverType=2,availablePointerTypes=4,availableHoverTypes=2',
+    ],
+    await fontsConf(),
+  );
   pg.proc = chrome.proc;
-  if (pg.proc.pid) { c.rec.chrome = { pid: pg.proc.pid, dir }; save(c.rec); }
+  if (pg.proc.pid) {
+    c.rec.chrome = { pid: pg.proc.pid, dir };
+    save(c.rec);
+  }
   pg.cdp = await connectCdp(await chrome.url);
   ({ targetId: pg.targetId } = await pg.cdp.send('Target.createTarget', { url: 'about:blank' }));
   ({ sessionId: pg.sid } = await pg.cdp.send('Target.attachToTarget', { targetId: pg.targetId, flatten: true }));
@@ -226,21 +337,37 @@ export async function openPage(c: Ctx, profile?: string): Promise<Page> {
     if (m.method === 'Page.loadEventFired') pg.onceLoad();
     else if (m.method === 'Network.requestWillBeSent') {
       let body: any = p.request.postData;
-      try { body = JSON.parse(body); } catch { /* not JSON */ }
+      try {
+        body = JSON.parse(body);
+      } catch {
+        /* not JSON */
+      }
       pg.reqs.push({ t, method: p.request.method, url: p.request.url, body });
     } else if (m.method === 'Network.responseReceived') {
-      pg.resps.push({ t, id: p.requestId, url: p.response.url, status: p.response.status, type: p.type, sw: !!p.response.fromServiceWorker });
+      pg.resps.push({
+        t,
+        id: p.requestId,
+        url: p.response.url,
+        status: p.response.status,
+        type: p.type,
+        sw: !!p.response.fromServiceWorker,
+      });
     } else if (m.method === 'Network.webSocketCreated') pg.wsCreated.push(t);
     else if (m.method === 'Network.webSocketClosed') pg.wsClosed.push(t);
     else if (m.method === 'Network.webSocketFrameSent') pg.wsSent.push({ t, payload: p.response.payloadData });
     else if (m.method === 'Network.webSocketFrameReceived') {
       const payload: string = p.response.payloadData;
-      if (/^\{"type":"state"/.test(payload)) { // big and frequent: only the marked one's time is kept
+      if (/^\{"type":"state"/.test(payload)) {
+        // big and frequent: only the marked one's time is kept
         if (pg.stateMark && !pg.stateMarkT && payload.includes(pg.stateMark)) pg.stateMarkT = t;
         return;
       }
       let msg: any;
-      try { msg = JSON.parse(payload); } catch { return; }
+      try {
+        msg = JSON.parse(payload);
+      } catch {
+        return;
+      }
       if (msg.type === 'pane_output' && !c.rec.panes.includes(msg.paneId)) return;
       pg.wsRecv.push({ t, payload, msg });
     } else if (m.method === 'Fetch.requestPaused') void pg.guardRequest(p);
@@ -255,7 +382,12 @@ export async function openPage(c: Ctx, profile?: string): Promise<Page> {
 
 /** A 390x844 phone with touch, or a PC (mouse, 1x). */
 export async function mobile(pg: Page, on: boolean): Promise<void> {
-  await pg.S('Emulation.setDeviceMetricsOverride', on ? { width: 390, height: 844, deviceScaleFactor: 3, mobile: true } : { width: 1280, height: 844, deviceScaleFactor: 1, mobile: false });
+  await pg.S(
+    'Emulation.setDeviceMetricsOverride',
+    on
+      ? { width: 390, height: 844, deviceScaleFactor: 3, mobile: true }
+      : { width: 1280, height: 844, deviceScaleFactor: 1, mobile: false },
+  );
   await pg.S('Emulation.setTouchEmulationEnabled', on ? { enabled: true, maxTouchPoints: 5 } : { enabled: false });
   await sleep(300);
 }

@@ -141,18 +141,20 @@ export interface ConfigEdit {
   /** one Desk's schedules, all of them in order: one not in the list is taken out; approve: the user's approval of
    *  the commands a Desk set, by id: each its `pending` (the same command in another schedule waits on) */
   schedules?: { desk: string; list: ScheduleFields[]; approve?: Record<string, string> };
-  orchestrators?: Array<Pick<ConfigDesk, 'name' | 'label' | 'claudeConfigDir' | 'codexHome'> & {
-    /** its color ('' none); left out, it stays as it is */
-    color?: string;
-    /** changes to its other env variables: a value sets (or replaces) one, null takes one out; one not named stays as
-     *  it is. The bridge never sends a value back. */
-    env?: Record<string, string | null>;
-    /** its usual repositories, all of them in order ([] for none); left out, they stay as they are */
-    repos?: string[];
-    /** the context, in tokens, past which the bridge compacts its conversation itself (0: never; 150000, the default, is
-     *  the key's absence); left out, it stays as it is */
-    autoCompact?: number;
-  }>;
+  orchestrators?: Array<
+    Pick<ConfigDesk, 'name' | 'label' | 'claudeConfigDir' | 'codexHome'> & {
+      /** its color ('' none); left out, it stays as it is */
+      color?: string;
+      /** changes to its other env variables: a value sets (or replaces) one, null takes one out; one not named stays as
+       *  it is. The bridge never sends a value back. */
+      env?: Record<string, string | null>;
+      /** its usual repositories, all of them in order ([] for none); left out, they stay as they are */
+      repos?: string[];
+      /** the context, in tokens, past which the bridge compacts its conversation itself (0: never; 150000, the default, is
+       *  the key's absence); left out, it stays as it is */
+      autoCompact?: number;
+    }
+  >;
   /** changes to launch_profiles, by name: an argv sets (or replaces) one, null takes it out of the file (a built-in one
    *  is its own again); one not named stays */
   launchProfiles?: Record<string, string[] | null>;
@@ -191,7 +193,12 @@ export interface ConfigDesk {
 
 /** A built-in schedule to start from: its fields, filled for a Desk, edited before they are added like any other's. Its id
  *  is '' where the Desk has one of the template's id already (the app gives it a new one). */
-export interface ScheduleTemplate { key: string; label: string; about: string; fields: ScheduleFields }
+export interface ScheduleTemplate {
+  key: string;
+  label: string;
+  about: string;
+  fields: ScheduleFields;
+}
 
 /** A schedule as the app edits it: when (at, or every within between; on days; in tz), its check (command, a command or
  *  script the bridge runs with /bin/sh -c or its #! line, and wakeOn) and the instruction its Desk gets (prompt). */
@@ -283,10 +290,30 @@ export interface ActivityMark {
 }
 
 /** What an activity event is (the docs' API page says what each has). */
-export type ActivityKind = 'deployed' | 'restarted' | 'worker_started' | 'worker_status' | 'worker_ended' | 'worker_answered'
-  | 'worktree_removed' | 'report' | 'todo_added' | 'todo_done' | 'todo_dismissed' | 'todo_snoozed' | 'todo_cleared'
-  | 'pr_merged' | 'pr_closed' | 'schedule_woke' | 'schedule_quiet' | 'schedule_failed' | 'question_asked'
-  | 'question_answered' | 'question_deferred' | 'question_dismissed' | 'auto_compact';
+export type ActivityKind =
+  | 'deployed'
+  | 'restarted'
+  | 'worker_started'
+  | 'worker_status'
+  | 'worker_ended'
+  | 'worker_answered'
+  | 'worktree_removed'
+  | 'report'
+  | 'todo_added'
+  | 'todo_done'
+  | 'todo_dismissed'
+  | 'todo_snoozed'
+  | 'todo_cleared'
+  | 'pr_merged'
+  | 'pr_closed'
+  | 'schedule_woke'
+  | 'schedule_quiet'
+  | 'schedule_failed'
+  | 'question_asked'
+  | 'question_answered'
+  | 'question_deferred'
+  | 'question_dismissed'
+  | 'auto_compact';
 
 /** One thing that happened on a Desk, as its activity log has it. */
 export interface ActivityEvent {

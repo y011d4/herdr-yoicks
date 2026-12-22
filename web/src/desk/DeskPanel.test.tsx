@@ -2,18 +2,34 @@
 // desk/DeskPanel.tsx, the Desk on show's column: its name, Needs you, its other agents by urgency, Other; and an agent's
 // row there (desk/AgentRow.tsx): its menu, its actions on hover, its long press and swipe, its Stop. On test/rows.ts's
 // recorded State.
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+
 import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { fire } from '../../test/render.ts';
+import {
+  bridge,
+  choose,
+  cleanup,
+  edited,
+  fresh,
+  item,
+  menu,
+  menuItems,
+  mount,
+  openMenu,
+  row,
+  setup,
+  urls,
+  wait,
+} from '../../test/rows.ts';
 import { modelLabel } from '../shared/dashboard-group.ts';
 import { draftKey, getQuote, setQuote } from '../shared/drafts.ts';
 import { getToasts } from '../shared/notify.ts';
 import { setAppState, setDeskChat } from '../shared/store.ts';
-import { agentQuote, todoQuote } from '../transcript/quotes.ts';
 import { conversationItems } from '../transcript/conversation.ts';
+import { agentQuote, todoQuote } from '../transcript/quotes.ts';
 import type { AppState, OrchestratorView } from '../types.ts';
 import { DeskPanel } from './DeskPanel.tsx';
-import { fire } from '../../test/render.ts';
-import { bridge, choose, cleanup, edited, fresh, item, menu, menuItems, mount, openMenu, row, setup, urls, wait } from '../../test/rows.ts';
 
 /** `s` with personal's question open */
 const asking = (s: AppState): AppState => {
@@ -25,20 +41,30 @@ const quote = (): string => getQuote(draftKey('', 'personal'));
 
 let c: HTMLElement;
 let setWide: (on: boolean) => Promise<void>;
-const show = async (name: string | null, state: AppState): Promise<void> => { c = await mount(<DeskPanel name={name} />, state); };
+const show = async (name: string | null, state: AppState): Promise<void> => {
+  c = await mount(<DeskPanel name={name} />, state);
+};
 const $ = (sel: string): HTMLElement | null => c.querySelector<HTMLElement>(sel);
-const ids = (sel: string): string[] => [...c.querySelectorAll<HTMLElement>(sel)].map((e) => e.dataset.paneId ?? e.dataset.todo!);
+const ids = (sel: string): string[] =>
+  [...c.querySelectorAll<HTMLElement>(sel)].map((e) => e.dataset.paneId ?? e.dataset.todo!);
 const head = (panel: string): string => $(`[data-panel="${panel}"]`)!.firstElementChild!.textContent!;
 /** One finger on the p3 row at (x, y), `t` ms in: the TouchEvent of `type`, dispatched. */
 function touchRow(type: string, x: number, y: number, t: number): TouchEvent {
   const touch = new Touch({ identifier: 1, target: row('p3'), clientX: x, clientY: y });
-  const e = new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [touch], changedTouches: [touch] });
+  const e = new TouchEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    touches: type === 'touchend' ? [] : [touch],
+    changedTouches: [touch],
+  });
   Object.defineProperty(e, 'timeStamp', { value: t });
   row('p3').dispatchEvent(e);
   return e;
 }
 
-beforeEach(() => { setWide = setup(true); });
+beforeEach(() => {
+  setWide = setup(true);
+});
 afterEach(async () => {
   await cleanup();
   setQuote(draftKey('', 'personal'), '');
@@ -60,8 +86,10 @@ describe('DeskPanel', () => {
       await show('personal', s);
     });
 
-    it('counts what needs you, its blocked agents and its items due now', () => assert.equal(head('needs'), 'Needs you · 2'));
-    it('lists its blocked agents under Needs you as rows', () => assert.deepEqual(ids('[data-panel="needs"] .agent-row'), ['p1']));
+    it('counts what needs you, its blocked agents and its items due now', () =>
+      assert.equal(head('needs'), 'Needs you · 2'));
+    it('lists its blocked agents under Needs you as rows', () =>
+      assert.deepEqual(ids('[data-panel="needs"] .agent-row'), ['p1']));
     it('lists its items due now under Needs you, the one due later under Later', () => {
       assert.deepEqual(ids('[data-panel="needs"] .desk-todo'), ['t1']);
       assert.ok($('[data-panel="needs"] [data-action="todo-later"]'));
@@ -69,26 +97,55 @@ describe('DeskPanel', () => {
 
     it('lists its other agents by urgency, done then idle, counted after the heading (a zero dimmed), with no link to a list', () => {
       assert.deepEqual(ids('[data-panel="agents"] .agent-row'), ['p3', 'p4']);
-      assert.deepEqual([...c.querySelectorAll<HTMLElement>('[data-panel="agents"] > :first-child .status-counts [data-count]')]
-        .map((e) => `${e.textContent}${e.classList.contains('opacity-40') ? ' (dimmed)' : ''}`), ['0 working (dimmed)', '1 done', '1 idle']);
+      assert.deepEqual(
+        [...c.querySelectorAll<HTMLElement>('[data-panel="agents"] > :first-child .status-counts [data-count]')].map(
+          (e) => `${e.textContent}${e.classList.contains('opacity-40') ? ' (dimmed)' : ''}`,
+        ),
+        ['0 working (dimmed)', '1 done', '1 idle'],
+      );
       assert.ok(!$('aside#desk-panel a'));
     });
   });
 
   it('says so when nothing waits and there are no agents', async () => {
-    await show('personal', edited((s) => { s.orchestrators[0].agents = []; }));
+    await show(
+      'personal',
+      edited((s) => {
+        s.orchestrators[0].agents = [];
+      }),
+    );
     assert.equal($('[data-panel="needs"]')!.textContent, 'Needs youNothing waits on you.');
     assert.match($('[data-panel="agents"]')!.textContent!, /^Agents0 working0 done0 idleNo agents\.$/);
   });
 
   it("counts no reply of its chat's for its suggestions: they are only buttons", async () => {
     const owner = {};
-    setDeskChat(owner, { desk: 'personal', items: conversationItems([{ kind: 'user', text: 'ship it?', sidechain: false, ts: 1 },
-      { kind: 'assistant', text: '<!-- topic deploy: staging waits on your go-ahead -->\nDeploy now?\n\n<!-- suggest\ngo ahead\n-->', sidechain: false, ts: 2 }], new Map()) });
+    setDeskChat(owner, {
+      desk: 'personal',
+      items: conversationItems(
+        [
+          { kind: 'user', text: 'ship it?', sidechain: false, ts: 1 },
+          {
+            kind: 'assistant',
+            text: '<!-- topic deploy: staging waits on your go-ahead -->\nDeploy now?\n\n<!-- suggest\ngo ahead\n-->',
+            sidechain: false,
+            ts: 2,
+          },
+        ],
+        new Map(),
+      ),
+    });
     try {
-      await show('personal', edited((s) => { s.orchestrators[0].agents = []; }));
+      await show(
+        'personal',
+        edited((s) => {
+          s.orchestrators[0].agents = [];
+        }),
+      );
       assert.equal($('[data-panel="needs"]')!.textContent, 'Needs youNothing waits on you.');
-    } finally { setDeskChat(owner, null); }
+    } finally {
+      setDeskChat(owner, null);
+    }
   });
 
   describe('a stopped Desk', () => {
@@ -100,7 +157,10 @@ describe('DeskPanel', () => {
     });
 
     it("lists its account's agents, blocked under Needs you, the rest working, done, then idle (p7 unknown)", () => {
-      assert.deepEqual([ids('[data-panel="needs"] .agent-row'), ids('[data-panel="agents"] .agent-row')], [['p6'], ['p1', 'p3', 'p7']]);
+      assert.deepEqual(
+        [ids('[data-panel="needs"] .agent-row'), ids('[data-panel="agents"] .agent-row')],
+        [['p6'], ['p1', 'p3', 'p7']],
+      );
     });
 
     it('has its items without Ask', async () => {
@@ -116,22 +176,44 @@ describe('DeskPanel', () => {
 
   it("ends a row's dim line with its agent's kind (its model, when known) and nothing else, a linked worktree's too", async () => {
     const s = fresh();
-    s.orchestrators[1].agents = s.workspaces.flatMap((w) => w.tabs.flatMap((t) => t.panes.filter((x) => x.agent).map((x) => x.paneId)));
+    s.orchestrators[1].agents = s.workspaces.flatMap((w) =>
+      w.tabs.flatMap((t) => t.panes.filter((x) => x.agent).map((x) => x.paneId)),
+    );
     await show('work', s); // every agent: its account's
-    const want = s.workspaces.flatMap((w) => w.tabs.flatMap((t) => t.panes.filter((x) => x.agent)
-      .map((x) => [x.paneId, s.models[x.paneId] ? modelLabel(s.models[x.paneId]!) : x.agent!.name].join(' ')))).sort();
-    const got = [...c.querySelectorAll<HTMLElement>('.agent-row')].map((r) =>
-      [r.dataset.paneId, ...[...r.querySelectorAll('.mantine-Badge-root')].map((b) => b.textContent).filter((t) => !/^(working|done|idle|blocked|unknown)$/i.test(t!))].join(' ')).sort();
+    const want = s.workspaces
+      .flatMap((w) =>
+        w.tabs.flatMap((t) =>
+          t.panes
+            .filter((x) => x.agent)
+            .map((x) => [x.paneId, s.models[x.paneId] ? modelLabel(s.models[x.paneId]!) : x.agent!.name].join(' ')),
+        ),
+      )
+      .sort();
+    const got = [...c.querySelectorAll<HTMLElement>('.agent-row')]
+      .map((r) =>
+        [
+          r.dataset.paneId,
+          ...[...r.querySelectorAll('.mantine-Badge-root')]
+            .map((b) => b.textContent)
+            .filter((t) => !/^(working|done|idle|blocked|unknown)$/i.test(t!)),
+        ].join(' '),
+      )
+      .sort();
     assert.deepEqual(got, want);
-    assert.ok(s.workspaces.some((w) => w.worktree?.isLinkedWorktree), 'the recorded State has a linked worktree');
+    assert.ok(
+      s.workspaces.some((w) => w.worktree?.isLinkedWorktree),
+      'the recorded State has a linked worktree',
+    );
   });
 
   describe('personal on show', () => {
     beforeEach(() => show('personal', fresh()));
 
-    it("has its name at its top and in its label", () => {
-      assert.deepEqual([$('#desk-panel-name')!.textContent, $('aside#desk-panel')!.getAttribute('aria-label')],
-        ['Personal', 'Personal: what needs you, and its agents']);
+    it('has its name at its top and in its label', () => {
+      assert.deepEqual(
+        [$('#desk-panel-name')!.textContent, $('aside#desk-panel')!.getAttribute('aria-label')],
+        ['Personal', 'Personal: what needs you, and its agents'],
+      );
     });
 
     it("quotes an item in its composer at the item's Ask, the Desk staying", async () => {
@@ -146,30 +228,53 @@ describe('DeskPanel', () => {
     describe('Other', () => {
       it("lists last the agents no Desk's account lists, blocked first", () => {
         const other = $('[data-panel="other"]')!;
-        assert.ok(other.firstElementChild!.textContent === 'Other' && other === $('aside#desk-panel')!.lastElementChild);
+        assert.ok(
+          other.firstElementChild!.textContent === 'Other' && other === $('aside#desk-panel')!.lastElementChild,
+        );
         assert.deepEqual(ids('[data-panel="other"] .agent-row'), ['p6', 'p7']);
       });
 
       it("opens a row's menu at a click, a PC's Open in herdr first, and no Ask (no Desk's orchestrator has it)", async () => {
         await openMenu('p6');
-        assert.deepEqual([...menu('p6')!.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((e) => e.dataset.action), ['herdr', 'show', 'stop']);
+        assert.deepEqual(
+          [...menu('p6')!.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((e) => e.dataset.action),
+          ['herdr', 'show', 'stop'],
+        );
       });
 
       it('orders them by their last status change when none is blocked', async () => {
-        await fire(() => setAppState(edited((s) => { s.workspaces[1].tabs[0].panes[1].agent!.status = 'idle'; }))); // p6: after p7, the newer change
+        await fire(() =>
+          setAppState(
+            edited((s) => {
+              s.workspaces[1].tabs[0].panes[1].agent!.status = 'idle';
+            }),
+          ),
+        ); // p6: after p7, the newer change
         assert.deepEqual(ids('[data-panel="other"] .agent-row'), ['p7', 'p6']);
       });
 
       it("isn't there when every agent is a Desk's", async () => {
-        await fire(() => setAppState(edited((s) => { s.orchestrators[0].agents!.push('p6', 'p7'); })));
+        await fire(() =>
+          setAppState(
+            edited((s) => {
+              s.orchestrators[0].agents!.push('p6', 'p7');
+            }),
+          ),
+        );
         assert.ok(!$('[data-panel="other"]'));
       });
     });
 
     describe("an agent's row", () => {
       it("is one button, no ⋮ at rest, its ⋯ (a mouse's, on hover or focus) the row's own click", () => {
-        assert.deepEqual([row('p3').getAttribute('role'), row('p3').querySelector('.row-more'),
-          row('p3').querySelector('button[data-action="agent-more"]')!.getAttribute('aria-label')], ['button', null, 'More: open, stop…']);
+        assert.deepEqual(
+          [
+            row('p3').getAttribute('role'),
+            row('p3').querySelector('.row-more'),
+            row('p3').querySelector('button[data-action="agent-more"]')!.getAttribute('aria-label'),
+          ],
+          ['button', null, 'More: open, stop…'],
+        );
       });
 
       it('opens its menu at ⋯, Open in herdr, Show here, Ask, then Stop agent… apart, sending nothing', async () => {
@@ -188,10 +293,17 @@ describe('DeskPanel', () => {
 
       // what each of its menu's items did: [posts, the hash, the Desk's composer's quote, the toasts]
       it.each([
-        ['focuses it in herdr at Open in herdr, no drawer', 'herdr', [['/api/panes/p3/focus'], '#/desk/personal', '', ['Opened in herdr']]],
+        [
+          'focuses it in herdr at Open in herdr, no drawer',
+          'herdr',
+          [['/api/panes/p3/focus'], '#/desk/personal', '', ['Opened in herdr']],
+        ],
         ['opens its drawer at Show here, sending nothing', 'show', [[], '#/pane/p3', '', []]],
-        ["quotes the agent (name, purpose, pane, status) in the running Desk's composer at Ask, the Desk staying, nothing sent", 'ask',
-          [[], '#/desk/personal', P3_QUOTE, []]],
+        [
+          "quotes the agent (name, purpose, pane, status) in the running Desk's composer at Ask, the Desk staying, nothing sent",
+          'ask',
+          [[], '#/desk/personal', P3_QUOTE, []],
+        ],
       ])('%s', async (_, action, want) => {
         await choose(action);
         await wait();
@@ -207,7 +319,8 @@ describe('DeskPanel', () => {
     });
 
     describe("an agent's row's actions with a mouse, in its time's and status's place (shown by CSS)", () => {
-      const actions = (id: string): string[] => [...row(id).querySelectorAll<HTMLElement>('[data-action^="agent-"]')].map((b) => b.dataset.action!);
+      const actions = (id: string): string[] =>
+        [...row(id).querySelectorAll<HTMLElement>('[data-action^="agent-"]')].map((b) => b.dataset.action!);
       const btn = (a: string): HTMLButtonElement => row('p3').querySelector<HTMLButtonElement>(`[data-action="${a}"]`)!;
 
       it.each([
@@ -242,12 +355,21 @@ describe('DeskPanel', () => {
       const sheet = (): HTMLElement | null => $('[data-agent-sheet="p3"]');
       // a finger on the row at time 0: down, `moves`, then up `upAt` ms on; returns the touchend
       const finger = async (moves: [number, number][], upAt: number): Promise<TouchEvent> => {
-        await fire(() => { touchRow('touchstart', 100, 20, 0); });
-        for (const [x, y] of moves) await fire(() => { touchRow('touchmove', x, y, 50); });
-        await fire(() => { vi.advanceTimersByTime(upAt); });
+        await fire(() => {
+          touchRow('touchstart', 100, 20, 0);
+        });
+        for (const [x, y] of moves)
+          await fire(() => {
+            touchRow('touchmove', x, y, 50);
+          });
+        await fire(() => {
+          vi.advanceTimersByTime(upAt);
+        });
         const [x, y] = moves.at(-1) ?? [100, 20];
         let end!: TouchEvent;
-        await fire(() => { end = touchRow('touchend', x, y, upAt); });
+        await fire(() => {
+          end = touchRow('touchend', x, y, upAt);
+        });
         return end;
       };
       beforeEach(async () => {
@@ -265,7 +387,10 @@ describe('DeskPanel', () => {
         const end = await finger([], 600);
         assert.ok(end.defaultPrevented, "its lift's click cancelled: the sheet under the finger would take it");
         assert.ok(row('p3') === pressed && !menu());
-        assert.deepEqual([...sheet()!.querySelectorAll<HTMLElement>('[data-action]')].map((b) => b.dataset.action), ['show', 'ask', 'stop', 'sheet-cancel']);
+        assert.deepEqual(
+          [...sheet()!.querySelectorAll<HTMLElement>('[data-action]')].map((b) => b.dataset.action),
+          ['show', 'ask', 'stop', 'sheet-cancel'],
+        );
         assert.equal(sheet()!.textContent!.split('Open')[0], 'w-review · done');
       });
 
@@ -278,7 +403,8 @@ describe('DeskPanel', () => {
 
     describe('Stop agent…', () => {
       const confirm = (id = 'p3'): HTMLElement | null => $(`[data-agent-stop="${id}"]`);
-      const press = (action: string, id = 'p3'): Promise<void> => fire(() => confirm(id)!.querySelector<HTMLElement>(`[data-action="${action}"]`)!.click());
+      const press = (action: string, id = 'p3'): Promise<void> =>
+        fire(() => confirm(id)!.querySelector<HTMLElement>(`[data-action="${action}"]`)!.click());
 
       it('turns the row into its confirm, saying what stopping cuts off, the focus on Keep, no dialog', async () => {
         await choose('stop');
@@ -289,7 +415,10 @@ describe('DeskPanel', () => {
 
       it.each([
         ['Keep', () => press('stop-keep')],
-        ['Escape', () => fire(() => confirm()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))],
+        [
+          'Escape',
+          () => fire(() => confirm()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))),
+        ],
       ])('puts the row back at %s, focused, nothing sent', async (_, back) => {
         await choose('stop');
         await back();
@@ -300,7 +429,10 @@ describe('DeskPanel', () => {
 
       it("says a working one's turn is cut off", async () => {
         await choose('stop', 'p1');
-        assert.equal(confirm('p1')!.querySelector('p:nth-of-type(2)')!.textContent, 'It is working: its turn is cut off and its pane closes.');
+        assert.equal(
+          confirm('p1')!.querySelector('p:nth-of-type(2)')!.textContent,
+          'It is working: its turn is cut off and its pane closes.',
+        );
       });
 
       it('sends one DELETE at Stop, its line staying with no buttons until the State drops the pane', async () => {
@@ -309,7 +441,13 @@ describe('DeskPanel', () => {
         await wait();
         assert.deepEqual(urls('DELETE'), ['/api/panes/p1']);
         assert.ok(confirm('p1') && !confirm('p1')!.querySelector('button'));
-        await fire(() => setAppState(edited((s) => { s.workspaces[0].tabs[0].panes = s.workspaces[0].tabs[0].panes.filter((p) => p.paneId !== 'p1'); })));
+        await fire(() =>
+          setAppState(
+            edited((s) => {
+              s.workspaces[0].tabs[0].panes = s.workspaces[0].tabs[0].panes.filter((p) => p.paneId !== 'p1');
+            }),
+          ),
+        );
         assert.ok(!confirm('p1') && !row('p1'));
       });
 
@@ -319,17 +457,27 @@ describe('DeskPanel', () => {
         await press('stop-confirm');
         await wait();
         assert.ok(!confirm() && row('p3'));
-        assert.deepEqual(getToasts().map((t) => `${t.title}: ${t.body}`), ['Stop failed: herdr is gone']);
+        assert.deepEqual(
+          getToasts().map((t) => `${t.title}: ${t.body}`),
+          ['Stop failed: herdr is gone'],
+        );
       });
     });
 
     describe("a swipe left on an agent's row (a touch screen)", () => {
       const acts = (id: string): HTMLElement => $(`[data-agent-acts="${id}"]`)!;
-      const left = (): Promise<void> => fire(() => {
-        const moves = [['touchstart', 250, 0], ['touchmove', 200, 20], ['touchmove', 20, 40], ['touchend', 20, 60]] as const;
-        for (const [type, x, t] of moves) touchRow(type, x, 20, t);
-      });
-      const tap = (action: string): Promise<void> => fire(() => acts('p3').querySelector<HTMLElement>(`[data-action="${action}"]`)!.click());
+      const left = (): Promise<void> =>
+        fire(() => {
+          const moves = [
+            ['touchstart', 250, 0],
+            ['touchmove', 200, 20],
+            ['touchmove', 20, 40],
+            ['touchend', 20, 60],
+          ] as const;
+          for (const [type, x, t] of moves) touchRow(type, x, 20, t);
+        });
+      const tap = (action: string): Promise<void> =>
+        fire(() => acts('p3').querySelector<HTMLElement>(`[data-action="${action}"]`)!.click());
       beforeEach(async () => {
         await setWide(false);
         // happy-dom lays nothing out: a row 300px wide, what a swipe left uncovers 144px
@@ -340,8 +488,14 @@ describe('DeskPanel', () => {
 
       it("uncovers a running Desk's Ask and More, as far as its actions", async () => {
         await left();
-        assert.deepEqual([row('p3').style.transform, row('p3').parentElement!.dataset.swipe], ['translateX(-144px)', 'left']);
-        assert.deepEqual([...acts('p3').querySelectorAll('button')].map((b) => `${b.dataset.action}:${b.textContent}`), ['swipe-ask:Ask', 'swipe-more:More']);
+        assert.deepEqual(
+          [row('p3').style.transform, row('p3').parentElement!.dataset.swipe],
+          ['translateX(-144px)', 'left'],
+        );
+        assert.deepEqual(
+          [...acts('p3').querySelectorAll('button')].map((b) => `${b.dataset.action}:${b.textContent}`),
+          ['swipe-ask:Ask', 'swipe-more:More'],
+        );
       });
 
       it('quotes the agent at Ask, putting them away', async () => {
@@ -357,7 +511,10 @@ describe('DeskPanel', () => {
       });
 
       it("has More alone on Other's rows, with no orchestrator to ask", () => {
-        assert.deepEqual([...acts('p7').querySelectorAll('button')].map((b) => b.dataset.action), ['swipe-more']);
+        assert.deepEqual(
+          [...acts('p7').querySelectorAll('button')].map((b) => b.dataset.action),
+          ['swipe-more'],
+        );
       });
     });
   });

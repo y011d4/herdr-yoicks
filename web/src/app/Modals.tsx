@@ -5,23 +5,36 @@
  * confirm resolves on dismiss). Opening one closes the one before.
  */
 import { Button, CloseButton, Group, Modal, Text, TextInput } from '@mantine/core';
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Markdown } from '../chat/Markdown.tsx';
 import { apiDelete, apiPost, headlessName, orchestratorPost } from '../shared/api.ts';
-import { back, closeOverlay, drawerShows } from './nav.ts';
 import { showToast } from '../shared/notify.ts';
 import { store } from '../shared/store.ts';
 import type { RenameResponse } from '../types.ts';
+import { back, closeOverlay, drawerShows } from './nav.ts';
 import { focused } from './sheet.ts';
-import { Markdown } from '../chat/Markdown.tsx';
 
 // preview: the image preview's full-screen look. opener: where the focus goes back on close.
-interface Open { id: number; render: (close: () => void) => ReactNode; close: () => void; preview: boolean; opener: HTMLElement | null }
+interface Open {
+  id: number;
+  render: (close: () => void) => ReactNode;
+  close: () => void;
+  preview: boolean;
+  opener: HTMLElement | null;
+}
 
 let current: Open | null = null;
 let seq = 0;
 const listeners = new Set<() => void>();
-const changed = (): void => { for (const fn of listeners) fn(); };
-const subscribe = (fn: () => void): (() => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
+const changed = (): void => {
+  for (const fn of listeners) fn();
+};
+const subscribe = (fn: () => void): (() => void) => {
+  listeners.add(fn);
+  return () => {
+    listeners.delete(fn);
+  };
+};
 
 /** Shows a modal (closing the one on show); returns its close(). On close the focus goes back to what
  *  had it on open; a modal that takes another's place takes over that one's opener instead (the one
@@ -34,7 +47,10 @@ function showModal(render: (close: () => void) => ReactNode, onClose?: () => voi
   const close = (): void => {
     if (closed) return;
     closed = true;
-    if (current?.id === id) { current = null; changed(); }
+    if (current?.id === id) {
+      current = null;
+      changed();
+    }
     onClose?.();
     if (opener?.isConnected) opener.focus({ preventScroll: true });
   };
@@ -46,7 +62,11 @@ function showModal(render: (close: () => void) => ReactNode, onClose?: () => voi
 export function Modals() {
   const open = useSyncExternalStore(subscribe, () => current);
   if (!open) return null;
-  return <Dialog key={open.id} close={open.close} preview={open.preview}>{open.render(open.close)}</Dialog>;
+  return (
+    <Dialog key={open.id} close={open.close} preview={open.preview}>
+      {open.render(open.close)}
+    </Dialog>
+  );
 }
 
 // 16px clear of the screen's edges and of its notch or home bar (safe areas): Mantine's offset is the
@@ -58,13 +78,24 @@ const Y_OFFSET = 'calc(max(var(--safe-top), var(--safe-bottom)) + 16px)';
 // return needs `opened` to turn false; this one unmounts, and showModal gives the focus back.)
 function Dialog({ close, preview, children }: { close: () => void; preview: boolean; children: ReactNode }) {
   return (
-    <Modal.Root opened onClose={close} centered zIndex={2000} xOffset={16} yOffset={Y_OFFSET} radius={14}
-      transitionProps={{ transition: 'fade', duration: 150 }} {...(preview
+    <Modal.Root
+      opened
+      onClose={close}
+      centered
+      zIndex={2000}
+      xOffset={16}
+      yOffset={Y_OFFSET}
+      radius={14}
+      transitionProps={{ transition: 'fade', duration: 150 }}
+      {...(preview
         ? { fullScreen: true, classNames: { content: 'image-preview bg-transparent cursor-zoom-out' } }
-        : { size: 'min(92vw, 420px)', classNames: { content: 'border border-(--color-border)' } })}>
+        : { size: 'min(92vw, 420px)', classNames: { content: 'border border-(--color-border)' } })}
+    >
       <Modal.Overlay color="#000" backgroundOpacity={preview ? 0.9 : 0.55} data-modal-backdrop />
       {/* the preview: a tap anywhere closes it */}
-      <Modal.Content onClick={preview ? close : undefined}>{preview ? children : <Modal.Body p={18}>{children}</Modal.Body>}</Modal.Content>
+      <Modal.Content onClick={preview ? close : undefined}>
+        {preview ? children : <Modal.Body p={18}>{children}</Modal.Body>}
+      </Modal.Content>
     </Modal.Root>
   );
 }
@@ -87,16 +118,30 @@ export function previewImage(src: string, alt: string): void {
 }
 
 function showPreview(src: string, alt: string, mark: number): void {
-  const close = showModal(() => (
-    <>
-      <img className="block size-full object-contain" src={src} alt={alt} />
-      <CloseButton className="image-preview-close fixed top-[calc(var(--safe-top)+8px)] right-3" size={40} radius="xl" iconSize={22}
-        variant="filled" bg="rgba(0, 0, 0, 0.6)" c="white" aria-label="Close" autoFocus data-autofocus />
-    </>
-  ), () => {
-    removeEventListener('popstate', close);
-    if (history.state?.imagePreview === mark) back();
-  }, true);
+  const close = showModal(
+    () => (
+      <>
+        <img className="block size-full object-contain" src={src} alt={alt} />
+        <CloseButton
+          className="image-preview-close fixed top-[calc(var(--safe-top)+8px)] right-3"
+          size={40}
+          radius="xl"
+          iconSize={22}
+          variant="filled"
+          bg="rgba(0, 0, 0, 0.6)"
+          c="white"
+          aria-label="Close"
+          autoFocus
+          data-autofocus
+        />
+      </>
+    ),
+    () => {
+      removeEventListener('popstate', close);
+      if (history.state?.imagePreview === mark) back();
+    },
+    true,
+  );
   addEventListener('popstate', close);
 }
 // Forward onto a closed preview's entry, or Back onto one a hash change left behind, shows it again:
@@ -110,16 +155,42 @@ addEventListener('popstate', () => {
 
 const textInput = { autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false } as const;
 
-const Title = ({ children }: { children: string }) => <Text fz={16} fw={600} mb={14}>{children}</Text>;
+const Title = ({ children }: { children: string }) => (
+  <Text fz={16} fw={600} mb={14}>
+    {children}
+  </Text>
+);
 // a dialog's error (none: no line)
-const ErrorLine = ({ id, children }: { id: string; children: string }) => <Text id={id} c="blocked" fz={13} mb={children ? 10 : 0}>{children}</Text>;
+const ErrorLine = ({ id, children }: { id: string; children: string }) => (
+  <Text id={id} c="blocked" fz={13} mb={children ? 10 : 0}>
+    {children}
+  </Text>
+);
 
 /** A dialog's Cancel (`<ids[0]>`) and its action (`<ids[1]>`), at the right; `danger`: a destructive one. */
-function Actions({ ids, label, onAction, busy = false, danger = false, close }: { ids: [string, string]; label: string; onAction: () => void; busy?: boolean; danger?: boolean; close: () => void }) {
+function Actions({
+  ids,
+  label,
+  onAction,
+  busy = false,
+  danger = false,
+  close,
+}: {
+  ids: [string, string];
+  label: string;
+  onAction: () => void;
+  busy?: boolean;
+  danger?: boolean;
+  close: () => void;
+}) {
   return (
     <Group justify="flex-end" gap={10} mt={8}>
-      <Button variant="default" id={ids[0]} px={20} onClick={close}>Cancel</Button>
-      <Button id={ids[1]} px={20} color={danger ? 'blocked' : undefined} disabled={busy} onClick={onAction}>{label}</Button>
+      <Button variant="default" id={ids[0]} px={20} onClick={close}>
+        Cancel
+      </Button>
+      <Button id={ids[1]} px={20} color={danger ? 'blocked' : undefined} disabled={busy} onClick={onAction}>
+        {label}
+      </Button>
     </Group>
   );
 }
@@ -130,13 +201,27 @@ function Actions({ ids, label, onAction, busy = false, danger = false, close }: 
 export function confirmModal(title: string, message: string, confirmLabel: string, danger: boolean): Promise<boolean> {
   return new Promise((resolve) => {
     let result = false;
-    showModal((close) => (
-      <>
-        <Title>{title}</Title>
-        <Text fz={14} c="dimmed" mb={18}>{message}</Text>
-        <Actions ids={['cf-cancel', 'cf-ok']} label={confirmLabel} danger={danger} close={close} onAction={() => { result = true; close(); }} />
-      </>
-    ), () => resolve(result));
+    showModal(
+      (close) => (
+        <>
+          <Title>{title}</Title>
+          <Text fz={14} c="dimmed" mb={18}>
+            {message}
+          </Text>
+          <Actions
+            ids={['cf-cancel', 'cf-ok']}
+            label={confirmLabel}
+            danger={danger}
+            close={close}
+            onAction={() => {
+              result = true;
+              close();
+            }}
+          />
+        </>
+      ),
+      () => resolve(result),
+    );
   });
 }
 
@@ -147,7 +232,14 @@ export function confirmModal(title: string, message: string, confirmLabel: strin
  *  (hl:<name>) is stopped by the bridge (Start resumes its session). */
 export async function stopAgentFlow(paneId: string): Promise<void> {
   const hl = headlessName(paneId);
-  const ok = await confirmModal('Stop agent?', hl ? 'Stops the orchestrator. Start resumes its session.' : 'Closes the pane and terminates the agent running in it.', 'Stop', true);
+  const ok = await confirmModal(
+    'Stop agent?',
+    hl
+      ? 'Stops the orchestrator. Start resumes its session.'
+      : 'Closes the pane and terminates the agent running in it.',
+    'Stop',
+    true,
+  );
   if (!ok) return;
   try {
     await (hl ? orchestratorPost(hl, 'stop') : apiDelete(`/api/panes/${encodeURIComponent(paneId)}`));
@@ -167,10 +259,16 @@ function Rename({ paneId, current, close }: { paneId: string; current: string; c
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => { input.current!.focus(); input.current!.select(); }, []);
+  useEffect(() => {
+    input.current!.focus();
+    input.current!.select();
+  }, []);
   const save = async (): Promise<void> => {
     const name = input.current!.value.trim();
-    if (!name) { setError('Name is required.'); return; }
+    if (!name) {
+      setError('Name is required.');
+      return;
+    }
     setBusy(true);
     try {
       // the bridge fits the name to herdr's rule (lowercase, a-z0-9-_), so show what it stored
@@ -187,7 +285,15 @@ function Rename({ paneId, current, close }: { paneId: string; current: string; c
       <Title>Rename agent</Title>
       <TextInput label="Name" id="rn-name" ref={input} defaultValue={current} mb={14} {...textInput} />
       <ErrorLine id="rn-error">{error}</ErrorLine>
-      <Actions ids={['rn-cancel', 'rn-save']} label="Save" busy={busy} close={close} onAction={() => { void save(); }} />
+      <Actions
+        ids={['rn-cancel', 'rn-save']}
+        label="Save"
+        busy={busy}
+        close={close}
+        onAction={() => {
+          void save();
+        }}
+      />
     </>
   );
 }
@@ -217,10 +323,27 @@ function Compact({ name, close }: { name: string; close: () => void }) {
   return (
     <>
       <Title>Compact the conversation?</Title>
-      <Text fz={14} c="dimmed" mb={14}>Claude Code summarizes it to free the context, and the session goes on from the summary.</Text>
-      <TextInput label="Focus (optional)" id="cp-focus" ref={input} placeholder="What the summary should keep" mb={14} data-autofocus />
+      <Text fz={14} c="dimmed" mb={14}>
+        Claude Code summarizes it to free the context, and the session goes on from the summary.
+      </Text>
+      <TextInput
+        label="Focus (optional)"
+        id="cp-focus"
+        ref={input}
+        placeholder="What the summary should keep"
+        mb={14}
+        data-autofocus
+      />
       <ErrorLine id="cp-error">{error}</ErrorLine>
-      <Actions ids={['cp-cancel', 'cp-ok']} label="Compact" busy={busy} close={close} onAction={() => { void run(); }} />
+      <Actions
+        ids={['cp-cancel', 'cp-ok']}
+        label="Compact"
+        busy={busy}
+        close={close}
+        onAction={() => {
+          void run();
+        }}
+      />
     </>
   );
 }
@@ -239,5 +362,13 @@ const KEYS = `- \`Ctrl+1…9\` the Desk at that place in the rail
 
 /** The keys a PC has, listed (its ?); ✕, Escape or a tap around it closes it. */
 export function showKeys(): void {
-  showModal((close) => <><Group justify="space-between" align="start"><Title>Keyboard shortcuts</Title><CloseButton aria-label="Close" onClick={close} /></Group><Markdown text={KEYS} /></>);
+  showModal((close) => (
+    <>
+      <Group justify="space-between" align="start">
+        <Title>Keyboard shortcuts</Title>
+        <CloseButton aria-label="Close" onClick={close} />
+      </Group>
+      <Markdown text={KEYS} />
+    </>
+  ));
 }
