@@ -246,6 +246,15 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
     です。`text` はその質問、`toolUse` はその呼び出しのものです。
   - `auto_compact`: ブリッジが Desk に早めの `/compact` を送りました ([早めの compact](../guide/desk#auto-compact)。結果はチャットの区切り線に出ます)。`text` はそのときの
     コンテキスト (`<n> tokens`)、`detail` はしきい値 (`past <n>`) です。
+- `GET /api/orchestrators/:name/topics` — Desk のトランスクリプト全体にある話題です。話題の一覧は、これをチャットの話題と合わせて出します
+  (チャットはトランスクリプトの新しい部分しか読み込みません)。`{ topics: [{ slug, summary, last, workers }] }` で、最初に出てきた順です。
+  Desk の投稿の話題の行から読みます (サブエージェントのものは Desk 自身のものではありません)。`summary` は最後に付いた要約
+  (無ければ `""`)、`last` は最後の投稿の時刻 (ms。わからなければ `null`)、`workers` は行に挙がった worker で、最初に挙がった順です。
+  ブリッジはトランスクリプトを一度だけ全部読み (起動の後と、Clear で新しいトランスクリプトになった後)、その後は増えた分だけを読みます。
+  まだトランスクリプトの無い Desk では空です。
+- `GET /api/orchestrators/:name/topics/:slug` — その話題の投稿です。`{ items: [{ kind: "assistant", text, sidechain, ts }] }` で、古い順です。
+  チャットが Desk 自身の投稿を出すときと同じく 1 投稿ずつ (話題の行から) で、その話題の新しいメッセージ 300 件分です。
+  その話題が無ければ `[]` です。
 - `POST /api/orchestrators/:name/activity/seen` `{"id": 12}` — 利用者がその Desk の出来事をそこまで見たことにします。State の
   `activity.seen` をそれにし (前より古くはせず、`last` は越えません)、`seenAt` を今にします。`id` が 1 以上の整数でなければ 400 です。
 

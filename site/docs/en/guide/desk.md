@@ -119,7 +119,7 @@ orchestrator, the composer as ever.
   Desk's chat, it gives it the color fewest of that chat's topics have (ten colors: the topics on show differ up to ten
   of them, but for one named as a topic of another Desk's was before, which keeps the color it got there), and keeps it:
   the topic has that color from then on, in this browser (another browser may give it another).
-  A topic this browser has not seen in its Desk's chat yet (a to-do item's) shows the color its name gives meanwhile.
+  A topic this browser has not seen in its Desk's chat yet (a to-do item's, an older one in the list) shows the color its name gives meanwhile.
 - What you send while the chat is filtered says which topic you were reading: the message carries it as a line,
   `> Reading: <slug> — <its latest summary>`, after any reply line. Neither the composer nor
   the message once sent shows it, and its Copy (a `Not sent` one's too) leaves it out; to send a message without it,
@@ -148,6 +148,10 @@ orchestrator, the composer as ever.
   opens it again: while it is folded, **Topics ▾** at the right of the top bar lists the topics instead. This browser
   keeps both. A topic's last update is its latest message, or what the bridge noted of it since (a worker of it started,
   finished, blocked or ended, a report of it), whichever is later.
+- The chat loads only the latest part of the Desk's conversation, but the lists have every topic of it, read by the
+  bridge: one older than that part is listed too, with its latest summary and workers. Picking it (or its name
+  on a to-do item) shows its messages, read from the bridge, above the chat's. So does a topic whose first messages are
+  older than that part: those come first. Of such older messages, only the orchestrator's are there, not yours.
 - A dot marks each topic updated since you last looked at that list, and **Topics ▾** has one while any is (on a phone,
   **Topics** says how many). Closing the list is that look, so the dots stay while it is open; the bridge keeps it, one for
   every device. The pane stays open, so its head counts them (**2 updated**), a click on that count is the look at all

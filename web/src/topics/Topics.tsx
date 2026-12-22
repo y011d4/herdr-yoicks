@@ -13,7 +13,7 @@ import { flushSync } from 'react-dom';
 import { markSeen, topicNews, useActivity } from './activity.ts';
 import { openAgentNamed, paneNamed } from '../app/nav.ts';
 import { isOverlay } from '../app/routes.ts';
-import { deskTopics, emit, setTopic, store, subscribe, type TopicInfo } from '../shared/store.ts';
+import { deskTopics, emit, olderPosts, setTopic, store, subscribe, type TopicInfo } from '../shared/store.ts';
 import { useWide } from '../theme.ts';
 import { topicColor } from '../shared/topic-colors.ts';
 import { dueLabel } from '../todos/todos.ts';
@@ -115,9 +115,10 @@ export function TopicBar({ desk }: { desk: string }) {
     setTopic(desk, null);
   }, [desk]);
   useSheetEscape(slug ? all : null);
+  const older = useSyncExternalStore(subscribe, () => olderPosts(desk, slug)).length; // its posts the chat's items don't reach
   if (!slug || !t) return null;
   const x = t.list.find((i) => i.slug === slug);
-  const shown = t.items.filter((it) => t.of.get(it)!.includes(slug) || t.pending.includes(it)).length;
+  const shown = older + t.items.filter((it) => t.of.get(it)!.includes(slug) || t.pending.includes(it)).length;
   const topic = wide ? <Slug slug={slug} /> : (
     <UnstyledButton className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-(--color-surface-2)" fz={13} aria-label={`Topic ${slug}: pick another`} onClick={() => showTopicList(true)}>
       <Slug slug={slug} />▾</UnstyledButton>
@@ -133,7 +134,7 @@ export function TopicBar({ desk }: { desk: string }) {
             title={w} data-agent={w} onClick={() => openAgentNamed(w)}><StatusDot status={status(w)} /><span className="truncate">{w}</span></UnstyledButton>
         ))}
       </span>
-      <span className="ml-auto text-[12px] whitespace-nowrap text-(--color-text-dim) tabular-nums">{`${shown} of ${t.items.length}`}</span>
+      <span className="ml-auto text-[12px] whitespace-nowrap text-(--color-text-dim) tabular-nums">{`${shown} of ${older + t.items.length}`}</span>
       <Button variant="default" size="compact-sm" fz={12.5} className="shrink-0" data-action="topic-clear" title="Show the whole chat (Esc)" aria-label="Show all"
         onClick={() => setTopic(desk, null)}>{wide ? 'Show all ×' : '×'}</Button>
     </div>

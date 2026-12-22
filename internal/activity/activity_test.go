@@ -178,6 +178,13 @@ func TestReports(t *testing.T) {
 	if e := got[1]; *e.Topic != "img-paste" || *e.Agent != "w-api" || *e.Detail != "w-api, w-ui" || e.Text != "UI waits for #14" {
 		t.Errorf("%+v", e)
 	}
+	// every post whose line reads, a summary or not, the post itself with it (the topics' index reads them all)
+	tags := Tags("<!-- topic img-paste (w-api): did X -->\nplan\n\n---\n\n<!-- topic img-paste (w-api, w-ui) -->\nno summary\n\n---\n\n" +
+		"<!-- thread w-a -->\nolder\n\n---\n\n<!-- topic Img: x -->\nno")
+	if len(tags) != 3 || tags[0].Post != "<!-- topic img-paste (w-api): did X -->\nplan" || tags[0].Summary != "did X" ||
+		*tags[1].Topic != "img-paste" || tags[1].Summary != "" || !slices.Equal(tags[1].Names, []string{"w-api", "w-ui"}) || tags[2].Topic != nil {
+		t.Errorf("%+v", tags)
+	}
 	// each topic line rules.md shows the orchestrator, as meant: topic, first worker, all of them, summary ("-": no report)
 	rules, err := os.ReadFile("../../orchestrator/rules.md")
 	if err != nil {

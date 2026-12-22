@@ -4,7 +4,7 @@ import { Anchor, UnstyledButton } from '@mantine/core';
 import { useContext, useSyncExternalStore } from 'react';
 import { openWorker, paneNamed } from '../app/nav.ts';
 import { atChatEnd } from '../questions/questions.ts';
-import { deskTopics, findPane, setTopic, store, subscribe } from '../shared/store.ts';
+import { bridgePosts, deskTopics, findPane, setTopic, store, subscribe } from '../shared/store.ts';
 import { inlineMarkdown } from '../transcript/markdown.ts';
 import { WORKER_NOTICE } from '../transcript/notices.ts';
 import { QuestionCard } from '../questions/QuestionCard.tsx';
@@ -33,7 +33,9 @@ function useWorker(name: string): { status: string; open: () => void } {
   const status = useSyncExternalStore(subscribe, () => paneNamed(name)?.agent?.status ?? 'stopped');
   const open = (): void => {
     const t = deskTopics();
-    openWorker(name, desk, (t?.desk === desk && item && t.of.get(item)?.find((s) => t.workers.get(s)?.includes(name))) || null);
+    // an older post the bridge read is in its own topic, the one on show
+    const own = item && bridgePosts.has(item) ? store.topic?.slug : undefined;
+    openWorker(name, desk, (t?.desk === desk && item && (t.of.get(item)?.find((s) => t.workers.get(s)?.includes(name)) ?? own)) || null);
   };
   return { status, open };
 }
@@ -61,9 +63,9 @@ export function ThreadHead({ names, summary, topic }: { names: string[]; summary
   const desk = useContext(DeskOf);
   const item = useContext(ItemOf);
   // its topics in the Desk's chat on show (a worker's is known there) where it is in several (one: its run's head names it,
-  // ChatLog.tsx's TopicRun), else its tag's
+  // ChatLog.tsx's TopicRun, as it does an older post the bridge read), else its tag's
   const slugs = useSyncExternalStore(subscribe, () => {
-    const ts = deskTopics()?.of.get(item!);
+    const ts = deskTopics()?.of.get(item!) ?? (bridgePosts.has(item!) ? [] : undefined);
     return desk && (names.length || topic) ? (ts ? (ts.length > 1 ? ts : []) : topic ? [topic] : names).join(' ') : '';
   });
   if (!summary && !slugs && names.length < (desk ? 1 : 2)) return null;

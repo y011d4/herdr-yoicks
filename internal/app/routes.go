@@ -35,6 +35,8 @@ var routes = []route{
 	{"DELETE", "", todoPath, (*server).todoRoute},
 	{"PATCH", "", todoPath, (*server).todoRoute},
 	{"GET", "", regexp.MustCompile(`^/api/orchestrators/([^/]+)/activity$`), (*server).activityRoute},
+	{"GET", "", regexp.MustCompile(`^/api/orchestrators/([^/]+)/topics$`), (*server).topicsRoute},
+	{"GET", "", regexp.MustCompile(`^/api/orchestrators/([^/]+)/topics/([^/]+)$`), (*server).topicsRoute},
 	{"POST", "", regexp.MustCompile(`^/api/orchestrators/([^/]+)/activity/seen$`), (*server).activityRoute},
 	{"GET", "/api/config", nil, (*server).configRoute},
 	{"PATCH", "/api/config", nil, (*server).configPatch},

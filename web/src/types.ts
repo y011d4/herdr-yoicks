@@ -316,6 +316,27 @@ export interface ActivityResponse {
   more: boolean;
 }
 
+/** A topic of a Desk's whole transcript (its chat has only the tail), as the bridge reads its posts' topic lines. */
+export interface DeskTopic {
+  slug: string;
+  /** its latest that has one, '' for none */
+  summary: string;
+  /** its last post's time (ms) */
+  last: number | null;
+  /** its posts' workers, the first named first */
+  workers: string[];
+}
+
+/** GET /api/orchestrators/:name/topics: the first to come first */
+export interface TopicsResponse {
+  topics: DeskTopic[];
+}
+
+/** GET /api/orchestrators/:name/topics/:slug: its posts, oldest first, each an assistant item (one post) */
+export interface TopicPostsResponse {
+  items: TimelineItem[];
+}
+
 /** One thing for the user to do, as its orchestrator wrote it down. */
 export interface TodoItem {
   id: string;

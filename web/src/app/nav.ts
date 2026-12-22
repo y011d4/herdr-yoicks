@@ -106,8 +106,8 @@ export function openWorker(name: string, desk: string | null, slug?: string | nu
 
 /** Opens topic `slug` of Desk `desk` as a click on it does where a to-do item names it: that Desk's chat filtered to it,
  *  after `close` (a phone's drawer of Desks) and the overlay over it (an agent's drawer, its chat suspended under it: a
- *  PC's sidebar stays usable); one its chat doesn't have (or no chat of that Desk's drawn), or the Desk not running (what
- *  the drawer would close to has no chat), a toast says so. */
+ *  PC's sidebar stays usable); one neither its chat nor its whole transcript has (store.ts's deskTopics; or no chat of
+ *  that Desk's drawn), or the Desk not running (what the drawer would close to has no chat), a toast says so. */
 export function openTopic(desk: string, slug: string, close?: (focus?: boolean) => void): void {
   const t = deskTopics(); // the chat a Desk's chat log publishes: on screen, or suspended under an overlay
   if (!store.appState?.orchestrators.find((o) => o.name === desk)?.paneId) {
