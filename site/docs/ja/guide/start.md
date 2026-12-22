@@ -52,9 +52,11 @@ herdr plugin pane open --plugin y011d4.yoicks --entrypoint connect
 こう見えれば OK です:
 
 - チャットに `[yoicks] started <name> (pane …) in …` という薄い行が出ます。orchestrator がワーカーを起動しました。
-  PC の herdr では、ワーカーが新しいタブで動きます。行の中の名前を押すと、そのワーカーが開きます。
-- ワーカーが質問で止まったときは (初めて開くフォルダを信頼するかを Claude Code が尋ねる、など)、**Needs you** に出ます。
-  開いて、そのペインで答えてください。準備ができると、orchestrator がタスクを送ります。
+  PC の herdr では、ワーカーが新しいタブで動きます。行の中の名前を押すと、チャットがそのワーカーの[話題](./desk#topics)
+  だけになり、もう一度押すと herdr でワーカーが開きます。
+- ワーカーが質問で止まったときは (初めて開くフォルダを信頼するかを Claude Code が尋ねる、など)、**Needs you** に出て、
+  チャットにも何を尋ねているかのカードが出ます。そこで答えるか ([止まっている worker に答える](./desk#worker-asks))、
+  ワーカーを開いてそのペインで答えてください。準備ができると、orchestrator がタスクを送ります。
 - ワーカーが終わると、`[yoicks] <name>: working → done` という薄い行で orchestrator が起き、結果を読んでチャットで
   報告します。
 - orchestrator があなたに選んでほしいときは、入力欄の上に回答パネルが出ます ([質問](./desk#questions))。

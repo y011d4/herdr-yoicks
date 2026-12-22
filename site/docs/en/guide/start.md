@@ -51,9 +51,12 @@ In ~/src/o/r, start a worker that lists the TODO comments in the code, then tell
 What you should see:
 
 - In the chat, a dim line `[yoicks] started <name> (pane …) in …`: the orchestrator started a worker. In herdr on the
-  PC, the worker runs in a new tab. Its name in that line opens it.
+  PC, the worker runs in a new tab. A click on its name in that line filters the chat to the worker's
+  [topic](./desk#topics), and a second click opens the worker in herdr.
 - When the worker stops at a question (Claude Code asking whether to trust a folder it hasn't opened before, say), it
-  shows under **Needs you**: open it and answer in its pane. The orchestrator sends its task once it is ready.
+  shows under **Needs you**, and a card in the chat shows what it asks: answer there
+  ([A worker waiting on you](./desk#worker-asks)), or open the worker and answer in its pane. The orchestrator sends
+  its task once it is ready.
 - When the worker is done, a dim line `[yoicks] <name>: working → done` wakes the orchestrator, which reads the
   result and reports in the chat.
 - When the orchestrator needs you to choose, an answer panel opens above the composer ([Questions](./desk#questions)).

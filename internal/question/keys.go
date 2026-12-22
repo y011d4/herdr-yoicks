@@ -1,7 +1,7 @@
 // Package question answers a Claude Code pane's dialog by its keys, as the user would on the PC: the AskUserQuestion
 // dialog read off a screen and the next key toward an answer (keys.go, pure), the drive that sends each key only once
 // a read shows what it is for (answer.go), a permission prompt's identity (prompt.go, pure, kept in step with
-// web/src/prompt.ts) and the prompt suggestion's ghost text taken out of a screen read (ghost.go, pure).
+// web/src/questions/prompt.ts) and the prompt suggestion's ghost text taken out of a screen read (ghost.go, pure).
 package question
 
 // The AskUserQuestion dialog as Claude Code 2.1.332 draws it (CLAUDE.md's "AskUserQuestion's dialog"):

@@ -46,8 +46,8 @@ func TestPromptIdentity(t *testing.T) {
 	}
 }
 
-// testdata/vectors/prompt.json is web/src/prompt.ts's answers (tools/vectors/prompt.ts writes it): the bridge gates an
-// answer's identity on ParsePrompt, so the two must agree, and the identity must be the client's byte for byte.
+// testdata/vectors/prompt.json is web/src/questions/prompt.ts's answers (tools/vectors/prompt.ts writes it): the bridge
+// gates an answer's identity on ParsePrompt, so the two must agree, and the identity must be the client's byte for byte.
 func TestPromptMatchesTheWebCopy(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join("..", "..", "testdata", "vectors", "prompt.json"))
 	if err != nil {

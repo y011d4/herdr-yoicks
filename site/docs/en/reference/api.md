@@ -137,10 +137,11 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
 
 - `POST /api/crit` `{"paneId": "…"}` or `{"desk": "<name>", "url": "https://github.com/<owner>/<repo>/pull/<n>"}` — a
   [diff review in crit](../guide/app#crit), when it is on the bridge's `PATH` (else 404 `crit_missing`): `crit --no-open`
-  in the agent's checkout, or for a PR the same in a checkout of its branch open in herdr (gh says which), else
-  `crit --pr <n>` in a checkout of the PR's repository open in herdr (404 `no_checkout` without one), or the review
-  already running for the same. Answers `{"id", "open"}` once crit listens: `open` is
-  `/crit/<id>/?code=<one-time>`, for a tab, which trades the code (once, within two minutes) for a cookie for that path
+  in the agent's checkout, or for a PR the same in a checkout of its branch open in herdr (gh says which), else in a
+  worktree of the bridge's next to a checkout of the PR's repository open in herdr (`<repo>-wt-review-<n>`, detached at
+  the branch's latest commit and moved there again before each round and as its comments change; 404 `no_checkout`
+  without such a checkout), or the review already running for the same. Answers `{"id", "open"}` once crit listens:
+  `open` is `/crit/<id>/?code=<one-time>`, for a tab, which trades the code (once, within two minutes) for a cookie for that path
   alone and is sent on to `/crit/<id>/` (the same link loaded again where it was traded, with that cookie, goes there too). 400 `not_a_repo`; 409 `review_open` (the checkout is in review for another agent or item); 403 `account_unknown` or `account_mismatch` (a directory of another
   Claude account); 502 `crit_failed`, with crit's last line. `/crit/<id>/…` is crit's page and its API, proxied: for that
   cookie only (not the bearer token), 404 without it or once the review has ended; crit's `/api/share*` and `/api/auth/*`

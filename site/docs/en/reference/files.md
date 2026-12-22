@@ -19,12 +19,13 @@ herdr's plugin commands the state dir is `$HERDR_PLUGIN_STATE_DIR` and the confi
     ├── config/y011d4.yoicks/
     │   └── config.json  you: the plugin's configuration
     └── github-installations/y011d4.yoicks-…/
-        └── bin/yoicks   herdr, at install and update: the binary
+        └── bin/yoicks   herdr, at install and update: the binary (once a version is released)
 ```
 
 `herdr plugin config-dir y011d4.yoicks` prints the config dir. Restart the bridge after editing
 [`config.json`](./config): Settings in the app says which keys wait for it, and can restart it. The
-periodic check, the public URL and the launch profiles can be changed there too (**General**), which writes this file; a Desk's settings (**Desks**) are in [its directory](#desk-dirs). A linked plugin runs [its checkout's](#checkout) `bin/yoicks` instead.
+periodic check, the public URL and the launch profiles can be changed there too (**General**), which writes this file; a Desk's settings (**Desks**) are in [its directory](#desk-dirs). A linked plugin runs [its checkout's](#checkout) `bin/yoicks` instead: until the first release, every install is one
+([Install](../guide/install#setup)).
 
 ## The Desks' directories {#desk-dirs}
 
@@ -32,7 +33,7 @@ periodic check, the public URL and the launch profiles can be changed there too 
 ~/.local/share/herdr-yoicks/
 ├── desks/
 │   └── <name>/                  one per Desk (none: default)
-│       ├── desk.json            you (and the app): its label, schedules, repositories
+│       ├── desk.json            you (and the app): its label, color, repositories, schedules, early compaction
 │       ├── env.json             you (and the app): its env, secrets among it
 │       ├── state/               yoicks: not for editing
 │       │   ├── session.json     its session, model, usage
@@ -103,7 +104,7 @@ by their `projects/` directory. It writes none of these files ([recommended sett
 the account's `settings.json`, the orchestrator directory's two and the managed settings
 (`/etc/claude-code/managed-settings.json`), to refuse API billing.
 
-## Codex's desks {#codex-homes}
+## Codex homes {#codex-homes}
 
 ```text
 ~/.codex/                       the default (no CODEX_HOME)
@@ -149,7 +150,8 @@ but letters, digits, `.`, `_` and `-` becomes `-`.
 
 ## A checkout of Yoicks {#checkout}
 
-Only when you link a checkout as the plugin, or work on Yoicks.
+When you link a checkout as the plugin (until the first release, the only way to install it:
+[Install](../guide/install#setup)), or work on Yoicks.
 
 ```text
 herdr-yoicks/

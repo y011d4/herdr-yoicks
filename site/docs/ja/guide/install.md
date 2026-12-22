@@ -7,9 +7,10 @@
 - Claude Code (`claude`。ネイティブのインストーラーで入れたもの。npm で入れたものについては
   [既知の制限](../reference/troubleshooting#known-limitations) を参照)。Claude のサブスクリプションでログインしておきます。
   Desk はこれで動き、API キーでは動きません。確かめている版は [対応状況](#compatibility) を参照してください。
-- ほかにインストールするものはありません。プラグインはビルド済みのバイナリ 1 つで、インストール時に
-  `sh`、`curl` か `wget`、`sha256sum` か `shasum` という普通の道具で取得し、検証します。Node.js も
-  Go も要りません。
+- ビルドに使うもの: Yoicks はまだリリース前なので、いまはソースからビルドします ([セットアップ](#setup))。clone に使う `git`、Go
+  (`go.mod` の版)、Node.js 26.x (`package.json` の `engines`) が要ります。pnpm は無くてもかまいません。無ければ、
+  `package.json` が固定している版を Node.js の `npx` で動かしてビルドします。版がリリースされたら、インストールは
+  そのビルド済みのバイナリを取得するようになり、Go も Node.js も要らなくなります。
 - スマホから使うには、ブリッジに到達する手段 — リバースプロキシ、トンネル、または VPN
   ([スマホへの公開](./phone) を参照)。Tailscale は手軽な選択肢の一つで、必須ではありません。PC では、そのブラウザから
   そのまま届きます。
@@ -35,62 +36,68 @@ glibc でも musl でも、どの Linux ディストリビューションでも�
 
 ## セットアップ {#setup}
 
-リリースを GitHub から直接インストールします:
+Yoicks はまだリリース前で、リリースされた版はありません。そのため `herdr plugin install y011d4/herdr-yoicks` では、
+`--ref` を付けても付けなくても、インストールできません。ビルドの手順 `scripts/plugin-build.sh release` が
+`herdr-plugin.toml` に書かれた版のリリースのバイナリを取得しようとし、それが公開されていないので、herdr は何もインストールしません。
+
+最初のリリースまでは、main からインストールします。clone してビルドし、そのチェックアウトを herdr に link します:
 
 ```bash
-herdr plugin install y011d4/herdr-yoicks --ref v0.1.0
+git clone https://github.com/y011d4/herdr-yoicks
+cd herdr-yoicks
+sh scripts/plugin-build.sh          # Web UI、次に bin/yoicks を、このチェックアウトからビルド
+herdr plugin link "$(pwd)"
 ```
 
-clone もビルドも不要です。`herdr plugin install` はマニフェストの `[[build]]`
-(`scripts/plugin-build.sh release`) を実行します。これは、その版の OS と CPU に合うバイナリを
-[GitHub のリリース](https://github.com/y011d4/herdr-yoicks/releases) から取得し、そのタグの
-リポジトリにコミットされた `release/checksums.txt` の SHA-256 と照らし合わせます。合わないバイナリは
-インストールしません。(`--ref` を付けないと herdr は既定のブランチを入れ、その `herdr-plugin.toml` に
-書かれた版のリリースを取得します。) ローカルのチェックアウトで開発したい場合は[開発](../development) を参照してください。
+herdr はそのチェックアウトからプラグインを動かすので、チェックアウトは移さずに残してください。link したプラグインでは、
+herdr はビルドの手順を実行しません。ビルドするのは `scripts/plugin-build.sh` で、そのたびにチェックアウトをそのまま
+ビルドします。[開発](../development)でも同じ形で使います。
 
-インストールのプレビューにはプラグインの起動フックも出ます。herdr のサーバーが次に起動したときから、ブリッジは
-herdr と一緒に起動します ([`autostart`](../reference/config#autostart) で止められます)。それまでは
-[はじめての Desk](./start#starting) のとおりに起動してください。
+プラグインには起動フックがあります。herdr のサーバーが次に起動したときから、ブリッジは herdr と一緒に起動します
+([`autostart`](../reference/config#autostart) で止められます)。それまでは [はじめての Desk](./start#starting) のとおりに起動してください。
 
 ## 更新 {#updating}
 
-ブリッジを止め、更新し、起動し直します。この順番を守ってください。更新でプラグインのディレクトリが
-変わるので、新しい `stop` は古いバイナリが起動したブリッジを見つけられないことがあります:
+チェックアウトで、ブリッジを止め、pull してビルドし、起動し直します。`herdr plugin update` は link したプラグインを飛ばします:
 
 ```bash
 herdr plugin action invoke y011d4.yoicks.stop   # 終わるまで待つ
-herdr plugin update                               # または: herdr plugin install … --ref v<新しい版>
+git pull
+sh scripts/plugin-build.sh
+herdr plugin link "$(pwd)"                        # herdr-plugin.toml が変わったときだけ。herdr は読んだマニフェストを持ち続ける
 herdr plugin action invoke y011d4.yoicks.start
 ```
+
+`sh scripts/redeploy.sh main` は、これをブリッジを止める時間を短くして行います。止める前にビルドし、Desk の手が空くのを待ち、
+CI が通ったコミットだけをデプロイします。`jq` と `curl`、その CI の確認に `gh` が要ります ([開発](../development))。
 
 Desk は何もしなくてかまいません。ブリッジの再起動で、動いていたものはセッションを再開し、再開した
 セッションは新しい rules を読みます。
 
 ## 前の版に戻す {#rolling-back}
 
-前のリリースに戻すときは、ブリッジを止め、その版を入れ直して起動します:
+前のコミットに戻すときは、そのコミットをチェックアウトして同じことをします (`git checkout main` と `git pull` で最新に戻ります):
 
 ```bash
 herdr plugin action invoke y011d4.yoicks.stop   # 終わるまで待つ
-herdr plugin uninstall y011d4.yoicks            # トークン、config、orchestrator のディレクトリは残る
-herdr plugin install y011d4/herdr-yoicks --ref v<前の版>
+git checkout <commit>
+sh scripts/plugin-build.sh
 herdr plugin action invoke y011d4.yoicks.start
 ```
 
-link したチェックアウト ([開発](../development) を参照) は、代わりに `sh scripts/redeploy.sh <commit>` で戻します。
+`sh scripts/redeploy.sh <commit>` でも同じことができます。こちらは CI を待ちません。
 
 ## アンインストール {#uninstalling}
 
 ```bash
 herdr plugin action invoke y011d4.yoicks.stop
-herdr plugin config-dir y011d4.yoicks            # アンインストールの前に config ディレクトリを控える
-herdr plugin uninstall y011d4.yoicks
+herdr plugin config-dir y011d4.yoicks            # unlink の前に config ディレクトリを控える
+herdr plugin unlink y011d4.yoicks
 ```
 
-`herdr plugin uninstall` はファイルを残します。要らないものを消してください:
+`herdr plugin unlink` はファイルを残します。要らないものを消してください:
 
-- インストールしたチェックアウト: `~/.config/herdr/plugins/github-installations/y011d4.yoicks-*`
-  (古い herdr では `~/.config/herdr/plugins/github/y011d4.yoicks-*`)
+- clone したチェックアウト
 - state ディレクトリ `~/.local/state/herdr/plugins/y011d4.yoicks` (`$XDG_STATE_HOME` があればその下):
   アクセストークン、`bridge.log`、`pane-profiles.json`
 - 上で控えた config ディレクトリ (`config.json`)
