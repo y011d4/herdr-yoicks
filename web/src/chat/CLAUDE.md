@@ -59,6 +59,19 @@ React parts around them (`Pane.tsx`, `ChatLog.tsx`, `ChatItem.tsx`, `Composer.ts
   until its send went: an Enter or Send meanwhile with the same words under the same draft key is that send, and goes
   nowhere (`onTheWay`; not by its quote or topic, which an earlier send's success or the transcript changes under it); one
   with images holds every send of its composer until it went.
+- **`post-keys.ts`: j and k on a PC** (`DESKTOP_QUERY`; Pane.tsx imports it, one keydown listener of its own on window,
+  in bubble, so every capture listener's Escape has run: Topics' leaves one typed in a field, the drawer's closes): the
+  posts are the `.chat-user`/`.chat-assistant` of the chat on show (on `#/pane/…` the agent's drawer's, over the Desk's
+  suspended under it, else `#screen`'s: a closing drawer's lingers a moment; none while its terminal is on show), but a
+  `Gap`'s dimmed peek (a topic's view keeps the user's messages no answer has filed in view: they count); j the next, k
+  the one before, the first the one whose bottom is under the chat's top. The post gets the focus (a `tabIndex` of -1
+  set as it does: never in the tab order, never on a phone, where a tap would focus it), so its outline is style.css's
+  `:focus-visible` and the next j goes on from it, or from its ⋮; `scrollIntoView`, `start` for one taller than the
+  chat, else `nearest` (its `scroll-margin` keeps the outline in view). Never in a text field (the event's target; a
+  radio or a checkbox is none: the drawer's Chat/Term), nor with a menu or a dialog but the drawer's open (the focus in
+  it or lost to the page: a button disabled as it works). Escape in a Desk's composer, which no other handler takes,
+  blurs it for them; mid-IME it is the IME's. happy-dom gets a complex `:not()` wrong: the filters are `closest`
+  calls, as the tests check.
 - `terminal.ts`: double-tap detection requires two *stationary* taps (movement > 10px within
   a touch disqualifies it) — fast swipe flicks must not trigger it.
 - WS pushes are deduped server-side against the last serialized state;

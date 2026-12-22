@@ -22,6 +22,13 @@ the composer, to fix and send again); the bubble keeps one width, so ■ stays i
 - In a chat (a Claude pane's or a Desk's), scrolling up from the newest message shows a
   **↓** at its bottom right, with a dot once new messages arrive; tapping it scrolls back to the
   newest message, and the chat follows new ones again.
+- On a PC, **j** goes to the next message of the chat and **k** to the one before, as in Gmail or Zulip, your own
+  messages too, each bubble one (a Claude pane's chat too, in its drawer). The first goes to the message nearest the
+  top. The message gets a thin outline and comes into view, a long one from its start; a folded one stays folded. In
+  a chat filtered to a [topic](#topics) they go only through what it shows: that topic's messages, and yours still
+  waiting for a reply. They are typed as letters in a field: **Escape** in a Desk's composer leaves it (what you typed
+  stays there), so j and k work next; in an agent's drawer Escape closes the drawer, as before. On a phone nothing
+  changes.
 - On a Desk, a tap on a message (on a PC a right click, or the ⋮ in its top-right corner, beside the ↩, which replies
   at once) offers **Reply**: the composer shows a line of that message (✕ cancels it), and what you send starts with it
   as a quote, so the orchestrator knows what you answer. A reply shows that line on top of its bubble; tapping it

@@ -272,6 +272,12 @@ body { font-size: 15px; position: relative; overflow: clip; }
   line-height: 1.5;
   color: var(--color-text);
 }
+/* the post j or k went to (chat/post-keys.ts): clear but quiet, off the chat's edge as it scrolls in */
+.chat-log :is(.chat-user, .chat-assistant):focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--color-accent) 55%, transparent);
+  outline-offset: 5px;
+  scroll-margin: 10px;
+}
 
 /* the prose (chat/Markdown.tsx: renderMarkdown's HTML in Mantine's Typography), made compact for the
    chat's 14px: smaller headings, 8px between blocks, a bordered code block (Typography's would vanish
