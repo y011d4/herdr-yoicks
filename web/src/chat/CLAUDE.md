@@ -64,9 +64,10 @@ React parts around them (`Pane.tsx`, `ChatLog.tsx`, `ChatItem.tsx`, `Composer.ts
   set as it does: never in the tab order, never on a phone, where a tap would focus it), so its outline is style.css's
   `:focus-visible` and the next j goes on from it, or from its ⋮; `scrollIntoView`, `start` for one taller than the
   chat, else `nearest` (its `scroll-margin` keeps the outline in view). Never in a text field (the event's target; a
-  radio or a checkbox is none: the drawer's Chat/Term), nor with a menu's or a dialog's focus but the drawer's. Escape
-  in a Desk's composer, which no other handler takes, blurs it for them; mid-IME it is the IME's. happy-dom gets a
-  complex `:not()` wrong: the filters are `closest` calls, as the tests check.
+  radio or a checkbox is none: the drawer's Chat/Term), nor with a menu or a dialog but the drawer's open (the focus in
+  it or lost to the page: a button disabled as it works). Escape in a Desk's composer, which no other handler takes,
+  blurs it for them; mid-IME it is the IME's. happy-dom gets a complex `:not()` wrong: the filters are `closest`
+  calls, as the tests check.
 - `terminal.ts`: double-tap detection requires two *stationary* taps (movement > 10px within
   a touch disqualifies it) — fast swipe flicks must not trigger it.
 - WS pushes are deduped server-side against the last serialized state;

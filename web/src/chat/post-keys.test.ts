@@ -12,7 +12,7 @@ const pc = (on: boolean): void => { vi.stubGlobal('matchMedia', (q: string) => (
  *  root, its content the dialog, in #modal-root after #app; its route then on show), with a composer beside it. */
 function chatIn(at: string): { log: HTMLElement; input: HTMLTextAreaElement } {
   let box: HTMLElement = document.body.appendChild(Object.assign(document.createElement('div'), at === 'screen' ? { id: 'screen' } : { className: 'agent-drawer' }));
-  if (at !== 'screen') { box = box.appendChild(document.createElement('div')); box.setAttribute('role', 'dialog'); location.hash = '#/pane/p1'; }
+  if (at !== 'screen') { box = box.appendChild(document.createElement('div')); box.setAttribute('role', 'dialog'); box.className = 'agent-drawer-content'; location.hash = '#/pane/p1'; }
   const log = box.appendChild(chatDom([user('hi'), said('one'), call('Bash', 'ls'), said('two'), user('ok'), said('three')], true));
   log.id = 'chat-log';
   const input = box.appendChild(Object.assign(document.createElement('textarea'), { id: 'pane-input' }));
@@ -162,6 +162,10 @@ describe('j and k on a PC', () => {
     menu.setAttribute('role', 'menu');
     menu.querySelector('button')!.focus();
     assert.equal(press('j'), false, "a menu's item");
+    (document.activeElement as HTMLElement).blur(); // its focus lost (a button disabled as it works): the menu still open
+    assert.equal(press('j'), false, 'a menu open');
+    menu.setAttribute('role', 'dialog');
+    assert.equal(press('j'), false, 'a dialog open');
     menu.remove();
     log.style.display = 'none';
     assert.equal(press('j'), false);
