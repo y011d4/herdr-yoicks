@@ -406,8 +406,9 @@ with a line on what a Desk is and **Start**.
   Drag the edge between the Desk's column and the chat to make the column wider or narrower (or focus that edge with Tab
   and press ← or →); a double click puts its width back. This browser keeps the width, the same for every Desk.
   **Ctrl+1** to **Ctrl+9** open the first to the ninth Desk in the rail's order, from anywhere, typing in the composer
-  too (not during an IME conversion). They work in a browser tab as well as in the installed app and in full screen; a
-  number with no Desk is left to the browser (in a tab of a Chrome-family browser, it goes to that tab).
+  too (not during an IME conversion). They work in a browser tab as well as in the installed app and in full screen,
+  and never switch the browser's tabs: a number with no Desk, or one pressed while a dialog (Settings, a confirm) is
+  open, does nothing.
 - **On a phone** the top bar has the Desk's square at its left (on its corner, what waits on you at the other Desks),
   then its name and status, and at its right **Needs you · n**, what waits on you at this Desk (**To-do · n**, dim,
   while only items due later wait). Either opens a drawer from the left with a PC's two columns: the rail of Desks
