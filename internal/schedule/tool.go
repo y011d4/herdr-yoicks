@@ -125,7 +125,7 @@ func deskCheck(f Fields, was string) string {
 	if f.Command != was {
 		for _, r := range f.Command {
 			if hidden(r) {
-				return fmt.Sprintf("command: %U can't be shown as it runs (printable characters, tabs and line breaks only)", r)
+				return fmt.Sprintf("command: %U can't be shown as it runs (letters, digits, punctuation, ASCII's spaces and symbols, tabs and line breaks only)", r)
 			}
 		}
 	}
@@ -136,9 +136,11 @@ func deskCheck(f Fields, was string) string {
 }
 
 // hidden is a rune the user couldn't read in a command they approve, or that the app's editor would change (a textarea
-// makes \r \n, JS's trim takes U+FEFF): a format character (bidi, zero width), a space but ASCII's, an invisible one.
+// makes \r \n, JS's trim takes U+FEFF): a format character (bidi, zero width), a space but ASCII's, an invisible one, a
+// symbol but ASCII's (a blank one draws as a space where sh reads a word).
 func hidden(r rune) bool {
-	return !unicode.IsPrint(r) && r != '\n' && r != '\t' || unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
+	return !unicode.IsPrint(r) && r != '\n' && r != '\t' || r > unicode.MaxASCII && unicode.Is(unicode.S, r) ||
+		unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
 }
 
 // asNew is f as add takes it again.

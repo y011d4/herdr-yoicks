@@ -108,6 +108,7 @@ func TestDeskChange(t *testing.T) {
 		{"add a BOM", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "10:00", Command: "date\ufeff"}}}}, want{err: "add new: command: U+FEFF"}},
 		{"add a no-break space", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "10:00", Command: "rm\u00a0x"}}}}, want{err: "add new: command: U+00A0"}},
 		{"add a filler", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "10:00", Command: "a\u3164b"}}}}, want{err: "add new: command: U+3164"}},
+		{"add a blank symbol", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "10:00", Command: "rm\u2800x"}}}}, want{err: "add new: command: U+2800"}},
 		{"edit to a zero width", Change{Edit: []ScheduleEdit{{ID: "prs", Times: Times{Command: "gh pr\u200b list"}}}}, want{err: "edit prs: command: U+200B"}},
 		{"add twice", Change{Add: []NewSchedule{{ID: "news", Prompt: "p", Times: Times{At: "10:00"}}}}, want{err: "add news: there is one with that id"}},
 		{"add bad", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "25:00"}}}}, want{err: "add new: at: a time as HH:MM"}},
