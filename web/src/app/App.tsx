@@ -19,6 +19,7 @@ import { onWsMessage, wsConnect, wsSendWatch } from '../shared/ws.ts';
 import { WIDE_QUERY } from '../theme.ts';
 import { AgentDrawer } from './AgentDrawer.tsx';
 import { DeskDrawer } from '../desk/DeskDrawer.tsx';
+import '../desk/desk-keys.ts'; // Ctrl+1…9: the N-th Desk
 import { Modals } from './Modals.tsx';
 import { lazyScreen } from './lazy.tsx';
 import { RulesSheet } from '../settings/RulesSheet.tsx';

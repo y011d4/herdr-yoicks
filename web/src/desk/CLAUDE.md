@@ -40,6 +40,15 @@ Desk's column (`DeskPanel.tsx`) and an agent's row (`AgentRow.tsx`).
   only its warnings (no bar without any). The Desk's column (`desk/DeskPanel.tsx`, the PC's sidebar's and the phone's
   drawer's: its needs, `NeedsList`, the blocked agents as `AgentRow`s, its question's line and its to-do list; then its
   other agents by urgency). Its to-do list is `web/src/todos/` (its CLAUDE.md).
+- **Ctrl+1…9** (`desk/desk-keys.ts`, its own keydown listener, on `window` in capture, so the composer's keys never come
+  first; App.tsx imports it): the N-th of the State's `orchestrators`, the rail's order, as its link does (`location.hash`).
+  On a PC (`DESKTOP_QUERY`) it is always the app's (preventDefault: never the browser's tab switch), Ctrl alone, never an
+  IME's key (`isComposing`, keyCode 229), which, as any on a touch device, is left alone. It does nothing while the rail is
+  out of reach: a Mantine Modal open (`.mantine-Modal-content`: a Clear's confirm would else stay over another Desk;
+  Settings, Rules, Schedules) or a row's sheet (`[data-modal-backdrop]`, a long press on a touchscreen PC), the token
+  screen (`view.screen`, its State a stale one), and on a number with no Desk; an agent's drawer leaves the rail usable,
+  so it goes on there. Chromium reserves none of Ctrl/Alt+1…9
+  (`accelerator_table.cc`'s `kReservedCommandIds`): a page in a tab gets them first, so preventDefault stops the tab switch.
 - `agentCards` (`desk/AgentRow.tsx`) feeds the
   rows and `deskSummary`. There is no list of every agent: each Desk lists its own.
   A Desk's agents are its column's rows, blocked first (under Needs you), then working, done, idle (`byUrgency`; `AgentRow`, with the time; a tap
