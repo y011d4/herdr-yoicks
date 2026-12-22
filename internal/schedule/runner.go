@@ -188,7 +188,7 @@ func (r *Runner) TakeDefs(defs map[string][]Config) {
 		}
 		n := len(h.Runs)
 		for id, rec := range h.Runs {
-			if !slices.ContainsFunc(defs[name], func(c Config) bool { return c.ID == id && c.Enabled && c.Problem == "" }) {
+			if !slices.ContainsFunc(defs[name], func(c Config) bool { return c.ID == id && c.runs() }) {
 				if rec.Pending != "" {
 					dropped[name] = append(dropped[name], rec.Pending)
 				}
@@ -245,7 +245,7 @@ func (r *Runner) Views(desk string) []model.ScheduleView {
 		if rec != nil {
 			v.Last = rec.Result
 		}
-		if c.Enabled && c.Problem == "" && (rec == nil || rec.Pending == "") {
+		if c.runs() && (rec == nil || rec.Pending == "") {
 			from := now
 			if rec != nil {
 				from = time.UnixMilli(rec.Last)
@@ -331,7 +331,7 @@ func (r *Runner) Look(now time.Time, defs map[string][]Config) {
 	for _, desk := range r.order {
 		ups[desk] = r.Up(desk)
 		for _, c := range defs[desk] {
-			if c.Enabled && c.Problem == "" {
+			if c.runs() {
 				due = append(due, entry{desk: desk, c: c})
 				if p := r.pendingOf(desk, c.ID); p != "" {
 					queued[p] = r.Queued(desk, p)
@@ -375,6 +375,8 @@ func (r *Runner) RunNow(desk, id string, defs map[string][]Config) (*model.Sched
 	switch {
 	case c.Problem != "":
 		return nil, &model.LifecycleError{Status: 409, Code: "problem", Message: c.Problem}
+	case c.Pending != "":
+		return nil, &model.LifecycleError{Status: 409, Code: "approval", Message: "its check command waits for your approval"}
 	case !c.Enabled:
 		return nil, &model.LifecycleError{Status: 409, Code: "off", Message: "it is off: turn it on first"}
 	}

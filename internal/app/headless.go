@@ -26,6 +26,7 @@ import (
 	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/fsx"
 	"github.com/y011d4/herdr-yoicks/internal/model"
+	"github.com/y011d4/herdr-yoicks/internal/schedule"
 	"github.com/y011d4/herdr-yoicks/internal/todo"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 	"github.com/y011d4/herdr-yoicks/internal/worker"
@@ -66,6 +67,8 @@ type headlessRunner struct {
 	onStatus     func(from, to string)         // it went done or blocked
 	onWoke       func(written []string)        // queued wake-ups just written to its child (r.mu held)
 	log          func(format string, a ...any)
+	// its schedule tool: its Desk's schedules, read or changed (server.deskSchedules)
+	schedules func(schedule.Change) (string, error)
 
 	// its MCP server (headless_tools.go): its URL, its current child's bearer ("": none, r.mu); tools
 	// false: approve only (YOICKS_HEADLESS_NO_TOOLS, tests)

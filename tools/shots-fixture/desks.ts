@@ -48,7 +48,8 @@ export const state: AppState = {
   critReviews: [],
 };
 
-/** personal's schedules (GET /api/config's): one that ran, one whose check fails, one turned off */
+/** personal's schedules (GET /api/config's): one that ran, one whose check fails, one turned off whose command waits for
+ *  approval */
 const sched = (f: Partial<ConfigSchedule> & Pick<ConfigSchedule, 'id' | 'prompt'>): ConfigSchedule =>
   ({ label: '', enabled: true, at: '', every: 0, days: [], between: null, tz: '', command: '', wakeOn: '', problem: '', ...f });
 const schedules = [
@@ -56,7 +57,9 @@ const schedules = [
     prompt: 'Summarize what was done today: finished, in progress, waiting on me. Keep it short.' }),
   sched({ id: 'reviews', label: 'Review requests', every: 5, between: ['09:00', '19:00'], days: ['mon', 'tue', 'wed', 'thu', 'fri'], wakeOn: 'new_lines',
     command: "gh search prs user-review-requested:@me --state=open --owner=o --json url --jq '.[].url'", prompt: 'Start a reviewer for each of these PRs. Tell me the findings, three lines per PR.' }),
-  sched({ id: 'backup', label: 'Backup check', enabled: false, every: 60, command: 'ls ~/backups | tail -n 1', prompt: 'Tell me when no backup came today.' }),
+  // its command set by its Desk, waiting for the user's approval (the hash made up)
+  sched({ id: 'backup', label: 'Backup check', enabled: false, every: 60, command: 'ls ~/backups | tail -n 1', prompt: 'Tell me when no backup came today.',
+    pending: '5e1f'.repeat(16) }),
 ];
 
 /** The bridge's built-in template (internal/schedule's Templates), as it fills it for a Desk. */

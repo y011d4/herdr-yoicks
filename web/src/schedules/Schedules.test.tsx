@@ -9,7 +9,7 @@ import { setAppState } from '../shared/store.ts';
 import type { AppState, ConfigSchedule, ScheduleFields } from '../types.ts';
 import { Modals } from '../app/Modals.tsx';
 import { openSchedules, SchedulesSheet } from './SchedulesSheet.tsx';
-import { config as recorded } from '../../test/contract.gen.ts';
+import { config as contract } from '../../test/contract.gen.ts';
 import { fire } from '../../test/render.ts';
 import {
   $, answer, configWith, confirm, container, draw, escape, fail, patches, saved, settingsTests, shown, stateWith, tap, text, type,
@@ -17,11 +17,14 @@ import {
 
 settingsTests();
 
+// the recorded file, its schedules as `edit` changes them; reviews' check approved (in the recording it waits for approval:
+// 'a check a Desk set' below)
+const withList = (edit: (l: ConfigSchedule[]) => ConfigSchedule[], rev = contract.rev) => configWith((c) => {
+  c.orchestrators[0].schedules = edit(c.orchestrators[0].schedules.map(({ pending: _, ...s }) => s));
+}, rev);
+const recorded = withList((l) => l);
 // the recorded file's schedules as the form sends them (without the bridge's problem)
 const list = (): ScheduleFields[] => recorded.orchestrators[0].schedules.map(({ problem: _, ...f }) => f);
-const withList = (edit: (l: ConfigSchedule[]) => ConfigSchedule[], rev = recorded.rev) => configWith((c) => {
-  c.orchestrators[0].schedules = edit(c.orchestrators[0].schedules);
-}, rev);
 const twoOk = () => withList((l) => l.slice(0, 2));
 const withCopy = () => withList((l) => [l[0], { ...l[0], label: 'Copy', problem: 'id: digest is there twice' }]);
 const running = (on: boolean): AppState => stateWith((s) => {
@@ -132,6 +135,39 @@ describe('a switch', () => {
     it('shows the file as read after its save', async () => {
       await saved(withList((l) => [l[0], { ...l[1], enabled: false }]));
       assert.deepEqual([switchOf('reviews').checked, text('[data-schedule=reviews] [data-field=status]'), text('[data-field=error]')], [false, 'Off', null]);
+    });
+  });
+});
+
+describe('a check a Desk set', () => {
+  // reviews' command as the recording has it: set by its Desk, waiting for the user's approval
+  const hash = contract.orchestrators[0].schedules[1].pending!;
+  const waiting = () => withList((l) => l.slice(0, 2).map((c) => (c.id === 'reviews' ? { ...c, pending: hash } : c)));
+
+  it('is marked on its row', async () => {
+    await open(waiting());
+    assert.equal(text('[data-schedule=reviews] [data-field=status]'), '⚠ Its check command waits for your approval');
+  });
+
+  describe('opened', () => {
+    beforeEach(() => openOne('reviews', waiting()));
+
+    it('shows the command in full, as it will run, and doesn’t run it', () => {
+      assert.equal(ed('[data-field=pending] pre').textContent, list()[1].command);
+      assert.ok(ed<HTMLButtonElement>('[data-action=schedule-run]').disabled);
+    });
+
+    it('is approved by its Approve alone, which names that command', async () => {
+      await tap('[data-action=schedule-approve]');
+      assert.deepEqual(patches(), [{ baseRev: recorded.rev, schedules: { desk: 'personal', list: list().slice(0, 2), approve: [hash] } }]);
+      await saved(twoOk());
+      assert.equal(ed('[data-field=pending]'), null);
+    });
+
+    it('stays waiting through a save of the schedule', async () => {
+      await type(field('label'), 'Reviews');
+      await save();
+      assert.equal(patches()[0].schedules.approve, undefined);
     });
   });
 });

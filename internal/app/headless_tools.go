@@ -25,12 +25,13 @@ import (
 	"github.com/y011d4/herdr-yoicks/internal/activity"
 	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/model"
+	"github.com/y011d4/herdr-yoicks/internal/schedule"
 	"github.com/y011d4/herdr-yoicks/internal/todo"
 	"github.com/y011d4/herdr-yoicks/internal/worker"
 )
 
 // the tools a headless child may use without asking (approve is the permission tool itself)
-var yoicksTools = []string{"overview", "agent_get", "agent_read", "agent_prompt", "agent_start", "worktree_remove", "todo"}
+var yoicksTools = []string{"overview", "agent_get", "agent_read", "agent_prompt", "agent_start", "worktree_remove", "todo", "schedule"}
 
 const (
 	// how often a held call (approve, keepAlive's) tells the client it waits: under MCP's 60 s
@@ -362,6 +363,17 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 				return errResult(err)
 			}
 			return textResult(todo.Text(items, gone, r.todos.Loc), false), nil, nil
+		})
+	mcp.AddTool(s, &mcp.Tool{Name: "schedule", Description: "Your Desk's schedules, each waking you with its prompt at its time (hourly at most); " +
+		"with a command, only when that check's output changed. Nothing lists them; add, edit (by id: only what you give changes; " +
+		"enabled false turns one off) or remove ids. It returns the list."},
+		func(ctx context.Context, req *mcp.CallToolRequest, in schedule.Change) (*mcp.CallToolResult, any, error) {
+			r.log("tool schedule +%d ~%d -%d", len(in.Add), len(in.Edit), len(in.Remove))
+			text, err := r.schedules(in)
+			if err != nil {
+				return errResult(err)
+			}
+			return textResult(text, false), nil, nil
 		})
 	return s
 }

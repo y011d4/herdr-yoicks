@@ -66,14 +66,15 @@ export function Schedules({ name }: { name: string }) {
   const locked = busy || !!config.problem;
   const full = locked || list.length >= MAX_SCHEDULES; // nothing more is added: a save on its way, a file it can't edit, ten of them
 
-  /** Saves this Desk's whole list (`own`: the place in it of the one saved), then fills the form again from the file as it
-   *  is now; why it failed, or null. Not while another one (`edited`: the place in `list` of the one saved or taken out)
-   *  is one the bridge can't run: sent back as the form reads it, a value of the wrong type would come back as another
-   *  (`"days": "mon"`, every day), and one the bridge refuses would stop the save anyway. */
-  const saveList = async (next: ScheduleFields[], own: number, edited: number): Promise<Failure | null> => {
+  /** Saves this Desk's whole list (`own`: the place in it of the one saved; `approve`: the user's approval of a command a
+   *  Desk set, its `pending`), then fills the form again from the file as it is now; why it failed, or null. Not while
+   *  another one (`edited`: the place in `list` of the one saved or taken out) is one the bridge can't run: sent back as
+   *  the form reads it, a value of the wrong type would come back as another (`"days": "mon"`, every day), and one the
+   *  bridge refuses would stop the save anyway. */
+  const saveList = async (next: ScheduleFields[], own: number, edited: number, approve?: string[]): Promise<Failure | null> => {
     const bad = list.find((c, i) => c.problem && i !== edited);
     if (bad) return { field: 'save', text: `“${title(bad)}” first (fix it in its desk.json, or delete it): ${bad.problem}` };
-    const r = await save({ schedules: { desk: name, list: next } }, base.rev);
+    const r = await save({ schedules: { desk: name, list: next, approve } }, base.rev);
     if (r.failed) return failure(r.failed, next, own);
     if (r.config) setBase(r.config); else setRefill(true);
     setSaved(!r.conflict); // a conflict is told by useConfig, the file shown as it is now
@@ -90,10 +91,11 @@ export function Schedules({ name }: { name: string }) {
     <div id="screen-schedules" ref={top} className="px-4 pt-4 pb-[calc(var(--safe-bottom)+16px)]" onInput={() => setSaved(false)}>
       {editing !== null ? (
         <ScheduleEditor key={`${editing.id} ${base.rev} ${editing.from?.key ?? ''}`} s={at < 0 ? editing.from?.fields ?? blank(editing.id) : fieldsOf(list[at])}
-          problem={list[at]?.problem ?? ''} isNew={at < 0}
+          problem={list[at]?.problem ?? ''} pending={list[at]?.pending} isNew={at < 0}
           desk={name} timezone={base.timezone} view={view(editing.id)} now={now} running={!!o?.paneId} locked={locked} saved={saved}
           back={() => { setSaved(false); setEditing(null); }}
           onSave={(f) => (at < 0 ? saveList([...list.map(fieldsOf), f], list.length, -1) : saveList(list.map((c, i) => (i === at ? f : fieldsOf(c))), at, at))}
+          onApprove={(h) => saveList(list.map(fieldsOf), at, -1, [h])}
           onDelete={async () => {
             const failed = await saveList(list.filter((_, i) => i !== at).map(fieldsOf), -1, at);
             if (!failed) setEditing(null);
@@ -165,9 +167,10 @@ const timeField = { placeholder: 'HH:MM', inputMode: 'numeric', autoComplete: 'o
  *  picked (at or every, between or all day, the days, what wakes) as state. What the bridge refuses shows under the
  *  field it names. Run now runs it as config.json has it (so not while what is typed isn't saved), while its Desk
  *  runs, and says what it did. */
-function ScheduleEditor({ s, problem, isNew, desk, timezone, view, now, running, locked, saved, back, onSave, onDelete }:
-  { s: ScheduleFields; problem: string; isNew: boolean; desk: string; timezone: string; view?: ScheduleView; now: number; running: boolean; locked: boolean;
-    saved: boolean; back: () => void; onSave: (f: ScheduleFields) => Promise<Failure | null>; onDelete: () => Promise<Failure | null> }) {
+function ScheduleEditor({ s, problem, pending, isNew, desk, timezone, view, now, running, locked, saved, back, onSave, onApprove, onDelete }:
+  { s: ScheduleFields; problem: string; pending?: string; isNew: boolean; desk: string; timezone: string; view?: ScheduleView; now: number; running: boolean; locked: boolean;
+    saved: boolean; back: () => void; onSave: (f: ScheduleFields) => Promise<Failure | null>; onApprove: (hash: string) => Promise<Failure | null>;
+    onDelete: () => Promise<Failure | null> }) {
   const label = useRef<HTMLInputElement>(null);
   const atTime = useRef<HTMLInputElement>(null);
   const every = useRef<HTMLInputElement>(null);
@@ -226,6 +229,12 @@ function ScheduleEditor({ s, problem, isNew, desk, timezone, view, now, running,
     setBusy(false);
     if (failed) setErrors({ save: failed.text });
   };
+  const approve = async (hash: string): Promise<void> => {
+    setBusy(true);
+    const failed = await onApprove(hash);
+    setBusy(false);
+    if (failed) setErrors({ save: failed.text });
+  };
   const runNow = async (): Promise<void> => {
     setRun({ busy: true });
     try {
@@ -253,7 +262,17 @@ function ScheduleEditor({ s, problem, isNew, desk, timezone, view, now, running,
         {/* nothing typed or picked while a save or a delete is on its way: the file read after it fills the fields again */}
         <fieldset disabled={off} className="m-0 min-w-0 border-0 px-4 py-3">
           {problem && <Text fz={13} c="blocked" mb={10} data-field="problem">{`It doesn’t run: ${problem}`}</Text>}
-          {st && !problem && <Text fz={13} c={st.failed ? 'blocked' : 'dimmed'} mb={12} data-field="last">{st.failed ? `⚠ ${st.text}` : st.text}</Text>}
+          {/* a command its Desk set: shown whole, as it would run, until the user approves that very text (its hash) */}
+          {pending && (
+            <div className="mb-3" data-field="pending">
+              <Text fz={13} c="blocked" mb={6}>Its Desk set this check command. Nothing of this schedule runs until you approve it, exactly as shown (or change it, or delete the schedule):</Text>
+              <Paper withBorder radius={8} bg="dark.8" px={10} py={8} mb={8}>
+                <Text component="pre" fz={12} className="m-0 font-mono break-all whitespace-pre-wrap">{s.command}</Text>
+              </Paper>
+              <Button h={36} px={14} fz={13} disabled={off} onClick={() => { void approve(pending); }} data-action="schedule-approve">Approve</Button>
+            </div>
+          )}
+          {st && !problem && !pending && <Text fz={13} c={st.failed ? 'blocked' : 'dimmed'} mb={12} data-field="last">{st.failed ? `⚠ ${st.text}` : st.text}</Text>}
           <TextInput ref={label} label="Name" description={`Its title in the app and in the Desk’s message (${isNew ? 'optional' : `empty: its id, ${s.id}`})`} defaultValue={s.label}
             error={err('label')} data-field="label" {...field} />
 
@@ -328,7 +347,7 @@ function ScheduleEditor({ s, problem, isNew, desk, timezone, view, now, running,
           {!isNew && (
             <div className="mt-3.5 border-t border-(--color-border) pt-3" data-run>
               <Group gap={10}>
-                <Button variant="default" h={36} px={12} fz={13} disabled={!!why || !!problem || run.busy} onClick={() => { void runNow(); }} data-action="schedule-run">
+                <Button variant="default" h={36} px={12} fz={13} disabled={!!why || !!problem || !!pending || run.busy} onClick={() => { void runNow(); }} data-action="schedule-run">
                   {run.busy ? 'Running…' : 'Run now'}
                 </Button>
                 {why && <Text fz={12} c="dimmed" data-field="run-why">{why}</Text>}

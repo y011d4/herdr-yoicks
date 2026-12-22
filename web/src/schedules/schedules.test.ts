@@ -1,6 +1,6 @@
 import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
-import { clockTime, countText, daysText, fieldError, newScheduleId, statusText, wakeExample, whenText } from './schedules.ts';
+import { clockTime, countText, daysText, fieldError, fieldsOf, newScheduleId, statusText, wakeExample, whenText } from './schedules.ts';
 import type { ConfigSchedule, ScheduleView } from '../types.ts';
 
 const sched = (f: Partial<ConfigSchedule> = {}): ConfigSchedule =>
@@ -30,6 +30,8 @@ describe('statusText', () => {
     ({ id: 'x', enabled: nextAt !== null, nextAt, last: { at, ok, text } });
   it.each([
     ['its problem first', sched({ problem: 'at: a time as HH:MM' }), undefined, { text: 'at: a time as HH:MM', failed: true }],
+    ['its command waiting for approval, off or not', sched({ enabled: false, command: 'gh pr list', pending: 'ab' }), undefined,
+      { text: 'Its check command waits for your approval', failed: true }],
     ['Off, whatever it did last', sched({ enabled: false }), view(null, t(9), false, 'f'), { text: 'Off', failed: false }],
     ['Not run yet', sched(), undefined, { text: 'Not run yet', failed: false }],
     ['its last run, then its next', sched(), view(t(18), t(18, 0, 29), true, 'woke its Desk: its instruction'),
@@ -88,4 +90,11 @@ describe('fieldError', () => {
 
 it('newScheduleId makes ids the bridge takes', () => {
   for (let i = 0; i < 20; i++) assert.match(newScheduleId(), /^[a-z0-9][a-z0-9-]{0,31}$/);
+});
+
+describe('fieldsOf', () => {
+  it('leaves out what only the bridge says (its problem, the command waiting)', () => {
+    const { problem: _, ...want } = sched({ command: 'gh pr list' });
+    assert.deepEqual(fieldsOf(sched({ problem: 'x', command: 'gh pr list', pending: 'ab' })), want);
+  });
 });

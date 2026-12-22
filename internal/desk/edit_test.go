@@ -14,6 +14,7 @@ import (
 
 	"github.com/y011d4/herdr-yoicks/internal/fsx"
 	"github.com/y011d4/herdr-yoicks/internal/model"
+	"github.com/y011d4/herdr-yoicks/internal/schedule"
 )
 
 func TestCheck(t *testing.T) {
@@ -576,5 +577,68 @@ func TestSaveError(t *testing.T) {
 		if !errors.As(saveError("config.json", err), &le) || le.Code != code {
 			t.Errorf("%v: %v", err, le)
 		}
+	}
+}
+
+// A command a Desk sets or changes is saved waiting for the user's approval (desk.json's `pending`): the app's saves
+// keep it waiting, but for the user's approval of that very command, or a command of their own; a Desk's later change
+// makes it wait again. Nothing a request decodes makes a save a Desk's.
+func TestSaveSchedulesApproval(t *testing.T) {
+	f := newFixture(t, "", `personal|{"schedules": [{"id": "prs", "every": 60, "command": "gh pr list", "prompt": "Tell me."}]}|`)
+	desk := func(command string) string {
+		t.Helper()
+		e := ConfigEdit{Schedules: &SchedulesEdit{Desk: "personal", ByDesk: true, List: []schedule.Fields{
+			{ID: "prs", Enabled: true, Every: 60, Days: []string{}, Command: command, Prompt: "Tell me."}}}}
+		what, _, err := Save(f.cfg, e, f.rev(), func(string) (bool, bool) { return true, true })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return what
+	}
+	user := func(command string, approve ...string) (string, string) {
+		t.Helper()
+		b, _ := json.Marshal(map[string]any{"schedules": map[string]any{"desk": "personal", "approve": approve, "list": []schedule.Fields{
+			{ID: "prs", Enabled: true, Every: 60, Days: []string{}, Command: command, Prompt: "Tell me."}}}})
+		return f.at(t, f.rev(), string(b))
+	}
+	mark := func() string {
+		t.Helper()
+		var d struct {
+			Schedules []struct {
+				Pending string `json:"pending"`
+			} `json:"schedules"`
+		}
+		json.Unmarshal([]byte(f.file("personal/desk.json")), &d)
+		return d.Schedules[0].Pending
+	}
+	h := schedule.CommandHash
+	if desk("gh pr list"); mark() != "" { // left as the user approved it
+		t.Fatalf("%s", f.file("personal/desk.json"))
+	}
+	if what := desk("gh pr list --draft"); what != "schedules (personal's schedules: prs (its command set, waiting for the user's approval))" || mark() != h("gh pr list --draft") {
+		t.Fatalf("%q %s", what, f.file("personal/desk.json"))
+	}
+	if user("gh pr list --draft"); mark() != h("gh pr list --draft") { // the form saved as it was (another one's switch, say)
+		t.Errorf("approved unasked: %s", f.file("personal/desk.json"))
+	}
+	if what, code := user("gh pr list --draft", h("gh pr list")); code != "not_found" || !strings.Contains(what, "nothing waits for approval") || mark() == "" {
+		t.Errorf("another text approved: %s %s %s", code, what, f.file("personal/desk.json"))
+	}
+	var e ConfigEdit // a request can't make its save a Desk's
+	json.Unmarshal([]byte(`{"schedules": {"desk": "personal", "list": [], "ByDesk": true, "byDesk": true}}`), &e)
+	if e.Schedules.ByDesk {
+		t.Error("ByDesk decoded")
+	}
+	if what, code := user("gh pr list --draft", h("gh pr list --draft")); code != "" || what != "schedules (personal's schedules: prs (its command approved))" || mark() != "" {
+		t.Errorf("%s %s %s", code, what, f.file("personal/desk.json"))
+	}
+	if desk("gh pr list --state all"); mark() != h("gh pr list --state all") {
+		t.Errorf("changed again, yet approved: %s", f.file("personal/desk.json"))
+	}
+	if what, code := user("gh pr list --state open"); code != "" || mark() != "" || !strings.Contains(what, "prs (its command set)") { // the user's own command
+		t.Errorf("%s %s %s", code, what, f.file("personal/desk.json"))
+	}
+	if what, code := user("gh pr list --state open", strings.Repeat("g", 64)); code != "invalid_params" {
+		t.Errorf("a bad approval: %s %s", code, what)
 	}
 }

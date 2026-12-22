@@ -114,7 +114,25 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request, _ []string)
 		return
 	}
 	edit := body.ConfigEdit
-	what, rev, err := desk.Save(s.cfg, edit, *body.BaseRev, func(name string) (known, running bool) {
+	what, rev, stale, err := s.saveConfig(edit, *body.BaseRev, "the web UI", "yoicks: settings changed from the app")
+	if err != nil {
+		httpapi.SendError(w, err)
+		return
+	}
+	if what == "" { // a Save with nothing changed: nothing to log or tell
+		httpapi.JSONOK(w, httpapi.OKWith(configSaved{Rev: rev, RestartNeeded: stale}))
+		return
+	}
+	_, saved, _, _ := desk.DiskConfig(s.cfg.File, s.cfg.DataDir) // the files as written
+	httpapi.JSONOK(w, httpapi.OKWith(configSaved{Rev: saved, RestartNeeded: stale}))
+}
+
+// saveConfig is desk.Save of edit over baseRev and what follows it, for the app's PATCH /api/config and a Desk's own
+// schedule tool alike: logged by its keys (by: who saved it), told on the PC (title: the notification's), the State's
+// configStale (stale) and the schedules looked at again, the State pushed. what "": nothing changed, so nothing logged or
+// told (rev: the files' as read).
+func (s *server) saveConfig(edit desk.ConfigEdit, baseRev, by, title string) (what, rev string, stale []string, err error) {
+	what, rev, err = desk.Save(s.cfg, edit, baseRev, func(name string) (known, running bool) {
 		if h := s.headless[name]; h != nil {
 			_, running = h.view()
 			return true, running
@@ -122,21 +140,19 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request, _ []string)
 		return false, false
 	})
 	if err != nil {
-		httpapi.SendError(w, err)
-		return
+		return "", "", nil, err
 	}
 	if edit.Orchestrators != nil {
 		s.applyDesks() // in effect as the save answers (the file as it is, a hand edit's too)
 	}
-	if what == "" { // a Save with nothing changed: nothing to log or tell
-		stale := s.checkConfig()
+	if what == "" {
+		stale = s.checkConfig()
 		s.broadcastState() // the look may have found keys to take up (a hand edit), as GET /api/config's
-		httpapi.JSONOK(w, httpapi.OKWith(configSaved{Rev: rev, RestartNeeded: stale}))
-		return
+		return "", rev, stale, nil
 	}
-	logf("[config] saved from the web UI: %s", what) // the keys, the env variables' and the profiles' names, never a value
-	stale := s.checkConfig()
-	// said at the PC too: a change to what the bridge does, made from a phone (never for an e2e preview's Desks)
+	logf("[config] saved from %s: %s", by, what) // the keys, the env variables' and the profiles' names, never a value
+	stale = s.checkConfig()
+	// said at the PC too: a change to what the bridge does, made from a phone or by a Desk (never for an e2e preview's Desks)
 	if slices.ContainsFunc(s.cfg.Orchestrators, func(d desk.OrchestratorDef) bool { return !strings.HasPrefix(d.Name, "wc-") }) {
 		body := what
 		if len(stale) > 0 {
@@ -151,15 +167,14 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request, _ []string)
 			}
 		}
 		s.bg.Go(func() {
-			s.rpc("notification.show", map[string]any{"title": "yoicks: settings changed from the app", "body": body, "sound": "none"})
+			s.rpc("notification.show", map[string]any{"title": title, "body": body, "sound": "none"})
 		})
 	}
 	if edit.Schedules != nil { // a new check's baseline at once, and the State's next times
 		s.lookSoon()
 	}
 	s.broadcastState()
-	_, saved, _, _ := desk.DiskConfig(s.cfg.File, s.cfg.DataDir) // the files as written
-	httpapi.JSONOK(w, httpapi.OKWith(configSaved{Rev: saved, RestartNeeded: stale}))
+	return what, "", stale, nil
 }
 
 // rulesSaved is PUT's answer; rulesConflict its 409 (the error envelope, plus what is there now).

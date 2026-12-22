@@ -112,10 +112,12 @@ func Templates(desk string, list []Config) []Template {
 			WakeOn: "new_lines", Prompt: todoWatchPrompt}}}
 }
 
-// Config is a schedule as its desk.json has it, and why it doesn't run ("" = it does).
+// Config is a schedule as its desk.json has it, why it doesn't run ("" = it does), and the CommandHash of its command
+// when that waits for the user's approval (desk.json's `pending`: a Desk set it; "" = none waits).
 type Config struct {
 	Fields
 	Problem string `json:"problem"`
+	Pending string `json:"pending,omitempty"`
 	when    when
 }
 
@@ -255,6 +257,9 @@ func Parse(list []any) []Config {
 		}
 		if sc.Problem == "" && slices.ContainsFunc(out, func(o Config) bool { return o.ID == f.ID }) {
 			sc.Problem = "id: " + f.ID + " is there twice"
+		}
+		if m, _ := raw.(map[string]any); m["pending"] != nil && f.Command != "" { // any mark holds it
+			sc.Pending = CommandHash(f.Command)
 		}
 		if i >= MaxPerDesk {
 			sc.Problem = fmt.Sprintf("at most %d schedules per Desk", MaxPerDesk)

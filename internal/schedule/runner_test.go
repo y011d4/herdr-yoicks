@@ -592,3 +592,22 @@ func TestRunCheck(t *testing.T) {
 		}
 	}
 }
+
+// A schedule whose command waits for the user's approval runs nothing (no check, no wake-up, no next time) and Run now
+// refuses it; approved, its first look takes what is there as told, as a new check's.
+func TestPendingCommandRunsNothing(t *testing.T) {
+	waiting := `[{"id": "prs", "every": 60, "tz": "UTC", "command": "list prs", "pending": "x", "prompt": "Review each."}]`
+	d := newDesk(t, waiting)
+	d.up, d.out = true, "a"
+	d.look("2026-11-30 09:00:30")
+	d.look("2026-11-30 10:00:30")
+	if d.want("prs", "", "-"); len(d.ran) != 0 || len(d.queue) != 0 {
+		t.Fatalf("ran %q, queued %q", d.ran, d.queue)
+	}
+	if _, err := d.RunNow("h1", "prs", d.defs); err == nil || !strings.Contains(err.Error(), "waits for your approval") || len(d.ran) != 0 {
+		t.Fatalf("%v, ran %q", err, d.ran)
+	}
+	d.set(strings.Replace(waiting, `"pending": "x", `, "", 1))
+	d.look("2026-11-30 11:00:30")
+	d.want("prs", "took its check's output as told (1 line): only what comes after wakes its Desk", "11-30 12:00")
+}

@@ -1,0 +1,196 @@
+package schedule
+
+import (
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/y011d4/herdr-yoicks/internal/model"
+)
+
+// parsed is Parse of a desk.json's schedules, as JSON.
+func parsed(t *testing.T, js string) []Config {
+	t.Helper()
+	var list []any
+	if err := json.Unmarshal([]byte(js), &list); err != nil {
+		t.Fatal(err)
+	}
+	return Parse(list)
+}
+
+// A pending mark (any value) holds a schedule with a command: its view says which command waits (its sha256), and it
+// doesn't run; without a command the mark means nothing.
+func TestParsePending(t *testing.T) {
+	list := parsed(t, `[{"id": "a", "every": 60, "command": "gh pr list", "pending": "x", "prompt": "p"},
+		{"id": "b", "every": 60, "command": "gh pr list", "prompt": "p"},
+		{"id": "c", "every": 60, "pending": "x", "prompt": "p"}]`)
+	if list[0].Pending != CommandHash("gh pr list") || len(list[0].Pending) != 64 || list[0].Problem != "" || list[0].runs() {
+		t.Errorf("%+v", list[0])
+	}
+	if list[1].Pending != "" || !list[1].runs() || list[2].Pending != "" || !list[2].runs() {
+		t.Errorf("%+v %+v", list[1], list[2])
+	}
+}
+
+// A saved command's mark: a Desk's new or changed command waits; one it leaves as it is keeps its state; the user's own
+// command (a new one, or one they changed in Settings) never waits, and their approval clears the mark only for the very
+// command it names.
+func TestPending(t *testing.T) {
+	h := CommandHash
+	for _, c := range []struct {
+		name         string
+		byDesk       bool
+		command, was string
+		marked       bool
+		approve      []string
+		want         string
+	}{
+		{"desk: none", true, "", "x", true, nil, ""},
+		{"desk: new", true, "x", "", false, nil, h("x")},
+		{"desk: changed an approved one", true, "y", "x", false, nil, h("y")},
+		{"desk: changed a waiting one", true, "y", "x", true, nil, h("y")},
+		{"desk: left an approved one", true, "x", "x", false, nil, ""},
+		{"desk: left a waiting one", true, "x", "x", true, nil, h("x")},
+		{"desk: never approves", true, "x", "x", true, []string{h("x")}, h("x")},
+		{"user: new", false, "x", "", false, nil, ""},
+		{"user: changed a waiting one", false, "y", "x", true, nil, ""},
+		{"user: left a waiting one", false, "x", "x", true, nil, h("x")},
+		{"user: approved it", false, "x", "x", true, []string{h("x")}, ""},
+		{"user: approved another text", false, "x", "x", true, []string{h("y")}, h("x")},
+		{"user: left an approved one", false, "x", "x", false, nil, ""},
+	} {
+		if got := Pending(c.byDesk, c.command, c.was, c.marked, c.approve); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestDeskChange(t *testing.T) {
+	const file = `[{"id": "news", "label": "News", "at": "09:00", "days": ["mon"], "prompt": "Summarize the news."},
+		{"id": "fast", "every": 5, "prompt": "Look."},
+		{"id": "prs", "every": 60, "command": "gh pr list", "prompt": "Tell me."},
+		{"id": "wait", "every": 60, "command": "gh run list", "pending": "x", "prompt": "Tell me."}]`
+	no := false
+	yes := true
+	type want struct {
+		err     string
+		ids     []string
+		check   func(map[string]Fields) bool
+		removed string
+	}
+	for _, c := range []struct {
+		name string
+		ch   Change
+		want want
+	}{
+		{"nothing", Change{}, want{ids: []string{"news", "fast", "prs", "wait"}}},
+		{"add at", Change{Add: []NewSchedule{{ID: "new", Prompt: "Say hi.", Times: Times{At: "18:00", Command: "  date  "}}}},
+			want{ids: []string{"news", "fast", "prs", "wait", "new"}, check: func(m map[string]Fields) bool {
+				f := m["new"]
+				return f.Enabled && f.At == "18:00" && f.Command == "date" && f.Days != nil && len(f.Days) == 0 && f.Prompt == "Say hi."
+			}}},
+		{"add hourly", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{Every: 60, Between: []string{"09:00", "18:00"}, Days: []string{"mon"}, TZ: "UTC", Label: "L"}}}},
+			want{ids: []string{"news", "fast", "prs", "wait", "new"}, check: func(m map[string]Fields) bool {
+				f := m["new"]
+				return f.Every == 60 && slices.Equal(f.Between, []string{"09:00", "18:00"}) && f.TZ == "UTC" && f.Label == "L"
+			}}},
+		{"add too often", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{Every: 59}}}}, want{err: "add new: every: at least 60 minutes"}},
+		{"add twice", Change{Add: []NewSchedule{{ID: "news", Prompt: "p", Times: Times{At: "10:00"}}}}, want{err: "add news: there is one with that id"}},
+		{"add bad", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "25:00"}}}}, want{err: "add new: at: a time as HH:MM"}},
+		{"add neither", Change{Add: []NewSchedule{{ID: "new", Prompt: "p"}}}, want{err: "add new: at (HH:MM) or every"}},
+		{"add past the limit", Change{Add: []NewSchedule{{ID: "a1", Prompt: "p", Times: Times{At: "10:00"}}, {ID: "a2", Prompt: "p", Times: Times{At: "10:00"}},
+			{ID: "a3", Prompt: "p", Times: Times{At: "10:00"}}, {ID: "a4", Prompt: "p", Times: Times{At: "10:00"}}, {ID: "a5", Prompt: "p", Times: Times{At: "10:00"}},
+			{ID: "a6", Prompt: "p", Times: Times{At: "10:00"}}, {ID: "a7", Prompt: "p", Times: Times{At: "10:00"}}}}, want{err: "at most 10 schedules"}},
+		{"edit only what is given", Change{Edit: []ScheduleEdit{{ID: "news", Prompt: "Summarize it."}}},
+			want{ids: []string{"news", "fast", "prs", "wait"}, check: func(m map[string]Fields) bool {
+				f := m["news"]
+				return f.Prompt == "Summarize it." && f.At == "09:00" && slices.Equal(f.Days, []string{"mon"}) && f.Label == "News" && f.Enabled
+			}}},
+		{"edit at to every", Change{Edit: []ScheduleEdit{{ID: "news", Times: Times{Every: 120, Between: []string{"09:00", "17:00"}, Days: []string{}}}}},
+			want{ids: []string{"news", "fast", "prs", "wait"}, check: func(m map[string]Fields) bool {
+				f := m["news"]
+				return f.At == "" && f.Every == 120 && len(f.Between) == 2 && len(f.Days) == 0
+			}}},
+		{"edit every to at, all day", Change{Edit: []ScheduleEdit{{ID: "prs", Times: Times{At: "08:00"}}}},
+			want{ids: []string{"news", "fast", "prs", "wait"}, check: func(m map[string]Fields) bool {
+				return m["prs"].At == "08:00" && m["prs"].Every == 0 && m["prs"].Between == nil
+			}}},
+		{"edit between cleared", Change{Edit: []ScheduleEdit{{ID: "news", Times: Times{Every: 60, Between: []string{}}}}},
+			want{ids: []string{"news", "fast", "prs", "wait"}, check: func(m map[string]Fields) bool { return m["news"].Between == nil }}},
+		{"edit at and every", Change{Edit: []ScheduleEdit{{ID: "news", Times: Times{At: "08:00", Every: 60}}}}, want{err: "edit news: at (HH:MM) or every"}},
+		{"turn off a fast one", Change{Edit: []ScheduleEdit{{ID: "fast", Enabled: &no}}},
+			want{ids: []string{"news", "fast", "prs", "wait"}, check: func(m map[string]Fields) bool { return !m["fast"].Enabled && m["fast"].Every == 5 }}},
+		{"edit a fast one", Change{Edit: []ScheduleEdit{{ID: "fast", Prompt: "Look again."}}}, want{err: "edit fast: every: at least 60 minutes"}},
+		{"turn a fast one on", Change{Edit: []ScheduleEdit{{ID: "fast", Enabled: &yes, Times: Times{Every: 90}}}},
+			want{ids: []string{"news", "fast", "prs", "wait"}, check: func(m map[string]Fields) bool { return m["fast"].Every == 90 }}},
+		{"edit a command", Change{Edit: []ScheduleEdit{{ID: "prs", Times: Times{Command: "gh pr list --draft"}}}},
+			want{ids: []string{"news", "fast", "prs", "wait"}, check: func(m map[string]Fields) bool { return m["prs"].Command == "gh pr list --draft" }}},
+		{"edit none", Change{Edit: []ScheduleEdit{{ID: "gone", Prompt: "p"}}}, want{err: "edit gone: no schedule with that id"}},
+		{"remove prompt-only", Change{Remove: []string{"news"}},
+			want{ids: []string{"fast", "prs", "wait"}, removed: `{"id":"news","prompt":"Summarize the news.","at":"09:00","days":["mon"],"label":"News"}`}},
+		{"remove one waiting", Change{Remove: []string{"wait"}},
+			want{ids: []string{"news", "fast", "prs"}, removed: `{"id":"wait","prompt":"Tell me.","every":60,"command":"gh run list"}`}},
+		{"remove an approved check", Change{Remove: []string{"prs"}}, want{err: "remove prs: the user approved its check command"}},
+		{"remove none", Change{Remove: []string{"gone"}}, want{err: "remove gone: no schedule with that id"}},
+		{"refused whole", Change{Edit: []ScheduleEdit{{ID: "news", Prompt: "x"}}, Remove: []string{"prs"}}, want{err: "remove prs"}},
+	} {
+		out, removed, err := c.ch.Apply(parsed(t, file))
+		if c.want.err != "" {
+			if err == nil || !strings.HasPrefix(err.Error(), c.want.err) {
+				t.Errorf("%s: %v, want %q", c.name, err, c.want.err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		var ids []string
+		m := map[string]Fields{}
+		for _, f := range out {
+			ids, m[f.ID] = append(ids, f.ID), f
+		}
+		if !slices.Equal(ids, c.want.ids) || c.want.check != nil && !c.want.check(m) {
+			t.Errorf("%s: %+v", c.name, out)
+		}
+		got := ""
+		if len(removed) > 0 {
+			b, _ := json.Marshal(removed[0])
+			got = string(b)
+		}
+		if got != c.want.removed {
+			t.Errorf("%s: removed %s, want %s", c.name, got, c.want.removed)
+		}
+	}
+	// a schedule the bridge can't run stops every change: what the Desk would save back isn't what the file says
+	if _, _, err := (Change{Add: []NewSchedule{{ID: "n", Prompt: "p", Times: Times{At: "10:00"}}}}).Apply(parsed(t, `[{"id": "x", "every": 1.5, "prompt": "p"}]`)); err == nil ||
+		!strings.Contains(err.Error(), "x doesn't run (every: a whole number of minutes)") {
+		t.Errorf("%v", err)
+	}
+}
+
+// What the tool answers: a line per schedule (on or off, when, next run, last result, its check, its instruction's
+// start), the ones removed as add takes them, and what waits for the user's approval.
+func TestDeskText(t *testing.T) {
+	list := parsed(t, `[{"id": "news", "label": "News", "at": "09:00", "days": ["mon", "fri"], "tz": "Asia/Tokyo", "prompt": "Summarize the news of the day for me, in three lines at most, and say which one matters most."},
+		{"id": "prs", "enabled": false, "every": 60, "between": ["09:00", "18:00"], "command": "gh pr list", "prompt": "Tell me."},
+		{"id": "wait", "every": 120, "command": "gh run list", "pending": "x", "prompt": "Tell me\nmore."}]`)
+	utc := time.UTC
+	at := time.Date(2026, 12, 21, 0, 0, 0, 0, utc).UnixMilli()
+	views := []model.ScheduleView{{ID: "news", Enabled: true, NextAt: new(at), Last: &model.ScheduleResult{At: at - 86_400_000, OK: true, Text: "woke its Desk: its instruction"}},
+		{ID: "prs"}, {ID: "wait", Enabled: true}}
+	got := Text(list, views, []NewSchedule{{ID: "old", Prompt: "p", Times: Times{At: "10:00"}}}, utc)
+	want := `- news: on, at 09:00 on mon,fri (Asia/Tokyo), next 2026-12-21 00:00, last 2026-12-20 00:00 ok: woke its Desk: its instruction, no check, "Summarize the news of the day for me, in three lines at most…"
+- prs: off, every 60 min 09:00-18:00, check approved, "Tell me."
+- wait: on, every 120 min, not run yet, check waiting for the user's approval, "Tell me more."
+removed old, to add again: {"id":"old","prompt":"p","at":"10:00"}
+A check waiting for approval doesn't run: tell the user to approve it in Settings → the Desk's Schedules, and add a to-do item for it.`
+	if got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+	if got := Text(nil, nil, nil, utc); got != "no schedules" {
+		t.Errorf("%q", got)
+	}
+}

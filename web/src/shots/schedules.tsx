@@ -13,13 +13,16 @@ for pr in json.loads(out.stdout):
 `;
 
 export const schedulesShots: Shot[] = [
-  // a Desk's Schedules sheet (personal: one that ran, one whose check fails, one turned off), a schedule's editor (the
-  // failing one: every, between, days, its check), a new one's (at a time) and one from the
-  // To-do watch template: Add from template…'s menu open, and the editor it fills
+  // a Desk's Schedules sheet (personal: one that ran, one whose check fails, one turned off whose command waits for
+  // approval), a schedule's editor (the failing one: every, between, days, its check), a new one's (at a time) and one
+  // from the To-do watch template: Add from template…'s menu open, and the editor it fills
   { name: 'schedules', sizes: ['phone', 'pc'], before: () => openSchedules('personal'), draw: () => <SchedulesSheet />,
     act: () => shown('.schedules-sheet [data-schedule]'), clip: () => $('.schedules-sheet') },
   { name: 'schedule-edit', before: () => openSchedules('personal'), draw: () => <SchedulesSheet />, clip: () => $('.schedules-sheet'),
     act: () => tap('[data-schedule=reviews] [data-action=schedule-open]', '[data-schedule-editor=reviews]') },
+  // one whose check command its Desk set: shown whole over Approve, Run now off
+  { name: 'schedule-approve', before: () => openSchedules('personal'), draw: () => <SchedulesSheet />, clip: () => $('.schedules-sheet'),
+    act: () => tap('[data-schedule=backup] [data-action=schedule-open]', '[data-schedule-editor=backup] [data-action=schedule-approve]') },
   { name: 'schedule-new', before: () => openSchedules('personal'), draw: () => <SchedulesSheet />, clip: () => $('.schedules-sheet'),
     act: () => tap('.schedules-sheet [data-action=schedule-add]', '.schedules-sheet [data-schedule-editor] [data-field=at]') },
   { name: 'schedule-templates', before: () => openSchedules('personal'), draw: () => <SchedulesSheet />, clip: () => $('.schedules-sheet'),

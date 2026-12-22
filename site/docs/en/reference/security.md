@@ -85,6 +85,13 @@
   instruction, and the schedules wake it at most 6 times an hour on their own (Run now, the user's, isn't held). A
   failing check's exit code and last stderr line go into the State and its alert (the app, ntfy, the PC): what a
   command prints there is the user's to keep free of secrets.
+- A Desk can change its own schedules with its `schedule` tool ([Asking the Desk](../guide/schedules#by-the-desk)),
+  through the app's save (its checks, backups and rev), each change shown on the PC as that Desk's. A Desk has no shell,
+  and a check command would be one: a command it sets or changes is saved waiting for your approval, and its schedule
+  runs nothing until you approve it in Settings, which shows it in full and names its SHA-256, so a command changed
+  since it was shown isn't approved. No tool of a Desk's takes an approval, and a Desk's MCP bearer reaches neither the
+  app's API nor a save. A schedule a Desk adds or edits runs at most hourly while on, and it can't remove one whose
+  command you approved (it can turn it off).
 
 ## crit reviews {#crit}
 

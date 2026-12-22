@@ -50,7 +50,9 @@ as they are.
   where the app couldn't follow or the bridge couldn't come back: a file that isn't a JSON object (it would start on
   its defaults), a changed host or port, a binary that is gone.
 - `edit.go` (`Save`; internal/app's `configPatch` decodes the body, logs and tells the PC) — `PATCH /api/config {baseRev,
-  canary?, publicUrl?, orchestrators?, launchProfiles?, schedules?}`: the only keys the app can set (`DisallowUnknownFields`: never `host`, `port` or `notify_url`). `publicUrl` is where the connect
+  canary?, publicUrl?, orchestrators?, launchProfiles?, schedules?}`: the only keys the app can set (`DisallowUnknownFields`: never `host`, `port` or `notify_url`). `schedules.approve` is the
+  user's approval of commands a Desk set (internal/schedule's `Pending`: desk.json's `pending` mark); `SchedulesEdit.ByDesk`, a
+  Desk's own save (its `schedule` tool, internal/app's `saveConfig`), is never decoded from a request. `publicUrl` is where the connect
   QR sends the token (`publicURLError`: http(s), no user, no `?` or `#`; stored as the bridge reads it), and its save is
   told on the PC with the address. The Desks are edited as if they were config.json's `orchestrators` entries: `readDeskTexts`
   lays them into the file's object as entries (desk.json's members under the dir's name) and their env by name,

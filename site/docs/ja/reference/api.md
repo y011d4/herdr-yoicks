@@ -217,7 +217,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   その時刻にもう一度期日が来ます (orchestrator が確かめてから、1 回だけ知らせます)。orchestrator には伝えません (読むリストに期日が出ます)。その項目が無ければ 404 になります。
 - `POST /api/orchestrators/:name/schedules/:id/run` — スケジュールをいま動かします (アプリの **Run now**)。`config.json` にある形のまま、時刻も 1 時間の上限も待たずに動かし、
   終わってから `{"ok": true, "result": { at, ok, text }}` を返します (したこと: 失敗、確認が何も出力せず何も送らなかった、メッセージを送る途中のどれか。確認の出力は、新しいかどうかにかかわらず、確認の最初の 1 回でも全部送ります)。
-  Desk が動いていなければ 409 `not_running`、止めてあれば `off`、ブリッジが動かせなければ `problem`、前の回のメッセージが届く途中なら `pending`、
+  Desk が動いていなければ 409 `not_running`、止めてあれば `off`、ブリッジが動かせなければ `problem`、コマンドがあなたの承認待ちなら `approval`、前の回のメッセージが届く途中なら `pending`、
   前の回がまだ動いていれば (確認の途中なら) `busy`、ファイルが JSON のオブジェクトでなければ `config_unreadable` です。Desk かスケジュールが無ければ 404 です。
 - `GET /api/orchestrators/:name/activity` — その Desk の出来事のログ (話題の一覧が、最後に見た後に動いた話題を知るために読みます) を返します: `{ events: [{ id, at, kind,
   text, agent, url, detail, due, count, since, notice, toolUse, topic }], more }`。新しいものが先で、多くて 100 件です (`more` は、もっと古いものが
@@ -270,8 +270,9 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   orchestrator の `problem` は Start が断ることや、おかしく見えることです。orchestrator の `templates` は、その orchestrator 向けに埋めた、ブリッジ組み込みの
   出発点のスケジュールです (`[{ key, label, about, fields }]`。`fields` はスケジュールと同じ形で、同じ `id` のものがすでにあれば `id` は `""`)。
   orchestrator の `schedules` は、アプリが編集する形の
-  [スケジュール](../guide/schedules)です: `[{ id, label, enabled, at, every, days, between, tz, command, wakeOn, prompt, problem }]`
-  (`every` のものは `at` が `""`、`at` のものは `every` が `0`、一日中なら `between` が `null`、毎日なら `days` が `[]`、`problem` は動かない理由で、動くなら `""`)。
+  [スケジュール](../guide/schedules)です: `[{ id, label, enabled, at, every, days, between, tz, command, wakeOn, prompt, problem, pending }]`
+  (`every` のものは `at` が `""`、`at` のものは `every` が `0`、一日中なら `between` が `null`、毎日なら `days` が `[]`、`problem` は動かない理由で、動くなら `""`。
+  `pending` は、Desk が設定した `command` があなたの承認を待つ間だけあり、そのコマンドの SHA-256 (16 進) です。承認するまで何も動きません)。
   `timezone` は PC のタイムゾーンで、`tz` の無いスケジュールはこれで動きます。orchestrator の `repos` は、ブリッジが読んだ形のリポジトリです
   (絶対パス。先頭の `~` は展開し、同じものは 1 つだけ)。orchestrator の `autoCompact` は、読んだ形の `auto_compact` です (トークン数。`0` は止めている)。`color` はその `color` です (`""` は色なし)。`home` はブリッジのホームディレクトリで、アプリはその下のパスを `~/…` と表示します。
 - `PATCH /api/config` `{"baseRev": "<rev>", "canary"?: bool, "publicUrl"?: string, "orchestrators"?:
@@ -298,10 +299,13 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   ファイルがまだ `baseRev` のときだけです (各 Desk の `desk.json` と `env.json`、Desk が増えたり無くなったりしたことも含みます。違えば 409 `conflict`。設定を読み直してください)。シンボリックリンクのファイルと、
   JSON のオブジェクトでないファイルは書きません (409 `not_editable`)。置き換える前の内容は状態のディレクトリの `backups/config.json/` と、その Desk の `backups/` に残し (モード 0600)、
   ログにはキー (`env` の変数と起動プロファイルは名前も) だけを書き (値は書きません)、変わったキーを herdr が PC に通知します。
-  `"schedules": {"desk": "<名前>", "list": [ … ]}` は 1 つの Desk のスケジュールの全部を順番に並べたもので、それぞれ `GET` の形から `problem` を除いたものです
+  `"schedules": {"desk": "<名前>", "list": [ … ], "approve": [ … ]}` は 1 つの Desk のスケジュールの全部を順番に並べたもので、それぞれ `GET` の形から `problem` と `pending` を除いたものです
   (一覧に無いものはファイルから外します。アプリの知らないキーは残します)。ブリッジが動かせないスケジュールは 400 (`schedules.list[0].at: …`)、
   ファイルに無い Desk は 409 `not_found` です (ファイルに Desk が 1 つも無ければ、`default` の項目を作ります)。
   保存は次の 1 分から効き、再起動は要りません。ログと PC への通知には、スケジュールの id と、コマンドが変わったものがどれかだけが出ます (コマンドと指示の文は出ません)。
+  `approve` は、Desk が設定したコマンドへのあなたの承認で、それぞれその `pending` です (いま承認待ちのどのコマンドにも当たらないもの、たとえば読んだあとで変わったものは
+  409 `not_found` で、何も保存しません)。そのままのコマンドは承認待ちのままで、アプリが新しく設定したり変えたりしたコマンドは承認待ちになりません。
+  承認できるのはこれだけです。Desk の `schedule` ツールが設定したり変えたりしたコマンドは、また承認待ちとして保存します。
 - `POST /api/bridge/restart` — ブリッジは stop のときと同じように終わり (orchestrator は止まり、あとで再開します)、
   同じプロセスで自分をもう一度起動して `config.json` を読みます。応答が先に返ります。`config.json` が JSON のオブジェクトで
   なければ 409 `config_unreadable` (ブリッジは既定値で起動してしまいます)。ファイルが `host` か `port` を変えていれば

@@ -138,8 +138,9 @@ export interface ConfigEdit {
   canary?: boolean;
   /** where the connect QR points ('' = none) */
   publicUrl?: string;
-  /** one Desk's schedules, all of them in order: one not in the list is taken out */
-  schedules?: { desk: string; list: ScheduleFields[] };
+  /** one Desk's schedules, all of them in order: one not in the list is taken out; approve: the user's approval of
+   *  the commands a Desk set, each its `pending` */
+  schedules?: { desk: string; list: ScheduleFields[]; approve?: string[] };
   orchestrators?: Array<Pick<ConfigDesk, 'name' | 'label' | 'claudeConfigDir' | 'codexHome'> & {
     /** its color ('' none); left out, it stays as it is */
     color?: string;
@@ -219,6 +220,8 @@ export interface ScheduleFields {
 /** A schedule as config.json has it, and why it doesn't run ('' = it does). */
 export interface ConfigSchedule extends ScheduleFields {
   problem: string;
+  /** its command's sha256 when a Desk set it and it waits for the user's approval (it doesn't run till then) */
+  pending?: string;
 }
 
 export interface ClaudeCheck {

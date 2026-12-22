@@ -231,8 +231,8 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   not waiting for its time or the hourly limit, and answer once it has run: `{"ok": true, "result": { at, ok, text }}`
   (what it did: a failure, nothing sent as its check gave nothing, or a wake-up on its way, with all its check gives now,
   new or not, a first look's too). 409 `not_running` while its
-  Desk isn't running, `off` for one turned off, `problem` for one the bridge can't run, `pending` while its last run's
-  wake-up is on its way, `busy` while its last run is still going (its check runs), `config_unreadable` for a file that
+  Desk isn't running, `off` for one turned off, `problem` for one the bridge can't run, `approval` for one whose command waits for the
+  user's approval, `pending` while its last run's wake-up is on its way, `busy` while its last run is still going (its check runs), `config_unreadable` for a file that
   isn't a JSON object; 404 for no such Desk or schedule.
 - `GET /api/orchestrators/:name/activity` — the Desk's activity log, which its topics list reads (what moved since the user last looked): `{ events: [{ id, at, kind,
   text, agent, url, detail, due, count, since, notice, toolUse, topic }], more }`, newest first, 100 at most (`more`: older ones are
@@ -289,8 +289,9 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   bridge's built-in schedules to start from, filled for it (`[{ key, label, about, fields }]`, `fields` as a schedule's, its
   `id` `""` where the orchestrator has one of that id already). An orchestrator's `schedules` are its
   [schedules](../guide/schedules) as the app edits them, `[{ id, label, enabled, at, every, days, between, tz, command, wakeOn,
-  prompt, problem }]` (`at` `""` for an `every` one, `every` `0` for an `at` one, `between` `null` for all day, `days` `[]`
-  for every day, `problem` why it doesn't run, `""` when it does); `timezone` is the PC's, which a schedule without `tz`
+  prompt, problem, pending }]` (`at` `""` for an `every` one, `every` `0` for an `at` one, `between` `null` for all day, `days` `[]`
+  for every day, `problem` why it doesn't run, `""` when it does; `pending`, only while its `command` waits for the
+  user's approval, a Desk having set it, that command's SHA-256 in hex: it runs nothing until then); `timezone` is the PC's, which a schedule without `tz`
   runs on. Its `repos` are its repositories as the bridge reads them: absolute paths (a leading `~` expanded), each once;
   its `autoCompact` its `auto_compact` as read (tokens, `0` off), its `color` its `color` (`""`: none); `home` is the bridge's home dir, from which the app shows a path
   as `~/…`.
@@ -319,11 +320,15 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   JSON object (409 `not_editable`). What it replaces is kept under `backups/config.json/` in the state dir and a Desk's own `backups/` (0600), the log gets
   the keys (and the `env` variables and launch profiles by name, never a value), and herdr shows a notification naming
   them on the PC.
-  `"schedules": {"desk": "<name>", "list": [ … ]}` is one Desk's schedules, all of them in order, each as `GET` has it
-  without `problem` (one not in the list is taken out; a key of one the app doesn't know stays): a schedule the bridge
+  `"schedules": {"desk": "<name>", "list": [ … ], "approve": [ … ]}` is one Desk's schedules, all of them in order, each as `GET` has it
+  without `problem` and `pending` (one not in the list is taken out; a key of one the app doesn't know stays): a schedule the bridge
   couldn't run is a 400 (`schedules.list[0].at: …`), a Desk not in the file a 409 `not_found` (with no Desk in the file,
   `default` gets its entry). A save is effective from the next minute, no restart; the log and the PC's notification
   name the schedules by id, and say which got a new command (never the command or the instruction).
+  `approve` is the user's approval of commands a Desk set, each its `pending` (a hash that names no command waiting now,
+  one changed since it was read say, is a 409 `not_found`, and nothing is saved); a command left as it is keeps waiting,
+  and one the app sets anew or changes never waits. Nothing but this approves one: a Desk's `schedule` tool saves a
+  command it sets or changes waiting again.
 - `POST /api/bridge/restart` — the bridge ends as on a stop (its orchestrators stopped, to be resumed) and runs itself
   again in the same process, taking `config.json` up; the answer comes first. 409 `config_unreadable` for a `config.json` that
   isn't a JSON object (the bridge would start on its defaults), 409 `listen_changed` when the file changes `host` or

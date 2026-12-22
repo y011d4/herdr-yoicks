@@ -56,7 +56,7 @@ export function wakeExample(name: string, time: string, wake: 'change' | 'new_li
 
 /** A schedule as the app saves it: config.json's, without what only the bridge says of it. */
 export function fieldsOf(c: ConfigSchedule): ScheduleFields {
-  const { problem: _, ...f } = c;
+  const { problem: _, pending: __, ...f } = c;
   return f;
 }
 
@@ -65,10 +65,12 @@ export function newScheduleId(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** What a schedule's row says of it under its name, and whether that is a failure: its problem, off, or what it did
- *  last and when it runs next ("due now": its time has come, and it waits, for its Desk's Start or the hour's room). */
+/** What a schedule's row says of it under its name, and whether that is a failure: its problem, its command waiting
+ *  for approval (a Desk set it), off, or what it did last and when it runs next ("due now": its time has come, and it waits, for its Desk's Start or
+ *  the hour's room). */
 export function statusText(c: ConfigSchedule, v: ScheduleView | undefined, now: number): { text: string; failed: boolean } {
   if (c.problem) return { text: c.problem, failed: true };
+  if (c.pending) return { text: 'Its check command waits for your approval', failed: true };
   if (!c.enabled) return { text: 'Off', failed: false };
   const last = v?.last ? `${dueLabel(v.last.at, now).text} · ${v.last.text}` : 'Not run yet';
   const next = v?.nextAt == null ? '' : v.nextAt <= now ? ' · due now' : ` · next ${dueLabel(v.nextAt, now).text}`;
