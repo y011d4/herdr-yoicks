@@ -72,7 +72,7 @@ pnpm install --frozen-lockfile --filter herdr-yoicks && pnpm run build:web   # t
 pnpm test                       # web tests (Vitest); `pnpm test --coverage` writes web/coverage/
 pnpm run check:tests            # the web tests type-checked (Vitest runs them untyped)
 pnpm run check:contract         # the contract fixtures against the web's types
-pnpm exec biome check --write   # before committing: the lint (biome.jsonc, .biome-plugins/), its safe fixes applied
+pnpm exec biome check --write   # before committing: the format, the imports' order, the lint's safe fixes (biome.jsonc)
 go vet ./... && go test ./...   # bridge, CLI, arch test, recordings; no web build needed (CI: go test -race ./...)
 go test -count=1 -run '^TestWebBuild$' -v .   # the embedded web build and its budgets (after build:web)
 go build -o bin/yoicks ./cmd/yoicks          # after build:web: without a web build the bridge refuses to start
