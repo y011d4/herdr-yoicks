@@ -9,10 +9,10 @@ import './post-keys.ts';
 const pc = (on: boolean): void => { vi.stubGlobal('matchMedia', (q: string) => ({ matches: on && q === '(hover: hover) and (pointer: fine)' })); };
 
 /** A chat log drawn as a Desk's (ChatLog's items) into `#chat-log` under `at` (#screen, or an agent's drawer: Mantine's
- *  root, its content the dialog, in #modal-root after #app), with a composer beside it. */
+ *  root, its content the dialog, in #modal-root after #app; its route then on show), with a composer beside it. */
 function chatIn(at: string): { log: HTMLElement; input: HTMLTextAreaElement } {
   let box: HTMLElement = document.body.appendChild(Object.assign(document.createElement('div'), at === 'screen' ? { id: 'screen' } : { className: 'agent-drawer' }));
-  if (at !== 'screen') { box = box.appendChild(document.createElement('div')); box.setAttribute('role', 'dialog'); }
+  if (at !== 'screen') { box = box.appendChild(document.createElement('div')); box.setAttribute('role', 'dialog'); location.hash = '#/pane/p1'; }
   const log = box.appendChild(chatDom([user('hi'), said('one'), call('Bash', 'ls'), said('two'), user('ok'), said('three')], true));
   log.id = 'chat-log';
   const input = box.appendChild(Object.assign(document.createElement('textarea'), { id: 'pane-input' }));
@@ -32,7 +32,7 @@ const press = (key: string, init: KeyboardEventInit = {}): boolean => {
 };
 const current = (log: HTMLElement): string => (log.contains(document.activeElement) ? document.activeElement!.textContent ?? '' : '');
 
-beforeEach(() => pc(true));
+beforeEach(() => { pc(true); location.hash = '#/desk/personal'; });
 afterEach(() => { vi.unstubAllGlobals(); document.body.replaceChildren(); });
 
 describe('j and k on a PC', () => {
@@ -92,6 +92,34 @@ describe('j and k on a PC', () => {
     assert.equal(current(log), '');
   });
 
+  it('leave another key, and one another handler took, alone', () => {
+    const { log } = chatIn('screen');
+    assert.equal(press('h'), false);
+    const took = (e: Event): void => e.preventDefault();
+    document.addEventListener('keydown', took);
+    press('j');
+    document.removeEventListener('keydown', took);
+    assert.equal(current(log), '');
+  });
+
+  it('are typed in a select or a contenteditable too', () => {
+    const { log } = chatIn('screen');
+    const select = document.body.appendChild(document.createElement('select'));
+    select.focus();
+    assert.equal(press('j'), false);
+    const editor = document.body.appendChild(Object.assign(document.createElement('div'), { contentEditable: 'true', tabIndex: 0 }));
+    editor.focus();
+    assert.equal(press('j', { bubbles: true }), false);
+    assert.equal(current(log), '');
+  });
+
+  it('start at the last post with every post scrolled past', () => {
+    const { log } = chatIn('screen');
+    placed(log, [-90, -70, -50, -30, -10]);
+    press('j');
+    assert.equal(current(log), 'three');
+  });
+
   it("move in an agent's drawer's chat, not the Desk's under it, the focus in the drawer or not", () => {
     const desk = chatIn('screen').log;
     const { log } = chatIn('drawer');
@@ -101,6 +129,24 @@ describe('j and k on a PC', () => {
     assert.equal(current(log), 'hi');
     press('j');
     assert.equal(current(log), 'one');
+  });
+
+  it("go on from the drawer's Chat/Term radio, not from a text field in it", () => {
+    const { log } = chatIn('drawer');
+    const radio = log.parentElement!.appendChild(Object.assign(document.createElement('input'), { type: 'radio' }));
+    radio.focus();
+    assert.equal(press('j'), true);
+    const field = log.parentElement!.appendChild(document.createElement('input'));
+    field.focus();
+    assert.equal(press('j'), false);
+  });
+
+  it("move in the Desk's chat once the drawer's route is left, its closing drawer still there", () => {
+    const desk = chatIn('screen').log;
+    chatIn('drawer');
+    location.hash = '#/desk/personal';
+    press('j');
+    assert.notEqual(current(desk), '');
   });
 
   it("do nothing in a dialog's or a menu's focus, nor while its terminal is on show", () => {
@@ -152,7 +198,16 @@ describe('Escape', () => {
     const desk = chatIn('screen').input;
     desk.focus();
     press('Escape', { isComposing: true });
+    press('Escape', { keyCode: 229 }); // Safari's, an IME's
     assert.ok(document.activeElement === desk);
+  });
+
+  it('in another field stays its own', () => {
+    chatIn('screen');
+    const search = document.body.appendChild(document.createElement('input'));
+    search.focus();
+    press('Escape');
+    assert.ok(document.activeElement === search);
   });
 });
 
