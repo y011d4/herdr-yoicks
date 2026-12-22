@@ -1,0 +1,52 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  // the code only: Biome would format Markdown too, and formatting web/style.css breaks theme.test.ts and Go's
+  // TestDeskColorsInTheWeb, which read its one-line [data-desk-color=…] rules; contract.gen.ts is generated
+  "files": {
+    "includes": [
+      "web/src/**/*.{ts,tsx}",
+      "web/test/**/*.{ts,tsx}",
+      "!web/test/contract.gen.ts",
+      "tools/**/*.ts",
+      "vite.config.ts",
+      "site/docs/.vitepress/config.mts",
+      "site/check-links.mjs",
+      "scripts/**/*.mjs"
+    ]
+  },
+  // the code's style, set now and turned on with the format pass (so is assist's import sorting)
+  "formatter": { "enabled": false, "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single",
+      "jsxQuoteStyle": "double",
+      "semicolons": "always",
+      "trailingCommas": "all",
+      "quoteProperties": "preserve"
+    }
+  },
+  "assist": { "enabled": false },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "correctness": {
+        "useImportExtensions": "error", // relative imports carry their .ts/.tsx
+        "useExhaustiveDependencies": "off", // the hooks' deps are narrowed on purpose
+        "noComponentHookFactories": "off" // reads e2e's selector helpers (OPT, BTN) and the tests' hosts as components
+      },
+      "style": { "noNonNullAssertion": "off" }, // ~1,000 of them, each where the value is known to be there
+      "security": { "noDangerouslySetInnerHtml": "off" }, // .biome-plugins/inner-html.grit checks what goes in instead
+      "suspicious": {
+        "noControlCharactersInRegex": "off", // the ANSI parsers match ESC and its kin, written as escapes
+        "noArrayIndexKey": "off", // a message's parts (its images, its options), drawn whole and never reordered
+        "useIterableCallbackReturn": "off", // forEach((f) => f()): the value dropped on purpose
+        "noShadowRestrictedNames": "off" // the tests' escape(), which presses Escape
+      }
+    }
+  },
+  "plugins": ["./.biome-plugins/control-bytes.grit"],
+  "overrides": [
+    { "includes": ["web/src/**", "!**/*.test.ts", "!**/*.test.tsx"], "plugins": ["./.biome-plugins/inner-html.grit"] },
+    { "includes": ["tools/e2e/**"], "linter": { "rules": { "suspicious": { "noExplicitAny": "off" } } } }
+  ]
+}

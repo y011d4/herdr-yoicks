@@ -1,0 +1,14 @@
+language js
+
+or {
+  `$el.innerHTML = $v`,
+  `$el.outerHTML = $v`,
+  `$el.insertAdjacentHTML($_, $v)`,
+  JsxAttribute() as $a where {
+    $a <: r"(?s)dangerouslySetInnerHTML.*",
+    $a <: contains JsPropertyObjectMember(name=$k, value=$v) where { $k <: "__html" }
+  }
+} where {
+  not $v <: or { `ansiToHtml($_)`, `renderMarkdown($_)`, `inlineMarkdown($_)` },
+  register_diagnostic(span=$v, message="innerHTML takes only ansiToHtml's, renderMarkdown's or inlineMarkdown's output (escaped HTML).")
+}

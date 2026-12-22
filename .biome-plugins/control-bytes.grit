@@ -1,0 +1,6 @@
+language js
+
+or { JsStringLiteralExpression(), JsTemplateChunkElement(), JsxText(), JsxString(), JsRegexLiteralExpression() } as $s where {
+  $s <: r"(?s).*[\x00-\x08\x0b\x0c\x0e-\x1f\x7f].*",
+  register_diagnostic(span=$s, message="A raw control byte in the source: write it as an escape (ESC as \\u001b).")
+}
