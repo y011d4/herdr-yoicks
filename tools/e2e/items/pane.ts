@@ -372,9 +372,15 @@ export async function p6(c: Ctx) {
     await ctrl('a');
     const kk = await ctrl('k');
     const kz2 = await ctrl('z');
-    const keysOk = kw === '# wc-p6 今日は良い天気' && kz1 === '# wc-p6 今日は良い天気です' && kk === '' && kz2 === kz1;
-    result(c, keysOk, 'P6.keys', `w=${js(kw)},z=${js(kz1)},a+k=${js(kk)},z=${js(kz2)}`,
-      "PC, terminal keys on: Ctrl+W deletes the word 'です', Ctrl+Z puts it back; Ctrl+A then Ctrl+K empty the line, Ctrl+Z puts it back");
+    // one line taller than the field (at most 120px), scrolled to its end: Ctrl+A brings its start into view
+    await type(`# wc-p6 ${'word '.repeat(300)}`);
+    const top0: number = await pg.ev(`${TA}.scrollTop`);
+    await ctrl('a');
+    const top1: number = await pg.ev(`${TA}.scrollTop`);
+    const keysOk = kw === '# wc-p6 今日は良い天気' && kz1 === '# wc-p6 今日は良い天気です' && kk === '' && kz2 === kz1 && top0 > 100 && top1 < 20;
+    result(c, keysOk, 'P6.keys', `w=${js(kw)},z=${js(kz1)},a+k=${js(kk)},z=${js(kz2)},scrollTop=${top0}->${top1}`,
+      "PC, terminal keys on: Ctrl+W deletes the word 'です', Ctrl+Z puts it back; Ctrl+A then Ctrl+K empty the line, Ctrl+Z puts it back; " +
+        'on a long line scrolled to its end (scrollTop > 100), Ctrl+A scrolls its start into view (< 20)');
 
     await mobile(pg, true);
     const touch = await pg.ev(DESKTOP);

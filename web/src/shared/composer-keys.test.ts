@@ -43,6 +43,8 @@ describe('terminalEdit', () => {
     ['W: the start of a word the caret is in', 'w', 'hello|world', '|world'],
     ['W: Japanese by its words, not to the last space', 'w', '今日は良い天気です|', '今日は良い天気|'],
     ['W: the 。 and the word before it', 'w', '日本語のtextです。|', '日本語のtext|'],
+    ['W: an emoji alone, not the word before it', 'w', 'hello 👍|', 'hello |'],
+    ['W: a symbol alone', 'w', 'a → |', 'a |'],
     ['W: not past the line break', 'w', 'x\n  |', 'x\n|'],
     ['W: at a line start, the line break', 'w', 'x\n|y', 'x|y'],
     ['W: at the start, nothing', 'w', '|x', '|x'],

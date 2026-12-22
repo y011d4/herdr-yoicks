@@ -49,17 +49,17 @@ export function terminalEdit(e: Key, text: string, start: number, end: number): 
     : wordStart(before);
   return { from, to: start, del: true };
 }
-
-/** Where Ctrl+W deletes back to from the end of `before`, as Ctrl+Backspace does: the spaces and punctuation there, then the
- *  word before them, by Intl.Segmenter's words (Japanese has its words without spaces between them), never past a line
- *  break; at a line's start, the break. */
+/** Where Ctrl+W deletes back to from the end of `before`: the spaces and punctuation there, then the word (an emoji, a
+ *  symbol) before them, by Intl.Segmenter's words, as Ctrl+Backspace's (Japanese has its words without spaces between
+ *  them; unlike Ctrl+Backspace, a punctuation mark goes with the word before it, as Emacs's), never past a line break; at
+ *  a line's start, the break. */
 function wordStart(before: string): number {
   const segs = [...new Intl.Segmenter(undefined, { granularity: 'word' }).segment(before)];
   let i = segs.length - 1;
   if (segs[i]?.segment === '\n') return segs[i].index;
-  while (i >= 0 && !segs[i].isWordLike && segs[i].segment !== '\n') i--;
+  while (i >= 0 && segs[i].segment !== '\n' && /^[\s\p{P}]+$/u.test(segs[i].segment)) i--;
   if (i < 0) return 0;
-  return segs[i].isWordLike ? segs[i].index : segs[i].index + 1;
+  return segs[i].segment === '\n' ? segs[i].index + 1 : segs[i].index;
 }
 
 /** A terminal's editing key in `t`: true when it was one (the caller prevents the browser's own: Ctrl+U's page source,
@@ -73,5 +73,9 @@ export function terminalKey(t: HTMLTextAreaElement, e: Key): boolean {
     t.setRangeText('', edit.from, edit.to, 'end');
     t.dispatchEvent(new Event('input', { bubbles: true }));
   }
+  // a textarea scrolls to its caret as it is focused, not as its selection is set: else Ctrl+A on a line taller than the
+  // field would leave the caret out of view
+  t.blur();
+  t.focus();
   return true;
 }
