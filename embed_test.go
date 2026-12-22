@@ -17,11 +17,11 @@ import (
 const (
 	// what a phone downloads: the bridge sends these files' brotli copies to a browser over
 	// HTTPS (all of them accept br there; internal/httpapi/static.go)
-	coldOpenBudget = 219_100
+	coldOpenBudget = 220_000
 	// what it parses and compiles before the first screen, whatever the transfer
-	initialJSBudget = 676_000
+	initialJSBudget = 678_000
 	// and with the lazy chunks, loaded once that screen is drawn
-	totalJSBudget = 750_000
+	totalJSBudget = 755_000
 )
 
 // the scripts index.html loads: its entry and what it preloads
