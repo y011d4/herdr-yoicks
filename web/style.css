@@ -114,6 +114,57 @@ body { font-size: 15px; position: relative; overflow: clip; }
   gap: 8px;
 }
 
+/* A Desk's color (Settings; state orchestrators[].color, the same on every device): a shade of Mantine's hue each, 3:1 on
+   white and on every dark surface (theme.test.ts; internal/desk's DeskColors has the names), as --desk on what has
+   data-desk-color: the root while that Desk is open (app/App.tsx), a Desk's square (desk/Sidebar.tsx's DeskSquare), a swatch. */
+[data-desk-color=red] { --desk: var(--mantine-color-red-7); }
+[data-desk-color=orange] { --desk: var(--mantine-color-orange-8); }
+[data-desk-color=lime] { --desk: var(--mantine-color-lime-9); }
+[data-desk-color=green] { --desk: var(--mantine-color-green-8); }
+[data-desk-color=cyan] { --desk: var(--mantine-color-cyan-7); }
+[data-desk-color=blue] { --desk: var(--mantine-color-blue-6); }
+[data-desk-color=violet] { --desk: var(--mantine-color-violet-4); }
+[data-desk-color=pink] { --desk: var(--mantine-color-pink-6); }
+/* While it is open the whole app takes it, as a browser's profile color: its frame (the topbar, the rail and the Desk's
+   column; the browser's bar, App.tsx) a dark tone of it, dark.9; the rest (the chat, the panels, the composer, the cards,
+   the inputs) Mantine's dark shades in its hue at their own lightness, so every text keeps its contrast; the dim text a
+   little lighter, AA on all of them (theme.test.ts). Mantine sets its shades unlayered: !important. */
+:root[data-desk-color] {
+  --mantine-color-dark-2: #8e93aa !important;
+  --mantine-color-dark-4: oklch(from var(--desk) .317 .035 h) !important;
+  --mantine-color-dark-5: oklch(from var(--desk) .295 .035 h) !important;
+  --mantine-color-dark-6: oklch(from var(--desk) .277 .035 h) !important;
+  --mantine-color-dark-7: oklch(from var(--desk) .239 .035 h) !important;
+  --mantine-color-dark-8: oklch(from var(--desk) .187 .03 h) !important;
+  --mantine-color-dark-9: color-mix(in srgb, var(--desk) 28%, #000) !important;
+  --color-text-dim: var(--mantine-color-dark-2);
+  --color-border: var(--mantine-color-dark-4);
+  --color-surface-2: var(--mantine-color-dark-6);
+  --color-surface: var(--mantine-color-dark-7);
+  --color-bg: var(--mantine-color-dark-8);
+}
+[data-desk-color] :is(#topbar, #desk-panel, .desk-drawer-content) { --color-surface: var(--mantine-color-dark-9); }
+/* a Desk's square (any Desk's) in its color: a dark tone of it while it runs, a deeper one on show (--on) and under the
+   mouse, its ring while stopped */
+span[data-desk-color] {
+  --on: color-mix(in srgb, var(--desk) 60%, #000);
+  --color-surface-2: color-mix(in srgb, var(--desk) 40%, #000);
+  --color-border: var(--on);
+}
+/* Settings' swatches (settings/DeskSettings.tsx): native radios; none a dashed ring */
+.desk-swatch {
+  appearance: none;
+  margin: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 2px dashed var(--color-text-dim);
+  cursor: pointer;
+}
+.desk-swatch[data-desk-color] { border: 0; background: var(--desk); }
+.desk-swatch:checked { outline: 2px solid var(--color-text); outline-offset: 2px; }
+.desk-swatch:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
 /* Connection status dot: only while the link is down (connected, a green dot read as a Desk's status dot or as part of
    the control beside it) */
 .conn-dot {

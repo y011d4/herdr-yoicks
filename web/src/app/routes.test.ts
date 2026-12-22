@@ -4,7 +4,7 @@ import { isOverlay, nextOverlayBase, nextOverlayOverBase, paneRoute, resolveRout
 import type { AppState, OrchestratorView } from '../types.ts';
 
 /** An orchestrator, running (its pane hl:<name>) when `pane` is given, else stopped. */
-const orch = (name: string, pane: string | null): OrchestratorView => ({ name, label: '', paneId: pane && `hl:${name}`, agents: [], todos: [],
+const orch = (name: string, pane: string | null): OrchestratorView => ({ name, label: '', color: '', paneId: pane && `hl:${name}`, agents: [], todos: [],
   headless: { status: pane ? 'idle' : 'stopped', completionSeq: 0, pending: null, deferred: [], usage: null, warnings: [], model: '', activeModel: '', models: [], compact: null,
     compactions: [], rulesStale: false, queued: 0, outbox: [] }, schedules: [], activity: { last: 0, seen: 0, seenAt: null } });
 const state = (...orchestrators: OrchestratorView[]): AppState => ({

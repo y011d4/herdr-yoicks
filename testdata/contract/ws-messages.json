@@ -176,6 +176,7 @@
     {
      "name": "personal",
      "label": "Personal",
+     "color": "",
      "paneId": "hl:personal",
      "agents": [
       "p1",
@@ -230,6 +231,7 @@
     {
      "name": "work",
      "label": "",
+     "color": "",
      "paneId": null,
      "agents": [],
      "headless": {
@@ -447,6 +449,7 @@
     {
      "name": "personal",
      "label": "Personal",
+     "color": "",
      "paneId": "hl:personal",
      "agents": [
       "p1",
@@ -501,6 +504,7 @@
     {
      "name": "work",
      "label": "",
+     "color": "",
      "paneId": null,
      "agents": [],
      "headless": {
@@ -530,6 +534,7 @@
     {
      "name": "pilot",
      "label": "Pilot",
+     "color": "",
      "paneId": "hl:pilot",
      "agents": [
       "p1",

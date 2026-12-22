@@ -179,6 +179,7 @@ export const state: AppState = {
   {
    "name": "personal",
    "label": "Personal",
+   "color": "",
    "paneId": "hl:personal",
    "agents": [
     "p1",
@@ -233,6 +234,7 @@ export const state: AppState = {
   {
    "name": "work",
    "label": "",
+   "color": "",
    "paneId": null,
    "agents": [],
    "headless": {
@@ -451,6 +453,7 @@ export const messages: WsMessage[] = [
     {
      "name": "personal",
      "label": "Personal",
+     "color": "",
      "paneId": "hl:personal",
      "agents": [
       "p1",
@@ -505,6 +508,7 @@ export const messages: WsMessage[] = [
     {
      "name": "work",
      "label": "",
+     "color": "",
      "paneId": null,
      "agents": [],
      "headless": {
@@ -722,6 +726,7 @@ export const messages: WsMessage[] = [
     {
      "name": "personal",
      "label": "Personal",
+     "color": "",
      "paneId": "hl:personal",
      "agents": [
       "p1",
@@ -776,6 +781,7 @@ export const messages: WsMessage[] = [
     {
      "name": "work",
      "label": "",
+     "color": "",
      "paneId": null,
      "agents": [],
      "headless": {
@@ -805,6 +811,7 @@ export const messages: WsMessage[] = [
     {
      "name": "pilot",
      "label": "Pilot",
+     "color": "",
      "paneId": "hl:pilot",
      "agents": [
       "p1",
@@ -1365,6 +1372,7 @@ export const config: ConfigResponse = {
     "/home/me/src/site"
    ],
    "autoCompact": 150000,
+   "color": "",
    "templates": [
     {
      "key": "todo-watch",
@@ -1398,6 +1406,7 @@ export const config: ConfigResponse = {
    "schedules": [],
    "repos": [],
    "autoCompact": 0,
+   "color": "",
    "templates": [
     {
      "key": "todo-watch",

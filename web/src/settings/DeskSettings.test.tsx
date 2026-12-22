@@ -33,8 +33,8 @@ const withStale = (keys: string[], edit: (s: AppState) => void = () => {}): AppS
 const withWork = (rev: string, change: Partial<typeof recorded.orchestrators[number]>) =>
   ({ ...recorded, rev, orchestrators: recorded.orchestrators.map((o) => (o.name === 'work' ? { ...o, ...change } : o)) });
 // the recorded file's Desks, as the form sends them (a label that is the name's stand-in is none)
-const personal = { name: 'personal', label: 'Personal', claudeConfigDir: '', codexHome: '' };
-const work = { name: 'work', label: '', claudeConfigDir: '~/.config/claude/work', codexHome: '~/.config/codex/work' };
+const personal = { name: 'personal', label: 'Personal', claudeConfigDir: '', codexHome: '', color: '' };
+const work = { name: 'work', label: '', claudeConfigDir: '~/.config/claude/work', codexHome: '~/.config/codex/work', color: '' };
 
 const field = (name: string) => $<HTMLInputElement>(`[data-desk-editor] [data-field=${name}]`);
 const act1 = (action: string) => tap(`[data-desk-editor] [data-action=${action}]`);
@@ -292,7 +292,7 @@ describe('a Desk’s Save', () => {
 
   it.each([
     ['sends every Desk, that one changed and trimmed', 'work', { label: ' Work ', claude: '', codex: '/srv/codex' },
-      [personal, { name: 'work', label: 'Work', claudeConfigDir: '', codexHome: '/srv/codex', repos: [], autoCompact: 0 }]],
+      [personal, { name: 'work', label: 'Work', claudeConfigDir: '', codexHome: '/srv/codex', color: '', repos: [], autoCompact: 0 }]],
     ['sends the repositories one per line, trimmed, blank lines dropped', 'personal', { repos: '/home/me/src/app\n\n  ~/src/new  ' },
       [{ ...personal, repos: ['/home/me/src/app', '~/src/new'], autoCompact: 150_000 }, work]],
   ])('%s', async (_, name, typed, orchestrators) => {
@@ -322,6 +322,22 @@ describe('a Desk’s Save', () => {
     await saveTyped('personal', { 'auto-compact-at': typed });
     assert.equal(patches().length, 0);
     assert.match(text('[data-desk-editor]')!, /A whole number of tokens, at least 50000/);
+  });
+
+  const swatches = () => [...container.querySelectorAll<HTMLInputElement>('[data-desk-editor] [data-field=color] input[type=radio]')];
+  it('offers its color among none and the eight, the file’s picked', async () => {
+    await open('work', withStale([]), withWork('r1', { color: 'cyan' }));
+    assert.deepEqual(swatches().map((s) => [s.getAttribute('aria-label'), s.checked]),
+      [['none', false], ...['red', 'orange', 'lime', 'green', 'cyan', 'blue', 'violet', 'pink'].map((c) => [c, c === 'cyan'])]);
+    await open('personal');
+    assert.deepEqual(swatches().filter((s) => s.checked).map((s) => s.value), ['']);
+  });
+
+  it.each([['picked', 'blue'], ['none, taking it out', '']])('sends its color %s', async (_, color) => {
+    await open('work', withStale([]), withWork('r1', { color: 'cyan' }));
+    await tap(`[data-desk-editor] [data-field=color] input[value="${color}"]`);
+    await act1('desk-save');
+    assert.deepEqual(patches()[0].orchestrators![1], { ...work, repos: [], autoCompact: 0, color });
   });
 
   it('shows what the bridge refuses, what was typed kept', async () => {
@@ -526,7 +542,7 @@ describe('Escape over a Desk’s settings', () => {
 });
 
 describe('one more Desk', () => {
-  const side = { name: 'side', label: '', claudeConfigDir: '~/.config/claude/side', codexHome: '', repos: [], autoCompact: 150_000 };
+  const side = { name: 'side', label: '', claudeConfigDir: '~/.config/claude/side', codexHome: '', color: '', repos: [], autoCompact: 150_000 };
   const withSide = { ...recorded, rev: 'r2', orchestrators: [...recorded.orchestrators, { ...side, label: 'side', otherEnv: [], problem: '', schedules: [], templates: [] }] };
   beforeEach(() => open(NEW_DESK));
 

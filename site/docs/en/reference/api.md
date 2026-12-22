@@ -10,7 +10,7 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
 ## State {#state}
 
 - `GET /api/state` — normalized workspaces/tabs/panes/agents tree, plus `orchestrators`
-  (`[{ name, label, paneId, agents, headless, todos, schedules, activity }]` in config order; `paneId` is `"hl:<name>"` while the
+  (`[{ name, label, color, paneId, agents, headless, todos, schedules, activity }]` in config order; `color` its color in the app, its `desk.json`'s as it is now (read each minute and after a save), `""` for none; `paneId` is `"hl:<name>"` while the
   bridge's `claude -p` for it runs, else `null`; `agents` the agent panes of the Claude account it runs under, never
   `null`; `headless` its state, never `null` (a stopped one's too): `{ status: stopped|idle|working|blocked|done|error, completionSeq, pending: { id, questions } | null, deferred: [{ id, questions }],
   usage: { fiveHour, sevenDay: { utilization (0–1), resetsAt (ms) } | null, scoped: [{ name, utilization, resetsAt }] | null, contextPct | null, at } | null,
@@ -280,7 +280,7 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
 
 - `GET /api/config` — what `config.json` and the Desks' directories say (each Desk as its `desk.json` and [`env.json`](./config#env-json) give it, in `desk_order`), for Settings and a Desk's settings: `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
   portFrom }, publicUrl, notifyUrl, canary, orchestrators: [{ name, label, claudeConfigDir, codexHome, otherEnv,
-  problem, schedules, repos, autoCompact, templates }], launchProfiles: [{ name, argv, builtin }], timezone, home }`. The values are the file's, not the running bridge's:
+  problem, schedules, repos, autoCompact, color, templates }], launchProfiles: [{ name, argv, builtin }], timezone, home }`. The values are the file's, not the running bridge's:
   `restartNeeded` (the State's `configStale`) names the keys where the two differ. `listen` is what the bridge listens
   on now, each from `env`, `config` or `default`. Two things never leave the bridge: `notify_url` (`notifyUrl` is `null`
   or `{ origin }`, its scheme and host) and the value of an `env` variable other than `CLAUDE_CONFIG_DIR` and `CODEX_HOME`
@@ -292,10 +292,10 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   prompt, problem }]` (`at` `""` for an `every` one, `every` `0` for an `at` one, `between` `null` for all day, `days` `[]`
   for every day, `problem` why it doesn't run, `""` when it does); `timezone` is the PC's, which a schedule without `tz`
   runs on. Its `repos` are its repositories as the bridge reads them: absolute paths (a leading `~` expanded), each once;
-  its `autoCompact` its `auto_compact` as read (tokens, `0` off); `home` is the bridge's home dir, from which the app shows a path
+  its `autoCompact` its `auto_compact` as read (tokens, `0` off), its `color` its `color` (`""`: none); `home` is the bridge's home dir, from which the app shows a path
   as `~/…`.
 - `PATCH /api/config` `{"baseRev": "<rev>", "canary"?: bool, "publicUrl"?: string, "orchestrators"?:
-  [{"name", "label", "claudeConfigDir", "codexHome", "env"?: {"<NAME>": "<value>" | null}, "repos"?: ["<path>", …], "autoCompact"?: <tokens>}], "launchProfiles"?: {"<name>": ["<argv>", …] | null}}`
+  [{"name", "label", "claudeConfigDir", "codexHome", "env"?: {"<NAME>": "<value>" | null}, "repos"?: ["<path>", …], "autoCompact"?: <tokens>, "color"?: "<color>"}], "launchProfiles"?: {"<name>": ["<argv>", …] | null}}`
   — save into `config.json` (their order as `desk_order`) and each Desk's directory: its `desk.json`, its env into its `env.json`
   and return `{"ok": true, "rev": "<the new rev>", "restartNeeded": [...]}`. A key left out stays as it is, and no other
   key can be set (400): not `host`, `port` or `notify_url`. `publicUrl` is an http(s) address with no
@@ -306,7 +306,8 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   `repos` are all of its repositories, in order (`[]`: none; left out, they stay as they are), at most 30, each starting
   with `/` or `~/` (one already naming the same directory stays as the file writes it); no restart is needed for them.
   Its `autoCompact` is `0` (off) or a whole number from 50000 (left out, or what the bridge reads already, it stays as
-  written; 150000 takes the key out), in effect at once. A
+  written; 150000 takes the key out), in effect at once. Its `color` is `""` (none: the key taken out) or one of `red`, `orange`,
+  `lime`, `green`, `cyan`, `blue`, `violet`, `pink` (any other is a 400; left out, it stays as it is), in the State at once. A
   value goes in and never comes back (no answer has it); setting a variable a Start would refuse (`ANTHROPIC_*`,
   `CLAUDE_CODE_USE_*`, `AWS_BEARER_TOKEN_BEDROCK`, `HOME`, `XDG_CONFIG_HOME`), one that never reaches the orchestrator
   (`TERM`, `HERDR_*`) is a 400, taking one out is not. `launchProfiles` is the changes to `launch_profiles`, by name: an

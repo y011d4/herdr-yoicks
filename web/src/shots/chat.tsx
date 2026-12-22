@@ -19,7 +19,7 @@ import type { AppState, ReadResponse } from '../types.ts';
 import { $, Chat, desk, deskActions, deskChat, type Shot, shown, tap, transcript, until } from './kit.tsx';
 
 /** a first open of the app: nothing configured, so the bridge's one Desk, `default`, which has never run; no agents yet */
-const firstRun = (s: AppState): AppState => ({ ...s, workspaces: [], purposes: {}, models: {}, configStale: [], orchestrators: [{ name: 'default', label: '', paneId: null, agents: [], todos: [], schedules: [], activity: { last: 0, seen: 0, seenAt: null },
+const firstRun = (s: AppState): AppState => ({ ...s, workspaces: [], purposes: {}, models: {}, configStale: [], orchestrators: [{ name: 'default', label: '', color: '', paneId: null, agents: [], todos: [], schedules: [], activity: { last: 0, seen: 0, seenAt: null },
   headless: { ...s.orchestrators.find((o) => o.name === 'side')!.headless, completionSeq: 0 } }] });
 /** an orchestrator's message leaving the user a pick (Add to to-do's shots) */
 const OPTIONS = 'Two ways to go:\n\n1. Merge #7 now, and fix the docs in a follow-up\n2. Wait for the review of #8 first';

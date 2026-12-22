@@ -20,7 +20,7 @@ export const state: AppState = {
   focused: { workspaceId: 'w1', tabId: 't1', paneId: 'p1' },
   workspaces,
   orchestrators: [
-    { name: 'personal', label: 'personal', paneId: 'hl:personal', agents: ['p1', 'p2', 'p3', 'p5'], headless: {
+    { name: 'personal', label: 'personal', color: 'cyan', paneId: 'hl:personal', agents: ['p1', 'p2', 'p3', 'p5'], headless: {
       status: 'working', completionSeq: 3, model: '', activeModel: 'claude-opus-5-5', models: [], compact: null, compactions: [{ id: COMPACTED, from: 76, to: 4, auto: false }], rulesStale: true, queued: 0, pending: null, deferred: [], usage: null, warnings: [],
       // a message sent mid-turn, queued behind the turn running (its transcript doesn't have it yet)
       outbox: [{ id: '0f1e2d3c-4b5a-4968-8776-655443322110', text: 'And add a test for the reconnect race too.', images: 0, at: T0 - 20_000, state: 'queued' }] }, todos: todos.personal, schedules: [
@@ -28,14 +28,14 @@ export const state: AppState = {
       { id: 'reviews', enabled: true, nextAt: T0 + 60_000, last: { at: T0 - 60_000, ok: false, text: 'its check failed: it exited with 1: gh: not logged in' } },
       { id: 'backup', enabled: false, nextAt: null, last: null },
     ], activity: { last: 14, seen: 9, seenAt: at(0, 8, 35) } }, // its activity log: activity.ts
-    { name: 'work', label: 'work', paneId: 'hl:work', agents: [], todos: todos.work, headless: {
+    { name: 'work', label: 'work', color: 'orange', paneId: 'hl:work', agents: [], todos: todos.work, headless: {
       status: 'blocked', completionSeq: 4, model: '', activeModel: 'claude-opus-5-5', models: [], compact: null, compactions: [], rulesStale: false, queued: 0,
       pending: deskQuestion,
       deferred: [],
       usage: { fiveHour: { utilization: 0.42, resetsAt: T0 + (2 * 60 + 13) * 60_000 }, sevenDay: { utilization: 0.18, resetsAt: T0 + (3 * 24 + 4) * 3_600_000 }, scoped: null, contextPct: 23, at: T0 - 60_000 },
       warnings: [{ kind: 'canary', message: 'The last Claude Code check failed (mcp_failure)', since: T0 - 3_600_000, actions: [] }], outbox: [] }, schedules: [],
       activity: { last: 2, seen: 1, seenAt: T0 - 20 * 60_000 } }, // activity.ts: review's news is new
-    { name: 'side', label: 'side', paneId: null, agents: [], headless: {
+    { name: 'side', label: 'side', color: '', paneId: null, agents: [], headless: {
       status: 'stopped', completionSeq: 2, model: '', activeModel: '', models: [], compact: null, compactions: [], rulesStale: false, queued: 0, pending: null, deferred: [], usage: null, warnings: [], outbox: [] },
       todos: todos.side, schedules: [], activity: { last: 0, seen: 0, seenAt: null } },
   ],
@@ -87,9 +87,9 @@ export const config: ConfigResponse = {
   listen: { host: '127.0.0.1', port: 8390, hostFrom: 'default', portFrom: 'default' },
   publicUrl: 'https://pc.example.ts.net', notifyUrl: { origin: 'https://ntfy.example.net' }, canary: true,
   orchestrators: [
-    { name: 'personal', label: 'personal', claudeConfigDir: '', codexHome: '', otherEnv: [], problem: '', schedules: schedules, repos: ['/home/u/src/app', '/home/u/src/site', '/home/u/work/clients/o/projects/a-repository-with-a-rather-long-name'], autoCompact: 150_000, templates: todoWatch('personal') },
-    { name: 'work', label: 'Work', claudeConfigDir: '~/.config/claude/work', codexHome: '~/.config/codex/work', otherEnv: [], problem: '', schedules: [], repos: [], autoCompact: 0, templates: todoWatch('work') },
-    { name: 'side', label: 'side', claudeConfigDir: '~/.config/claude/side', codexHome: '', otherEnv: ['GH_HOST'], problem: 'its CLAUDE_CONFIG_DIR isn\'t a directory (yet)', schedules: [], repos: [], autoCompact: 150_000, templates: todoWatch('side') },
+    { name: 'personal', label: 'personal', color: 'cyan', claudeConfigDir: '', codexHome: '', otherEnv: [], problem: '', schedules: schedules, repos: ['/home/u/src/app', '/home/u/src/site', '/home/u/work/clients/o/projects/a-repository-with-a-rather-long-name'], autoCompact: 150_000, templates: todoWatch('personal') },
+    { name: 'work', label: 'Work', color: 'orange', claudeConfigDir: '~/.config/claude/work', codexHome: '~/.config/codex/work', otherEnv: [], problem: '', schedules: [], repos: [], autoCompact: 0, templates: todoWatch('work') },
+    { name: 'side', label: 'side', color: '', claudeConfigDir: '~/.config/claude/side', codexHome: '', otherEnv: ['GH_HOST'], problem: 'its CLAUDE_CONFIG_DIR isn\'t a directory (yet)', schedules: [], repos: [], autoCompact: 150_000, templates: todoWatch('side') },
   ],
   launchProfiles: [{ name: 'claude', argv: ['claude'], builtin: true }, { name: 'codex', argv: ['codex'], builtin: true }, { name: 'opencode', argv: ['opencode'], builtin: true },
     { name: 'claude-sonnet', argv: ['claude', '--model', 'sonnet'], builtin: false }],

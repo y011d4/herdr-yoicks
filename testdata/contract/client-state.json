@@ -173,6 +173,7 @@
   {
    "name": "personal",
    "label": "Personal",
+   "color": "",
    "paneId": "hl:personal",
    "agents": [
     "p1",
@@ -227,6 +228,7 @@
   {
    "name": "work",
    "label": "",
+   "color": "",
    "paneId": null,
    "agents": [],
    "headless": {

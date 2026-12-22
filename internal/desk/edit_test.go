@@ -363,6 +363,26 @@ func TestSaveRepos(t *testing.T) {
 	}
 }
 
+// A Desk's color: one of DeskColors, set as given, kept by an edit that leaves it out, taken out with ""; any other
+// refused before anything is written.
+func TestSaveColor(t *testing.T) {
+	f := newFixture(t, "", `personal|{"label": "Me"}|`, `work|{"color": "red"}|`)
+	f.save(t, `{"orchestrators": [{"name": "personal", "label": "Me", "color": "cyan"}, {"name": "work"}]}`)
+	if !strings.Contains(f.file("personal/desk.json"), `"color": "cyan"`) || !strings.Contains(f.file("work/desk.json"), `"color": "red"`) {
+		t.Errorf("set, left out:\n%s\n%s", f.file("personal/desk.json"), f.file("work/desk.json"))
+	}
+	if f.save(t, `{"orchestrators": [{"name": "personal", "label": "Me", "color": ""}, {"name": "work", "color": "red"}]}`); strings.Contains(f.file("personal/desk.json"), "color") {
+		t.Errorf("none left the key:\n%s", f.file("personal/desk.json"))
+	}
+	before := f.file("work/desk.json")
+	if what, code := f.at(t, f.rev(), `{"orchestrators": [{"name": "personal"}, {"name": "work", "color": "#ff0000"}]}`); code != "invalid_params" || !strings.Contains(what, "orchestrators[1].color: one of red, orange,") {
+		t.Errorf("a color not in the palette: %s %s", code, what)
+	}
+	if f.file("work/desk.json") != before {
+		t.Errorf("written all the same:\n%s", f.file("work/desk.json"))
+	}
+}
+
 // A Desk's auto_compact: set as given, the default as the key's absence, one the bridge reads as it is kept as written
 // (no change), and kept by an edit that leaves it out.
 func TestSaveAutoCompact(t *testing.T) {

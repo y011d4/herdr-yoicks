@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/y011d4/herdr-yoicks/internal/desk"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 )
 
 func (b *testBridge) patchConfig(t *testing.T, body string) (int, string) {
@@ -164,6 +165,36 @@ func TestDeskDeletedByHand(t *testing.T) {
 	b.srv.bg.Wait()
 	if _, err := os.Stat(desk); !errors.Is(err, fs.ErrNotExist) || !strings.Contains(logs.String(), "its directory "+desk+" is gone: its orchestrator stops") {
 		t.Errorf("its dir: %v; log %s", err, logs)
+	}
+}
+
+// A Desk's color saved from the app is in the State as the save answers, for every device: no restart, no wait for the
+// minute's look; one set by hand shows at that look.
+func TestDeskColorSave(t *testing.T) {
+	b, _ := configBridge(t, `{"port": 8399}`, `personal|{"color": "red"}|`)
+	color := func() string {
+		t.Helper()
+		_, body, _ := b.do(t, "GET", "/api/state", b.token, nil)
+		var st model.ClientState
+		if err := json.Unmarshal([]byte(body), &st); err != nil || len(st.Orchestrators) != 1 {
+			t.Fatalf("state: %s %v", body, err)
+		}
+		return st.Orchestrators[0].Color
+	}
+	if color() != "red" {
+		t.Fatalf("at the start: %q", color())
+	}
+	v, _ := b.configOf(t)
+	status, out := b.patchConfig(t, fmt.Sprintf(`{"baseRev": %q, "orchestrators": [{"name": "personal", "label": "", "claudeConfigDir": "", "codexHome": "", "color": "blue"}]}`, v.Rev))
+	if status != 200 || color() != "blue" || !strings.Contains(out, `"restartNeeded":[]`) {
+		t.Fatalf("after the save: %d %s, %q", status, out, color())
+	}
+	if err := os.WriteFile(filepath.Join(b.srv.cfg.DataDir, "desks", "personal", "desk.json"), []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b.srv.lookSchedules(b.srv.sched.Now())
+	if color() != "" {
+		t.Errorf("taken out by hand: %q", color())
 	}
 }
 

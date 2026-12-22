@@ -64,8 +64,10 @@ type server struct {
 	bg          bgGroup       // what it has going on its own (a PC notification, a due to-do's check…); tests wait for it
 	// the time a WS client's pane and transcript watches poll on (tests: a fakeherdr.FakeClock)
 	clock clock
-	// held from reading the Desks' auto_compact to giving it to their runners (applyAutoCompact)
+	// held from reading the Desks' files to taking up what is read again of them (applyDesks)
 	autoMu sync.Mutex
+	// each Desk's color, by name, as its files have it now (applyDesks)
+	colors atomic.Pointer[map[string]string]
 
 	// broadcast lock: the WS client set and the last state message sent (ws.go)
 	bmu       sync.Mutex
@@ -131,10 +133,13 @@ func newServer(cfg desk.Config, client *herdr.Client, web fs.FS, rules string) *
 		crits:    review.New(cfg.StateDir),
 	}
 	todos, records, logs, desks := map[string]string{}, map[string]string{}, map[string]string{}, []string{} // each Desk's files, in its dir (desks.go)
+	colors := map[string]string{}
 	for _, d := range cfg.Orchestrators {
 		desks = append(desks, d.Name)
+		colors[d.Name] = d.Color
 		todos[d.Name], records[d.Name], logs[d.Name] = d.StateFile("todos.json"), d.StateFile("schedules.json"), d.StateFile("activity.json")
 	}
+	s.colors.Store(&colors)
 	s.activity = activity.NewLog(logs)
 	s.activity.OnChange = func() { s.bg.Go(s.broadcastState) } // a note can come from under a lock the State takes
 	s.todos, s.prStates = todo.NewStore(todos), todo.GHPRStates
@@ -263,7 +268,7 @@ func (s *server) clientState(st *model.State) model.ClientState {
 	for i, d := range s.cfg.Orchestrators {
 		r := s.headless[d.Name]
 		v, running := r.view()
-		views[i] = model.OrchestratorView{Name: d.Name, Label: d.Label, Headless: &v, Todos: s.todos.Items(d.Name),
+		views[i] = model.OrchestratorView{Name: d.Name, Label: d.Label, Color: (*s.colors.Load())[d.Name], Headless: &v, Todos: s.todos.Items(d.Name),
 			Agents: model.AgentsOfAccount(st, accounts, r.account()), Schedules: s.sched.Views(d.Name), Activity: s.activity.Mark(d.Name)}
 		if running {
 			views[i].PaneID = new("hl:" + d.Name)

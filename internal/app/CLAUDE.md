@@ -62,7 +62,7 @@ The detail of a domain's routes is in its package's CLAUDE.md: the question rout
   `[yoicks] compaction failed: <why>` at a failed one's output, a system `local_command` line, `compactFailure`);
   the bridge compacts a Desk early by itself (`autoCompact`, looked at from `broadcastState`, so at every stream line,
   herdr State change and outbox change; the pure rule `autoCompactDue`): its last turn's context (`ctxTokens`) past
-  its `auto_compact` (desk.json, 150k by default, `applyAutoCompact`, read and given under one lock at the minute's look and as a Desk save answers, one that changes nothing too), done or idle for
+  its `auto_compact` (desk.json, 150k by default, `applyDesks`, read and given under one lock at the minute's look and as a Desk save answers, one that changes nothing too, with each Desk's `color`, which `clientState` sends), done or idle for
   `autoCompactQuiet` (1 min: a message written right after a reply never waits behind it; a one-shot clock timer looks
   again, never a poll), no compaction running, no question of its own, nothing queued (wake-ups, outbox entries not
   `taken`), none of its account's agents nor its watched panes `working`, nor one whose account isn't looked up yet

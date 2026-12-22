@@ -147,6 +147,8 @@ type StatusChange struct {
 type OrchestratorView struct {
 	Name  string `json:"name"`
 	Label string `json:"label"`
+	// its color in the app (desk.json's, one of internal/desk's DeskColors), "" none: read again each minute and on a save
+	Color string `json:"color"`
 	// "hl:<name>" while its child runs, else null
 	PaneID *string `json:"paneId"`
 	// the agent panes of the Claude account it runs under; null when unknown

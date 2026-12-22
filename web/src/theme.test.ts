@@ -7,8 +7,9 @@ import { DESKTOP_QUERY } from './shared/composer-keys.ts';
 import { TOPIC_COLORS, WIDE_QUERY, theme } from './theme.ts';
 
 const css = (name: string): string => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+// each the first set (style.css's :root, not a Desk's color's over it)
 const vars = (text: string, prefix: string): Record<string, string> =>
-  Object.fromEntries([...text.matchAll(new RegExp(`--${prefix}-([\\w-]+):\\s*([^;]+);`, 'g'))].map((m) => [m[1], m[2].trim()]));
+  Object.fromEntries([...text.matchAll(new RegExp(`--${prefix}-([\\w-]+):\\s*([^;]+);`, 'g'))].map((m) => [m[1], m[2].trim()]).reverse());
 
 describe('theme', () => {
   it("has app.css's breakpoints, the same five", () => {
@@ -73,6 +74,84 @@ describe('theme', () => {
 
     it.each(TOPIC_COLORS)('has %s 3:1 on white and on each dark surface', (c) => {
       for (const [name, bg] of Object.entries(on)) assert.ok(ratio(hex(c), bg) >= 3, `${c} ${hex(c)} on ${name} ${bg}: ${ratio(hex(c), bg).toFixed(2)}`);
+    });
+
+    // a Desk's color (Settings): style.css's shade for each of the palette's names (a swatch, a graphic, on the dark surfaces
+    // and on white), and what the app takes from it while that Desk is open, as the browser computes it
+    describe("a Desk's", () => {
+      const style = css('style.css');
+      const shades = Object.fromEntries([...style.matchAll(/\[data-desk-color=(\w+)\] \{ --desk: var\(--mantine-color-(\w+)-(\d)\); \}/g)]
+        .map((m) => [m[1], `${m[2]}.${m[3]}`]));
+      const desk = { ...on, rail: theme.colors!.dark![9] };
+
+      // the names: internal/desk's DeskColors (its TestDeskColorsInTheWeb checks them against this file and Settings' list)
+      const names = Object.keys(shades);
+      it('has eight, each a shade of its own hue, no two alike', () => {
+        assert.equal(names.length, 8);
+        assert.ok(names.every((c) => shades[c].startsWith(`${c}.`)));
+        assert.equal(new Set(Object.values(shades).map(hex)).size, 8);
+      });
+
+      it.each(names)('has %s 3:1 on white and on each dark surface', (c) => {
+        for (const [name, bg] of Object.entries(desk)) assert.ok(ratio(hex(shades[c]), bg) >= 3, `${c} ${shades[c]} on ${name} ${bg}: ${ratio(hex(shades[c]), bg).toFixed(2)}`);
+      });
+
+      // sRGB ↔ OKLab (CSS Color 4's), for oklch(from var(--desk) L C h): the Desk's hue at that lightness and chroma
+      const lin = (v: number): number => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+      const oklab = (h: string): number[] => {
+        const [r, g, b] = rgb(h).map((v) => lin(v / 255));
+        const [l, m, s] = [[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566], [0.0883024619, 0.2817188376, 0.6299787005]]
+          .map(([x, y, z]) => Math.cbrt(x * r + y * g + z * b));
+        return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+      };
+      // the linear sRGB channels (out of [0, 1]: out of gamut)
+      const fromOklch = (L: number, C: number, hue: number): number[] => {
+        const [a, b] = [C * Math.cos(hue), C * Math.sin(hue)];
+        const [l, m, s] = [L + 0.3963377774 * a + 0.2158037573 * b, L - 0.1055613458 * a - 0.0638541728 * b, L - 0.0894841775 * a - 1.291485548 * b].map((v) => v ** 3);
+        return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
+      };
+      const toHex = (channels: number[]): string => `#${channels.map((v) => Math.round(255 * v).toString(16).padStart(2, '0')).join('')}`;
+      const encode = (v: number): number => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+      // color-mix(in srgb, var(--desk) N%, #000)
+      const share = (name: string): number => +new RegExp(`${name}: color-mix\\(in srgb, var\\(--desk\\) (\\d+)%, #000\\)`).exec(style)![1] / 100;
+      const toned = (h: string, k: number): string => toHex(rgb(h).map((v) => (v / 255) * k));
+      const tints = Object.fromEntries([...style.matchAll(/--mantine-color-dark-(\d): oklch\(from var\(--desk\) ([\d.]+) ([\d.]+) h\) !important;/g)]
+        .map((m) => [m[1], [+m[2], +m[3]]]));
+      const dimmed = /--mantine-color-dark-2: (#\w{6}) !important;/.exec(style)![1];
+      const open = (c: string): Record<string, string> => {
+        const [, a, b] = oklab(hex(shades[c]));
+        return { ...Object.fromEntries(Object.entries(tints).map(([n, [L, C]]) => [`dark.${n}`, toHex(fromOklch(L, C, Math.atan2(b, a)).map(encode))])),
+          'dark.9, the frame': toned(hex(shades[c]), share('--mantine-color-dark-9')) };
+      };
+
+      it('tints dark.4 to dark.8 at their own lightness, each in sRGB for every color', () => {
+        assert.deepEqual(Object.keys(tints), ['4', '5', '6', '7', '8']);
+        for (const [n, [L, C]] of Object.entries(tints)) {
+          assert.equal(L, +oklab(theme.colors!.dark![+n])[0].toFixed(3), `dark.${n}`);
+          for (const c of names) {
+            const [, a, b] = oklab(hex(shades[c]));
+            assert.ok(fromOklch(L, C, Math.atan2(b, a)).every((v) => v >= -1e-4 && v <= 1 + 1e-4), `dark.${n} in ${c}`);
+          }
+        }
+      });
+
+      // the text on them (AA, 4.5:1): the text, the dimmed one (lifted while a Desk has a color), the links and the
+      // statuses that are text; a topic's mark 3:1, as on the dark surfaces
+      const texts = { text: theme.colors!.dark![0], dimmed, accent: color.accent, blocked: color.blocked, done: color.done };
+      it.each(names)('keeps the text AA and the topics 3:1 on the surfaces %s tints', (c) => {
+        for (const [surface, bg] of Object.entries(open(c)).filter(([n]) => !/dark\.[45]$/.test(n))) {
+          for (const [name, fg] of Object.entries(texts)) assert.ok(ratio(fg, bg) >= 4.5, `${name} on ${c}'s ${surface} ${bg}: ${ratio(fg, bg).toFixed(2)}`);
+          for (const t of TOPIC_COLORS) assert.ok(ratio(hex(t), bg) >= 3, `topic ${t} on ${c}'s ${surface} ${bg}: ${ratio(hex(t), bg).toFixed(2)}`);
+        }
+      });
+
+      // a Desk's square on the rail: its letter on its tones (running, on show)
+      it.each(names)("keeps a square's letter AA on %s's tones", (c) => {
+        for (const name of ['--on', '--color-surface-2']) {
+          const bg = toned(hex(shades[c]), share(name));
+          assert.ok(ratio(theme.colors!.dark![0], bg) >= 4.5, `${c}'s ${name} ${bg}`);
+        }
+      });
     });
   });
 

@@ -12,32 +12,37 @@ import (
 )
 
 // lookSchedules is the minute's look at the Desks' schedules, config.json as it is now (one that doesn't parse runs
-// none, and keeps their records: Settings says why), and at their auto_compact, then a push of the State.
+// none, and keeps their records: Settings says why), and at what the bridge reads again of the Desks (applyDesks), then a
+// push of the State.
 func (s *server) lookSchedules(now time.Time) {
 	file, _, _, readable := desk.DiskConfig(s.cfg.File, s.cfg.DataDir)
 	if !readable {
 		s.sched.Look(now, nil)
 		return
 	}
-	s.applyAutoCompact() // before the schedules' checks, which may take a while
+	s.applyDesks() // before the schedules' checks, which may take a while
 	s.sched.Look(now, desk.Schedules(file))
 	s.broadcastState()
 }
 
-// applyAutoCompact gives each Desk's runner its auto_compact as its files have it now (unreadable: as it was), read and
-// given under one lock, so an older read never lands after a newer one (the minute's look, a save from the app).
-func (s *server) applyAutoCompact() {
+// applyDesks takes up what the bridge reads again of the Desks' files as they are now (unreadable: as they were): each
+// runner's auto_compact and each Desk's color, read and given under one lock, so an older read never lands after a newer
+// one (the minute's look, a save from the app).
+func (s *server) applyDesks() {
 	s.autoMu.Lock()
 	defer s.autoMu.Unlock()
 	file, _, _, readable := desk.DiskConfig(s.cfg.File, s.cfg.DataDir)
 	if !readable {
 		return
 	}
+	colors := map[string]string{}
 	for _, d := range desk.ConfigFrom(file).Orchestrators {
 		if h := s.headless[d.Name]; h != nil {
 			h.setAutoCompact(d.AutoCompact)
 		}
+		colors[d.Name] = d.Color
 	}
+	s.colors.Store(&colors)
 }
 
 // lookSoon is a look now, on its own goroutine (after a save from the app: a new schedule's baseline is taken at once,

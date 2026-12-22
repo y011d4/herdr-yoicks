@@ -148,7 +148,7 @@ file: see the next section.
 Your **orchestrators**: Claude Code agents you talk to, which hand the work to other agents and report back. Each is a
 Desk with a directory of its own, `desks/<name>/` in the data directory ([Files and directories](./files#desk-dirs)):
 each directory there with a `desk.json` is one, named after it (none: one named `default`). Its `desk.json` is
-`{ "label", "repos", "schedules", "auto_compact" }`: `label` is its title on the phone. The environment it starts with is in its
+`{ "label", "color", "repos", "schedules", "auto_compact" }`: `label` is its title on the phone, `color` its color in the app ([The Desk](../guide/desk#layout): one of `red`, `orange`, `lime`, `green`, `cyan`, `blue`, `violet`, `pink`; left out, none), read each minute and after a save, so no restart. The environment it starts with is in its
 [`env.json`](#env-json), beside it — typically
 `CLAUDE_CONFIG_DIR` to pick its Claude account (`"~/.config/claude/work"`; a leading `~` is expanded, a relative path is refused), so you can keep, say, a work and a
 personal orchestrator apart. Each runs as the bridge's own `claude -p` ([The Desk](../guide/desk)). Its
@@ -218,7 +218,7 @@ variable other than `CLAUDE_CONFIG_DIR` and `CODEX_HOME` (only its name).
 
 Some of it can be changed there:
 
-- **A Desk** (Settings → **Desks**, on that Desk, under **Label, account and environment**): its label, its Claude account directory (`CLAUDE_CONFIG_DIR`) and its
+- **A Desk** (Settings → **Desks**, on that Desk, under **Label, account and environment**): its label, its **Color** (`color`), its Claude account directory (`CLAUDE_CONFIG_DIR`) and its
   Codex home (`CODEX_HOME`), its **Repositories** (`repos`, one directory per line), **Compact early** and the tokens past
   which it does (`auto_compact`), its place among the Desks (**Move earlier**, **Move later**), and taking it out
   (**Take out…**, only while it is stopped: [its directory](./files#desk-dirs), with its `local.md`, its to-do list,

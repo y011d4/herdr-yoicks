@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeAll, beforeEach, describe, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, it, onTestFinished, vi } from 'vitest';
 import { prefetchScreens } from './lazy.tsx';
 import assert from 'node:assert/strict';
 import { StrictMode, act } from 'react';
@@ -1029,6 +1029,28 @@ describe('App', () => {
     store.wsOpens++; // a reconnect
     assert.equal(await heard(desk(5, 'q3')), '', "its first State: what came meanwhile isn't news");
     assert.equal(await heard(desk(6, 'q3')), reply);
+  });
+
+  it("takes the open Desk's color (Settings): the root's data-desk-color, the browser's bar its frame's tone; none, as it was", async () => {
+    // the frame's tone: style.css's dark.9, --desk at its share over black
+    const share = +/--mantine-color-dark-9: color-mix\(in srgb, var\(--desk\) (\d+)%, #000\)/
+      .exec(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../style.css'), 'utf8'))![1] / 100;
+    const frame = '#' + [0x10, 0x98, 0xad].map((v) => Math.round(v * share).toString(16).padStart(2, '0')).join('');
+    assert.equal(frame, '#042b30');
+    const style = Object.assign(document.createElement('style'), { textContent: '[data-desk-color=cyan] { --desk: #1098ad; }' });
+    const bar = Object.assign(document.createElement('meta'), { name: 'theme-color', content: '#111318' });
+    document.head.append(style, bar);
+    onTestFinished(() => { style.remove(); bar.remove(); });
+    const s = fresh();
+    s.orchestrators[0].color = 'cyan';
+    await showDesk('personal', s);
+    assert.deepEqual([document.documentElement.dataset.deskColor, bar.content], ['cyan', frame]);
+    await go(BASE); // work: none
+    assert.deepEqual([document.documentElement.dataset.deskColor, bar.content], [undefined, '#111318']);
+    await go('#/desk/personal');
+    s.orchestrators[0].color = '';
+    await pushSettled(s); // taken out on another device
+    assert.deepEqual([document.documentElement.dataset.deskColor, bar.content], [undefined, '#111318']);
   });
 
   it('a 401 shows the token screen with its message, the token gone (and no PC sidebar)', async () => {

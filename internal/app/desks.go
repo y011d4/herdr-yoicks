@@ -126,7 +126,7 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request, _ []string)
 		return
 	}
 	if edit.Orchestrators != nil {
-		s.applyAutoCompact() // in effect as the save answers (the file as it is, a hand edit's too)
+		s.applyDesks() // in effect as the save answers (the file as it is, a hand edit's too)
 	}
 	if what == "" { // a Save with nothing changed: nothing to log or tell
 		stale := s.checkConfig()
