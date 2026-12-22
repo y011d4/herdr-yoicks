@@ -45,8 +45,9 @@ Desk's column (`DeskPanel.tsx`) and an agent's row (`AgentRow.tsx`).
   On a PC (`DESKTOP_QUERY`) it is always the app's (preventDefault: never the browser's tab switch), Ctrl alone, never an
   IME's key (`isComposing`, keyCode 229), which, as any on a touch device, is left alone. It does nothing while the rail is
   out of reach: a Mantine Modal open (`.mantine-Modal-content`: a Clear's confirm would else stay over another Desk;
-  Settings, Rules, Schedules), the token screen (`view.screen`, its State a stale one), and on a number with no Desk; an
-  agent's drawer leaves the rail usable, so it goes on there. Chromium reserves none of Ctrl/Alt+1…9
+  Settings, Rules, Schedules) or a row's sheet (`[data-modal-backdrop]`, a long press on a touchscreen PC), the token
+  screen (`view.screen`, its State a stale one), and on a number with no Desk; an agent's drawer leaves the rail usable,
+  so it goes on there. Chromium reserves none of Ctrl/Alt+1…9
   (`accelerator_table.cc`'s `kReservedCommandIds`): a page in a tab gets them first, so preventDefault stops the tab switch.
 - `agentCards` (`desk/AgentRow.tsx`) feeds the
   rows and `deskSummary`. There is no list of every agent: each Desk lists its own.

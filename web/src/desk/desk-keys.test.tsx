@@ -5,6 +5,7 @@
 import { beforeEach, describe, it, onTestFinished, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { confirmModal, Modals } from '../app/Modals.tsx';
+import { RowSheet } from '../shared/RowTouch.tsx';
 import { store } from '../shared/store.ts';
 import type { AppState } from '../types.ts';
 import { fire, render } from '../../test/render.ts';
@@ -54,6 +55,13 @@ describe('Ctrl+1…9', () => {
     assert.equal(await answered, false);
     assert.ok(press('Digit2') === true); // closed: in reach again
     assert.equal(location.hash, '#/desk/work');
+  });
+
+  it('does nothing while a row\'s sheet covers it (a long press on a touchscreen PC)', async () => {
+    const { unmount } = await render(<RowSheet title="Review the PR" label="To-do item" hook={{ 'data-todo-sheet': 't1' }} groups={[]} close={() => {}} />);
+    onTestFinished(unmount);
+    assert.ok(press('Digit2') === true);
+    assert.equal(location.hash, '#/desk/personal');
   });
 
   it('does nothing on the token screen, whose State is a stale one', () => {
