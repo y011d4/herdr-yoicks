@@ -38,8 +38,8 @@ A Desk's schedules, its own `Logf`; the `Runner` asks the bridge through func fi
   edits runs at most every `DeskEvery` (60) minutes; it removes none whose command the user approved; a command it sets
   or changes is saved waiting for the user's approval (`Pending`: desk.json's `pending`, the command's `CommandHash`;
   `Config.Pending`, any mark holding it), and such a schedule runs nothing (`Config.runs`: no look, no Run now, 409
-  `approval`, its records dropped, so it begins afresh once approved). A command it sets has letters, digits, punctuation,
-  ASCII's spaces and symbols, tabs and line breaks only (`hidden`): read in the app as it runs, and back from its editor unchanged. Only `PATCH /api/config`'s `schedules.approve`
+  `approval`, its records dropped, so it begins afresh once approved). A command it sets has printable ASCII, tabs, line
+  breaks and Latin, Han or kana letters, digits and punctuation only (`shown`, an allowlist): read in the app as it runs, and back from its editor unchanged. Only `PATCH /api/config`'s `schedules.approve`
   approves, naming the hash of the command as it is in the file (one that names none is a 409); the app's own command,
   new or changed, never waits.
 

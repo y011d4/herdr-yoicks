@@ -99,7 +99,7 @@ func TestDeskChange(t *testing.T) {
 		{"add too often", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{Every: 59}}}}, want{err: "add new: every: at least 60 minutes"}},
 		// a command the user approves is shown as it runs, and comes back from the app's editor as it is: no control or
 		// format character (a textarea makes \r \n, JS's trim takes U+FEFF), no space but ASCII's, nothing invisible
-		{"add a script", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "10:00", Command: "#!/bin/sh\n\tgrep 'エラー' log"}}}},
+		{"add a script", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "10:00", Command: "#!/bin/sh\n\tgrep -e 'エラー（再試行）、「é」' -e 'ｶﾅ１' log"}}}},
 			want{ids: []string{"news", "fast", "prs", "wait", "new"}}},
 		{"add a CR", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "10:00", Command: "echo a\recho b"}}}},
 			want{err: "add new: command: a command or script"}},
@@ -109,6 +109,10 @@ func TestDeskChange(t *testing.T) {
 		{"add a no-break space", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "10:00", Command: "rm\u00a0x"}}}}, want{err: "add new: command: U+00A0"}},
 		{"add a filler", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "10:00", Command: "a\u3164b"}}}}, want{err: "add new: command: U+3164"}},
 		{"add a blank symbol", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "10:00", Command: "rm\u2800x"}}}}, want{err: "add new: command: U+2800"}},
+		{"add right to left", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "10:00", Command: "cat \u05d0 > \u05d1"}}}}, want{err: "add new: command: U+05D0"}},
+		{"add a blank letter", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "10:00", Command: "echo a\U00013441#; date"}}}}, want{err: "add new: command: U+13441"}},
+		{"add a filler letter", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "10:00", Command: "a\U00016FE4b"}}}}, want{err: "add new: command: U+16FE4"}},
+		{"add a combining mark", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "10:00", Command: "rm a\u0338"}}}}, want{err: "add new: command: U+0338"}},
 		{"edit to a zero width", Change{Edit: []ScheduleEdit{{ID: "prs", Times: Times{Command: "gh pr\u200b list"}}}}, want{err: "edit prs: command: U+200B"}},
 		{"add twice", Change{Add: []NewSchedule{{ID: "news", Prompt: "p", Times: Times{At: "10:00"}}}}, want{err: "add news: there is one with that id"}},
 		{"add bad", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "25:00"}}}}, want{err: "add new: at: a time as HH:MM"}},
