@@ -83,8 +83,8 @@ drawn as its text alone (`ChatItem.tsx`'s `Fallback`), the chat drawn on.
   (`vite.config.ts`'s `precompress()`, after `sw()`; each encoding its own ETag): `internal/httpapi/static.go`.
   `embed_test.go` checks the build, the copies and the budgets.
 - The service worker: `vite.config.ts`'s `sw()` writes its `CACHE_VERSION` (a hash over every built file) and asset
-  list, so any change to a served file renames the cache and phones pick the build up. Settings → App version shows
-  `<version> (<BUILD>) cache <8 hex>` (`dev` for a source build).
+  list (never edit them by hand), so any change to a served file renames the cache and phones pick the build up.
+  Settings → App version shows `<version> (<BUILD>) cache <8 hex>` (`dev` for a source build).
 
 ## Styles
 

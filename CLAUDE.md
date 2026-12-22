@@ -13,8 +13,8 @@ herdr server
 ```
 
 A **Desk** is an orchestrator: a headless `claude -p` the bridge runs as its child, one per Claude account as a rule
-(config.json and the API keep the name `orchestrators`; some web storage keys keep `home`). A **worker** is an agent in a
-herdr pane. Both are confined to one Claude account (the process's `CLAUDE_CONFIG_DIR`).
+(config.json and the API keep the name `orchestrators`). A **worker** is an agent in a herdr pane. Both are confined to
+one Claude account (the process's `CLAUDE_CONFIG_DIR`).
 
 ## Where the detail is
 
@@ -22,7 +22,8 @@ This file is the map and the rules. The detail sits next to the code, in a `CLAU
 loads when you work there: `internal/{app,question,herdr,gitx,account,worker,desk,fsx,schedule,activity,todo,review,cli,
 transcript}/`, `web/` and `web/src/{chat,desk,questions,todos,topics,settings,schedules}/`, `tools/e2e/` (e2e and the PR
 screenshots), `scripts/` (the plugin manifest, builds, release, redeploy) and `site/`. Read the one of what you change
-first, and keep it true in the same PR. `testdata/README.md` has the recordings. The user-facing docs are
+first, and keep it true in the same PR. A fact lives in one place, the note (or the comment) closest to the code it
+governs; the others point to it. `testdata/README.md` has the recordings. The user-facing docs are
 `site/docs/en/` and `ja/`: `reference/api.md` is the REST/WS/State contract, `reference/security.md` the security model,
 `development.md` the setup, the Claude Code canary and releasing.
 
@@ -54,16 +55,12 @@ or func fields (`Rpc`, a `Clock`, the schedule `Runner`'s hooks), never an inter
 
 ## Web (`web/src/`)
 
-`main.tsx` starts `app/App.tsx`, the shell. `shared/` holds what more than one feature uses (api, store, ws, drafts,
-rows); each screen is in its feature's dir: `app/` (the shell, routes, nav, overlays), `desk/`, `chat/` (the pane view,
-its engines `pane-view.ts` and `terminal.ts`), `questions/`, `todos/`, `topics/`, `schedules/`, `settings/`, `review/`;
-`transcript/` the pure transcript readers; `shots/` the PR screenshots' components (only in a `--mode shots` build).
-`types.ts` and `transcript.ts` stay at the root: the contract generator imports them. Mantine draws, Tailwind places,
-little hand-written CSS (`web/CLAUDE.md`).
+The PWA, TypeScript and React; its map (the shell, `shared/`, a dir per feature) and its rules: `web/CLAUDE.md`.
 
 The Go bridge and the web share only the JSON contract: change both sides together. `go test ./internal/app -run
 TestContract -update` rewrites `testdata/contract/` and `web/test/contract.gen.ts`; `pnpm run check:contract` type-checks
-the web's types against it.
+the web's types against it. `web/src/types.ts` and `transcript.ts` stay at `web/src/`'s root: the contract generator
+imports them.
 
 ## Build, test, check
 
@@ -82,36 +79,23 @@ pnpm install --frozen-lockfile --filter herdr-yoicks-docs && pnpm --dir site run
 
 The web UI from source against a dev bridge (Vite on :5174): `web/CLAUDE.md`.
 
-- **Golden files**: what a Desk's orchestrator dir gets (`testdata/orchestrator-golden/`) is pinned by
-  `go test ./internal/desk -run TestOrchestratorGolden`; `-update` rewrites it, only for an intended change.
-- **Recordings** (`testdata/README.md`): `TestGoMatchesWireRecordings` (part of `go test ./...`) drives the bridge and
-  the CLI through `testdata/wire` on a fake herdr; the herdr client replays `testdata/scenarios`. Re-record only for an
-  intended change of behaviour, then review the diff:
-  `go build -o /tmp/record-wire ./tools/fakeherdr/cmd/record-wire && /tmp/record-wire`.
+- **Golden files and recordings**, part of `go test ./...`: what a Desk's orchestrator dir gets
+  (`testdata/orchestrator-golden/`: internal/desk/CLAUDE.md), and the bridge, the CLI and the herdr client on a fake
+  herdr (`testdata/wire`, `testdata/scenarios`: `testdata/README.md`, how each is made). Each is rewritten only for an
+  intended change (the hard rules).
 - **Live tests**, never against a real account in CI (it only vets them): the real Claude Code (`-tags claudelive`,
-  `internal/app/CLAUDE.md`; run when Claude Code changes, it uses the weekly quota) and the real crit (`-tags
-  critlive`, `internal/review/CLAUDE.md`).
-- **The Claude Code matrix** (`claude-matrix.yml`): the claudelive tests on a fake API, no account (`sh
-  scripts/claude-matrix.sh <version>`: a Desk headless, a worker's question in the TUI), on the last 10 published
-  versions and the listed ones: nightly, by hand, and on a PR changing the supported list, the fake API, those tests,
-  the script or the workflow. The supported list is `internal/app/claude-versions.txt` (the bridge embeds it and warns on
-  a Desk whose claude, or one of its workers', is outside it; the summary says when the list should change, and a
-  nightly run on main keeps one PR, branch `bot/claude-versions`, open while it should: `scripts/claude-versions.sh`, made
-  by a GitHub App whose secrets only the `pr` job's environment holds, never a job running npm's binaries; one issue,
-  label `claude-versions`, says what no PR does: a failing version, or no PR made and why. The App's setup: the docs'
-  Development page).
-- **e2e** (`tools/e2e/`, headless Chrome over CDP): CI runs Tier 1 on every PR and every push to main, over a private
-  herdr; main's run is the gate before a deploy. By hand it is optional, in an `E2E_ROOT` and a port of your own (the
-  steps: `tools/e2e/CLAUDE.md`). Never on port 8390 (production).
-- **PR screenshots (VRT)**: a PR touching the web UI gets its component shots compared with main's
-  (`screenshots.yml`, then `screenshots-publish.yml`), a bot comment linking the viewer
-  (https://yoicks.y011d4.com/vrt/) and the required `screenshots` status: pending while any component shot differs and
-  the user hasn't approved exactly those pixels. The full-screen shots are shown, never gated. By hand, and the fixture
-  rules (made-up data only: the shots are public): `tools/e2e/CLAUDE.md`.
+  `internal/app/CLAUDE.md`) and the real crit (`-tags critlive`, `internal/review/CLAUDE.md`).
+- **The Claude Code matrix** (`claude-matrix.yml`; by hand `sh scripts/claude-matrix.sh <version>`): the claudelive
+  tests on a fake API, no account, on the last 10 versions and the supported list (`internal/app/claude-versions.txt`).
+  Its triggers, the bot's PR and issue, and the GitHub App whose secrets only the `pr` job's environment holds (never a
+  job running npm's binaries): the workflow's comments and the docs' Development page (`#checking-claude-code`).
+- **e2e** (`tools/e2e/CLAUDE.md`): CI runs it; by hand it is optional, and never on port 8390 (production).
+- **PR screenshots**: a PR touching the web UI gets the required `screenshots` status, pending until the user approves
+  its changed component shots (the hard rules). How, by hand, and the fixture's rules (made-up data only: the shots are
+  public): `tools/e2e/CLAUDE.md`.
 - **Bundle budgets** (`embed_test.go`): a cold open as sent (brotli) ≤ 220,000 bytes, its JS raw ≤ 678,000 bytes, all
   the JS raw (the rarely opened screens' chunks too, `web/src/app/lazy.tsx`) ≤ 755,000 bytes. Over one, look at what
   grew first; a budget is raised only with the user's approval, in its PR.
-- **Service worker**: the build generates `CACHE_VERSION` and the SW's asset list; never edit them by hand.
 
 ## Deploying
 
@@ -134,16 +118,15 @@ prints (Settings → App version shows them on the phone), or the Desks it gave 
   `personal`, `work`, `side`, `o/r`. A local git hook checks commits and pushes against a private list (where it is
   set up, `sh ~/.config/herdr-yoicks/check-names.sh text FILE` checks a PR's title and body before posting). A refusal
   is reported to the user, never bypassed (`--no-verify`).
-- A behaviour change updates the user-facing docs in both `site/docs/en/` and `site/docs/ja/`, in the same PR (a page in
-  one language only fails the site build); a new docs page goes into both READMEs' tables.
+- A behaviour change updates the user-facing docs in both `site/docs/en/` and `site/docs/ja/`, in the same PR (a new
+  page: `site/CLAUDE.md`).
 - Dependencies: the binary's are `github.com/coder/websocket` and `github.com/modelcontextprotocol/go-sdk` (the Desks' MCP
   server: Claude Code's MCP client changes, and the official SDK follows it). Don't add more without a strong reason
   (the QR code uses the system `qrencode`, else a plain URL). Node, pnpm and the npm packages are development-only:
   React and Mantine are bundled into the web UI, the rest builds and tests it. pnpm refuses versions younger than 7 days
   (`pnpm-workspace.yaml`'s `minimumReleaseAge`).
-- herdr's API schema is saved in `testdata/herdr-schema/`: a herdr field or event the bridge newly reads, whichever
-  package decodes it, goes into `internal/herdr/schema_test.go`'s lists; `internal/app/herdr_schema_test.go` checks
-  what internal/worker decodes and the statuses its waits and the wake-ups name.
+- A herdr field or event the bridge newly reads, whichever package decodes it, goes into
+  `internal/herdr/schema_test.go`'s lists, checked against herdr's saved schema (internal/herdr/CLAUDE.md).
 - Live verification before claiming a change done: `/healthz` and an `/api/state` sanity check, and for an input path a
   scratch-tab round trip (`herdr tab create` → POST input → read back → close the tab). Gestures: headless Chrome's CDP
   touch emulation, a fresh `--user-data-dir` profile (a registered SW survives runs).

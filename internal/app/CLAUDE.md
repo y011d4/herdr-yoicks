@@ -131,8 +131,9 @@ denied unasked (`headless_questions.go`; the answers' contract: api.md; the pane
   that wait); `startBridge`'s cleanup waits for it too, before the temp dirs go. Only real-process deadlines
   (`stopChild`'s signals, write deadlines), herdr's socket deadline (`TestCall`) and `record-wire`'s bridge (a process
   of its own: it waits for the requests each operation was recorded with, not a fixed settle) stay on the real clock.
-- **The real Claude** only in `headless_live_test.go` (`//go:build claudelive`; CI only vets it; when and how:
-  development.md): `go test -tags claudelive -count=1 -run TestClaudeLive -v ./internal/app`. It uses the test-only
+- **The real Claude** only in `headless_live_test.go` (`//go:build claudelive`; CI only vets it; run it when Claude
+  Code changes, as it uses the weekly quota; when and how: development.md):
+  `go test -tags claudelive -count=1 -run TestClaudeLive -v ./internal/app`. It uses the test-only
   `extraArgs` (haiku) and removes only its own `~/.claude/projects/<slug>/`; its `mcp_failure` item (the bearer revoked
   mid-session) passes on the `mcp_call` warning and prints Claude Code's tool_result (2.1.322: `MCP server "yoicks"
   rejected the Authorization header in its config …`). The canary (`scripts/claude-canary.sh`, its test `claude_canary_test.go`)
