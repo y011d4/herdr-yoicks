@@ -652,6 +652,31 @@ describe('topics older than the part of the chat loaded', () => {
     assert.deepEqual([store.topic, getToasts().length], [{ desk: 'personal', slug: 'old-research' }, toasts]);
   });
 
+  it('takes, of to-do items tapped while the topics are read, the last tap, and none once a topic was picked and left', async () => {
+    whole = [];
+    await act(async () => log!.reset([...TAIL]));
+    await settle(); // none older now
+    whole = [{ slug: 'old-research', summary: 'looked it up', last: 1_000, workers: ['w-old'] }, { slug: 'older', summary: 'x', last: 500, workers: [] }];
+    let release = (): void => {};
+    heldList = new Promise((r) => { release = r; });
+    await act(async () => log!.reset([...TAIL]));
+    await fire(() => openTopic('personal', 'old-research'));
+    await fire(() => openTopic('personal', 'older'));
+    release();
+    await settle();
+    assert.deepEqual(store.topic, { desk: 'personal', slug: 'older' });
+    await fire(() => setTopic('personal', null));
+    heldList = new Promise((r) => { release = r; });
+    await act(async () => log!.reset([...TAIL]));
+    await fire(() => openTopic('personal', 'nope'));
+    await fire(() => setTopic('personal', 'img'));
+    await fire(() => setTopic('personal', null));
+    whole = [...whole, { slug: 'nope', summary: '', last: 1, workers: [] }];
+    release();
+    await settle();
+    assert.equal(store.topic, null);
+  });
+
   it('opens an older topic from a to-do item', async () => {
     const toasts = getToasts().length;
     await fire(() => openTopic('personal', 'old-research'));

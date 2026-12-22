@@ -214,8 +214,13 @@ export function olderPosts(desk: string, slug: string): TimelineItem[] {
   return shownOlder.v;
 }
 
+let picks = 0;
+/** How many times a topic was picked or left (setTopic), so far: what moved on meanwhile tells it changed. */
+export const topicPicks = (): number => picks;
+
 /** Filters Desk `desk`'s chat to topic `slug` (null: shows all of it again); one the bridge has, its posts read. */
 export function setTopic(desk: string, slug: string | null): void {
+  picks++;
   store.topic = slug ? { desk, slug } : null;
   readPosts();
   emit();

@@ -27,7 +27,8 @@
   resets: an open, a reconnect, a Clear), each one the tail lacks after those it has, with its summary, time and workers
   (one it has takes the bridge's summary where its own items give none; its workers stay the tail's, whose latest topic a
   worker's name opens); so the lists, a to-do item's topic (`openTopic`: one tapped while that read is on its way,
-  `deskTopicsRead`, looked for again once it is in, unless the user moved on meanwhile) and a worker's (`openWorker`) find
+  `deskTopicsRead`, looked for again once it is in: the last such tap, unless a topic was picked or left, `topicPicks`, or
+  the screen changed meanwhile) and a worker's (`openWorker`) find
   it. Picking one the bridge has reads its posts (`setTopic`: `GET …/topics/:slug`, through `conversationItems`, once per
   pick; a reset reads them again under those on show), and the filtered chat draws those older than the tail's first item
   with a time (`olderPosts`) first, in its run (no chip: `bridgePosts`; a worker's name on one is in that topic), an empty

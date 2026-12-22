@@ -9,7 +9,7 @@
 import { apiPost } from '../shared/api.ts';
 import { showToast } from '../shared/notify.ts';
 import { isOverlay, paneRoute } from './routes.ts';
-import { deskTopics, deskTopicsRead, setTopic, store } from '../shared/store.ts';
+import { deskTopics, deskTopicsRead, setTopic, store, topicPicks } from '../shared/store.ts';
 import { WIDE_QUERY } from '../theme.ts';
 
 /** To `hash`: from an overlay to an overlay in place, else as a new history entry. */
@@ -104,6 +104,7 @@ export function openWorker(name: string, desk: string | null, slug?: string | nu
   setTopic(desk!, s);
 }
 
+let waits = 0; // the taps of a topic waiting for the topics to be read: the last one alone opens
 /** Opens topic `slug` of Desk `desk` as a click on it does where a to-do item names it: that Desk's chat filtered to it,
  *  after `close` (a phone's drawer of Desks) and the overlay over it (an agent's drawer, its chat suspended under it: a
  *  PC's sidebar stays usable); one neither its chat nor its whole transcript has (store.ts's deskTopics; or no chat of
@@ -116,11 +117,11 @@ export function openTopic(desk: string, slug: string, close?: (focus?: boolean) 
   }
   if (t?.desk !== desk || !t.list.some((x) => x.slug === slug)) {
     // its whole transcript's topics on their way (store.ts's readDeskTopics): looked for again once they are in, unless
-    // the user moved on meanwhile (another topic, another screen)
+    // the user moved on meanwhile (another tap of the kind, a topic picked or left, another screen)
     const wait = t?.desk === desk ? deskTopicsRead(desk) : null;
     if (wait) {
-      const was = [store.topic, location.hash];
-      void wait.then(() => { if (store.topic === was[0] && location.hash === was[1]) openTopic(desk, slug, close); });
+      const was = [++waits, topicPicks(), location.hash];
+      void wait.then(() => { if (was[0] === waits && was[1] === topicPicks() && was[2] === location.hash) openTopic(desk, slug, close); });
       return;
     }
     showToast('Not in this chat', `The Desk's chat shown has no post on #${slug}.`);
