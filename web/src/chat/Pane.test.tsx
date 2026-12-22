@@ -132,6 +132,43 @@ describe('composer', () => {
       assert.deepEqual(posts('p2'), []);
     });
 
+    describe("a terminal's editing keys", () => {
+      const ctrlW = { key: 'w', ctrlKey: true };
+      afterEach(() => { delete (document as { execCommand?: unknown }).execCommand; });
+
+      it('with Settings’ switch on, on a PC: Ctrl+W deletes the word before the caret, its draft too, and the browser’s own is prevented', async () => {
+        localStorage.setItem('herdr_terminal_keys', 'true');
+        await type('今日は良い天気です');
+        assert.equal(await key(ctrlW), false);
+        assert.deepEqual([ta().value, drafts()['pane:p2']], ['今日は良い天気', '今日は良い天気']);
+        assert.deepEqual(posts('p2'), []);
+      });
+
+      it('deletes through the browser’s own delete, so Undo takes it back', async () => {
+        localStorage.setItem('herdr_terminal_keys', 'true');
+        const done: [string, string][] = [];
+        (document as { execCommand?: unknown }).execCommand = (cmd: string): boolean => {
+          const t = ta();
+          done.push([cmd, t.value.slice(t.selectionStart, t.selectionEnd)]);
+          return true;
+        };
+        await type('git status');
+        assert.equal(await key({ key: 'u', ctrlKey: true }), false);
+        assert.deepEqual(done, [['delete', 'git status']]);
+      });
+
+      it.each<[string, string | null, boolean]>([
+        ['off by default', null, true],
+        ['on, on a touch device', 'true', false],
+      ])('%s: Ctrl+W is the browser’s', async (_, stored, pc) => {
+        if (stored) localStorage.setItem('herdr_terminal_keys', stored);
+        desktop = pc;
+        await type('foo bar');
+        assert.equal(await key(ctrlW), true);
+        assert.equal(ta().value, 'foo bar');
+      });
+    });
+
     it('a held Enter (auto-repeat) sends once', async () => {
       await send('ls');
       assert.equal(await key({ repeat: true }), false);

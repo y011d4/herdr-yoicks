@@ -8,7 +8,7 @@
 import { ActionIcon, Button, CloseButton, FileButton, Group, Image, Text, Textarea, UnstyledButton } from '@mantine/core';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type KeyboardEvent, type RefObject } from 'react';
 import { apiPost, headlessName, orchestratorPost } from '../shared/api.ts';
-import { DESKTOP_QUERY, enterSends } from '../shared/composer-keys.ts';
+import { DESKTOP_QUERY, enterSends, terminalKey, terminalKeysOn } from '../shared/composer-keys.ts';
 import { draftKey, getDraft, getQuote, getRepo, onQuote, onRepo, pruneDrafts, setDraft, setQuote, setRepo } from '../shared/drafts.ts';
 import { fitImages, MAX_IMAGES, toAttachment, type ImageAttachment } from '../shared/image.ts';
 import { showToast } from '../shared/notify.ts';
@@ -143,11 +143,13 @@ function useDraftField(key: string, input: RefObject<HTMLTextAreaElement | null>
   }, [key]);
 }
 
-/** A composer's Enter: on a PC it sends (Shift+Enter: a newline), never an IME's confirming Enter (composer-keys.ts), and a
- *  held Enter sends once, not once per auto-repeat. */
-const enterToSend = (send: () => Promise<void>) => (e: KeyboardEvent<HTMLTextAreaElement>): void => {
+/** A composer's keys (composer-keys.ts): on a PC Enter sends (Shift+Enter: a newline), never an IME's confirming Enter, and
+ *  a held Enter sends once, not once per auto-repeat; a terminal's editing keys on a PC whose Settings turned them on. */
+const composerKeys = (send: () => Promise<void>) => (e: KeyboardEvent<HTMLTextAreaElement>): void => {
   const key = e.nativeEvent; // React's event has no isComposing
-  if (!enterSends(key, matchMedia(DESKTOP_QUERY).matches)) return;
+  const desktop = matchMedia(DESKTOP_QUERY).matches;
+  if (desktop && terminalKeysOn() && terminalKey(e.currentTarget, key)) return e.preventDefault();
+  if (!enterSends(key, desktop)) return;
   e.preventDefault();
   if (!key.repeat) void send();
 };
@@ -333,7 +335,7 @@ export function Composer({ paneId, desk, name, locked = false, working = false }
     }
   };
 
-  const onKeyDown = enterToSend(send);
+  const onKeyDown = composerKeys(send);
 
   // a pasted image (a screenshot) is attached; its file name, if the clipboard has one, isn't typed
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>): void => {

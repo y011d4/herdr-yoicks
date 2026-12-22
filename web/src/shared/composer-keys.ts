@@ -1,7 +1,8 @@
 /**
- * Enter in a composer: on a PC it sends (Shift+Enter inserts a newline), on a touch
+ * A composer's keys. Enter: on a PC it sends (Shift+Enter inserts a newline), on a touch
  * device it inserts a newline and only the Send button sends, so a phone keyboard's
- * return key can't fire off a half-typed message.
+ * return key can't fire off a half-typed message. A terminal's editing keys (Ctrl+W, U, K, A, E, H), on a PC whose
+ * Settings turned them on (off by default, each device its own, STORAGE_TERMINAL_KEYS).
  */
 
 /**
@@ -12,12 +13,65 @@
  */
 export const DESKTOP_QUERY = '(hover: hover) and (pointer: fine)';
 
-type EnterKey = Pick<KeyboardEvent, 'key' | 'shiftKey' | 'ctrlKey' | 'altKey' | 'metaKey' | 'isComposing' | 'keyCode'>;
+export const STORAGE_TERMINAL_KEYS = 'herdr_terminal_keys'; // 'true': the terminal's editing keys (Settings); off by default
+
+export const terminalKeysOn = (): boolean => localStorage.getItem(STORAGE_TERMINAL_KEYS) === 'true';
+export const setTerminalKeys = (on: boolean): void => localStorage.setItem(STORAGE_TERMINAL_KEYS, String(on));
+
+type Key = Pick<KeyboardEvent, 'key' | 'shiftKey' | 'ctrlKey' | 'altKey' | 'metaKey' | 'isComposing' | 'keyCode'>;
+
+// a key an IME takes: isComposing marks it, and Safari fires the one that confirms a conversion after compositionend
+// (isComposing false) with keyCode 229
+const composing = (e: Key): boolean => e.isComposing || e.keyCode === 229;
 
 /** Whether this keydown sends the message instead of inserting a newline. */
-export function enterSends(e: EnterKey, desktop: boolean): boolean {
-  // The Enter that confirms an IME conversion must never send: isComposing marks it,
-  // and Safari fires it after compositionend (isComposing false) with keyCode 229.
-  if (e.isComposing || e.keyCode === 229) return false;
+export function enterSends(e: Key, desktop: boolean): boolean {
+  if (composing(e)) return false; // the Enter that confirms an IME conversion must never send
   return desktop && e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey;
+}
+
+/** What a terminal's editing key does to `text`, its selection `start`–`end`: the range it selects, deleted when `del` (a
+ *  move selects nothing, the caret at `from`); null for any other key. A line is the text between line breaks (not as
+ *  wrapped); a selection goes as Backspace takes it. */
+export function terminalEdit(e: Key, text: string, start: number, end: number): { from: number; to: number; del: boolean } | null {
+  if (composing(e) || !e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return null;
+  const k = e.key.toLowerCase(); // Caps Lock gives 'W'
+  const lineStart = start ? text.lastIndexOf('\n', start - 1) + 1 : 0;
+  const lineEnd = text.includes('\n', end) ? text.indexOf('\n', end) : text.length;
+  if (k === 'a') return { from: lineStart, to: lineStart, del: false };
+  if (k === 'e') return { from: lineEnd, to: lineEnd, del: false };
+  if (!['w', 'u', 'k', 'h'].includes(k)) return null;
+  if (start !== end) return { from: start, to: end, del: true };
+  const before = text.slice(0, start);
+  if (k === 'k') return { from: start, to: lineEnd > start ? lineEnd : Math.min(start + 1, text.length), del: true }; // at a line's end, its break
+  const from = k === 'u' ? (lineStart < start ? lineStart : Math.max(start - 1, 0))
+    : k === 'h' ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(before)].at(-1)?.index ?? 0
+    : wordStart(before);
+  return { from, to: start, del: true };
+}
+
+/** Where Ctrl+W deletes back to from the end of `before`, as Ctrl+Backspace does: the spaces and punctuation there, then the
+ *  word before them, by Intl.Segmenter's words (Japanese has its words without spaces between them), never past a line
+ *  break; at a line's start, the break. */
+function wordStart(before: string): number {
+  const segs = [...new Intl.Segmenter(undefined, { granularity: 'word' }).segment(before)];
+  let i = segs.length - 1;
+  if (segs[i]?.segment === '\n') return segs[i].index;
+  while (i >= 0 && !segs[i].isWordLike && segs[i].segment !== '\n') i--;
+  if (i < 0) return 0;
+  return segs[i].isWordLike ? segs[i].index : segs[i].index + 1;
+}
+
+/** A terminal's editing key in `t`: true when it was one (the caller prevents the browser's own: Ctrl+U's page source,
+ *  Ctrl+K's search…, Ctrl+A's select all). It deletes through the browser's own delete where it has one, so Undo (Ctrl+Z)
+ *  takes it back. */
+export function terminalKey(t: HTMLTextAreaElement, e: Key): boolean {
+  const edit = terminalEdit(e, t.value, t.selectionStart, t.selectionEnd);
+  if (!edit) return false;
+  t.setSelectionRange(edit.from, edit.to);
+  if (edit.del && edit.from < edit.to && !document.execCommand?.('delete')) {
+    t.setRangeText('', edit.from, edit.to, 'end');
+    t.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  return true;
 }

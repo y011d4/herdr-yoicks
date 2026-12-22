@@ -48,6 +48,14 @@ Agents are started by the orchestrators, not by hand. Each Desk lists its own Cl
   scrollback by swiping down, multiline input, and quick keys
   (Enter, ⌫, Esc, Ctrl+C, arrows, y/n, …). On a PC's browser, Enter sends and
   Shift+Enter inserts a newline; on a phone, Enter inserts a newline and Send sends
+- **Terminal editing keys** (a PC's, off by default: Settings → **General** → **Terminal editing keys**, on each device):
+  in the composer, **Ctrl+W** deletes the word before the cursor, **Ctrl+U** back to the start of the line, **Ctrl+K**
+  to its end (at a line's start or end, they delete its line break), **Ctrl+A** and **Ctrl+E** move to the start and
+  the end of the line, and **Ctrl+H** deletes the character before the cursor. A word is about what Ctrl+Backspace
+  takes: Japanese by its words, not back to the last space. **Ctrl+Z** undoes each. While it is on, Ctrl+A no longer
+  selects all. A Chrome-family browser gives Ctrl+W to the page only when Yoicks is opened as an installed app or in
+  full screen: in a normal tab it closes the tab, and Firefox never gives it to a page. During an IME conversion the
+  keys are the IME's
 - **Pinch** zooms the terminal font (4–24px); **double-tap** returns to
   fit-to-width at the bottom. One finger pans.
 - **Swipe down** scrolls into the pane's history — older output sits above the

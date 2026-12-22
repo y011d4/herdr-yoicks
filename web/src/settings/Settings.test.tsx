@@ -521,6 +521,19 @@ describe('General', () => {
     assert.deepEqual([localStorage.getItem('herdr_sounds'), sound().checked], ['true', true]);
   });
 
+  it("keeps a terminal's editing keys off by default, its switch turning them on on this device, its hint saying what Ctrl+W and Ctrl+A then do", async () => {
+    const keys = () => $<HTMLInputElement>('#toggle-terminal-keys');
+    await open();
+    assert.equal(keys().checked, false);
+    const hint = keys().closest('.settings-row')!.querySelector('[data-hint]')!.textContent!;
+    assert.match(hint, /Ctrl\+A no longer selects all/);
+    assert.match(hint, /Ctrl\+W only .*Chrome-family.*installed app or full screen/);
+    await fire(() => keys().click());
+    assert.deepEqual([localStorage.getItem('herdr_terminal_keys'), keys().checked], ['true', true]);
+    await fire(() => keys().click());
+    assert.deepEqual([localStorage.getItem('herdr_terminal_keys'), keys().checked], ['false', false]);
+  });
+
   it('drops the token and the State on sign-out, then hands over once', async () => {
     setToken('tok');
     setAppState(state('0.9.5'));
