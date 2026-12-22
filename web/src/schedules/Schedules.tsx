@@ -788,7 +788,7 @@ function ScheduleEditor({
               spellCheck
             />
             <Text fz={14} fw={500} mb={4}>
-              What the Desk gets{' '}
+              {'What the Desk gets '}
               <Text span fz={12} c="dimmed" fw={400}>
                 · an example
               </Text>

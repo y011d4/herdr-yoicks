@@ -170,7 +170,7 @@ function DeskEditor({
       {desk ? (
         // as it is written (a section's title would be in capitals): the one thing here that stays
         <Text fz={13} c="dimmed" mb={12} data-field="fixed-name">
-          Name{' '}
+          {'Name '}
           <Text span c="var(--color-text)" ff="monospace">
             {desk.name}
           </Text>

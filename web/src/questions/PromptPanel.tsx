@@ -126,7 +126,7 @@ export function PromptPanel({
   return (
     <div className={`${PANEL} ${RULE}`} id="chat-prompt">
       <Head>
-        &#9203; Waiting for your input{' '}
+        {'\u23f3 Waiting for your input '}
         <Text span ff="monospace" fz={10} fw={400} c="dimmed">
           {BUILD}
         </Text>
@@ -455,7 +455,7 @@ function HeadlessPrompt({
           onClick={() => minimize(false)}
         >
           <Text span fz={13} fw={650} c={deferred ? 'dimmed' : 'blocked'} className="min-w-0 flex-1 truncate">
-            &#9203;{' '}
+            {'\u23f3 '}
             {deferred
               ? `Later: ${oneLine(pending.questions[0].question)}${count > 1 ? ` (+${count - 1})` : ''}`
               : `${count > 1 ? `Questions (${count})` : 'Question'} — tap to answer`}

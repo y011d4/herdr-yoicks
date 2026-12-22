@@ -671,7 +671,7 @@ function Todo({
                     <TopicMark slug={item.topic} />
                     <span className="min-w-0 truncate">
                       <span className="text-(--color-accent)" aria-hidden="true">
-                        #{' '}
+                        {'# '}
                       </span>
                       {item.topic}
                     </span>

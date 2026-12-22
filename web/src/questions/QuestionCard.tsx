@@ -142,14 +142,13 @@ function Elsewhere({ paneId }: { paneId: string }) {
   const wide = useWide();
   return (
     <Text fz={12} c="dimmed">
-      Or on its screen:{' '}
+      {'Or on its screen: '}
       <Anchor component="button" fz={12} data-action="question-screen" onClick={() => showAgent(paneId)}>
         Screen
       </Anchor>
       {wide && (
         <>
-          {' '}
-          ·{' '}
+          {' · '}
           <Anchor component="button" fz={12} onClick={() => focusInHerdr(paneId)}>
             herdr &#8599;
           </Anchor>
@@ -423,7 +422,7 @@ function Asked({
           {shown?.preview && (
             <>
               <Text fz={12} c="dimmed" mt={4}>
-                Preview ·{' '}
+                {'Preview · '}
                 <Text span fz={12} fw={650} c="var(--color-text)">
                   {shown.label}
                 </Text>

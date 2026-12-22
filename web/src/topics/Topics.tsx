@@ -52,7 +52,7 @@ export const Slug = ({ slug }: { slug: string }) => (
     <TopicMark slug={slug} />
     <span className="min-w-0 truncate">
       <span className="text-(--color-accent)" aria-hidden="true">
-        #{' '}
+        {'# '}
       </span>
       {slug}
     </span>
