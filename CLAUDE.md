@@ -59,8 +59,7 @@ rows); each screen is in its feature's dir: `app/` (the shell, routes, nav, over
 its engines `pane-view.ts` and `terminal.ts`), `questions/`, `todos/`, `topics/`, `schedules/`, `settings/`, `review/`;
 `transcript/` the pure transcript readers; `shots/` the PR screenshots' components (only in a `--mode shots` build).
 `types.ts` and `transcript.ts` stay at the root: the contract generator imports them. Mantine draws, Tailwind places,
-little hand-written CSS (`web/CLAUDE.md`). Relative imports carry their `.ts` extension; no raw control bytes in source
-(write ESC as `\u001b`); `innerHTML` takes only the escaped HTML of `ansiToHtml` and `renderMarkdown`/`inlineMarkdown`.
+little hand-written CSS (`web/CLAUDE.md`).
 
 The Go bridge and the web share only the JSON contract: change both sides together. `go test ./internal/app -run
 TestContract -update` rewrites `testdata/contract/` and `web/test/contract.gen.ts`; `pnpm run check:contract` type-checks
@@ -73,6 +72,7 @@ pnpm install --frozen-lockfile --filter herdr-yoicks && pnpm run build:web   # t
 pnpm test                       # web tests (Vitest); `pnpm test --coverage` writes web/coverage/
 pnpm run check:tests            # the web tests type-checked (Vitest runs them untyped)
 pnpm run check:contract         # the contract fixtures against the web's types
+pnpm exec biome check --write   # before committing: the lint (biome.jsonc, .biome-plugins/), its safe fixes applied
 go vet ./... && go test ./...   # bridge, CLI, arch test, recordings; no web build needed (CI: go test -race ./...)
 go test -count=1 -run '^TestWebBuild$' -v .   # the embedded web build and its budgets (after build:web)
 go build -o bin/yoicks ./cmd/yoicks          # after build:web: without a web build the bridge refuses to start

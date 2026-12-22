@@ -99,7 +99,10 @@ const deskChatShown = (desk: string): boolean =>
 export function openWorker(name: string, desk: string | null, slug?: string | null, close?: (focus?: boolean) => void): void {
   const t = desk && deskChatShown(desk) ? deskTopics() : null;
   const s = t?.desk === desk ? slug ?? t.list.find((x) => x.workers.includes(name))?.slug : undefined;
-  if (!s || (store.topic?.desk === desk && store.topic.slug === s)) return openAgentNamed(name);
+  if (!s || (store.topic?.desk === desk && store.topic.slug === s)) {
+    openAgentNamed(name);
+    return;
+  }
   close?.(false);
   setTopic(desk!, s);
 }

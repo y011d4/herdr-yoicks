@@ -237,6 +237,7 @@ function StopConfirm({ name, paneId, status, sent, keepRef, back, send }:
   };
   const touch = 'touch:overflow-visible touch:after:absolute touch:after:-inset-x-1 touch:after:-inset-y-[9px]';
   return (
+    // biome-ignore lint/a11y/useSemanticElements: two buttons, not a form's fields (a fieldset's border)
     <div data-agent-stop={paneId} data-own-escape="" role="group" aria-label={`Stop ${name}?`} className="rounded-lg border-l-3 border-(--color-blocked) bg-(--color-blocked)/8 px-3 py-2"
       onKeyDown={(e) => { if (e.key === 'Escape' && !sent) { e.stopPropagation(); back(); } }}>
       <Text fz={14}>Stop <b>{name}</b>?</Text>

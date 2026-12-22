@@ -64,11 +64,10 @@ in a root of their own on the engine's `#chat-log`, under their own MantineProvi
 (`flushSync`) so the engine measures and scrolls the new DOM at once. Their rules (one instance per pane, never a node
 replaced under a finger): `src/chat/CLAUDE.md`.
 
-The root's `innerHTML` rule holds for `dangerouslySetInnerHTML` too. The transcript readers (`transcript/`) take any
-text, long or odd: each runs in time linear in it (no regex that tries each share of a long run, nor reads from each of
-its starts to the end; `test/chat.ts`'s `quick` checks one on such a text), a quote nests at most `QUOTE_DEPTH` deep
-(the rest is its text), and a chat item that throws all the same is drawn as its text alone (`ChatItem.tsx`'s
-`Fallback`), the chat drawn on.
+The transcript readers (`transcript/`) take any text, long or odd: each runs in time linear in it (no regex that tries
+each share of a long run, nor reads from each of its starts to the end; `test/chat.ts`'s `quick` checks one on such a
+text), a quote nests at most `QUOTE_DEPTH` deep (the rest is its text), and a chat item that throws all the same is
+drawn as its text alone (`ChatItem.tsx`'s `Fallback`), the chat drawn on.
 
 ## Build and serving
 

@@ -51,6 +51,7 @@ export function pinnedAccount(): string {
   if (!fs.existsSync(envrc)) throw env(`no account pinned (${envrc} missing)`);
   const e = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'CLAUDE_CONFIG_DIR' && !k.startsWith('DIRENV_')));
   fs.mkdirSync(path.join(WORK, 'wc-claude'), { recursive: true });
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: sh's ${…}
   const out = spawnSync('direnv', ['exec', path.join(WORK, 'wc-claude'), 'sh', '-c', 'printf "ok:%s" "${CLAUDE_CONFIG_DIR-}"'],
     { encoding: 'utf8', env: e }).stdout ?? '';
   if (!out.startsWith('ok:')) throw env(`${envrc} not allowed (direnv allow it)`);

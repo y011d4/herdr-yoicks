@@ -117,7 +117,9 @@ export function PromptPanel({ paneId, prompt, view }: { paneId: string; prompt: 
       <Disclosure className="chat-prompt-term text-[11px]" ref={term} summary={<span className="inline-block pt-0.5 pb-1.5">Terminal</span>}>
         {screen === null
           ? <div className="chat-prompt-screen"><Loader size={20} /></div>
-          : <div className="chat-prompt-screen" dangerouslySetInnerHTML={{ __html: screen }}></div>}
+          : <div className="chat-prompt-screen"
+            // biome-ignore lint/plugin/inner-html: ansiToHtml's (pane-view.ts's renderPromptPanel)
+            dangerouslySetInnerHTML={{ __html: screen }}></div>}
       </Disclosure>
     </div>
   );

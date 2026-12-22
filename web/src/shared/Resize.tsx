@@ -86,6 +86,8 @@ export function ResizeHandle({ panel: p, className }: { panel: Panel; className:
     };
   }, [p]);
   return (
+    // biome-ignore lint/a11y/useAriaPropsForRole: aria-valuenow is sync()'s (a drag re-renders nothing)
+    // biome-ignore lint/a11y/useSemanticElements: a focusable splitter, which an hr (a thematic break) isn't
     <div ref={ref} role="separator" aria-orientation="vertical" aria-label={p.label} aria-controls={p.id}
       aria-valuemin={p.min} aria-valuemax={p.max} tabIndex={0} data-resize={p.id} title="Drag to resize, double-click to reset"
       className={`${className} absolute inset-y-0 z-10 w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0

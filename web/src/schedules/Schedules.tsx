@@ -13,7 +13,7 @@ import { back as historyBack } from '../app/nav.ts';
 import { clockTime, dayName, DAYS, fieldError, fieldsOf, MAX_LABEL, MAX_PROMPT, MAX_SCHEDULES, newScheduleId, statusText, wakeExample, whenText } from './schedules.ts';
 import { store, subscribe } from '../shared/store.ts';
 import { useWide } from '../theme.ts';
-import type { ConfigResponse, ConfigSchedule, ScheduleFields, ScheduleResult, ScheduleTemplate, ScheduleView } from '../types.ts';
+import type { ConfigResponse, ScheduleFields, ScheduleResult, ScheduleTemplate, ScheduleView } from '../types.ts';
 import { useConfig } from '../settings/Config.tsx';
 import { confirmModal } from '../app/Modals.tsx';
 import { Section } from '../settings/Settings.tsx';

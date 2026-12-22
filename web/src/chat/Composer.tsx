@@ -148,7 +148,10 @@ function useDraftField(key: string, input: RefObject<HTMLTextAreaElement | null>
 const composerKeys = (send: () => Promise<void>) => (e: KeyboardEvent<HTMLTextAreaElement>): void => {
   const key = e.nativeEvent; // React's event has no isComposing
   const desktop = matchMedia(DESKTOP_QUERY).matches;
-  if (desktop && terminalKeysOn() && terminalKey(e.currentTarget, key)) return e.preventDefault();
+  if (desktop && terminalKeysOn() && terminalKey(e.currentTarget, key)) {
+    e.preventDefault();
+    return;
+  }
   if (!enterSends(key, desktop)) return;
   e.preventDefault();
   if (!key.repeat) void send();

@@ -60,7 +60,8 @@ export async function p8(c: Ctx) {
   const desk = await stoppedDesk(c, first, 3000);
   const g1 = await pg.ev('history.length');
   // its agents: in its drawer of Desks (the history read before it opens: it has an entry of its own)
-  const opened = !(await pg.until(`!!${DESKS_BTN}`, 3000)).timeout && (await pg.tapEl(DESKS_BTN), true);
+  const opened = !(await pg.until(`!!${DESKS_BTN}`, 3000)).timeout;
+  if (opened) await pg.tapEl(DESKS_BTN);
   const rows = opened ? await deskRows(c, first) : { ok: false, s: 'no square' };
   result(c, root.ok && h1 === h0 && desk.ok && g1 === g0 + 1 && rows.ok, 'P8',
     `/=${root.s},history=${h0}->${h1};#/desk=${desk.s},history=${g0}->${g1};agents=${rows.s}`,

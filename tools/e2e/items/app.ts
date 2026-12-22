@@ -113,7 +113,7 @@ export async function p3(c: Ctx) {
   const a = await nav(`#/pane/${enc(less)}`, `#/pane/${enc(less)}`);
   const o = (await api(c, 'GET', '/api/state')).orchestrators.find((x: any) => x.paneId && x.name.startsWith('wc-'));
   const b = o ? await nav(`#/pane/${enc(o.paneId)}`, `#/desk/${enc(o.name)}`) : null;
-  result(c, !a.timeout && (!b || !b.timeout), 'P3', `pane=${a.timeout ? 'timeout' : `${a.ms}ms`},orch=${b ? (b.timeout ? 'timeout' : `${b.ms}ms`) : 'n/a(none running)'}`,
+  result(c, !a.timeout && !b?.timeout, 'P3', `pane=${a.timeout ? 'timeout' : `${a.ms}ms`},orch=${b ? (b.timeout ? 'timeout' : `${b.ms}ms`) : 'n/a(none running)'}`,
     "SW 'navigate' message -> hash within 2s; an orchestrator's pane -> its #/desk/<name>");
 }
 
@@ -213,6 +213,7 @@ export async function p4t1(c: Ctx) {
     const t0 = Date.now();
     await reportLess(c, 'blocked');
     const n = await pg.until(`${tagged}.then((k) => k === 1)`, 10_000, 200);
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: the page's template literal, run there
     const diag = await pg.ev("navigator.serviceWorker.getRegistration().then((r) => `page=${window.__wcPage},sw=${r ? (r.active?.state ?? 'no-active') + (r.installing ? '+installing' : '') + (r.waiting ? '+waiting' : '') : 'none'},hidden=${document.hidden},perm=${Notification.permission},set=${localStorage.getItem('herdr_notifications')}`)");
     const wsNew = pg.wsCreated.filter((t) => t >= t0).length;
     const pushes = pg.wsRecv.filter((f) => f.t >= t0 && f.msg?.type === 'agent_status' && f.msg.paneId === less).map((f) => `${f.msg.from}>${f.msg.to}@${f.t - t0}ms`);

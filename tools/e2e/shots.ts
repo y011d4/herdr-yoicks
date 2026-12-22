@@ -80,20 +80,28 @@ async function fixtureServer(): Promise<{ url: string; use: (dist: string) => vo
   const server = http.createServer((req, res) => {
     const u = new URL(req.url ?? '/', 'http://x');
     const p = u.pathname;
-    let m: RegExpMatchArray | null;
+    // the pane or Desk a route names, or null for another route
+    const id = (re: RegExp): string | null => {
+      const m = p.match(re);
+      return m && decodeURIComponent(m[1]);
+    };
     if (p === '/api/state') return json(res, state);
-    if ((m = p.match(/^\/api\/panes\/([^/]+)\/read$/))) {
-      const ansi = screen(decodeURIComponent(m[1]));
+    const read = id(/^\/api\/panes\/([^/]+)\/read$/);
+    if (read !== null) {
+      const ansi = screen(read);
       return json(res, { ansi, text: ansi.replace(/\u001b\[[0-9;]*m/g, ''), appScroll: false });
     }
-    if ((m = p.match(/^\/api\/panes\/([^/]+)\/question$/))) return json(res, questions[decodeURIComponent(m[1])] ?? { id: '' }); // none: its screen's
-    if ((m = p.match(/^\/api\/panes\/([^/]+)\/transcript$/))) {
-      const items = transcripts[decodeURIComponent(m[1])];
+    const asked = id(/^\/api\/panes\/([^/]+)\/question$/);
+    if (asked !== null) return json(res, questions[asked] ?? { id: '' }); // none: its screen's
+    const told = id(/^\/api\/panes\/([^/]+)\/transcript$/);
+    if (told !== null) {
+      const items = transcripts[told];
       return json(res, !items ? { available: false } : u.searchParams.has('after') ? { available: true, sessionId: 's1', items: [], cursor: 1 }
         : { available: true, sessionId: 's1', items, cursor: 1, reset: true });
     }
     if (/^\/api\/orchestrators\/[^/]+\/rules$/.test(p) && req.method === 'GET') return json(res, rules);
-    if ((m = p.match(/^\/api\/orchestrators\/([^/]+)\/activity$/)) && req.method === 'GET') return json(res, activity[decodeURIComponent(m[1])] ?? { events: [], more: false });
+    const desk = id(/^\/api\/orchestrators\/([^/]+)\/activity$/);
+    if (desk !== null && req.method === 'GET') return json(res, activity[desk] ?? { events: [], more: false });
     if (/^\/api\/orchestrators\/[^/]+\/interrupt$/.test(p)) return json(res, { ok: true, restore }); // ■: the message just sent, back
     if (p === '/api/config' && req.method === 'GET') return json(res, config);
     if (p.startsWith('/api/')) return req.method === 'GET' ? send(res, 404, 'application/json', js({ error: { code: 'not_found', message: p } })) : json(res, { ok: true });

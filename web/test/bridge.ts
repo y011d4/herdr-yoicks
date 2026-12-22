@@ -5,7 +5,8 @@ export interface Req {
   method: string;
   url: string;
   /** the JSON it sent, parsed (undefined: none) */
-  body?: any; // each test reads its own shape
+  // biome-ignore lint/suspicious/noExplicitAny: each test reads its own shape
+  body?: any;
   answered: boolean;
   answer: (status: number, body?: unknown) => void;
 }

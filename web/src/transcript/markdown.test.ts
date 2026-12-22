@@ -7,7 +7,7 @@ import { quick } from '../../test/chat.ts';
 describe('renderMarkdown', () => {
   // The bare URL a transcript line links, or null for none.
   const bare = (md: string): string | null => /<a class="chat-link" href="([^"]*)"[^>]*>\1<\/a>/.exec(renderMarkdown(md))?.[1] ?? null;
-  const codes = (md: string): string[] => [...renderMarkdown(md).matchAll(/<code>([^]*?)<\/code>/g)].map((m) => m[1]);
+  const codes = (md: string): string[] => [...renderMarkdown(md).matchAll(/<code>([\s\S]*?)<\/code>/g)].map((m) => m[1]);
 
   it.each([
     // inline

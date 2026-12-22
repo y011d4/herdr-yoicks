@@ -177,7 +177,8 @@ export default defineConfig({
     const [lang, ...rest] = pageData.relativePath.split('/')
     if (!(LANGS as readonly string[]).includes(lang)) return
     const page = rest.join('/')
-    const head: HeadConfig[] = (pageData.frontmatter.head ??= [])
+    pageData.frontmatter.head ??= []
+    const head: HeadConfig[] = pageData.frontmatter.head
     head.push(['link', { rel: 'canonical', href: url(lang as Lang, page) }])
     for (const [l, href] of alternates(page)) head.push(['link', { rel: 'alternate', hreflang: l, href }])
   },

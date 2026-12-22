@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { Page } from './cdp.ts';
+import type { Page } from './cdp.ts';
 import { guard, herdr, mutate, type Rec, record, save } from './herdr.ts';
 import { accountName, checkAccount, orchConfig, pinnedAccount, type Preview } from './preview.ts';
 import { E2E_ROOT, enc, env, js, waitFn, WORK } from './util.ts';

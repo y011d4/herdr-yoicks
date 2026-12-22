@@ -16,4 +16,5 @@ export async function respond(reqs: Req[], match: string, body: unknown, status 
 }
 
 /** The bodies of the POSTs to `url`, in order. */
+// biome-ignore lint/suspicious/noExplicitAny: Req.body's, each test reads its own shape
 export const posted = (reqs: Req[], url: string): any[] => reqs.filter((q) => q.method === 'POST' && q.url === url).map((q) => q.body);
