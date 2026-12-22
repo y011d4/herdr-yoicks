@@ -115,10 +115,12 @@ export function openTopic(desk: string, slug: string, close?: (focus?: boolean) 
     return;
   }
   if (t?.desk !== desk || !t.list.some((x) => x.slug === slug)) {
-    // its whole transcript's topics on their way (store.ts's readDeskTopics): looked for again once they are in
+    // its whole transcript's topics on their way (store.ts's readDeskTopics): looked for again once they are in, unless
+    // the user moved on meanwhile (another topic, another screen)
     const wait = t?.desk === desk ? deskTopicsRead(desk) : null;
     if (wait) {
-      void wait.then(() => openTopic(desk, slug, close));
+      const was = [store.topic, location.hash];
+      void wait.then(() => { if (store.topic === was[0] && location.hash === was[1]) openTopic(desk, slug, close); });
       return;
     }
     showToast('Not in this chat', `The Desk's chat shown has no post on #${slug}.`);

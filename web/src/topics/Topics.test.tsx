@@ -594,11 +594,19 @@ describe('topics older than the part of the chat loaded', () => {
     assert.deepEqual([store.topic?.slug, getToasts().at(-1)?.title], ['old-research', 'Agent not found']);
   });
 
-  it("lists a topic of the tail with the workers its older posts name too", async () => {
-    whole = whole.map((x) => (x.slug === 'img' ? { ...x, workers: ['w-api'] } : x));
+  it("leaves a to-do item's topic tapped while the topics are read to one picked meanwhile", async () => {
+    whole = [];
     await act(async () => log!.reset([...TAIL]));
+    await settle(); // none older now
+    whole = [{ slug: 'old-research', summary: 'looked it up', last: 1_000, workers: ['w-old'] }];
+    let release = (): void => {};
+    heldList = new Promise((r) => { release = r; });
+    await act(async () => log!.reset([...TAIL]));
+    await fire(() => openTopic('personal', 'old-research'));
+    await fire(() => setTopic('personal', 'img'));
+    release();
     await settle();
-    assert.ok($(p, '[data-pick="img"]')!.textContent!.includes('w-api'));
+    assert.deepEqual(store.topic, IMG);
   });
 
   it('drops posts read for a transcript a Clear left: answered after its new topics', async () => {
@@ -614,16 +622,19 @@ describe('topics older than the part of the chat loaded', () => {
     assert.deepEqual(shown(), []);
   });
 
-  it('moves a chat pinned to its end to the older posts as they come', async () => {
+  it('takes the chat to its end as the older posts of the topic picked come, then a pin follows them', async () => {
     let release = (): void => {};
     held = new Promise((r) => { release = r; });
     await fire(() => setTopic('personal', 'old-research'));
     await settle();
+    const tops: number[] = [];
+    Object.defineProperty(chat, 'scrollHeight', { configurable: true, get: () => 900 });
+    Object.defineProperty(chat, 'scrollTop', { configurable: true, get: () => 0, set: (v: number) => { tops.push(v); } });
     let loads = 0;
     chat.addEventListener('load', () => loads++, { capture: true });
     release();
     await settle();
-    assert.deepEqual([shown()[0], loads > 0], ['Found.', true]);
+    assert.deepEqual([shown()[0], tops.includes(900), loads > 0], ['Found.', true, true]);
   });
 
   it("opens an older topic from a to-do item tapped while the Desk's topics are still read", async () => {

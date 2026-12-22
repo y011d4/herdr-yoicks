@@ -144,11 +144,8 @@ export function deskTopics(): DeskTopics | null {
     const read = whole?.desk === deskChat.desk ? whole.topics : [];
     const older = read.filter((x) => !by.has(x.slug));
     colorTopics([...by.keys()]); // in the order they came; an older one keeps its hash's, the colors kept being the chats'
-    // one the bridge has too: its workers those of its older posts too, its summary the bridge's where its items give none
-    const tail = [...by.values()].sort((a, b) => b.at - a.at).map((x) => {
-      const r = read.find((y) => y.slug === x.slug);
-      return r ? { ...x, summary: x.summary || r.summary, workers: [...new Set([...x.workers, ...r.workers])] } : x;
-    });
+    // its workers the tail's alone, whose latest topic of each a worker's name opens (nav.ts's openWorker)
+    const tail = [...by.values()].sort((a, b) => b.at - a.at).map((x) => (x.summary ? x : { ...x, summary: read.find((r) => r.slug === x.slug)?.summary ?? '' }));
     const rest = older.map(({ slug, summary, last, workers }) => ({ slug, summary, last, workers, n: 0 })).sort((a, b) => (b.last ?? 0) - (a.last ?? 0));
     v = { ...t, desk: deskChat.desk, items: deskChat.items, list: [...tail, ...rest], none };
   }
@@ -175,12 +172,12 @@ const topicsUrl = (desk: string): string => `/api/orchestrators/${encodeURICompo
  *  a Clear's new session), so the posts of the topic on show are read again too. A read that fails keeps what there was. */
 export function readDeskTopics(desk: string): void {
   const n = ++lists;
+  reads++; // one on its way read the transcript as it was (a Clear's old one)
   const done: Promise<void> = apiGet<TopicsResponse>(topicsUrl(desk)).then((r) => {
     if (n !== lists || (deskChat && deskChat.desk !== desk)) return; // another Desk's chat shows now: its own read is on its way
     whole = { desk, topics: r.topics ?? [] };
     // the posts on show stay until read again (no jump), but for a topic it no longer has (a Clear's new session)
     if (posts && (posts.desk !== desk || !whole.topics.some((x) => x.slug === posts!.slug))) posts = null;
-    reads++; // one on its way read the transcript as it was (a Clear's old one)
     readPosts(true);
     emit();
   }, () => {}).finally(() => { if (listing?.done === done) listing = null; });

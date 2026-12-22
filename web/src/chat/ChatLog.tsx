@@ -98,13 +98,13 @@ function Items({ log, items, outbox, had, compacted, desk, undelivered, busy }:
   // its posts older than the chat's items, the bridge's (store.ts's olderPosts): first, in its run
   const older = useSyncExternalStore(subscribe, () => olderPosts(deskName ?? '', topic ?? ''));
   // filtered or not, the log changes under a chat pinned to its end: the pin follows it, as for an image coming in
-  // (pane-view.ts); a topic picked or left, the chat goes to its end (pinned there again); its older posts coming in
-  // (read as it was picked), the pin follows them likewise
+  // (pane-view.ts); a topic picked or left, the chat goes to its end (pinned there again), and so it does as its older
+  // posts first come (read as it was picked: the chat may have had nothing to scroll); read again, the pin follows them
   const mode = topic ?? '';
   const was = useRef(mode);
   const came = useRef(older);
   useLayoutEffect(() => {
-    if (was.current !== mode) log.scrollTop = log.scrollHeight;
+    if (was.current !== mode || (!came.current.length && older.length)) log.scrollTop = log.scrollHeight;
     else if (came.current === older) return;
     was.current = mode;
     came.current = older;
