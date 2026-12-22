@@ -9,10 +9,10 @@
  */
 import { Modal } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
-import { useEffect, type ReactNode } from 'react';
+import { type ReactNode, useEffect } from 'react';
 import { closeOverlay, settingsOpened } from '../app/nav.ts';
-import { WIDE_QUERY } from '../theme.ts';
 import { useSheetEscape } from '../app/sheet.ts';
+import { WIDE_QUERY } from '../theme.ts';
 
 // The built entry file's content hash (assets/index-<hash>.js), shown in Settings and in the prompt panel, so a stale
 // cached bundle is immediately visible. 'dev' unbuilt. Here, in the entry: in a chunk (Settings.tsx's) it would be the
@@ -24,13 +24,28 @@ export function SettingsSheet({ open, children }: { open: boolean; children: Rea
   useSheetEscape(open ? closeOverlay : null);
   // what openSettings asked for goes as it closes, read or not: closed while its body was still loading (app/lazy.tsx),
   // a later open by a link would else take it
-  useEffect(() => { if (!open) settingsOpened(); }, [open]);
+  useEffect(() => {
+    if (!open) settingsOpened();
+  }, [open]);
   return (
-    <Modal opened={open} onClose={closeOverlay} closeOnEscape={false} title="Settings" fullScreen={!wide} centered size={980} lockScroll={false}
+    <Modal
+      opened={open}
+      onClose={closeOverlay}
+      closeOnEscape={false}
+      title="Settings"
+      fullScreen={!wide}
+      centered
+      size={980}
+      lockScroll={false}
       transitionProps={{ transition: wide ? 'fade' : 'slide-up', duration: 200 }}
       closeButtonProps={{ 'aria-label': 'Close', id: 'btn-settings-close' }}
-      classNames={{ content: 'settings-sheet flex flex-col overflow-hidden lg:h-[min(720px,calc(100dvh-80px))]', header: 'settings-sheet-head', title: 'settings-sheet-title',
-        body: 'settings-sheet-body min-h-0 flex-1 overflow-y-auto lg:overflow-hidden' }}>
+      classNames={{
+        content: 'settings-sheet flex flex-col overflow-hidden lg:h-[min(720px,calc(100dvh-80px))]',
+        header: 'settings-sheet-head',
+        title: 'settings-sheet-title',
+        body: 'settings-sheet-body min-h-0 flex-1 overflow-y-auto lg:overflow-hidden',
+      }}
+    >
       <div className="settings-sheet-start" tabIndex={-1} data-autofocus></div>
       {children}
     </Modal>

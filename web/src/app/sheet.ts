@@ -17,7 +17,8 @@ export function focused(): HTMLElement | null {
 /** Whether Escape `e` is the element it came from's own (`data-own-escape`: an agent row's stop confirm, which Escape
  *  answers Keep), not a sheet's or a drawer's around it, whose capture listeners hear it first. Those take no repeat
  *  either: an Escape held on Keep would close the drawer once Keep had put the row back. */
-export const ownEscape = (e: KeyboardEvent): boolean => e.target instanceof Element && !!e.target.closest('[data-own-escape]');
+export const ownEscape = (e: KeyboardEvent): boolean =>
+  e.target instanceof Element && !!e.target.closest('[data-own-escape]');
 
 // the sheets on show that take Escape, the top one last: Settings, then a Rules or Schedules sheet over it
 const escapes: (() => void)[] = [];
@@ -32,7 +33,15 @@ export function useSheetEscape(close: (() => void) | null): void {
     if (!close) return;
     escapes.push(close);
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' && !e.repeat && !e.isComposing && escapes.at(-1) === close && !ownEscape(e) && !document.querySelector('[data-modal-backdrop], [role="menu"]')) close();
+      if (
+        e.key === 'Escape' &&
+        !e.repeat &&
+        !e.isComposing &&
+        escapes.at(-1) === close &&
+        !ownEscape(e) &&
+        !document.querySelector('[data-modal-backdrop], [role="menu"]')
+      )
+        close();
     };
     // capture, as Mantine's: before a layer over it closes on the same key
     addEventListener('keydown', onKey, true);
@@ -45,7 +54,12 @@ export function useSheetEscape(close: (() => void) | null): void {
 
 /** The sheet on show: what it is of (a Desk's name), its history entry's mark, what had the focus (it gets it back), and
  *  the URL it was opened at (`at`: moved on from it, its entry is no longer one of its own). */
-interface OpenSheet { name: string; mark: number; opener: HTMLElement | null; at: string }
+interface OpenSheet {
+  name: string;
+  mark: number;
+  opener: HTMLElement | null;
+  at: string;
+}
 
 // The last few sheets' names (and the URLs they were opened at) by their history entries, so Back or Forward onto one
 // shows it again as it was, a moved one known as moved (after a reload the map is empty and such an entry shows its
@@ -57,7 +71,10 @@ export function historySheet(key: string) {
   let current: OpenSheet | null = null;
   const listeners = new Set<() => void>();
   const marks = new Map<number, { name: string; at: string }>();
-  const set = (next: OpenSheet | null): void => { current = next; for (const fn of listeners) fn(); };
+  const set = (next: OpenSheet | null): void => {
+    current = next;
+    for (const fn of listeners) fn();
+  };
   const onTop = (): unknown => history.state?.[key];
   let moving = false; // move's own navigation: its popstate is no leaving
 
@@ -71,10 +88,17 @@ export function historySheet(key: string) {
     const known = typeof mark === 'number' ? marks.get(mark) : undefined;
     if (!current && known) set({ ...known, mark: mark as number, opener: null });
   });
-  addEventListener('hashchange', () => { if (current && onTop() !== current.mark) set(null); });
+  addEventListener('hashchange', () => {
+    if (current && onTop() !== current.mark) set(null);
+  });
 
   return {
-    subscribe: (fn: () => void): (() => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; },
+    subscribe: (fn: () => void): (() => void) => {
+      listeners.add(fn);
+      return () => {
+        listeners.delete(fn);
+      };
+    },
     get: (): OpenSheet | null => current,
     open(name: string): void {
       if (current) return;
@@ -113,7 +137,9 @@ export function historySheet(key: string) {
       }
       if (!focus) return;
       // a sheet shown again from its history entry has no opener: ⚙, where such sheets are reached from
-      (open.opener?.isConnected ? open.opener : document.getElementById('btn-settings'))?.focus({ preventScroll: true });
+      (open.opener?.isConnected ? open.opener : document.getElementById('btn-settings'))?.focus({
+        preventScroll: true,
+      });
     },
   };
 }

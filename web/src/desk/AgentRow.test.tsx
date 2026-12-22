@@ -1,24 +1,53 @@
 // @vitest-environment happy-dom
 // desk/AgentRow.tsx: an agent's row (its lines, its menu, a blocked one's way to its card in the Desk's chat), the State a
 // list of rows draws while a finger is down (useHeldState), and the topbar's ⚙. On test/rows.ts's recorded State.
-import { afterEach, beforeAll, beforeEach, describe, it, vi } from 'vitest';
+
 import assert from 'node:assert/strict';
 import { act } from 'react';
+import { afterEach, beforeAll, beforeEach, describe, it, vi } from 'vitest';
+import { fire } from '../../test/render.ts';
+import {
+  ASK,
+  ASK_SCREEN,
+  bridge,
+  cleanup,
+  flush,
+  fresh,
+  gets,
+  look,
+  menu,
+  menuItems,
+  mount,
+  openMenu,
+  PERMISSION,
+  p6,
+  paneOf,
+  row,
+  setup,
+  touch,
+  wait,
+} from '../../test/rows.ts';
 import { READ_EVERY as QUESTION_EVERY, READ_SOON } from '../questions/questions.ts';
 import { setAppState, store } from '../shared/store.ts';
 import type { AppState } from '../types.ts';
-import { AgentRow, SettingsButton, agentCards, useHeldState } from './AgentRow.tsx';
-import { fire } from '../../test/render.ts';
-import { ASK, ASK_SCREEN, PERMISSION, bridge, cleanup, flush, fresh, gets, look, menu, menuItems, mount, openMenu, p6, paneOf, row, setup, touch, wait }
-  from '../../test/rows.ts';
+import { AgentRow, agentCards, SettingsButton, useHeldState } from './AgentRow.tsx';
 
 /** Runs the (fake) timers due and lets React settle. */
-const settle = (): Promise<void> => act(async () => { vi.runAllTimers(); });
+const settle = (): Promise<void> =>
+  act(async () => {
+    vi.runAllTimers();
+  });
 
 /** Every agent's row, as a list of them draws it: the held State, keyed by pane. */
 function Rows() {
   const [state, hold] = useHeldState();
-  return <div id="rows" {...hold}>{agentCards(state).map((c) => <AgentRow key={c.pane.paneId} card={c} />)}</div>;
+  return (
+    <div id="rows" {...hold}>
+      {agentCards(state).map((c) => (
+        <AgentRow key={c.pane.paneId} card={c} />
+      ))}
+    </div>
+  );
 }
 const show = (state: AppState | null): Promise<HTMLElement> => mount(<Rows />, state);
 const ids = (): string[] => [...document.querySelectorAll<HTMLElement>('.agent-row')].map((e) => e.dataset.paneId!);
@@ -49,28 +78,55 @@ describe('AgentRow', () => {
     beforeEach(() => show(named()));
     const line = (id: string, sel: string): HTMLElement | null => row(id).querySelector<HTMLElement>(sel);
 
-    it.each([['p7', 'fix-auth'], ['p3', 'w-review'], ['p6', 'feat #2'], ['p1', 'one #1']])("names %s by herdr's name, else by its tab: %s",
-      (id, want) => assert.equal(line(id, '.mantine-NavLink-label .truncate')!.textContent, want));
+    it.each([
+      ['p7', 'fix-auth'],
+      ['p3', 'w-review'],
+      ['p6', 'feat #2'],
+      ['p1', 'one #1'],
+    ])("names %s by herdr's name, else by its tab: %s", (id, want) =>
+      assert.equal(line(id, '.mantine-NavLink-label .truncate')!.textContent, want),
+    );
 
     it('shows its purpose under its name, all of it on hover', () => {
-      assert.deepEqual(['p7', 'p3'].map((id) => [line(id, '.card-purpose')!.textContent, line(id, '.card-purpose')!.title]),
-        [['ログインを直す', 'ログインを直す'], ['レビューの指摘を直す', 'レビューの指摘を直す']]);
+      assert.deepEqual(
+        ['p7', 'p3'].map((id) => [line(id, '.card-purpose')!.textContent, line(id, '.card-purpose')!.title]),
+        [
+          ['ログインを直す', 'ログインを直す'],
+          ['レビューの指摘を直す', 'レビューの指摘を直す'],
+        ],
+      );
     });
 
     it('has no purpose line without a purpose', async () => {
       const s = named();
       s.purposes = {};
       await fire(() => setAppState(s));
-      assert.deepEqual(['p7', 'p3', 'p6', 'p1'].map((id) => line(id, '.card-purpose')), [null, null, null, null]);
+      assert.deepEqual(
+        ['p7', 'p3', 'p6', 'p1'].map((id) => line(id, '.card-purpose')),
+        [null, null, null, null],
+      );
     });
 
-    it.each([['p3', 'repo-wt-feat › feat #1', undefined], ['p7', 'repo', 'main'], ['p6', 'repo-wt-feat', undefined], ['p1', 'repo', 'main']])(
-      "says where %s runs as far as its name doesn't (%s), then its branch (%s; none detached)",
-      (id, where, branch) => assert.deepEqual([line(id, '.card-location')!.textContent, line(id, '.card-branch')?.textContent], [where, branch]));
+    it.each([
+      ['p3', 'repo-wt-feat › feat #1', undefined],
+      ['p7', 'repo', 'main'],
+      ['p6', 'repo-wt-feat', undefined],
+      ['p1', 'repo', 'main'],
+    ])("says where %s runs as far as its name doesn't (%s), then its branch (%s; none detached)", (id, where, branch) =>
+      assert.deepEqual(
+        [line(id, '.card-location')!.textContent, line(id, '.card-branch')?.textContent],
+        [where, branch],
+      ),
+    );
 
-    it.each([['p3', '/home/u/repo-wt-feat › feat #1', undefined], ['p1', '/home/u/repo', 'main']])(
+    it.each([
+      ['p3', '/home/u/repo-wt-feat › feat #1', undefined],
+      ['p1', '/home/u/repo', 'main'],
+    ])(
       'shows on hover the directory %s was launched in, in full, not where it cd-ed (%s), and its branch',
-      (id, where, branch) => assert.deepEqual([line(id, '.card-location')!.title, line(id, '.card-branch')?.title], [where, branch]));
+      (id, where, branch) =>
+        assert.deepEqual([line(id, '.card-location')!.title, line(id, '.card-branch')?.title], [where, branch]),
+    );
 
     it('shows on hover its location as it is where herdr gave no directory', async () => {
       const s = named();
@@ -81,12 +137,22 @@ describe('AgentRow', () => {
     });
 
     // beside a long branch a location keeps 2em to hover, and one of about 2em is never cut (nor padded to it)
-    it.each([['p6', ['min-w-[2em]', 'shrink-[4]']], ['p1', ['shrink-0']]])('cuts the location of %s short with %j',
-      (id, want) => assert.deepEqual([...line(id, '.card-location')!.classList].filter((k) => /^(shrink|min-w)/.test(k)), want));
+    it.each([
+      ['p6', ['min-w-[2em]', 'shrink-[4]']],
+      ['p1', ['shrink-0']],
+    ])('cuts the location of %s short with %j', (id, want) =>
+      assert.deepEqual(
+        [...line(id, '.card-location')!.classList].filter((k) => /^(shrink|min-w)/.test(k)),
+        want,
+      ),
+    );
 
     it("shows its model in place of its kind once known, Claude Code's id on hover", () => {
       const tag = (id: string): HTMLElement => line(id, '.mantine-NavLink-description .mantine-Badge-root')!; // the State's models: p1's alone
-      assert.deepEqual([tag('p1').textContent, tag('p1').title, tag('p4').textContent, tag('p4').title], ['Opus 5.5', 'claude-opus-5-5', 'claude', '']);
+      assert.deepEqual(
+        [tag('p1').textContent, tag('p1').title, tag('p4').textContent, tag('p4').title],
+        ['Opus 5.5', 'claude-opus-5-5', 'claude', ''],
+      );
     });
   });
 });
@@ -97,22 +163,36 @@ describe('agentCards', () => {
     assert.deepEqual(ids().sort(), ['p1', 'p3', 'p4', 'p6', 'p7']);
   });
 
-  it.each([[0, ['p1', 'p3', 'p4']], [1, []]])("lists for orchestrator %i only its account's agents", (i, want) => {
+  it.each([
+    [0, ['p1', 'p3', 'p4']],
+    [1, []],
+  ])("lists for orchestrator %i only its account's agents", (i, want) => {
     const s = fresh(); // work's account runs none
-    assert.deepEqual(agentCards(s, s.orchestrators[i]).map((c) => c.pane.paneId).sort(), want);
+    assert.deepEqual(
+      agentCards(s, s.orchestrators[i])
+        .map((c) => c.pane.paneId)
+        .sort(),
+      want,
+    );
   });
 });
 
 describe("A blocked agent's row", () => {
   // p6, blocked in the recorded State, on rows.ts's ASK (its transcript's) or a screen, read once its transcript's none counts (`look`)
-  const every = (): Promise<void> => act(async () => { vi.advanceTimersByTime(QUESTION_EVERY); });
+  const every = (): Promise<void> =>
+    act(async () => {
+      vi.advanceTimersByTime(QUESTION_EVERY);
+    });
   const entry = (): string[] | null => {
     const e = row('p6').querySelector('[data-row-prompt]');
     return e && [...e.querySelectorAll('[data-asks-what], [data-asks-question], button')].map((x) => x.textContent!);
   };
   let hidden = false;
   Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
-  afterEach(() => { hidden = false; document.getElementById('screen')?.remove(); });
+  afterEach(() => {
+    hidden = false;
+    document.getElementById('screen')?.remove();
+  });
 
   describe('with a question in its transcript', () => {
     beforeEach(async () => {
@@ -124,10 +204,14 @@ describe("A blocked agent's row", () => {
 
     it('shows in place of its dim line how many questions, their headers and the first, with Answer… and no answer', () => {
       assert.deepEqual(entry(), ['3 questions · Base · Sections · Layout', 'Which branch?', 'Answer…']);
-      assert.ok(row('p6').querySelector('[data-answer]') === null && row('p6').querySelector('.card-location') === null);
+      assert.ok(
+        row('p6').querySelector('[data-answer]') === null && row('p6').querySelector('.card-location') === null,
+      );
     });
-    it('leaves the other rows as they are', () => assert.ok(row('p7').querySelector('.card-location') && !row('p7').querySelector('[data-row-prompt]')));
-    it("reads only the blocked pane's transcript, and no screen", () => assert.deepEqual([gets('/question'), gets('/read?')], [['p6'], []]));
+    it('leaves the other rows as they are', () =>
+      assert.ok(row('p7').querySelector('.card-location') && !row('p7').querySelector('[data-row-prompt]')));
+    it("reads only the blocked pane's transcript, and no screen", () =>
+      assert.deepEqual([gets('/question'), gets('/read?')], [['p6'], []]));
 
     it('reads it again every 10 s while in view, not while hidden', async () => {
       await every();
@@ -178,7 +262,11 @@ describe("A blocked agent's row", () => {
 
     it.each([
       ['a question', ASK_SCREEN, ['A question', 'Pick a fruit', 'Answer…']],
-      ['a permission, its dashed rules as line breaks', PERMISSION, ['Asks for permission', 'Bash command pnpm test\nDo you want to proceed?', 'Answer…']],
+      [
+        'a permission, its dashed rules as line breaks',
+        PERMISSION,
+        ['Asks for permission', 'Bash command pnpm test\nDo you want to proceed?', 'Answer…'],
+      ],
     ])('shows what its screen asks, %s', async (_, screen, want) => {
       bridge.screens.p6 = screen;
       await look();
@@ -209,19 +297,27 @@ describe("A blocked agent's row", () => {
       bridge.questions.p6 = ASK;
       setAppState(fresh());
       told = [];
-      await mount(<AgentRow card={agentCards(store.appState).find((x) => x.pane.paneId === 'p6')!} close={(focus) => told.push(`close ${focus}`)} />);
+      await mount(
+        <AgentRow
+          card={agentCards(store.appState).find((x) => x.pane.paneId === 'p6')!}
+          close={(focus) => told.push(`close ${focus}`)}
+        />,
+      );
       await flush();
       const screen = document.body.appendChild(Object.assign(document.createElement('main'), { id: 'screen' }));
       card = screen.appendChild(document.createElement('div'));
       card.dataset.questionCard = 'p6';
       card.addEventListener('answer', () => told.push('answer'));
     });
-    const answer = (): Promise<void> => fire(() => row('p6').querySelector<HTMLElement>('[data-action=answer]')!.click());
+    const answer = (): Promise<void> =>
+      fire(() => row('p6').querySelector<HTMLElement>('[data-action=answer]')!.click());
 
     it("closes the drawer it is in first, then tells its card in the Desk's chat on the next frame, not opening the row's menu", async () => {
       await answer();
       assert.ok(menu('p6') === null);
-      await act(async () => { await new Promise((f) => requestAnimationFrame(f)); });
+      await act(async () => {
+        await new Promise((f) => requestAnimationFrame(f));
+      });
       assert.deepEqual([told, location.hash], [['close false', 'answer'], '#/desk/personal']);
     });
 
@@ -234,7 +330,9 @@ describe("A blocked agent's row", () => {
   });
 
   describe('under a finger', () => {
-    beforeEach(() => { vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] }); });
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    });
 
     it('shows a read that lands while a finger is down once it lifts, as the list holds still (a part replaced under it loses the touch)', async () => {
       bridge.questions.p6 = { ...ASK, id: '' }; // none yet: its screen is read meanwhile (nothing on it)
@@ -320,7 +418,7 @@ describe('A list of rows under state pushes', () => {
       assert.equal(name(), 'one #1');
     });
 
-    it('is drawn on the macrotask after the last finger lifts, not at once (a still tap\'s click lands first)', async () => {
+    it("is drawn on the macrotask after the last finger lifts, not at once (a still tap's click lands first)", async () => {
       await touch(list, 'touchend');
       assert.equal(name(), 'one #1');
       await settle();
@@ -344,12 +442,30 @@ describe('A list of rows under state pushes', () => {
 
 describe('SettingsButton', () => {
   let c: HTMLElement;
-  beforeEach(async () => { c = await mount(<><div id="bar"><SettingsButton /></div><div id="side"><SettingsButton rail /></div></>); });
+  beforeEach(async () => {
+    c = await mount(
+      <>
+        <div id="bar">
+          <SettingsButton />
+        </div>
+        <div id="side">
+          <SettingsButton rail />
+        </div>
+      </>,
+    );
+  });
 
   it("is a phone's topbar's ⚙ (no rail there), which opens Settings", async () => {
     const btns = [...c.querySelectorAll<HTMLElement>('#bar button')];
-    assert.deepEqual(btns.map((b) => [b.id, b.classList.contains('mantine-ActionIcon-root'), b.getAttribute('aria-label'), b.textContent]),
-      [['btn-settings', true, 'Settings', '⚙']]);
+    assert.deepEqual(
+      btns.map((b) => [
+        b.id,
+        b.classList.contains('mantine-ActionIcon-root'),
+        b.getAttribute('aria-label'),
+        b.textContent,
+      ]),
+      [['btn-settings', true, 'Settings', '⚙']],
+    );
     await fire(() => btns[0].click());
     assert.equal(location.hash, '#/settings');
   });

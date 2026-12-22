@@ -10,9 +10,19 @@ export const STORAGE_SOUND = 'herdr_sounds'; // 'false': sounds off (Settings); 
 
 // each a list of tones: [Hz, its start in s]
 const SOUNDS = {
-  question: [[1046.5, 0], [1318.5, 0.1], [1568, 0.2]], // C6 E6 G6: rising, asking
-  todo: [[880, 0], [1318.5, 0.12]], // A5 then E6: a rising chime
-  reply: [[659.25, 0], [523.25, 0.12]], // E5 then C5: falling, said
+  question: [
+    [1046.5, 0],
+    [1318.5, 0.1],
+    [1568, 0.2],
+  ], // C6 E6 G6: rising, asking
+  todo: [
+    [880, 0],
+    [1318.5, 0.12],
+  ], // A5 then E6: a rising chime
+  reply: [
+    [659.25, 0],
+    [523.25, 0.12],
+  ], // E5 then C5: falling, said
 } satisfies Record<string, [number, number][]>;
 const TONE = 0.25; // s each tone lasts, fading out
 const VOLUME = 0.15;
@@ -22,14 +32,17 @@ let ctx: AudioContext | null = null;
 export const soundsOn = (): boolean => localStorage.getItem(STORAGE_SOUND) !== 'false';
 
 // the events a browser counts as the user's gesture: a key, a mouse button pressed, a tap's or a click's end
-for (const type of ['keydown', 'mousedown', 'pointerup', 'touchend']) addEventListener(type, unlock, { capture: true, passive: true });
+for (const type of ['keydown', 'mousedown', 'pointerup', 'touchend'])
+  addEventListener(type, unlock, { capture: true, passive: true });
 
 function unlock(): void {
   if (!soundsOn() || typeof AudioContext === 'undefined') return;
   try {
     ctx ??= new AudioContext();
     if (ctx.state !== 'running') ctx.resume().catch(() => {});
-  } catch { /* no audio on this device */ }
+  } catch {
+    /* no audio on this device */
+  }
 }
 
 /** Plays `name` now, if sounds are on and the page may (a gesture has come since the AudioContext stopped). */
@@ -55,11 +68,21 @@ const ASKED_FOR = 120_000;
 const asked = new Map<string, number>();
 
 /** The user asked Desk `desk` to add an item. */
-export const askedToAdd = (desk: string): void => { asked.set(desk, Date.now() + ASKED_FOR); };
+export const askedToAdd = (desk: string): void => {
+  asked.set(desk, Date.now() + ASKED_FOR);
+};
 
 /** What a State brought, by Desk (todos.ts's addedTodos, desk-news.ts's askedQuestions and endedTurns): one sound, a
  *  question's over a to-do item's over a reply's. An item that is the one its Desk was asked for is none (it takes the ask). */
-export function playNews({ todos = [], questions = [], replies = [] }: { todos?: string[]; questions?: string[]; replies?: string[] }): void {
+export function playNews({
+  todos = [],
+  questions = [],
+  replies = [],
+}: {
+  todos?: string[];
+  questions?: string[];
+  replies?: string[];
+}): void {
   const added = todos.filter((d) => {
     const own = (asked.get(d) ?? 0) > Date.now();
     asked.delete(d);
@@ -74,5 +97,8 @@ export function setSounds(on: boolean): void {
   localStorage.setItem(STORAGE_SOUND, String(on));
   if (!on) return;
   unlock();
-  ctx?.resume().then(() => playSound('todo'), () => {});
+  ctx?.resume().then(
+    () => playSound('todo'),
+    () => {},
+  );
 }

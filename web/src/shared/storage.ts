@@ -4,6 +4,8 @@ export function stored<T extends object>(key: string, none: T): T {
   try {
     const v = JSON.parse(localStorage.getItem(key)!); // a missing key parses as null, whose prototype throws
     if (Object.getPrototypeOf(v) === Object.getPrototypeOf(none)) return v;
-  } catch { /* none */ }
+  } catch {
+    /* none */
+  }
   return none;
 }

@@ -1,43 +1,71 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+
 import assert from 'node:assert/strict';
-import { chatDom } from '../../test/render.ts';
+import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import { call, said, user } from '../../test/chat.ts';
+import { chatDom } from '../../test/render.ts';
 import './post-keys.ts';
 
 // a PC (composer-keys.ts's DESKTOP_QUERY), or a phone
-const pc = (on: boolean): void => { vi.stubGlobal('matchMedia', (q: string) => ({ matches: on && q === '(hover: hover) and (pointer: fine)' })); };
+const pc = (on: boolean): void => {
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: on && q === '(hover: hover) and (pointer: fine)' }));
+};
 
 /** A chat log drawn as a Desk's (ChatLog's items) into `#chat-log` under `at` (#screen, or an agent's drawer: Mantine's
  *  root, its content the dialog, in #modal-root after #app; its route then on show), with a composer beside it. */
 function chatIn(at: string): { log: HTMLElement; input: HTMLTextAreaElement } {
-  let box: HTMLElement = document.body.appendChild(Object.assign(document.createElement('div'), at === 'screen' ? { id: 'screen' } : { className: 'agent-drawer' }));
-  if (at !== 'screen') { box = box.appendChild(document.createElement('div')); box.setAttribute('role', 'dialog'); box.className = 'agent-drawer-content'; location.hash = '#/pane/p1'; }
-  const log = box.appendChild(chatDom([user('hi'), said('one'), call('Bash', 'ls'), said('two'), user('ok'), said('three')], true));
+  let box: HTMLElement = document.body.appendChild(
+    Object.assign(document.createElement('div'), at === 'screen' ? { id: 'screen' } : { className: 'agent-drawer' }),
+  );
+  if (at !== 'screen') {
+    box = box.appendChild(document.createElement('div'));
+    box.setAttribute('role', 'dialog');
+    box.className = 'agent-drawer-content';
+    location.hash = '#/pane/p1';
+  }
+  const log = box.appendChild(
+    chatDom([user('hi'), said('one'), call('Bash', 'ls'), said('two'), user('ok'), said('three')], true),
+  );
   log.id = 'chat-log';
   const input = box.appendChild(Object.assign(document.createElement('textarea'), { id: 'pane-input' }));
   return { log, input };
 }
-const posts = (log: HTMLElement): HTMLElement[] => [...log.querySelectorAll<HTMLElement>('.chat-user, .chat-assistant')];
+const posts = (log: HTMLElement): HTMLElement[] => [
+  ...log.querySelectorAll<HTMLElement>('.chat-user, .chat-assistant'),
+];
 /** Every post on screen, top to bottom under the log's top (happy-dom lays nothing out: all at 0). */
-const onScreen = (log: HTMLElement): void => { posts(log).forEach((p, i) => { p.getBoundingClientRect = () => DOMRect.fromRect({ y: 10 + 20 * i, height: 20 }); }); };
+const onScreen = (log: HTMLElement): void => {
+  posts(log).forEach((p, i) => {
+    p.getBoundingClientRect = () => DOMRect.fromRect({ y: 10 + 20 * i, height: 20 });
+  });
+};
 /** Presses `key` where the focus is; whether something took it (its default prevented). */
 const press = (key: string, init: KeyboardEventInit = {}): boolean => {
   const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
   (document.activeElement ?? document.body).dispatchEvent(e);
   return e.defaultPrevented;
 };
-const current = (log: HTMLElement): string => (log.contains(document.activeElement) ? document.activeElement!.textContent ?? '' : '');
+const current = (log: HTMLElement): string =>
+  log.contains(document.activeElement) ? (document.activeElement!.textContent ?? '') : '';
 
-beforeEach(() => { pc(true); location.hash = '#/desk/personal'; });
-afterEach(() => { vi.unstubAllGlobals(); document.body.replaceChildren(); });
+beforeEach(() => {
+  pc(true);
+  location.hash = '#/desk/personal';
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  document.body.replaceChildren();
+});
 
 describe('j and k on a PC', () => {
   it("start at the latest post, scrolled into view, then k goes to older ones and j to newer, the user's messages too, never a tool's card", () => {
     const { log } = chatIn('screen');
     onScreen(log);
     const scrolled: string[] = [];
-    for (const p of posts(log)) p.scrollIntoView = () => { scrolled.push(p.textContent ?? ''); };
+    for (const p of posts(log))
+      p.scrollIntoView = () => {
+        scrolled.push(p.textContent ?? '');
+      };
     assert.equal(press('j'), true);
     assert.equal(current(log), 'three');
     assert.deepEqual(scrolled, ['three']);
@@ -71,7 +99,10 @@ describe('j and k on a PC', () => {
   it('scroll the post into view, a long one from its start', () => {
     const { log } = chatIn('screen');
     const calls: unknown[] = [];
-    for (const p of posts(log)) p.scrollIntoView = (o) => { calls.push(o); };
+    for (const p of posts(log))
+      p.scrollIntoView = (o) => {
+        calls.push(o);
+      };
     Object.defineProperty(log, 'clientHeight', { value: 100 });
     Object.defineProperty(posts(log)[1], 'offsetHeight', { value: 300 });
     posts(log)[0].focus();
@@ -111,7 +142,9 @@ describe('j and k on a PC', () => {
     const select = document.body.appendChild(document.createElement('select'));
     select.focus();
     assert.equal(press('j'), false);
-    const editor = document.body.appendChild(Object.assign(document.createElement('div'), { contentEditable: 'true', tabIndex: 0 }));
+    const editor = document.body.appendChild(
+      Object.assign(document.createElement('div'), { contentEditable: 'true', tabIndex: 0 }),
+    );
     editor.focus();
     assert.equal(press('j', { bubbles: true }), false);
     assert.equal(current(log), '');
@@ -148,14 +181,18 @@ describe('j and k on a PC', () => {
 
   it("do nothing in a dialog's or a menu's focus, nor while its terminal is on show", () => {
     const { log } = chatIn('screen');
-    const dialog = document.body.appendChild(Object.assign(document.createElement('div'), { tabIndex: 0, innerHTML: '<button>ok</button>' }));
+    const dialog = document.body.appendChild(
+      Object.assign(document.createElement('div'), { tabIndex: 0, innerHTML: '<button>ok</button>' }),
+    );
     dialog.setAttribute('role', 'dialog');
     dialog.focus();
     assert.equal(press('j'), false, 'the dialog itself');
     dialog.querySelector('button')!.focus();
     assert.equal(press('j'), false, 'a button in it');
     dialog.remove();
-    const menu = document.body.appendChild(Object.assign(document.createElement('div'), { innerHTML: '<button>Copy</button>' }));
+    const menu = document.body.appendChild(
+      Object.assign(document.createElement('div'), { innerHTML: '<button>Copy</button>' }),
+    );
     menu.setAttribute('role', 'menu');
     menu.querySelector('button')!.focus();
     assert.equal(press('j'), false, "a menu's item");
@@ -170,7 +207,8 @@ describe('j and k on a PC', () => {
 
   it("in a chat filtered to a topic, start at its latest post and skip the other topics' posts shown dimmed", () => {
     const { log } = chatIn('screen');
-    for (const p of [posts(log)[1], posts(log)[4]]) { // one and three: where they were
+    for (const p of [posts(log)[1], posts(log)[4]]) {
+      // one and three: where they were
       const peek = document.createElement('div');
       peek.dataset.topicPeek = '';
       p.replaceWith(peek);

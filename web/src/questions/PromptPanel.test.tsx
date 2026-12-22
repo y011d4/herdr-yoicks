@@ -1,23 +1,34 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+
 import assert from 'node:assert/strict';
 import { act, useState } from 'react';
-import { clearToasts, getToasts } from '../shared/notify.ts';
-import type { PanelPrompt } from '../chat/pane-view.ts';
-import { parsePrompt, promptIdentity } from './prompt.ts';
-import { PromptPanel } from './PromptPanel.tsx';
-import { errors } from '../../test/contract.gen.ts';
-import { fire, render } from '../../test/render.ts';
+import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import { holdBridge, type Req } from '../../test/bridge.ts';
+import { errors } from '../../test/contract.gen.ts';
 import { posted, respond } from '../../test/headless.ts';
+import { fire, render } from '../../test/render.ts';
+import type { PanelPrompt } from '../chat/pane-view.ts';
+import { clearToasts, getToasts } from '../shared/notify.ts';
+import { PromptPanel } from './PromptPanel.tsx';
+import { parsePrompt, promptIdentity } from './prompt.ts';
 
 let reqs: Req[];
 const answerPost = (body: unknown, status = 200): Promise<void> => respond(reqs, 'POST', body, status);
 const posts = () => posted(reqs, '/api/panes/p6/input');
 
-const menu = (question: string) => ['─'.repeat(40), ' ☐ Fruit', question, '',
-  '❯ 1. apple', '     Crisp and sweet', '  2. banana', '     Soft, and in a bunch', '  3. cherry',
-  'Enter to select · ↑/↓ to navigate · Esc to cancel'].join('\n');
+const menu = (question: string) =>
+  [
+    '─'.repeat(40),
+    ' ☐ Fruit',
+    question,
+    '',
+    '❯ 1. apple',
+    '     Crisp and sweet',
+    '  2. banana',
+    '     Soft, and in a bunch',
+    '  3. cherry',
+    'Enter to select · ↑/↓ to navigate · Esc to cancel',
+  ].join('\n');
 const ASK = menu('Pick a fruit');
 const withFourth = (label: string) => ASK.replace('  3. cherry', `  3. cherry\n  4. ${label}`);
 /** The panel's content for a screen, as pane-view.ts feeds it. */
@@ -31,9 +42,16 @@ let answered: Array<{ id: string; chat: boolean }>;
 let rereads: number;
 let modes: string[];
 const view = {
-  answered: (id: string, chat: boolean, post: Promise<unknown>) => { answered.push({ id, chat }); post.catch(() => {}); },
-  reread: async () => { rereads++; },
-  setMode: (mode: 'terminal' | 'chat') => { modes.push(mode); },
+  answered: (id: string, chat: boolean, post: Promise<unknown>) => {
+    answered.push({ id, chat });
+    post.catch(() => {});
+  },
+  reread: async () => {
+    rereads++;
+  },
+  setMode: (mode: 'terminal' | 'chat') => {
+    modes.push(mode);
+  },
 };
 let show: (p: PanelPrompt) => void;
 function Host({ initial }: { initial: PanelPrompt }) {
@@ -44,7 +62,9 @@ function Host({ initial }: { initial: PanelPrompt }) {
 
 let container: HTMLElement;
 let unmount: () => Promise<void>;
-const mount = async (p: PanelPrompt) => { ({ container, unmount } = await render(<Host initial={p} />)); };
+const mount = async (p: PanelPrompt) => {
+  ({ container, unmount } = await render(<Host initial={p} />));
+};
 const $ = <T extends HTMLElement = HTMLElement>(sel: string): T => container.querySelector<T>(sel)!;
 const options = () => [...container.querySelectorAll<HTMLButtonElement>('#chat-prompt .ask-opt')];
 // the buttons while an answer settles: disabled; the tapped one marked
@@ -74,9 +94,18 @@ describe('answer panel', () => {
     it('shows the question and the options, each label with its description under it', async () => {
       assert.match($('.chat-prompt-head').textContent!, /^⏳ Waiting for your input /);
       assert.equal($('.chat-prompt-q').textContent, 'Pick a fruit');
-      assert.deepEqual(options().map((b) => [b.querySelector('.ask-opt-num')!.textContent, b.querySelector('.ask-opt-label')!.textContent,
-        b.querySelector('.ask-opt-desc')?.textContent ?? null]),
-      [['1', 'apple', 'Crisp and sweet'], ['2', 'banana', 'Soft, and in a bunch'], ['3', 'cherry', null]]);
+      assert.deepEqual(
+        options().map((b) => [
+          b.querySelector('.ask-opt-num')!.textContent,
+          b.querySelector('.ask-opt-label')!.textContent,
+          b.querySelector('.ask-opt-desc')?.textContent ?? null,
+        ]),
+        [
+          ['1', 'apple', 'Crisp and sweet'],
+          ['2', 'banana', 'Soft, and in a bunch'],
+          ['3', 'cherry', null],
+        ],
+      );
       assert.ok(options()[1].querySelector('.ask-opt-text > .ask-opt-label + .ask-opt-desc'));
     });
 
@@ -114,29 +143,47 @@ describe('answer panel', () => {
 
     it('on a 409 (prompt changed) re-reads the prompt, says so, and takes a new tap', async () => {
       await tap(1);
-      await answerPost(errors.find((e) => e.error.code === 'prompt_changed'), 409);
+      await answerPost(
+        errors.find((e) => e.error.code === 'prompt_changed'),
+        409,
+      );
       assert.equal(rereads, 1);
-      assert.deepEqual(getToasts().map((t) => t.title), ['Prompt changed']);
+      assert.deepEqual(
+        getToasts().map((t) => t.title),
+        ['Prompt changed'],
+      );
       assert.ok(!sending());
       assert.deepEqual(marked(), [false, false, false]);
       await tap(0);
-      assert.deepEqual(posts().map((p) => p.press), ['2', '1']);
+      assert.deepEqual(
+        posts().map((p) => p.press),
+        ['2', '1'],
+      );
     });
 
     it('on another failure says why, with no re-read', async () => {
       await tap(1);
       await answerPost({ error: { code: 'x', message: 'boom' } }, 500);
       assert.equal(rereads, 0);
-      assert.deepEqual(getToasts().map((t) => `${t.title}: ${t.body}`), ['Send failed: boom']);
+      assert.deepEqual(
+        getToasts().map((t) => `${t.title}: ${t.body}`),
+        ['Send failed: boom'],
+      );
     });
 
     it('keeps the same buttons while the prompt identity holds, and gives a new prompt fresh ones', async () => {
       const before = options();
       await fire(() => show(at(ASK, '<span>later</span>'))); // a new poll: a fresh parse, a new screen, the same prompt
       assert.equal($('.chat-prompt-screen').innerHTML, '<span>later</span>');
-      assert.ok(options().every((b, i) => b === before[i]), 'the same nodes');
+      assert.ok(
+        options().every((b, i) => b === before[i]),
+        'the same nodes',
+      );
       await fire(() => show(at(menu('Pick another'))));
-      assert.ok(options().every((b, i) => b !== before[i]), 'new nodes');
+      assert.ok(
+        options().every((b, i) => b !== before[i]),
+        'new nodes',
+      );
     });
   });
 
@@ -151,7 +198,10 @@ describe('answer panel', () => {
     const bare = ASK.replace(/^.*Fruit\nPick a fruit\n/m, '');
     assert.equal(parsePrompt(bare)!.question, null);
     await fire(() => show(at(bare)));
-    assert.deepEqual([options().length, termOpen(), $('.chat-prompt-screen').innerHTML], [3, true, '<span>screen</span>']);
+    assert.deepEqual(
+      [options().length, termOpen(), $('.chat-prompt-screen').innerHTML],
+      [3, true, '<span>screen</span>'],
+    );
   });
 
   it('holds re-taps 1.5 s after the press is answered', async () => {
@@ -159,10 +209,14 @@ describe('answer panel', () => {
     await mount(at(ASK));
     await tap(1);
     await answerPost({ ok: true });
-    await act(async () => { await vi.advanceTimersByTimeAsync(1499); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1499);
+    });
     await tap(0);
     assert.equal(posts().length, 1, 'held');
-    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
     assert.ok(!sending());
     await tap(0);
     assert.equal(posts().length, 2, 'taken after the floor');

@@ -1,19 +1,26 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+
 import assert from 'node:assert/strict';
-import { createTerminal, type Terminal } from './terminal.ts';
-import { read } from '../../test/contract.gen.ts';
+import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import { holdBridge, type Req } from '../../test/bridge.ts';
+import { read } from '../../test/contract.gen.ts';
+import { createTerminal, type Terminal } from './terminal.ts';
 
 let reqs: Req[];
 const reads = () => reqs.filter((r) => r.url.includes('/read?source=visible'));
 const recent = () => reqs.filter((r) => r.url.includes('source=recent'));
 const scrolls = () => reqs.filter((r) => r.url.endsWith('/scroll'));
-const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
+const flush = async () => {
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+};
 
 /** A touch event carrying the fingers still down (happy-dom has no TouchList to build). */
 const touch = (el: HTMLElement, type: string, points: Array<[number, number]> = []) =>
-  el.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { touches: points.map(([clientX, clientY]) => ({ clientX, clientY })) }));
+  el.dispatchEvent(
+    Object.assign(new Event(type, { cancelable: true }), {
+      touches: points.map(([clientX, clientY]) => ({ clientX, clientY })),
+    }),
+  );
 const tap = (el: HTMLElement, moveBy = 0) => {
   touch(el, 'touchstart', [[10, 10]]);
   if (moveBy) touch(el, 'touchmove', [[10, 10 + moveBy]]);
@@ -27,7 +34,11 @@ beforeEach(() => {
   el = document.body.appendChild(document.createElement('div'));
   term = createTerminal(el, { paneId: 'p1' });
 });
-afterEach(() => { term.destroy(); el.remove(); vi.useRealTimers(); });
+afterEach(() => {
+  term.destroy();
+  el.remove();
+  vi.useRealTimers();
+});
 const live = () => el.querySelector('#term-live')!;
 const history = () => el.querySelector('#term-history')!.textContent!;
 const font = () => parseFloat(el.style.fontSize);
@@ -39,8 +50,14 @@ async function drawScreen(): Promise<void> {
 }
 /** Two fingers whose distance doubles. */
 function pinch(): void {
-  touch(el, 'touchstart', [[0, 0], [0, 50]]);
-  touch(el, 'touchmove', [[0, 0], [0, 100]]);
+  touch(el, 'touchstart', [
+    [0, 0],
+    [0, 50],
+  ]);
+  touch(el, 'touchmove', [
+    [0, 0],
+    [0, 100],
+  ]);
   touch(el, 'touchend');
 }
 
@@ -151,7 +168,9 @@ describe('terminal', () => {
     assert.equal(recent().length, 2);
     recent()[0].answer(200, { ansi: 'old-1\nold-2\nhello 日本語' });
     await old;
-    recent()[1].answer(200, { ansi: `${Array.from({ length: 30 }, (_, i) => `new-${i + 1}`).join('\n')}\n${read[1].ansi ?? read[1].text}` });
+    recent()[1].answer(200, {
+      ansi: `${Array.from({ length: 30 }, (_, i) => `new-${i + 1}`).join('\n')}\n${read[1].ansi ?? read[1].text}`,
+    });
     await next;
     assert.match(history(), /new-1/);
   });
@@ -161,7 +180,9 @@ describe('terminal', () => {
     const failing = term.refresh();
     term.setHeld(true);
     term.setHeld(false);
-    reads().at(-1)!.answer(500, { error: { code: 'x', message: 'boom' } });
+    reads()
+      .at(-1)!
+      .answer(500, { error: { code: 'x', message: 'boom' } });
     await failing;
     await flush();
     assert.match(live().textContent!, /hello 日本語/, 'the screen stays');
@@ -213,7 +234,10 @@ describe('terminal', () => {
     touch(el, 'touchstart', [[10, 300]]);
     term.setHeld(true);
     term.setHeld(false);
-    for (let y = 280; y > 100; y -= 20) { vi.advanceTimersByTime(16); touch(el, 'touchmove', [[10, y]]); }
+    for (let y = 280; y > 100; y -= 20) {
+      vi.advanceTimersByTime(16);
+      touch(el, 'touchmove', [[10, y]]);
+    }
     touch(el, 'touchend');
     await vi.advanceTimersByTimeAsync(2000);
     assert.equal(scrolls().length, 0);
@@ -225,13 +249,27 @@ describe('terminal', () => {
     term.setAppScroll(true);
     // an event as the input made it (`at`: its timeStamp), handled whenever the page gets to it
     const at = (type: string, points: Array<[number, number]>, t: number) =>
-      el.dispatchEvent(Object.defineProperty(Object.assign(new Event(type, { cancelable: true }), { touches: points.map(([clientX, clientY]) => ({ clientX, clientY })) }), 'timeStamp', { value: t }));
+      el.dispatchEvent(
+        Object.defineProperty(
+          Object.assign(new Event(type, { cancelable: true }), {
+            touches: points.map(([clientX, clientY]) => ({ clientX, clientY })),
+          }),
+          'timeStamp',
+          { value: t },
+        ),
+      );
     const t0 = performance.now();
     at('touchstart', [[10, 300]], t0);
-    for (let i = 1; i <= 8; i++) { vi.advanceTimersByTime(8); at('touchmove', [[10, 300 - 20 * i]], t0 + 8 * i); }
+    for (let i = 1; i <= 8; i++) {
+      vi.advanceTimersByTime(8);
+      at('touchmove', [[10, 300 - 20 * i]], t0 + 8 * i);
+    }
     vi.advanceTimersByTime(300); // the page busy (a render, say): the lift comes to the handler 300 ms late
     at('touchend', [], t0 + 72);
-    for (let i = 0; i < 20; i++) { await vi.advanceTimersByTimeAsync(80); for (const r of scrolls()) r.answer(200, { ok: true }); }
+    for (let i = 0; i < 20; i++) {
+      await vi.advanceTimersByTimeAsync(80);
+      for (const r of scrolls()) r.answer(200, { ok: true });
+    }
     const steps = scrolls().reduce((n, r) => n + r.body.steps, 0);
     // the swipe itself forwards 160 px / 12 px = 13 steps; a fling goes on past them
     assert.ok(steps > 13, `a fling after the lift (steps sent: ${steps})`);

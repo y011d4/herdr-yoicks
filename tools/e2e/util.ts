@@ -11,7 +11,9 @@ export const PRIV = path.join(E2E_ROOT, 'herdr');
 export const PRIV_SOCK = path.join(PRIV, '.config', 'herdr', 'herdr.sock'); // where herdr puts it under its own HOME
 /** The env for a herdr CLI call to the private server: none of the desktop herdr's pane variables. */
 export const privCliEnv = (): NodeJS.ProcessEnv => ({
-  ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('HERDR_'))), HERDR_SOCKET_PATH: PRIV_SOCK });
+  ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('HERDR_'))),
+  HERDR_SOCKET_PATH: PRIV_SOCK,
+});
 export const PRIV_AT_START = fs.existsSync(PRIV);
 if (PRIV_AT_START) {
   for (const k of Object.keys(process.env)) if (k.startsWith('HERDR_')) delete process.env[k];
@@ -25,10 +27,16 @@ export const js = JSON.stringify;
 export class EnvError extends Error {}
 export const env = (msg: string) => new EnvError(msg);
 
-export async function waitFn<T>(fn: () => T | Promise<T>, ms: number, step = 100): Promise<{ v: T; ms: number; timeout: boolean }> {
+export async function waitFn<T>(
+  fn: () => T | Promise<T>,
+  ms: number,
+  step = 100,
+): Promise<{ v: T; ms: number; timeout: boolean }> {
   const t0 = Date.now();
   for (;;) {
-    const v = await Promise.resolve().then(fn).catch(() => undefined as T);
+    const v = await Promise.resolve()
+      .then(fn)
+      .catch(() => undefined as T);
     if (v) return { v, ms: Date.now() - t0, timeout: false };
     if (Date.now() - t0 >= ms) return { v, ms: Date.now() - t0, timeout: true };
     await sleep(step);

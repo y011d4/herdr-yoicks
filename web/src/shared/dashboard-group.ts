@@ -20,8 +20,12 @@ export interface DashboardCard {
 }
 
 /** Every agent; with a `scope` (an orchestrator's account's agents), only those. */
-export function dashboardCards(workspaces: WorkspaceNode[], scope: string[] | null = null,
-  purposes: Record<string, string> = {}, models: Record<string, string> = {}): DashboardCard[] {
+export function dashboardCards(
+  workspaces: WorkspaceNode[],
+  scope: string[] | null = null,
+  purposes: Record<string, string> = {},
+  models: Record<string, string> = {},
+): DashboardCard[] {
   const cards = workspaces.flatMap((ws) => {
     const branch = ws.worktree?.branch || null;
     return (ws.tabs ?? []).flatMap((t) => {
@@ -116,7 +120,10 @@ export function shownStatus(pane: PaneNode, seen: SeenDone): AgentStatus {
 }
 
 /** An orchestrator's agents: `desk` null is Other. */
-interface DeskGroup { desk: OrchestratorView | null; cards: DashboardCard[] }
+interface DeskGroup {
+  desk: OrchestratorView | null;
+  cards: DashboardCard[];
+}
 
 /**
  * The agents by orchestrator, in config order, each with its account's agents in `cards`' order, then Other: the agents
@@ -125,7 +132,10 @@ interface DeskGroup { desk: OrchestratorView | null; cards: DashboardCard[] }
  * them all under it would repeat the other groups.
  */
 export function deskGroups(cards: DashboardCard[], orchestrators: OrchestratorView[]): DeskGroup[] {
-  const groups: DeskGroup[] = orchestrators.map((o) => ({ desk: o, cards: cards.filter((c) => o.agents?.includes(c.pane.paneId)) }));
+  const groups: DeskGroup[] = orchestrators.map((o) => ({
+    desk: o,
+    cards: cards.filter((c) => o.agents?.includes(c.pane.paneId)),
+  }));
   const listed = new Set(groups.flatMap((g) => g.cards.map((c) => c.pane.paneId)));
   const other = cards.filter((c) => !listed.has(c.pane.paneId));
   return other.length ? [...groups, { desk: null, cards: other }] : groups;
@@ -133,14 +143,21 @@ export function deskGroups(cards: DashboardCard[], orchestrators: OrchestratorVi
 
 /** An orchestrator's dot (the rail): stopped without a pane, unknown while its
  *  pane (`pane`: findPane's) has no agent yet, else its agent's shown status. */
-export function orchestratorStatus(o: OrchestratorView, pane: PaneNode | undefined, seen: SeenDone): AgentStatus | 'stopped' {
+export function orchestratorStatus(
+  o: OrchestratorView,
+  pane: PaneNode | undefined,
+  seen: SeenDone,
+): AgentStatus | 'stopped' {
   return !o.paneId ? 'stopped' : pane?.agent ? shownStatus(pane, seen) : 'unknown';
 }
 
 /** A model's short name, as a row shows it: Claude Code's id (claude-opus-5-5, claude-3-5-sonnet-20241022) as "Opus 5.5",
  *  "Sonnet 3.5" (no date); any other id as it is. */
 export function modelLabel(id: string): string {
-  const parts = id.replace(/^claude-/, '').split('-').filter((p) => !/^\d{8}$/.test(p));
+  const parts = id
+    .replace(/^claude-/, '')
+    .split('-')
+    .filter((p) => !/^\d{8}$/.test(p));
   const family = parts.find((p) => /^[a-z]+$/.test(p));
   if (!id.startsWith('claude-') || !family) return id;
   const version = parts.filter((p) => /^\d+$/.test(p)).join('.');

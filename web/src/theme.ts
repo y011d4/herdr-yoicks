@@ -3,7 +3,7 @@
  *  against the CSS. Dark only: main.tsx's forceColorScheme, index.html's data-mantine-color-scheme.
  *  The root font size stays the browser's 16px (style.css sets 15px on the body, not on html), so
  *  Mantine's and Tailwind's rem sizes are their own, unscaled. */
-import { Button, Input, Portal, colorsTuple, createTheme, rem } from '@mantine/core';
+import { Button, colorsTuple, createTheme, Input, Portal, rem } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 
 // style.css's --touch-min: a button given no size, or an input at its default size (sm), is this tall
@@ -21,7 +21,18 @@ export const theme = createTheme({
   colors: {
     // Mantine's dark scheme reads text from 0, dimmed 2, borders 4, inputs 6, its body (a modal's,
     // a menu's) 7: style.css's --color-text, -text-dim, -border, -surface-2, -surface; 8 is --color-bg.
-    dark: ['#e2e4ea', '#c0c4d4', '#7b8099', '#5a5f72', '#2e3140', '#292c38', '#252830', '#1c1f26', '#111318', '#0b0c10'],
+    dark: [
+      '#e2e4ea',
+      '#c0c4d4',
+      '#7b8099',
+      '#5a5f72',
+      '#2e3140',
+      '#292c38',
+      '#252830',
+      '#1c1f26',
+      '#111318',
+      '#0b0c10',
+    ],
     accent: colorsTuple('#4f8ef7'), // --color-accent
     // an agent's status (shared/Status.tsx): --color-idle, -working, -blocked, -done; unknown's is here alone
     idle: colorsTuple('#5a5f72'),
@@ -40,15 +51,34 @@ export const theme = createTheme({
     // The app's touch target for a button given no size, and for an input at its default size (every
     // Mantine input defaults to sm, so that's the one); any other size is Mantine's. The button's text is
     // the app's 15px, the input's 16px: under that iOS zooms the page in on focus.
-    Button: Button.extend({ vars: (_theme, { size }) => ({ root: size ? {} : { '--button-height': TOUCH, '--button-fz': 'var(--mantine-font-size-md)' } }) }),
-    Input: Input.extend({ vars: (_theme, { size }) => ({ wrapper: size === 'sm' ? { '--input-height': TOUCH, '--input-fz': rem(16) } : {} }) }),
+    Button: Button.extend({
+      vars: (_theme, { size }) => ({
+        root: size ? {} : { '--button-height': TOUCH, '--button-fz': 'var(--mantine-font-size-md)' },
+      }),
+    }),
+    Input: Input.extend({
+      vars: (_theme, { size }) => ({
+        wrapper: size === 'sm' ? { '--input-height': TOUCH, '--input-fz': rem(16) } : {},
+      }),
+    }),
   },
 });
 
 /** A topic's colors (shared/topic-colors.ts gives them out): Mantine's own hues, around the wheel (its
  *  indigo and yellow left out, too near blue and orange), each shade at least 3:1 on white and on every dark surface its
  *  mark sits on (theme.test.ts), so a light theme could keep them. */
-export const TOPIC_COLORS = ['red.7', 'orange.8', 'lime.9', 'green.8', 'teal.8', 'cyan.7', 'blue.6', 'violet.4', 'grape.5', 'pink.6'] as const;
+export const TOPIC_COLORS = [
+  'red.7',
+  'orange.8',
+  'lime.9',
+  'green.8',
+  'teal.8',
+  'cyan.7',
+  'blue.6',
+  'violet.4',
+  'grape.5',
+  'pink.6',
+] as const;
 
 /** The PC layout's width: style.css's last block, and the sidebar (app/App.tsx) with it; the lg
  *  breakpoint (64em). Below it, every phone, nothing changes. theme.test.ts checks all three agree. */

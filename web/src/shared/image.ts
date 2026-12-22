@@ -19,7 +19,8 @@ export function fitSize(w: number, h: number): { w: number; h: number } {
   return { w: Math.max(1, Math.round(w * s)), h: Math.max(1, Math.round(h * s)) };
 }
 
-const bytesOf = (a: ImageAttachment): number => Math.floor((a.data.length * 3) / 4) - (a.data.match(/=*$/)?.[0].length ?? 0);
+const bytesOf = (a: ImageAttachment): number =>
+  Math.floor((a.data.length * 3) / 4) - (a.data.match(/=*$/)?.[0].length ?? 0);
 
 /** `cur` with as many of `added` as the limits allow, in order. */
 export function fitImages(cur: ImageAttachment[], added: ImageAttachment[]): ImageAttachment[] {

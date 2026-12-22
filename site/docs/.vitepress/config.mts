@@ -2,95 +2,126 @@
 // every page in both. The build also assembles the rest of the Pages site in site/dist (buildEnd): site/static/
 // as is (the landing at /, later /vrt/ and /demo/), the 404 page at the site's root, and one sitemap.xml for all
 // of it.
-import { cpSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { defineConfig, type DefaultTheme, type HeadConfig } from 'vitepress'
+import { cpSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { type DefaultTheme, defineConfig, type HeadConfig } from 'vitepress';
 
-const SITE = 'https://yoicks.y011d4.com/'
-const REPO = 'https://github.com/y011d4/herdr-yoicks'
-const DOCS = fileURLToPath(new URL('..', import.meta.url)) // site/docs
-const LANGS = ['en', 'ja'] as const
-type Lang = (typeof LANGS)[number]
+const SITE = 'https://yoicks.y011d4.com/';
+const REPO = 'https://github.com/y011d4/herdr-yoicks';
+const DOCS = fileURLToPath(new URL('..', import.meta.url)); // site/docs
+const LANGS = ['en', 'ja'] as const;
+type Lang = (typeof LANGS)[number];
 
 // The language menu and the hreflang links send a reader to the same page in the other language, so each page
 // must exist in both: a page in one only fails the build.
 const pagesOf = (lang: Lang) =>
-  (readdirSync(join(DOCS, lang), { recursive: true }) as string[]).filter((f) => f.endsWith('.md')).sort()
-const PAGES = pagesOf('en')
-const missing = [...PAGES.filter((f) => !pagesOf('ja').includes(f)).map((f) => `ja/${f}`),
-  ...pagesOf('ja').filter((f) => !PAGES.includes(f)).map((f) => `en/${f}`)]
-if (missing.length) throw new Error(`every docs page needs both languages; missing: ${missing.join(', ')}`)
+  (readdirSync(join(DOCS, lang), { recursive: true }) as string[]).filter((f) => f.endsWith('.md')).sort();
+const PAGES = pagesOf('en');
+const missing = [
+  ...PAGES.filter((f) => !pagesOf('ja').includes(f)).map((f) => `ja/${f}`),
+  ...pagesOf('ja')
+    .filter((f) => !PAGES.includes(f))
+    .map((f) => `en/${f}`),
+];
+if (missing.length) throw new Error(`every docs page needs both languages; missing: ${missing.join(', ')}`);
 // The language menu keeps the reader's place by its anchor, and the two languages link to each other's sections by the
 // same `{#id}`: each page has the same ids in both (outside code blocks).
 const anchors = (lang: Lang, page: string) =>
-  readFileSync(join(DOCS, lang, page), 'utf8').replace(/^```[\s\S]*?^```/gm, '').match(/\{#[\w-]+\}/g)?.sort().join(' ') ?? ''
-const unpaired = PAGES.filter((p) => anchors('en', p) !== anchors('ja', p))
-if (unpaired.length) throw new Error(`each docs page needs the same {#id}s in both languages; they differ in: ${unpaired.join(', ')}`)
+  readFileSync(join(DOCS, lang, page), 'utf8')
+    .replace(/^```[\s\S]*?^```/gm, '')
+    .match(/\{#[\w-]+\}/g)
+    ?.sort()
+    .join(' ') ?? '';
+const unpaired = PAGES.filter((p) => anchors('en', p) !== anchors('ja', p));
+if (unpaired.length)
+  throw new Error(`each docs page needs the same {#id}s in both languages; they differ in: ${unpaired.join(', ')}`);
 
 /** A page's public URL; `page` is its path inside a language's dir ('guide/install.md', 'index.md'). */
 const url = (lang: Lang, page: string) =>
-  `${SITE}docs/${lang}/${page.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '')}`
+  `${SITE}docs/${lang}/${page.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '')}`;
 /** A page in each language, and the English one for a reader whose language is neither. */
-const alternates = (page: string): Array<[string, string]> =>
-  [...LANGS.map((l): [string, string] => [l, url(l, page)]), ['x-default', url('en', page)]]
+const alternates = (page: string): Array<[string, string]> => [
+  ...LANGS.map((l): [string, string] => [l, url(l, page)]),
+  ['x-default', url('en', page)],
+];
 
 // The landing (/) is one page in both languages (static/index.html), so it has no alternates of its own.
 const sitemap = () => {
   const entry = (loc: string, links: Array<[string, string]>) =>
-    `<url><loc>${loc}</loc>${links.map(([l, href]) => `<xhtml:link rel="alternate" hreflang="${l}" href="${href}"/>`).join('')}</url>`
-  return '<?xml version="1.0" encoding="UTF-8"?>\n' +
+    `<url><loc>${loc}</loc>${links.map(([l, href]) => `<xhtml:link rel="alternate" hreflang="${l}" href="${href}"/>`).join('')}</url>`;
+  return (
+    '<?xml version="1.0" encoding="UTF-8"?>\n' +
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n' +
-    [entry(SITE, []), ...LANGS.flatMap((l) => PAGES.map((p) => entry(url(l, p), alternates(p))))].join('\n') + '\n</urlset>\n'
-}
+    [entry(SITE, []), ...LANGS.flatMap((l) => PAGES.map((p) => entry(url(l, p), alternates(p))))].join('\n') +
+    '\n</urlset>\n'
+  );
+};
 
 // The sidebar, both languages from one list: [path, English title, Japanese title].
 const GROUPS: Array<{ en: string; ja: string; items: Array<[string, string, string]> }> = [
-  { en: 'Getting started', ja: 'はじめに', items: [
-    ['', 'What is Yoicks', 'Yoicks とは'],
-    ['guide/install', 'Install', 'インストール'],
-    ['guide/start', 'Quick start', 'はじめての Desk'],
-    ['guide/phone', 'Exposing the bridge to your phone', 'スマホへの公開'],
-  ] },
-  { en: 'Using Yoicks', ja: '使い方', items: [
-    ['guide/desk', 'The Desk', 'Desk'],
-    ['guide/app', 'Agents and panes', 'エージェントとペイン'],
-    ['guide/orchestrators', 'Orchestrators: rules and accounts', 'orchestrator のルールとアカウント'],
-    ['guide/schedules', 'Schedules', 'スケジュール'],
-  ] },
-  { en: 'Reference', ja: 'リファレンス', items: [
-    ['reference/config', 'Configuration', '設定 (config)'],
-    ['reference/files', 'Files and directories', 'ファイルとディレクトリ'],
-    ['reference/cli', 'The yoicks commands', 'yoicks のコマンド'],
-    ['reference/api', 'API (for scripting)', 'API (スクリプト用)'],
-    ['reference/security', 'Security model', 'セキュリティモデル'],
-    ['reference/troubleshooting', 'Troubleshooting', '困ったとき'],
-  ] },
+  {
+    en: 'Getting started',
+    ja: 'はじめに',
+    items: [
+      ['', 'What is Yoicks', 'Yoicks とは'],
+      ['guide/install', 'Install', 'インストール'],
+      ['guide/start', 'Quick start', 'はじめての Desk'],
+      ['guide/phone', 'Exposing the bridge to your phone', 'スマホへの公開'],
+    ],
+  },
+  {
+    en: 'Using Yoicks',
+    ja: '使い方',
+    items: [
+      ['guide/desk', 'The Desk', 'Desk'],
+      ['guide/app', 'Agents and panes', 'エージェントとペイン'],
+      ['guide/orchestrators', 'Orchestrators: rules and accounts', 'orchestrator のルールとアカウント'],
+      ['guide/schedules', 'Schedules', 'スケジュール'],
+    ],
+  },
+  {
+    en: 'Reference',
+    ja: 'リファレンス',
+    items: [
+      ['reference/config', 'Configuration', '設定 (config)'],
+      ['reference/files', 'Files and directories', 'ファイルとディレクトリ'],
+      ['reference/cli', 'The yoicks commands', 'yoicks のコマンド'],
+      ['reference/api', 'API (for scripting)', 'API (スクリプト用)'],
+      ['reference/security', 'Security model', 'セキュリティモデル'],
+      ['reference/troubleshooting', 'Troubleshooting', '困ったとき'],
+    ],
+  },
   { en: 'Development', ja: '開発', items: [['development', 'Development and releasing', '開発とリリース']] },
-]
+];
 const sidebar = (l: Lang): DefaultTheme.SidebarItem[] =>
-  GROUPS.map((g) => ({ text: g[l], items: g.items.map(([p, en, ja]) => ({ text: l === 'en' ? en : ja, link: `/${l}/${p}` })) }))
+  GROUPS.map((g) => ({
+    text: g[l],
+    items: g.items.map(([p, en, ja]) => ({ text: l === 'en' ? en : ja, link: `/${l}/${p}` })),
+  }));
 // The top bar: the two guide groups under one entry, then the reference and development.
 const nav = (l: Lang): DefaultTheme.NavItem[] => [
   { text: l === 'en' ? 'Guide' : 'ガイド', link: `/${l}/`, activeMatch: `^/${l}/(guide/.*)?$` },
   { text: GROUPS[2][l], link: `/${l}/reference/config`, activeMatch: `^/${l}/reference/` },
   { text: GROUPS[3][l], link: `/${l}/development` },
-]
+];
 // A line break inside Japanese text shows as a space between two characters (「スマホから モニタリング」): drop
 // the ones with Japanese on both sides, or after 、 and 。 (no space follows them). Elsewhere next to Latin text it
 // stays the space the line would have had.
-const JA = /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}、。（）「」]/u
-type Token = { type: string; content: string; children: Token[] | null }
+const JA = /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}、。（）「」]/u;
+type Token = { type: string; content: string; children: Token[] | null };
 /** The character next to a line break (step -1: before it, 1: after), across the tags of a link or **bold**. */
 const charBeside = (c: Token[], i: number, step: 1 | -1) => {
-  let j = i + step
-  while (/_(open|close)$/.test(c[j]?.type ?? '')) j += step
-  const t = c[j]
-  return t?.type === 'text' ? (step < 0 ? t.content.at(-1) : t.content[0]) ?? '' : ''
-}
+  let j = i + step;
+  while (/_(open|close)$/.test(c[j]?.type ?? '')) j += step;
+  const t = c[j];
+  return t?.type === 'text' ? ((step < 0 ? t.content.at(-1) : t.content[0]) ?? '') : '';
+};
 
-const editLink = (text: string) => ({ pattern: `${REPO}/edit/main/site/docs/:path`, text })
-const license = (text: string) => ({ message: text.replace('%', `<a href="${REPO}/blob/main/LICENSE">`).replace('%', '</a>') })
+const editLink = (text: string) => ({ pattern: `${REPO}/edit/main/site/docs/:path`, text });
+const license = (text: string) => ({
+  message: text.replace('%', `<a href="${REPO}/blob/main/LICENSE">`).replace('%', '</a>'),
+});
 
 export default defineConfig({
   base: '/docs/',
@@ -105,14 +136,17 @@ export default defineConfig({
       md.core.ruler.push('ja_breaks', (state: { tokens: Token[] }) => {
         for (const { children: c } of state.tokens) {
           c?.forEach((t, i) => {
-            const before = charBeside(c, i, -1)
-            if (t.type === 'softbreak' && (/[、。]/.test(before) || (JA.test(before) && JA.test(charBeside(c, i, 1))))) {
-              t.type = 'text'
-              t.content = ''
+            const before = charBeside(c, i, -1);
+            if (
+              t.type === 'softbreak' &&
+              (/[、。]/.test(before) || (JA.test(before) && JA.test(charBeside(c, i, 1))))
+            ) {
+              t.type = 'text';
+              t.content = '';
             }
-          })
+          });
         }
-      })
+      });
     },
   },
   themeConfig: {
@@ -128,7 +162,9 @@ export default defineConfig({
             translations: {
               button: { buttonText: '検索', buttonAriaLabel: '検索' },
               modal: {
-                displayDetails: '詳しく表示', resetButtonTitle: '検索語を消す', backButtonTitle: '検索を閉じる',
+                displayDetails: '詳しく表示',
+                resetButtonTitle: '検索語を消す',
+                backButtonTitle: '検索を閉じる',
                 noResultsText: '見つかりませんでした',
                 footer: { selectText: '開く', navigateText: '移動', closeText: '閉じる' },
               },
@@ -140,19 +176,25 @@ export default defineConfig({
   },
   locales: {
     en: {
-      label: 'English', lang: 'en', link: '/en/',
+      label: 'English',
+      lang: 'en',
+      link: '/en/',
       themeConfig: {
-        nav: nav('en'), sidebar: sidebar('en'),
+        nav: nav('en'),
+        sidebar: sidebar('en'),
         editLink: editLink('Edit this page on GitHub'),
         footer: license('Released under the %MIT License%.'),
         notFound: { link: '/en/', linkText: 'Back to the docs' },
       },
     },
     ja: {
-      label: '日本語', lang: 'ja', link: '/ja/',
+      label: '日本語',
+      lang: 'ja',
+      link: '/ja/',
       description: 'orchestrator に仕事を渡すと、herdr のコーディングエージェントを同時にいくつも動かします。',
       themeConfig: {
-        nav: nav('ja'), sidebar: sidebar('ja'),
+        nav: nav('ja'),
+        sidebar: sidebar('ja'),
         editLink: editLink('GitHub でこのページを編集する'),
         footer: license('%MIT ライセンス%で公開しています。'),
         outline: { label: 'このページの内容' },
@@ -167,25 +209,27 @@ export default defineConfig({
         notFound: {
           title: 'ページが見つかりません',
           quote: 'URL が変わったか、ページが無くなったようです。',
-          link: '/ja/', linkLabel: 'ドキュメントのトップへ', linkText: 'ドキュメントのトップへ',
+          link: '/ja/',
+          linkLabel: 'ドキュメントのトップへ',
+          linkText: 'ドキュメントのトップへ',
         },
       },
     },
   },
   // each page names its own URL and the same page's in the other language
   transformPageData(pageData) {
-    const [lang, ...rest] = pageData.relativePath.split('/')
-    if (!(LANGS as readonly string[]).includes(lang)) return
-    const page = rest.join('/')
-    pageData.frontmatter.head ??= []
-    const head: HeadConfig[] = pageData.frontmatter.head
-    head.push(['link', { rel: 'canonical', href: url(lang as Lang, page) }])
-    for (const [l, href] of alternates(page)) head.push(['link', { rel: 'alternate', hreflang: l, href }])
+    const [lang, ...rest] = pageData.relativePath.split('/');
+    if (!(LANGS as readonly string[]).includes(lang)) return;
+    const page = rest.join('/');
+    pageData.frontmatter.head ??= [];
+    const head: HeadConfig[] = pageData.frontmatter.head;
+    head.push(['link', { rel: 'canonical', href: url(lang as Lang, page) }]);
+    for (const [l, href] of alternates(page)) head.push(['link', { rel: 'alternate', hreflang: l, href }]);
   },
   buildEnd(siteConfig) {
-    const site = dirname(siteConfig.outDir) // site/dist
-    cpSync(join(DOCS, '../static'), site, { recursive: true })
-    cpSync(join(siteConfig.outDir, '404.html'), join(site, '404.html')) // Pages serves the root's for any missing path
-    writeFileSync(join(site, 'sitemap.xml'), sitemap())
+    const site = dirname(siteConfig.outDir); // site/dist
+    cpSync(join(DOCS, '../static'), site, { recursive: true });
+    cpSync(join(siteConfig.outDir, '404.html'), join(site, '404.html')); // Pages serves the root's for any missing path
+    writeFileSync(join(site, 'sitemap.xml'), sitemap());
   },
-})
+});

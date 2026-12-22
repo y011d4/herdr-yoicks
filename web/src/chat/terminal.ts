@@ -10,10 +10,11 @@
  * A screen arriving while a finger is down (or while the user reads above the bottom) waits
  * in pendingAnsi and is drawn on touchend / on returning to the bottom.
  */
+
+import { displayCols } from '../questions/prompt.ts';
 import { ansiToHtml } from '../shared/ansi.ts';
 import { apiGet, apiPost } from '../shared/api.ts';
 import { showToast } from '../shared/notify.ts';
-import { displayCols } from '../questions/prompt.ts';
 import type { OkResponse, ReadResponse } from '../types.ts';
 
 export interface Terminal {
@@ -137,100 +138,120 @@ export function createTerminal(outputEl: HTMLElement, { paneId }: { paneId: stri
   // lastTouchY stale, so forwarding then would send a large scroll burst.
   let singleFingerGesture = false;
 
-  const touchDist = (t: TouchList): number =>
-    Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  const touchDist = (t: TouchList): number => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
 
-  outputEl.addEventListener('touchstart', (e: TouchEvent) => {
-    terminalTouchActive = true;
-    if (e.touches.length === 2) {
+  outputEl.addEventListener(
+    'touchstart',
+    (e: TouchEvent) => {
+      terminalTouchActive = true;
+      if (e.touches.length === 2) {
+        tapCandidate = false;
+        singleFingerGesture = false;
+        pinchStartDist = touchDist(e.touches);
+        pinchStartPx = parseFloat(getComputedStyle(outputEl).fontSize) || 13;
+      } else if (e.touches.length === 1) {
+        tapCandidate = true;
+        singleFingerGesture = true;
+        tapStartX = e.touches[0].clientX;
+        tapStartY = e.touches[0].clientY;
+        lastTouchY = e.touches[0].clientY;
+        wheelAccum = 0;
+        touchVelocity = 0;
+        lastMoveAt = inputAt(e);
+        stopFling();
+      }
+    },
+    { passive: true, signal },
+  );
+
+  outputEl.addEventListener(
+    'touchmove',
+    (e: TouchEvent) => {
+      if (e.touches.length === 1) {
+        if (tapCandidate && Math.hypot(e.touches[0].clientX - tapStartX, e.touches[0].clientY - tapStartY) > 10) {
+          tapCandidate = false; // a scroll flick is not a tap
+        }
+        // app-scroll panes: translate vertical swipes into wheel events.
+        // preventDefault stops the browser from also scrolling the container
+        // off the bottom — that would defer the app's repaint into pendingAnsi
+        // and freeze the forwarded scroll until the user returns to the bottom.
+        if (appScrollPane && singleFingerGesture) {
+          e.preventDefault();
+          const y = e.touches[0].clientY;
+          const dy = y - lastTouchY;
+          const now = inputAt(e);
+          const dt = now - lastMoveAt;
+          if (dt > 0 && dt < 200) {
+            touchVelocity = 0.7 * touchVelocity + 0.3 * (dy / dt);
+          }
+          lastMoveAt = now;
+          wheelAccum += dy;
+          lastTouchY = y;
+          while (wheelAccum >= WHEEL_STEP_PX) {
+            wheelAccum -= WHEEL_STEP_PX;
+            queuePaneWheel(true);
+          }
+          while (wheelAccum <= -WHEEL_STEP_PX) {
+            wheelAccum += WHEEL_STEP_PX;
+            queuePaneWheel(false);
+          }
+        }
+      }
+      if (e.touches.length !== 2 || pinchStartDist === 0) return;
+      e.preventDefault(); // keep the browser from zooming the whole page
+      const px = Math.max(4, Math.min(24, pinchStartPx * (touchDist(e.touches) / pinchStartDist)));
+      paneFontPx = px;
+      outputEl.style.fontSize = `${px.toFixed(2)}px`;
+    },
+    { passive: false, signal },
+  );
+
+  outputEl.addEventListener(
+    'touchend',
+    (e: TouchEvent) => {
+      if (e.touches.length > 0) return; // fingers still down
+      terminalTouchActive = false;
+      pinchStartDist = 0;
+
+      if (tapCandidate) {
+        const now = Date.now();
+        tapCandidate = false;
+        if (now - lastTapEndAt < 300) {
+          // double-tap (two stationary taps): back to the fitted bottom
+          lastTapEndAt = 0;
+          paneFontPx = null;
+          outputEl.scrollTop = outputEl.scrollHeight;
+          flushPendingOutput(); // render any deferred screen now we're back at the bottom
+          void refreshPaneOutput();
+          return;
+        }
+        lastTapEndAt = now;
+      } else {
+        lastTapEndAt = 0;
+      }
+
+      if (appScrollPane && singleFingerGesture) {
+        // A pause before lifting means the last recorded velocity is stale — don't
+        // fling off an earlier fast move the user has already stopped.
+        if (inputAt(e) - lastMoveAt > 100) touchVelocity = 0;
+        startFling(touchVelocity);
+      }
+      flushPendingOutput();
+    },
+    { passive: true, signal },
+  );
+
+  outputEl.addEventListener(
+    'touchcancel',
+    () => {
+      terminalTouchActive = false;
+      pinchStartDist = 0;
       tapCandidate = false;
       singleFingerGesture = false;
-      pinchStartDist = touchDist(e.touches);
-      pinchStartPx = parseFloat(getComputedStyle(outputEl).fontSize) || 13;
-    } else if (e.touches.length === 1) {
-      tapCandidate = true;
-      singleFingerGesture = true;
-      tapStartX = e.touches[0].clientX;
-      tapStartY = e.touches[0].clientY;
-      lastTouchY = e.touches[0].clientY;
-      wheelAccum = 0;
-      touchVelocity = 0;
-      lastMoveAt = inputAt(e);
-      stopFling();
-    }
-  }, { passive: true, signal });
-
-  outputEl.addEventListener('touchmove', (e: TouchEvent) => {
-    if (e.touches.length === 1) {
-      if (tapCandidate &&
-          Math.hypot(e.touches[0].clientX - tapStartX, e.touches[0].clientY - tapStartY) > 10) {
-        tapCandidate = false; // a scroll flick is not a tap
-      }
-      // app-scroll panes: translate vertical swipes into wheel events.
-      // preventDefault stops the browser from also scrolling the container
-      // off the bottom — that would defer the app's repaint into pendingAnsi
-      // and freeze the forwarded scroll until the user returns to the bottom.
-      if (appScrollPane && singleFingerGesture) {
-        e.preventDefault();
-        const y = e.touches[0].clientY;
-        const dy = y - lastTouchY;
-        const now = inputAt(e);
-        const dt = now - lastMoveAt;
-        if (dt > 0 && dt < 200) {
-          touchVelocity = 0.7 * touchVelocity + 0.3 * (dy / dt);
-        }
-        lastMoveAt = now;
-        wheelAccum += dy;
-        lastTouchY = y;
-        while (wheelAccum >= WHEEL_STEP_PX) { wheelAccum -= WHEEL_STEP_PX; queuePaneWheel(true); }
-        while (wheelAccum <= -WHEEL_STEP_PX) { wheelAccum += WHEEL_STEP_PX; queuePaneWheel(false); }
-      }
-    }
-    if (e.touches.length !== 2 || pinchStartDist === 0) return;
-    e.preventDefault(); // keep the browser from zooming the whole page
-    const px = Math.max(4, Math.min(24, pinchStartPx * (touchDist(e.touches) / pinchStartDist)));
-    paneFontPx = px;
-    outputEl.style.fontSize = `${px.toFixed(2)}px`;
-  }, { passive: false, signal });
-
-  outputEl.addEventListener('touchend', (e: TouchEvent) => {
-    if (e.touches.length > 0) return; // fingers still down
-    terminalTouchActive = false;
-    pinchStartDist = 0;
-
-    if (tapCandidate) {
-      const now = Date.now();
-      tapCandidate = false;
-      if (now - lastTapEndAt < 300) {
-        // double-tap (two stationary taps): back to the fitted bottom
-        lastTapEndAt = 0;
-        paneFontPx = null;
-        outputEl.scrollTop = outputEl.scrollHeight;
-        flushPendingOutput(); // render any deferred screen now we're back at the bottom
-        void refreshPaneOutput();
-        return;
-      }
-      lastTapEndAt = now;
-    } else {
-      lastTapEndAt = 0;
-    }
-
-    if (appScrollPane && singleFingerGesture) {
-      // A pause before lifting means the last recorded velocity is stale — don't
-      // fling off an earlier fast move the user has already stopped.
-      if (inputAt(e) - lastMoveAt > 100) touchVelocity = 0;
-      startFling(touchVelocity);
-    }
-    flushPendingOutput();
-  }, { passive: true, signal });
-
-  outputEl.addEventListener('touchcancel', () => {
-    terminalTouchActive = false;
-    pinchStartDist = 0;
-    tapCandidate = false;
-    singleFingerGesture = false;
-    flushPendingOutput(); // deliver any output deferred during the cancelled gesture
-  }, { passive: true, signal });
+      flushPendingOutput(); // deliver any output deferred during the cancelled gesture
+    },
+    { passive: true, signal },
+  );
 
   // ── Wheel forwarding (app-scroll panes) ─────────────────────────────────────
 
@@ -238,7 +259,9 @@ export function createTerminal(outputEl: HTMLElement, { paneId }: { paneId: stri
     if (!appScrollPane || held) return; // app-scroll off — never queue SGR wheels for a normal pane; held: none
     wheelQueue += up ? 1 : -1;
     if (!wheelFlushTimer) {
-      wheelFlushTimer = setTimeout(() => { void flushWheelQueue(); }, 70);
+      wheelFlushTimer = setTimeout(() => {
+        void flushWheelQueue();
+      }, 70);
     }
   }
 
@@ -246,19 +269,30 @@ export function createTerminal(outputEl: HTMLElement, { paneId }: { paneId: stri
     wheelFlushTimer = null;
     // app-scroll may have turned off (pane left full-screen) since these were
     // queued — drop them so we don't inject SGR wheel bytes into a normal pane.
-    if (!appScrollPane) { wheelQueue = 0; stopFling(); return; }
-    if (held) { wheelQueue = 0; return; }
+    if (!appScrollPane) {
+      wheelQueue = 0;
+      stopFling();
+      return;
+    }
+    if (held) {
+      wheelQueue = 0;
+      return;
+    }
     if (destroyed || wheelQueue === 0) return;
     const direction = wheelQueue > 0 ? 'up' : 'down';
     const steps = Math.min(30, Math.abs(wheelQueue));
-    wheelQueue -= (direction === 'up' ? steps : -steps);
+    wheelQueue -= direction === 'up' ? steps : -steps;
     if (wheelQueue !== 0) {
       // more queued than one request carries — keep flushing
-      wheelFlushTimer = setTimeout(() => { void flushWheelQueue(); }, 70);
+      wheelFlushTimer = setTimeout(() => {
+        void flushWheelQueue();
+      }, 70);
     }
     try {
       await apiPost<OkResponse>(`/api/panes/${encodeURIComponent(paneId)}/scroll`, { direction, steps });
-    } catch { /* transient send failures just skip a scroll step */ }
+    } catch {
+      /* transient send failures just skip a scroll step */
+    }
     if (destroyed) return;
     const now = Date.now();
     if (now - lastWheelRefreshAt > 200) {
@@ -266,11 +300,16 @@ export function createTerminal(outputEl: HTMLElement, { paneId }: { paneId: stri
       void refreshPaneOutput();
     }
     if (wheelRefreshTimer) clearTimeout(wheelRefreshTimer);
-    wheelRefreshTimer = setTimeout(() => { void refreshPaneOutput(); }, 150);
+    wheelRefreshTimer = setTimeout(() => {
+      void refreshPaneOutput();
+    }, 150);
   }
 
   function stopFling(): void {
-    if (flingTimer) { clearInterval(flingTimer); flingTimer = null; }
+    if (flingTimer) {
+      clearInterval(flingTimer);
+      flingTimer = null;
+    }
   }
 
   function startFling(velocityPxMs: number): void {
@@ -279,11 +318,17 @@ export function createTerminal(outputEl: HTMLElement, { paneId }: { paneId: stri
     let v = Math.max(-3, Math.min(3, velocityPxMs));
     if (Math.abs(v) < 0.4) return;
     flingTimer = setInterval(() => {
-      if (!appScrollPane) { stopFling(); return; } // pane left full-screen mid-fling
+      if (!appScrollPane) {
+        stopFling();
+        return;
+      } // pane left full-screen mid-fling
       v *= 0.82;
       const dist = v * 80;
       const steps = Math.floor(Math.abs(dist) / WHEEL_STEP_PX);
-      if (steps === 0) { stopFling(); return; }
+      if (steps === 0) {
+        stopFling();
+        return;
+      }
       for (let i = 0; i < steps; i++) queuePaneWheel(dist > 0);
     }, 80);
   }
@@ -304,14 +349,20 @@ export function createTerminal(outputEl: HTMLElement, { paneId }: { paneId: stri
     const reqHolds = holds;
     try {
       const data = await apiGet<ReadResponse>(
-        `/api/panes/${encodeURIComponent(paneId)}/read?source=recent&lines=${HISTORY_LINES}&format=ansi`
+        `/api/panes/${encodeURIComponent(paneId)}/read?source=recent&lines=${HISTORY_LINES}&format=ansi`,
       );
       if (destroyed) return false; // navigated away
-      if (held || reqHolds !== holds) { historyFetchedAt = 0; return false; } // under a drawer since: read again once back
+      if (held || reqHolds !== holds) {
+        historyFetchedAt = 0;
+        return false;
+      } // under a drawer since: read again once back
       // A gesture may have started while the fetch was in flight; replacing the
       // history DOM / adjusting scrollTop now would cancel or jump it. Bail and
       // leave the cache dirty so the next above-bottom scroll refetches.
-      if (terminalTouchActive) { historyFetchedAt = 0; return false; }
+      if (terminalTouchActive) {
+        historyFetchedAt = 0;
+        return false;
+      }
       const recentLines = (data.ansi ?? data.text ?? '').split('\n');
       const liveLineCount = lastLiveAnsi ? lastLiveAnsi.split('\n').length : 0;
       const prefix = recentLines.slice(0, Math.max(0, recentLines.length - liveLineCount)).join('\n');
@@ -319,7 +370,17 @@ export function createTerminal(outputEl: HTMLElement, { paneId }: { paneId: stri
       // anchor by distance from the bottom: content only changes above the fold
       const fromBottom = outputEl.scrollHeight - outputEl.scrollTop - outputEl.clientHeight;
       if (prefix) historyEl.innerHTML = ansiToHtml(prefix);
-      else historyEl.replaceChildren(...(appScrollPane ? [] : [Object.assign(document.createElement('div'), { className: 'history-start', textContent: '\u00b7 start of output \u00b7' })]));
+      else
+        historyEl.replaceChildren(
+          ...(appScrollPane
+            ? []
+            : [
+                Object.assign(document.createElement('div'), {
+                  className: 'history-start',
+                  textContent: '\u00b7 start of output \u00b7',
+                }),
+              ]),
+        );
       // Throttle refetches, but retry an empty result much sooner (see the scroll
       // handler): output may scroll off the live screen and become fetchable
       // history well before the normal 10s window, yet a per-scroll refetch would
@@ -337,34 +398,46 @@ export function createTerminal(outputEl: HTMLElement, { paneId }: { paneId: stri
 
   // desktop equivalent of the swipe-to-wheel forwarding
   let wheelDeltaAccum = 0;
-  outputEl.addEventListener('wheel', (e: WheelEvent) => {
-    if (!appScrollPane) return;
-    e.preventDefault(); // forward to the app; don't also scroll the container
-    wheelDeltaAccum += e.deltaY;
-    while (wheelDeltaAccum <= -30) { wheelDeltaAccum += 30; queuePaneWheel(true); }
-    while (wheelDeltaAccum >= 30) { wheelDeltaAccum -= 30; queuePaneWheel(false); }
-  }, { passive: false, signal });
+  outputEl.addEventListener(
+    'wheel',
+    (e: WheelEvent) => {
+      if (!appScrollPane) return;
+      e.preventDefault(); // forward to the app; don't also scroll the container
+      wheelDeltaAccum += e.deltaY;
+      while (wheelDeltaAccum <= -30) {
+        wheelDeltaAccum += 30;
+        queuePaneWheel(true);
+      }
+      while (wheelDeltaAccum >= 30) {
+        wheelDeltaAccum -= 30;
+        queuePaneWheel(false);
+      }
+    },
+    { passive: false, signal },
+  );
 
-  outputEl.addEventListener('scroll', () => {
-    const fromBottom = outputEl.scrollHeight - outputEl.scrollTop - outputEl.clientHeight;
-    if (fromBottom < 40) {
-      flushPendingOutput();
-    } else if (Date.now() - historyFetchedAt >
-               (lastPrefixEmpty ? EMPTY_HISTORY_RETRY_MS : HISTORY_REFRESH_MS)) {
-      // reading scrollback — freshen the prefix so lines that scrolled off the
-      // live screen since the last fetch appear. An empty prefix is retried
-      // sooner so newly-produced history shows up without a 10s wait.
-      void loadHistoryPrefix();
-    }
-  }, { passive: true, signal });
+  outputEl.addEventListener(
+    'scroll',
+    () => {
+      const fromBottom = outputEl.scrollHeight - outputEl.scrollTop - outputEl.clientHeight;
+      if (fromBottom < 40) {
+        flushPendingOutput();
+      } else if (Date.now() - historyFetchedAt > (lastPrefixEmpty ? EMPTY_HISTORY_RETRY_MS : HISTORY_REFRESH_MS)) {
+        // reading scrollback — freshen the prefix so lines that scrolled off the
+        // live screen since the last fetch appear. An empty prefix is retried
+        // sooner so newly-produced history shows up without a 10s wait.
+        void loadHistoryPrefix();
+      }
+    },
+    { passive: true, signal },
+  );
 
   // Render the current screen into #term-live, following the bottom only when
   // the user was already there — never yank them out of scrollback.
   function renderPaneOutput(ansiStr: string): void {
     if (destroyed) return;
     outputSeq++; // newer screen content — invalidates any in-flight HTTP read
-    const atBottom =
-      outputEl.scrollHeight - outputEl.scrollTop - outputEl.clientHeight < 40;
+    const atBottom = outputEl.scrollHeight - outputEl.scrollTop - outputEl.clientHeight < 40;
     // Replacing the DOM under an active touch cancels the scroll gesture, and
     // resizing the live section while the user reads above would shift the
     // content they're reading — defer until safe.
@@ -395,7 +468,7 @@ export function createTerminal(outputEl: HTMLElement, { paneId }: { paneId: stri
     const reqId = ++refreshReqSeq;
     try {
       const data = await apiGet<ReadResponse>(
-        `/api/panes/${encodeURIComponent(paneId)}/read?source=visible&lines=200&format=ansi`
+        `/api/panes/${encodeURIComponent(paneId)}/read?source=visible&lines=200&format=ansi`,
       );
       if (destroyed || held) return; // navigated away, or under a drawer
       // A later read started while this one was in flight — let the newest win, so
@@ -433,14 +506,22 @@ export function createTerminal(outputEl: HTMLElement, { paneId }: { paneId: stri
     // Right after sending input, fetch fresh output a couple of times so keypress
     // echo feels instant instead of waiting for the next push/poll cycle.
     echo() {
-      setTimeout(() => { void refreshPaneOutput(); }, 120);
-      setTimeout(() => { void refreshPaneOutput(); }, 500);
+      setTimeout(() => {
+        void refreshPaneOutput();
+      }, 120);
+      setTimeout(() => {
+        void refreshPaneOutput();
+      }, 500);
     },
-    setAppScroll(on) { appScrollPane = on; },
+    setAppScroll(on) {
+      appScrollPane = on;
+    },
     setHeld(on) {
       held = on;
       if (on) {
-        refreshReqSeq++; holds++; historyRefreshing = false; // a read in flight now never applies, also once released; nor holds up the next
+        refreshReqSeq++;
+        holds++;
+        historyRefreshing = false; // a read in flight now never applies, also once released; nor holds up the next
         stopFling(); // and no scroll goes on reaching the pane under the drawer
         wheelQueue = 0;
         if (wheelFlushTimer) clearTimeout(wheelFlushTimer);

@@ -6,26 +6,31 @@
  * Reload) hold the screen through the gap.
  */
 import { Center, Loader } from '@mantine/core';
-import { apiGet, apiPost, getToken, headlessName, orchestratorPost, setToken } from '../shared/api.ts';
-import { dismissNotificationsForPane, notifyAgentStatus, notifyOrchestratorAlert, showToast } from '../shared/notify.ts';
-import { playNews } from '../shared/sound.ts';
-import { askedQuestions, endedTurns } from '../shared/desk-news.ts';
-import { addedTodos } from '../todos/todos.ts';
-import { closeOverlay, drawerShows, focusInHerdr, showAgent } from './nav.ts';
-import { openingMode } from '../chat/pane-view.ts';
-import { deskHash, deskOf, nextOverlayBase, nextOverlayOverBase, resolveRoute } from './routes.ts';
-import { STORAGE_DESK, findPane, lastDesk, markPaneSeen, setAppState, store } from '../shared/store.ts';
-import type { AppState, ClearResponse, WsMessage } from '../types.ts';
-import { wsConnect, wsSendWatch } from '../shared/ws.ts';
-import { confirmModal, openRename, stopAgentFlow } from './Modals.tsx';
-import { closePaneView, paneViewOnState, resumePaneView, suspendPaneView } from '../chat/pane-state.ts';
 import { deskTopbar, stoppedDeskTopbar } from '../chat/DeskBar.tsx';
-import { NoDesks, noDesksTopbar, StoppedDesk } from '../chat/StoppedDesk.tsx';
 import { Pane } from '../chat/Pane.tsx';
 import type { AgentActions } from '../chat/PaneHeader.tsx';
+import { closePaneView, paneViewOnState, resumePaneView, suspendPaneView } from '../chat/pane-state.ts';
+import { openingMode } from '../chat/pane-view.ts';
+import { NoDesks, noDesksTopbar, StoppedDesk } from '../chat/StoppedDesk.tsx';
 import { onRulesReload } from '../settings/RulesSheet.tsx';
-import { Token } from './Token.tsx';
+import { apiGet, apiPost, getToken, headlessName, orchestratorPost, setToken } from '../shared/api.ts';
+import { askedQuestions, endedTurns } from '../shared/desk-news.ts';
+import {
+  dismissNotificationsForPane,
+  notifyAgentStatus,
+  notifyOrchestratorAlert,
+  showToast,
+} from '../shared/notify.ts';
+import { playNews } from '../shared/sound.ts';
+import { findPane, lastDesk, markPaneSeen, STORAGE_DESK, setAppState, store } from '../shared/store.ts';
+import { wsConnect, wsSendWatch } from '../shared/ws.ts';
+import { addedTodos } from '../todos/todos.ts';
+import type { AppState, ClearResponse, WsMessage } from '../types.ts';
+import { confirmModal, openRename, stopAgentFlow } from './Modals.tsx';
+import { closeOverlay, drawerShows, focusInHerdr, showAgent } from './nav.ts';
+import { deskHash, deskOf, nextOverlayBase, nextOverlayOverBase, resolveRoute } from './routes.ts';
 import { BARE, closeSheet, openSheet, setSettingsOpen, sheet, show, shown, view } from './shell.ts';
+import { Token } from './Token.tsx';
 
 // the screen for a State with no Desk (one element: shown once, however many States re-route onto it)
 const NO_DESKS = <NoDesks />;
@@ -42,7 +47,12 @@ export function markActivePaneSeen(): void {
   // not a Desk under Settings either: out of sight (seen as Settings closes)
   if (!view.activePaneId || document.hidden || view.settingsOpen || !store.appState?.connected) return;
   const agent = findPane(view.activePaneId)?.pane.agent;
-  if (agent?.status !== 'done' || agent.completionSeq == null || store.seenDone[view.activePaneId] === agent.completionSeq) return;
+  if (
+    agent?.status !== 'done' ||
+    agent.completionSeq == null ||
+    store.seenDone[view.activePaneId] === agent.completionSeq
+  )
+    return;
   markPaneSeen(view.activePaneId);
 }
 
@@ -60,7 +70,11 @@ export function handleWsMessage(msg: WsMessage): void {
     const socket = store.wsConnected ? store.wsOpens : 0;
     if (socket && socket === stateSocket) {
       const [prev, next] = [store.appState, msg.state];
-      playNews({ todos: addedTodos(prev, next), questions: askedQuestions(prev, next), replies: endedTurns(prev, next) });
+      playNews({
+        todos: addedTodos(prev, next),
+        questions: askedQuestions(prev, next),
+        replies: endedTurns(prev, next),
+      });
     }
     stateSocket = socket;
     setAppState(msg.state);
@@ -99,12 +113,15 @@ function onPaneGone(paneId: string): void {
  *  Clear's gap is the replacement: the hold ends, the view goes on (its transcript resets to the new session). */
 function deskReplaced(hash: string): boolean {
   const id = deskOf(hash, store.appState)?.paneId ?? null;
-  if (id === view.activePaneId) { // unchanged: a Clear in flight keeps holding (deskClearing), until its gap is over
+  if (id === view.activePaneId) {
+    // unchanged: a Clear in flight keeps holding (deskClearing), until its gap is over
     if (id && deskLostTimer) stopHoldingDesk();
     return false;
   }
-  if (id || !deskClearing) { stopHoldingDesk(); handleRoute(); }
-  else holdHomeForReplacement(); // gone mid-Clear: the replacement is on its way
+  if (id || !deskClearing) {
+    stopHoldingDesk();
+    handleRoute();
+  } else holdHomeForReplacement(); // gone mid-Clear: the replacement is on its way
   return true;
 }
 
@@ -116,7 +133,10 @@ export function onStateUpdate(): void {
   if (openDefaultDesk()) return; // first state of a fresh open: decide the Desk
   // Nothing rendered yet (startup), or the token was just (re-)entered and the
   // token screen is still up: render the current route.
-  if (!routeRendered || view.screen === 'token') { handleRoute(); return; }
+  if (!routeRendered || view.screen === 'token') {
+    handleRoute();
+    return;
+  }
   const hash = location.hash;
   if (hash.startsWith('#/pane/')) {
     // If the pane vanished (e.g. seen via /api/state polling while the WS is
@@ -131,10 +151,15 @@ export function onStateUpdate(): void {
     if (deskReplaced(hash)) return;
     markActivePaneSeen(); // the orchestrator may have just finished while on screen
     paneViewOnState();
-  } else if (hash === '#/settings' && view.deskMode) { // a Desk running on under Settings
+  } else if (hash === '#/settings' && view.deskMode) {
+    // a Desk running on under Settings
     const o = deskOf(view.paneBackRoute, store.appState);
-    if (o && o.paneId !== view.activePaneId) { // its orchestrator started, stopped or replaced: drawn afresh under it
-      if (!o.paneId && deskClearing) { holdHomeForReplacement(); return; } // a Clear's gap: the replacement is on its way
+    if (o && o.paneId !== view.activePaneId) {
+      // its orchestrator started, stopped or replaced: drawn afresh under it
+      if (!o.paneId && deskClearing) {
+        holdHomeForReplacement();
+        return;
+      } // a Clear's gap: the replacement is on its way
       stopHoldingDesk();
       closePaneView();
       showDesk(o.name, o.paneId, view.paneBackRoute);
@@ -180,7 +205,8 @@ function holdHomeForReplacement(): void {
     const hash = covered ? view.paneBackRoute : location.hash;
     if (!hash.startsWith('#/desk/') || deskOf(hash, store.appState)?.paneId) return; // left, or onStateUpdate re-resolved
     showToast('Orchestrator stopped', 'It did not come back.');
-    if (covered) onStateUpdate(); // the stopped Desk, drawn afresh under Settings
+    if (covered)
+      onStateUpdate(); // the stopped Desk, drawn afresh under Settings
     else handleRoute(); // the stopped Desk
   }, DESK_REPLACE_GRACE_MS);
 }
@@ -209,8 +235,13 @@ export function handleRoute(e?: Event): void {
   if (route.kind !== 'redirect') setSettingsOpen(false);
   // back from Settings over a Desk, which ran on under it: it stays as it is, in sight again (also while a
   // Clear's replacement is on its way: the hold goes on)
-  if (route.kind === 'desk' && from === '#/settings' && view.deskMode && shown.hash === location.hash
-    && (view.activePaneId === route.paneId || (deskClearing && !route.paneId))) {
+  if (
+    route.kind === 'desk' &&
+    from === '#/settings' &&
+    view.deskMode &&
+    shown.hash === location.hash &&
+    (view.activePaneId === route.paneId || (deskClearing && !route.paneId))
+  ) {
     if (view.activePaneId) dismissNotificationsForPane(view.activePaneId);
     markActivePaneSeen();
     wsSendWatch();
@@ -220,7 +251,13 @@ export function handleRoute(e?: Event): void {
 
   // Back from a drawer onto the Desk under it, its orchestrator's pane the same: its view goes on as it
   // was, nothing drawn afresh (a new view would empty its chat until the transcript came again).
-  if (route.kind === 'desk' && sheet?.open && coveredDesk?.hash === location.hash && coveredDesk.paneId === route.paneId && shown.hash === location.hash) {
+  if (
+    route.kind === 'desk' &&
+    sheet?.open &&
+    coveredDesk?.hash === location.hash &&
+    coveredDesk.paneId === route.paneId &&
+    shown.hash === location.hash
+  ) {
     closePaneView(); // the drawer's
     closeSheet();
     coveredDesk = null;
@@ -256,7 +293,13 @@ export function handleRoute(e?: Event): void {
   if (route.kind === 'loading') {
     // can't resolve the orchestrator yet — the first state re-routes (onStateUpdate)
     routeRendered = false;
-    show('loading', <Center flex={1}><Loader size={20} /></Center>, BARE);
+    show(
+      'loading',
+      <Center flex={1}>
+        <Loader size={20} />
+      </Center>,
+      BARE,
+    );
   } else if (route.kind === 'none') {
     // no Desk to open: what one is, and Add a Desk (Settings in reach). Each State re-routes, as while loading: the
     // first Desk there is (added, then taken up by the bridge's restart) opens
@@ -281,7 +324,8 @@ function openSettingsRoute(from: string | null): void {
   setSettingsOpen(true); // first: a Desk drawn under it is out of sight (markActivePaneSeen)
   if (from === null && shown.hash === view.paneBackRoute) return; // drawn again with no hash change: as it is
   const base = nextOverlayBase(from, view.paneBackRoute);
-  if (sheet?.open) { // one overlay at a time
+  if (sheet?.open) {
+    // one overlay at a time
     closePaneView(); // the drawer's
     view.activePaneId = null;
     view.deskMode = false;
@@ -335,16 +379,18 @@ export function signIn(token: string): void {
   setToken(token);
   setAppState(null); // drop pre-expiry state, so whichever of WS / HTTP lands first wins
   wsConnect();
-  apiGet('/api/state').then((state) => {
-    if (store.appState) return; // a WS push landed first: it is newer and has routed already
-    setAppState(state as AppState);
-    onStateUpdate(); // routes off the token screen
-  }).catch((err: Error) => {
-    // a WS state push already proved the token and opened the app: keep it
-    if (err.message !== '401' && !store.appState) {
-      renderTokenScreen('Could not connect. Check the token and try again.');
-    }
-  });
+  apiGet('/api/state')
+    .then((state) => {
+      if (store.appState) return; // a WS push landed first: it is newer and has routed already
+      setAppState(state as AppState);
+      onStateUpdate(); // routes off the token screen
+    })
+    .catch((err: Error) => {
+      // a WS state push already proved the token and opened the app: keep it
+      if (err.message !== '401' && !store.appState) {
+        renderTokenScreen('Could not connect. Check the token and try again.');
+      }
+    });
 }
 
 // ── Agent lifecycle UI (rename / clear / stop) ────────────────────────────────
@@ -353,9 +399,16 @@ export function signIn(token: string): void {
 // headless orchestrator's (hl:<name>) go to /api/orchestrators/:name/*: it has no herdr pane.
 export function agentActions(paneId: string): AgentActions {
   return {
-    rename: () => { const agent = findPane(paneId)?.pane.agent; openRename(paneId, agent?.displayName || agent?.name || ''); },
-    clear: () => { void clearAgentFlow(paneId); },
-    stop: () => { void stopAgentFlow(paneId); },
+    rename: () => {
+      const agent = findPane(paneId)?.pane.agent;
+      openRename(paneId, agent?.displayName || agent?.name || '');
+    },
+    clear: () => {
+      void clearAgentFlow(paneId);
+    },
+    stop: () => {
+      void stopAgentFlow(paneId);
+    },
     openInHerdr: () => focusInHerdr(paneId),
   };
 }
@@ -365,25 +418,41 @@ let clearingPane: string | null = null;
 
 async function clearAgentFlow(paneId: string): Promise<void> {
   const hl = headlessName(paneId);
-  const ok = await confirmModal('Clear agent?', hl ? 'Starts a fresh session and ends the current one. In-session context is lost.'
-    : 'Starts a fresh session (same profile & directory) and closes the current one. In-session context is lost.', 'Clear', false);
+  const ok = await confirmModal(
+    'Clear agent?',
+    hl
+      ? 'Starts a fresh session and ends the current one. In-session context is lost.'
+      : 'Starts a fresh session (same profile & directory) and closes the current one. In-session context is lost.',
+    'Clear',
+    false,
+  );
   if (!ok) return;
-  if (view.deskMode) { deskClearing = true; deskReplacing++; } // the gap before the replacement isn't a stop
+  if (view.deskMode) {
+    deskClearing = true;
+    deskReplacing++;
+  } // the gap before the replacement isn't a stop
   else clearingPane = paneId;
   try {
-    const res = hl ? await orchestratorPost<{ paneId: string }>(hl, 'clear') : await apiPost<ClearResponse>(`/api/agents/${encodeURIComponent(paneId)}/clear`);
+    const res = hl
+      ? await orchestratorPost<{ paneId: string }>(hl, 'clear')
+      : await apiPost<ClearResponse>(`/api/agents/${encodeURIComponent(paneId)}/clear`);
     showToast('Cleared', 'Started a fresh session');
     // Clearing an orchestrator keeps the user on its Desk: the state may not know the
     // replacement yet, so stay on #/desk/<name> and let onStateUpdate re-resolve it. The hold's
     // timer bounds the Clear's flag too: it ends within 8s even if no gap is ever seen.
-    if (view.deskMode) { if (deskClearing) holdHomeForReplacement(); return; }
+    if (view.deskMode) {
+      if (deskClearing) holdHomeForReplacement();
+      return;
+    }
     if (!drawerShows(paneId)) return; // another pane (or none) opened meanwhile: it stays
-    if (res.paneId) showAgent(res.paneId); // the replacement, in the drawer the Clear came from
+    if (res.paneId)
+      showAgent(res.paneId); // the replacement, in the drawer the Clear came from
     else closeOverlay();
   } catch (err) {
     stopHoldingDesk();
     showToast('Clear failed', (err as Error).message);
-    if (view.deskMode) handleRoute(); // it may have stopped meanwhile: show what the State says
+    if (view.deskMode)
+      handleRoute(); // it may have stopped meanwhile: show what the State says
     else if (drawerShows(paneId) && !findPane(paneId)) leaveClosedPane(); // gone, the Clear failed or not
   } finally {
     if (clearingPane === paneId) clearingPane = null;
@@ -404,12 +473,17 @@ async function reloadDeskFlow(name: string): Promise<void> {
   } catch (err) {
     showToast('Reload failed', (err as Error).message);
     if (mine !== deskReplacing) return; // a Clear or a Reload begun since holds the Desk now
-    if (location.hash !== deskHash(name)) { if (deskClearing) holdHomeForReplacement(); return; }
+    if (location.hash !== deskHash(name)) {
+      if (deskClearing) holdHomeForReplacement();
+      return;
+    }
     stopHoldingDesk();
     if (view.deskMode) handleRoute(); // it may have stopped meanwhile: show what the State says
   }
 }
-onRulesReload((name) => { void reloadDeskFlow(name); });
+onRulesReload((name) => {
+  void reloadDeskFlow(name);
+});
 
 // ── A running Desk ────────────────────────────────────────────────────────────
 
@@ -417,15 +491,39 @@ onRulesReload((name) => { void reloadDeskFlow(name); });
 function showDesk(name: string, paneId: string | null, hash: string): void {
   view.deskMode = true;
   view.activePaneId = paneId;
-  try { localStorage.setItem(STORAGE_DESK, name); } catch { /* memory-only */ }
+  try {
+    localStorage.setItem(STORAGE_DESK, name);
+  } catch {
+    /* memory-only */
+  }
   if (paneId) {
     if (!view.settingsOpen) dismissNotificationsForPane(paneId); // under Settings: as it closes
     markActivePaneSeen();
     view.paneViewMode = openingMode(paneId); // as openPaneRoute's
-    const actions = { clear: () => { void clearAgentFlow(paneId); }, stop: () => { void stopAgentFlow(paneId); }, reload: () => { void reloadDeskFlow(name); } };
+    const actions = {
+      clear: () => {
+        void clearAgentFlow(paneId);
+      },
+      stop: () => {
+        void stopAgentFlow(paneId);
+      },
+      reload: () => {
+        void reloadDeskFlow(name);
+      },
+    };
     show('pane', <Pane paneId={paneId} desk actions={actions} name={name} />, deskTopbar(paneId, name, actions), hash);
   } else {
     // its warnings offer Clear while stopped too (a fresh session)
-    show('pane', <StoppedDesk name={name} clear={() => { void clearAgentFlow(`hl:${name}`); }} />, stoppedDeskTopbar(name), hash);
+    show(
+      'pane',
+      <StoppedDesk
+        name={name}
+        clear={() => {
+          void clearAgentFlow(`hl:${name}`);
+        }}
+      />,
+      stoppedDeskTopbar(name),
+      hash,
+    );
   }
 }

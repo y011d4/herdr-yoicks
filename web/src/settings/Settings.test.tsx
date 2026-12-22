@@ -1,38 +1,68 @@
 // @vitest-environment happy-dom
+
+import assert from 'node:assert/strict';
 import { act, useState } from 'react';
 import { beforeEach, describe, it, vi } from 'vitest';
-import assert from 'node:assert/strict';
+import { config as recorded } from '../../test/contract.gen.ts';
+import { fire } from '../../test/render.ts';
+import {
+  $,
+  answer,
+  confirm,
+  conflict,
+  container,
+  down,
+  draw,
+  escape,
+  fail,
+  hashSettled,
+  patches,
+  pending,
+  reply,
+  reqs,
+  saved,
+  savedAt,
+  settingsTests,
+  shown,
+  stateWith,
+  tap,
+  text,
+  type,
+} from '../../test/settings.ts';
+import { Modals } from '../app/Modals.tsx';
+import { openSettings, settingsDesk, settingsFieldAsked } from '../app/nav.ts';
 import { getToken, setToken } from '../shared/api.ts';
 import { getToasts } from '../shared/notify.ts';
 import { emit, setAppState, store } from '../shared/store.ts';
 import type { AppState, ConfigResponse } from '../types.ts';
-import { openSettings, settingsDesk, settingsFieldAsked } from '../app/nav.ts';
-import { Modals } from '../app/Modals.tsx';
 import { Settings } from './Settings.tsx';
 import { SettingsSheet } from './SettingsSheet.tsx';
-import { config as recorded } from '../../test/contract.gen.ts';
-import { fire } from '../../test/render.ts';
-import {
-  $, answer, confirm, conflict, container, down, draw, escape, fail, hashSettled, patches, pending, reply, reqs, saved, savedAt, settingsTests, shown,
-  stateWith, tap, text, type,
-} from '../../test/settings.ts';
 
 settingsTests(false); // happy-dom's width: a PC's
 
-const state = (version: string) => ({ connected: true, herdr: { version, protocol: 22 }, workspaces: [], version: '0.1.0' }) as unknown as AppState;
-const withStale = (keys: string[], edit: (s: AppState) => void = () => {}): AppState => stateWith((s) => {
-  s.configStale = keys;
-  edit(s);
-});
-const notEditable = fail('not_editable', 'config.json isn\'t a regular file');
+const state = (version: string) =>
+  ({ connected: true, herdr: { version, protocol: 22 }, workspaces: [], version: '0.1.0' }) as unknown as AppState;
+const withStale = (keys: string[], edit: (s: AppState) => void = () => {}): AppState =>
+  stateWith((s) => {
+    s.configStale = keys;
+    edit(s);
+  });
+const notEditable = fail('not_editable', "config.json isn't a regular file");
 const value = (label: string) =>
-  [...container.querySelectorAll('.settings-row')].find((r) => r.querySelector('.settings-row-label')?.textContent === label)
+  [...container.querySelectorAll('.settings-row')]
+    .find((r) => r.querySelector('.settings-row-label')?.textContent === label)
     ?.querySelector('.settings-row-value')?.textContent;
-const section = (title: string) => [...container.querySelectorAll('.settings-section')].find((e) => e.firstElementChild?.textContent === title);
+const section = (title: string) =>
+  [...container.querySelectorAll('.settings-section')].find((e) => e.firstElementChild?.textContent === title);
 /** Settings (in its sheet with `sheet`) on its General part: it opens on a Desk's, whose read of config.json is let go. */
 async function open(onSignedOut = () => {}, sheet = false): Promise<void> {
   const settings = <Settings onSignedOut={onSignedOut} />;
-  await draw(<>{sheet ? <SettingsSheet open>{settings}</SettingsSheet> : settings}<Modals /></>);
+  await draw(
+    <>
+      {sheet ? <SettingsSheet open>{settings}</SettingsSheet> : settings}
+      <Modals />
+    </>,
+  );
   for (const q of reqs) q.answered = true;
   await tap('[data-part=general]');
 }
@@ -62,25 +92,48 @@ describe('the bridge’s configuration', () => {
     beforeEach(() => openRead());
 
     it('says where its keys are set, ntfy’s address never shown', () => {
-      assert.equal(text('#config-note'), 'config.json, the same for every device. ntfy and the address are changed at the PC; ntfy’s address is never shown.');
+      assert.equal(
+        text('#config-note'),
+        'config.json, the same for every device. ntfy and the address are changed at the PC; ntfy’s address is never shown.',
+      );
     });
     it('shows its own keys, ntfy’s address masked', () => {
-      assert.deepEqual([canary().checked, text('#config-public-url'), ...['ntfy', 'Listens on', 'claude-sonnet'].map((l) => value(l))],
-        [true, 'https://pc.example.ts.net', 'https://ntfy.example.net/••••', '127.0.0.1:8390 (port from the environment)', 'claude --model sonnet']);
+      assert.deepEqual(
+        [canary().checked, text('#config-public-url'), ...['ntfy', 'Listens on', 'claude-sonnet'].map((l) => value(l))],
+        [
+          true,
+          'https://pc.example.ts.net',
+          'https://ntfy.example.net/••••',
+          '127.0.0.1:8390 (port from the environment)',
+          'claude --model sonnet',
+        ],
+      );
     });
-    it('shows no Desk, the other part’s', () => assert.ok(section('Bridge') && !section('Desks') && !shown('[data-desk], [data-desk-editor], #btn-desk-add')));
+    it('shows no Desk, the other part’s', () =>
+      assert.ok(section('Bridge') && !section('Desks') && !shown('[data-desk], [data-desk-editor], #btn-desk-add')));
     it('has no banner while nothing waits for a restart', () => assert.ok(!shown('#config-stale')));
   });
 
   describe('with what is off, in a file the app can’t edit', () => {
-    beforeEach(() => openRead({ ...recorded, canary: false, notifyUrl: null, publicUrl: '',
-      problem: 'config.json isn\'t a regular file (a symlink?): edit it where it lives',
-      listen: { host: '127.0.0.1', port: 8390, hostFrom: 'default', portFrom: 'default' } }));
+    beforeEach(() =>
+      openRead({
+        ...recorded,
+        canary: false,
+        notifyUrl: null,
+        publicUrl: '',
+        problem: "config.json isn't a regular file (a symlink?): edit it where it lives",
+        listen: { host: '127.0.0.1', port: 8390, hostFrom: 'default', portFrom: 'default' },
+      }),
+    );
 
     it('says what is off', () => {
-      assert.deepEqual([value('ntfy'), value('Listens on'), text('#config-public-url')], ['Off', '127.0.0.1:8390', 'Not set (Tailscale is found by itself)']);
+      assert.deepEqual(
+        [value('ntfy'), value('Listens on'), text('#config-public-url')],
+        ['Off', '127.0.0.1:8390', 'Not set (Tailscale is found by itself)'],
+      );
     });
-    it('locks it', () => assert.ok($<HTMLButtonElement>('#btn-public-url').disabled && !canary().checked && canary().disabled));
+    it('locks it', () =>
+      assert.ok($<HTMLButtonElement>('#btn-public-url').disabled && !canary().checked && canary().disabled));
     it('says why', () => assert.match(text('#config-note')!, /isn't a regular file/));
   });
 
@@ -94,12 +147,21 @@ describe('the bridge’s configuration', () => {
     it('says so in place of its sections', () => assert.equal(value('config.json'), 'boom'));
 
     it('reads nothing when the bridge’s own link to herdr comes back', async () => {
-      await fire(() => setAppState(withStale([], (s) => { s.connected = !s.connected; })));
+      await fire(() =>
+        setAppState(
+          withStale([], (s) => {
+            s.connected = !s.connected;
+          }),
+        ),
+      );
       assert.equal(pending().length, 0);
     });
 
     it('reads again once the app’s link to the bridge is back', async () => {
-      await fire(() => { store.wsConnected = true; emit(); });
+      await fire(() => {
+        store.wsConnected = true;
+        emit();
+      });
       await answer('GET /api/config', recorded);
       assert.ok(section('Bridge')!.querySelector('#config-canary'));
     });
@@ -107,7 +169,8 @@ describe('the bridge’s configuration', () => {
 
   describe('the banner of what the bridge hasn’t taken up', () => {
     const restart = () => $<HTMLButtonElement>('#btn-restart-bridge');
-    const openStale = (keys = ['orchestrators', 'launch_profiles'], edit?: (s: AppState) => void) => openRead(recorded, withStale(keys, edit));
+    const openStale = (keys = ['orchestrators', 'launch_profiles'], edit?: (s: AppState) => void) =>
+      openRead(recorded, withStale(keys, edit));
     const asked = async (keys?: string[], edit?: (s: AppState) => void): Promise<void> => {
       await openStale(keys, edit);
       await tap('#btn-restart-bridge');
@@ -118,16 +181,29 @@ describe('the bridge’s configuration', () => {
       await confirm('#cf-ok');
     };
 
-    it.each([['the Desks, the launch profiles', ['orchestrators', 'launch_profiles']], ['ntfy', ['notify_url']]])('names %s', async (named, keys) => {
+    it.each([
+      ['the Desks, the launch profiles', ['orchestrators', 'launch_profiles']],
+      ['ntfy', ['notify_url']],
+    ])('names %s', async (named, keys) => {
       await openStale(keys);
-      assert.ok(text('#config-stale')!.startsWith(`config.json changed: ${named}. The bridge takes it up when it restarts.`));
+      assert.ok(
+        text('#config-stale')!.startsWith(`config.json changed: ${named}. The bridge takes it up when it restarts.`),
+      );
     });
 
     it.each([
-      ['asks plainly before a restart with nothing mid-turn', () => {},
-        /Restart the bridge\?The Desks that run are resumed on their sessions\. The app reconnects in a few seconds\./],
-      ['names the Desk a restart cuts short', (s: AppState) => { s.orchestrators[0].headless.status = 'working'; },
-        /Personal is in the middle of a turn: it is cut short, and told so\. /],
+      [
+        'asks plainly before a restart with nothing mid-turn',
+        () => {},
+        /Restart the bridge\?The Desks that run are resumed on their sessions\. The app reconnects in a few seconds\./,
+      ],
+      [
+        'names the Desk a restart cuts short',
+        (s: AppState) => {
+          s.orchestrators[0].headless.status = 'working';
+        },
+        /Personal is in the middle of a turn: it is cut short, and told so\. /,
+      ],
     ])('%s', async (_, edit, said) => {
       await asked(['notify_url'], edit);
       assert.match(document.body.textContent!, said);
@@ -140,25 +216,46 @@ describe('the bridge’s configuration', () => {
     });
 
     it.each([
-      ['says the bridge is restarting once confirmed', { ok: true }, 200, ['Restarting the bridge', 'The app reconnects in a few seconds']],
-      ['says why a restart was refused', fail('config_unreadable', 'config.json isn\'t a JSON object'), 409,
-        ['Could not restart the bridge', 'config.json isn\'t a JSON object']],
+      [
+        'says the bridge is restarting once confirmed',
+        { ok: true },
+        200,
+        ['Restarting the bridge', 'The app reconnects in a few seconds'],
+      ],
+      [
+        'says why a restart was refused',
+        fail('config_unreadable', "config.json isn't a JSON object"),
+        409,
+        ['Could not restart the bridge', "config.json isn't a JSON object"],
+      ],
     ])('%s', async (_, body, status, toast) => {
       await restarted();
       await answer('POST /api/bridge/restart', body, status);
-      assert.deepEqual(getToasts().map((t) => [t.title, t.body]), [toast]);
+      assert.deepEqual(
+        getToasts().map((t) => [t.title, t.body]),
+        [toast],
+      );
     });
 
     it('holds its restart until the link has dropped and come back', async () => {
       await restarted();
       await answer('POST /api/bridge/restart', { ok: true });
       assert.ok(restart().disabled && restart().textContent === 'Restarting…');
-      await fire(() => { store.wsConnected = false; emit(); }); // the bridge goes down
+      await fire(() => {
+        store.wsConnected = false;
+        emit();
+      }); // the bridge goes down
       await answer('GET /api/config', down, 502); // the read the drop set off
       assert.ok(restart().disabled, 'still on its way');
-      await fire(() => { store.wsConnected = true; emit(); });
+      await fire(() => {
+        store.wsConnected = true;
+        emit();
+      });
       await answer('GET /api/config', recorded);
-      assert.ok(!restart().disabled && restart().textContent === 'Restart the bridge…', 'something still to take up: it can be asked again');
+      assert.ok(
+        !restart().disabled && restart().textContent === 'Restart the bridge…',
+        'something still to take up: it can be asked again',
+      );
     });
 
     it('goes once nothing waits, the file read again', async () => {
@@ -181,7 +278,7 @@ describe('the bridge’s configuration', () => {
       assert.equal(location.hash, '#/settings', 'Settings stays');
       await escape();
       await hashSettled();
-      assert.notEqual(location.hash, '#/settings', 'then Escape is the sheet\'s');
+      assert.notEqual(location.hash, '#/settings', "then Escape is the sheet's");
     });
 
     it('has no restart for a changed host or port, the PC’s to restart', async () => {
@@ -217,7 +314,8 @@ describe('the bridge’s configuration', () => {
     describe('switched', () => {
       beforeEach(click);
 
-      it('saves its key over the file as read', () => assert.deepEqual(patches(), [{ baseRev: recorded.rev, canary: false }]));
+      it('saves its key over the file as read', () =>
+        assert.deepEqual(patches(), [{ baseRev: recorded.rev, canary: false }]));
 
       it('holds the form from its save until the file is read again', async () => {
         assert.ok(held());
@@ -235,7 +333,10 @@ describe('the bridge’s configuration', () => {
 
       it('shows the file as it is now after a conflict, to save over', async () => {
         await answer('PATCH /api/config', conflict, 409);
-        assert.deepEqual(getToasts().map((t) => t.title), ['config.json changed on the PC']);
+        assert.deepEqual(
+          getToasts().map((t) => t.title),
+          ['config.json changed on the PC'],
+        );
         await answer('GET /api/config', { ...recorded, rev: 'r9' });
         assert.ok(canary().checked);
         await click();
@@ -244,7 +345,12 @@ describe('the bridge’s configuration', () => {
 
       it('says another failure, free again at once', async () => {
         await answer('PATCH /api/config', notEditable, 409);
-        assert.deepEqual(getToasts().map((t) => [t.title, t.body]).at(-1), ['Could not save config.json', 'config.json isn\'t a regular file']);
+        assert.deepEqual(
+          getToasts()
+            .map((t) => [t.title, t.body])
+            .at(-1),
+          ['Could not save config.json', "config.json isn't a regular file"],
+        );
         assert.ok(!canary().disabled, 'nothing was written');
       });
 
@@ -263,7 +369,10 @@ describe('the bridge’s configuration', () => {
     });
 
     describe('after a save whose own read failed', () => {
-      const later = (ms = 1500) => act(async () => { vi.advanceTimersByTime(ms); });
+      const later = (ms = 1500) =>
+        act(async () => {
+          vi.advanceTimersByTime(ms);
+        });
       beforeEach(async () => {
         await click();
         await answer('PATCH /api/config', savedAt());
@@ -321,7 +430,10 @@ describe('the bridge’s configuration', () => {
     });
 
     // saved empty it is none, which a read shows as "Not set" (says what is off)
-    it.each([[' ftp://pc.example ', 'ftp://pc.example'], ['', '']])('is saved %j as %j, trimmed', async (typed, sent) => {
+    it.each([
+      [' ftp://pc.example ', 'ftp://pc.example'],
+      ['', ''],
+    ])('is saved %j as %j, trimmed', async (typed, sent) => {
       await saveAs(typed);
       assert.deepEqual(patches(), [{ baseRev: recorded.rev, publicUrl: sent }]);
     });
@@ -352,9 +464,17 @@ describe('the bridge’s configuration', () => {
     const edit = (n: string) => tap(`[data-profile="${n}"] [data-action=profile-edit]`);
     const save = (n: string) => tap(`${ed(n)} [data-action=profile-save]`);
     const remove = (n: string) => tap(`${ed(n)} [data-action=profile-remove]`);
-    const withProfiles = (launchProfiles: ConfigResponse['launchProfiles'], rev: string) => ({ ...recorded, rev, launchProfiles });
+    const withProfiles = (launchProfiles: ConfigResponse['launchProfiles'], rev: string) => ({
+      ...recorded,
+      rev,
+      launchProfiles,
+    });
     /** The file read again (the State says it changed) with these profiles. */
-    const changed = async (launchProfiles: ConfigResponse['launchProfiles'], rev: string, keys = ['launch_profiles']): Promise<void> => {
+    const changed = async (
+      launchProfiles: ConfigResponse['launchProfiles'],
+      rev: string,
+      keys = ['launch_profiles'],
+    ): Promise<void> => {
       await fire(() => setAppState(withStale(keys)));
       await answer('GET /api/config', withProfiles(launchProfiles, rev));
     };
@@ -379,8 +499,11 @@ describe('the bridge’s configuration', () => {
         assert.equal(argv('claude').value, 'claude');
       });
 
-      it.each([['', /A command: the program on the first line/], ['claude --model sonnet', /The program alone on the first line/],
-        ['claude\n\n--model\nsonnet', /no empty line/], ['claude\n--model\nsonnet\n', /no empty line, at the end either/],
+      it.each([
+        ['', /A command: the program on the first line/],
+        ['claude --model sonnet', /The program alone on the first line/],
+        ['claude\n\n--model\nsonnet', /no empty line/],
+        ['claude\n--model\nsonnet\n', /no empty line, at the end either/],
       ])('is not sent with the command %j', async (value, why) => {
         await saveClaude(value);
         assert.match(text(ed('claude'))!, why);
@@ -389,7 +512,9 @@ describe('the bridge’s configuration', () => {
 
       it('is saved one argument per line, as typed', async () => {
         await saveClaude('claude\n--model\n sonnet ');
-        assert.deepEqual(patches(), [{ baseRev: recorded.rev, launchProfiles: { claude: ['claude', '--model', ' sonnet '] } }]);
+        assert.deepEqual(patches(), [
+          { baseRev: recorded.rev, launchProfiles: { claude: ['claude', '--model', ' sonnet '] } },
+        ]);
       });
 
       it('is saved over the file its editor opened on', async () => {
@@ -403,8 +528,10 @@ describe('the bridge’s configuration', () => {
         await answer('PATCH /api/config', conflict, 409);
         await answer('GET /api/config', withProfiles(recorded.launchProfiles, 'r2'));
         assert.equal(argv('claude').value, 'claude\n--model\n sonnet ');
-        assert.match(text(`${ed('claude')} [data-field=profile-error]`)!,
-          /changed meanwhile: the row above is what it has now, and what you do next goes over that/);
+        assert.match(
+          text(`${ed('claude')} [data-field=profile-error]`)!,
+          /changed meanwhile: the row above is what it has now, and what you do next goes over that/,
+        );
         await saveClaude('claude\n--model\nsonnet');
         assert.deepEqual(patches()[1], { baseRev: 'r2', launchProfiles: { claude: ['claude', '--model', 'sonnet'] } });
       });
@@ -422,8 +549,20 @@ describe('the bridge’s configuration', () => {
     });
 
     it.each([
-      ['built in but set by the file is put back after a word', 'claude', 'r3', 'Put back as built in…', /Put claude back as built in\?/],
-      ['of the file’s own is taken out after a word', 'claude-sonnet', recorded.rev, 'Take out…', /Take claude-sonnet out of config\.json\?/],
+      [
+        'built in but set by the file is put back after a word',
+        'claude',
+        'r3',
+        'Put back as built in…',
+        /Put claude back as built in\?/,
+      ],
+      [
+        'of the file’s own is taken out after a word',
+        'claude-sonnet',
+        recorded.rev,
+        'Take out…',
+        /Take claude-sonnet out of config\.json\?/,
+      ],
     ])('%s', async (_, n, rev, label, ask) => {
       if (rev !== recorded.rev) await changed([sonnet, recorded.launchProfiles[1]], rev);
       await edit(n);
@@ -442,7 +581,10 @@ describe('the bridge’s configuration', () => {
       assert.match(text(`${ed('claude-sonnet')} [data-field=profile-error]`)!, /isn't a regular file/);
     });
 
-    it.each([['claude', /There is a profile of that name/], ['my tool', /Letters, digits/]])('is not added under the name %j', async (name, why) => {
+    it.each([
+      ['claude', /There is a profile of that name/],
+      ['my tool', /Letters, digits/],
+    ])('is not added under the name %j', async (name, why) => {
       await addNamed(name);
       assert.match(text(NEW)!, why);
       assert.equal(patches().length, 0);
@@ -451,7 +593,12 @@ describe('the bridge’s configuration', () => {
     it('is added with any program, its row showing it once saved', async () => {
       await addNamed('my-tool');
       assert.deepEqual(patches(), [{ baseRev: recorded.rev, launchProfiles: { 'my-tool': ['gemini', '--yolo'] } }]);
-      await saved(withProfiles([...recorded.launchProfiles, { name: 'my-tool', argv: ['gemini', '--yolo'], builtin: false }], 'r5'));
+      await saved(
+        withProfiles(
+          [...recorded.launchProfiles, { name: 'my-tool', argv: ['gemini', '--yolo'], builtin: false }],
+          'r5',
+        ),
+      );
       assert.ok(!shown(NEW) && value('my-tool') === 'gemini --yolo');
     });
 
@@ -461,17 +608,27 @@ describe('the bridge’s configuration', () => {
 
       it.each([
         ['is not saved from here, but can be taken out', odd],
-        ['includes one with a carriage return, a line’s end to the field', { name: 'cr', argv: ['claude', 'a\rb'], builtin: false }],
+        [
+          'includes one with a carriage return, a line’s end to the field',
+          { name: 'cr', argv: ['claude', 'a\rb'], builtin: false },
+        ],
       ])('%s', async (_, p) => {
         await changed([...recorded.launchProfiles, p], 'r6');
         await edit(p.name);
-        assert.ok(shown(`${ed(p.name)} [data-field=profile-unshown]`) && button(p.name, 'profile-save').disabled && !button(p.name, 'profile-remove').disabled);
+        assert.ok(
+          shown(`${ed(p.name)} [data-field=profile-unshown]`) &&
+            button(p.name, 'profile-save').disabled &&
+            !button(p.name, 'profile-remove').disabled,
+        );
       });
 
       it('stays unsaved however the file changes meanwhile', async () => {
         await changed([...recorded.launchProfiles, odd], 'r6');
         await edit('odd');
-        await changed([...recorded.launchProfiles, { name: 'odd', argv: ['claude'], builtin: false }], 'r7', ['launch_profiles', 'notify_url']);
+        await changed([...recorded.launchProfiles, { name: 'odd', argv: ['claude'], builtin: false }], 'r7', [
+          'launch_profiles',
+          'notify_url',
+        ]);
         assert.ok(button('odd', 'profile-save').disabled);
       });
     });
@@ -497,7 +654,10 @@ describe('General', () => {
     await open();
     assert.equal(value('Permission status'), 'Not asked yet');
     await flip();
-    assert.deepEqual([requestPermission.mock.calls.length, value('Permission status'), localStorage.getItem('herdr_notifications')], [1, 'Allowed', 'true']);
+    assert.deepEqual(
+      [requestPermission.mock.calls.length, value('Permission status'), localStorage.getItem('herdr_notifications')],
+      [1, 'Allowed', 'true'],
+    );
     await flip(); // off
     await flip(); // on again: asked already
     assert.equal(requestPermission.mock.calls.length, 1);
@@ -507,8 +667,10 @@ describe('General', () => {
     vi.stubGlobal('Notification', { permission: 'default', requestPermission: async () => 'denied' });
     await open();
     await flip();
-    assert.deepEqual([value('Permission status'), toggle().checked, localStorage.getItem('herdr_notifications')],
-      ['Blocked — change it in the browser settings', false, 'false']);
+    assert.deepEqual(
+      [value('Permission status'), toggle().checked, localStorage.getItem('herdr_notifications')],
+      ['Blocked — change it in the browser settings', false, 'false'],
+    );
   });
 
   it('keeps sounds on by default, and its switch turns them off on this device', async () => {
@@ -540,7 +702,10 @@ describe('General', () => {
     const onSignedOut = vi.fn();
     await open(onSignedOut);
     await tap('#btn-clear-token');
-    assert.deepEqual([getToken(), localStorage.getItem('herdr_token'), store.appState, onSignedOut.mock.calls.length], [null, null, null, 1]);
+    assert.deepEqual(
+      [getToken(), localStorage.getItem('herdr_token'), store.appState, onSignedOut.mock.calls.length],
+      [null, null, null, 1],
+    );
   });
 
   it('shows herdr’s version from each new State', async () => {
@@ -579,10 +744,17 @@ describe('its sheet', () => {
     function Sheet() {
       const [open, setOpen] = useState(true);
       close = () => setOpen(false);
-      return <SettingsSheet open={open}><p>loading</p></SettingsSheet>;
+      return (
+        <SettingsSheet open={open}>
+          <p>loading</p>
+        </SettingsSheet>
+      );
     }
     await draw(<Sheet />);
-    assert.ok(settingsDesk() === 'personal' && settingsFieldAsked() === 'repos', 'kept while open: its body reads them as it mounts');
+    assert.ok(
+      settingsDesk() === 'personal' && settingsFieldAsked() === 'repos',
+      'kept while open: its body reads them as it mounts',
+    );
     await fire(close);
     assert.ok(settingsDesk() === null && settingsFieldAsked() === null);
     history.replaceState(null, '', location.pathname);

@@ -45,7 +45,8 @@ function toolNotice(call: ToolUse, text: string): string {
   if (call.name !== PROMPT_TOOL) return `[yoicks] ${line}`;
   const i = call.summary.indexOf(': ');
   const [name, first] = i < 0 ? [call.summary, ''] : [call.summary.slice(0, i), call.summary.slice(i + 2)];
-  if (!/^delivered to /.test(line)) return `[yoicks] not sent to ${name}: ${line.replace(/^(?:not delivered to \S+|task not sent): /, '')}`;
+  if (!/^delivered to /.test(line))
+    return `[yoicks] not sent to ${name}: ${line.replace(/^(?:not delivered to \S+|task not sent): /, '')}`;
   const task = [...first];
   return `[yoicks] sent to ${name}: ${task.length > TASK_SHOWN ? `${task.slice(0, TASK_SHOWN).join('').trimEnd()}…` : first}`;
 }
@@ -69,20 +70,29 @@ export function conversationItems(items: TimelineItem[], calls = new Map<string,
     if (it.kind === 'assistant') {
       const said = splitSuggestions(it.text).text; // its suggestions are the composer's, not the chat's
       // a post that shows nothing (a tag alone, without a summary): none
-      const posts = said.trim() ? splitPosts(said).filter(shows).map((text) => afterTodo(text === it.text ? it : { ...it, text }, calls)) : [];
+      const posts = said.trim()
+        ? splitPosts(said)
+            .filter(shows)
+            .map((text) => afterTodo(text === it.text ? it : { ...it, text }, calls))
+        : [];
       out.push(...posts);
-    }
-    else if (it.kind === 'user' && (it.images?.length || !INJECTED_USER_TURN.test(it.text))) out.push(it); // an image's caption is the user's
+    } else if (it.kind === 'user' && (it.images?.length || !INJECTED_USER_TURN.test(it.text)))
+      out.push(it); // an image's caption is the user's
     else if (it.kind === 'tool_use' && it.name === 'AskUserQuestion' && it.ask?.length) {
       calls.set(it.id, it);
       out.push(it);
     } else if (it.kind === 'tool_use' && NOTICE_TOOLS.has(it.name)) calls.set(it.id, it);
-    else if (it.kind === 'tool_use' && it.name === TODO_TOOL) calls.set(`todo:${it.id}`, it); // apart: its result shows nothing
+    else if (it.kind === 'tool_use' && it.name === TODO_TOOL)
+      calls.set(`todo:${it.id}`, it); // apart: its result shows nothing
     else if (it.kind === 'tool_result' && call && NOTICE_TOOLS.has(call.name)) {
       out.push(made({ kind: 'user', text: toolNotice(call, it.text), sidechain: false, ts: it.ts }));
     } else if (it.kind === 'tool_result' && call && it.isError && CHAT_ABOUT_IT.test(it.text)) {
       // the answers given before it stay in the chat, `question: answer` a line (cut short: the entries before the cut)
-      const given = it.text.split('\n- "').slice(1, it.truncated ? -1 : undefined).flatMap((e) => CHAT_ANSWER.exec(e)?.slice(1, 3).join(': ') ?? []).join('\n');
+      const given = it.text
+        .split('\n- "')
+        .slice(1, it.truncated ? -1 : undefined)
+        .flatMap((e) => CHAT_ANSWER.exec(e)?.slice(1, 3).join(': ') ?? [])
+        .join('\n');
       if (given) out.push(made({ kind: 'user', text: given, sidechain: false, ts: it.ts }));
       out.push(made({ kind: 'user', text: '[yoicks] Chat about this', sidechain: false, ts: it.ts }));
     } else if (it.kind === 'tool_result' && call && it.isError && DEFERRED.test(it.text)) {
@@ -123,7 +133,8 @@ export function todoSource(items: TimelineItem[], source: string): TodoSource | 
   if (post?.kind !== 'assistant') return null;
   const { summary, body } = splitThread(post.text);
   const line = quoteLine('you', body.trim() ? body : summary); // as the chat quotes it: without its thread tag
-  for (let j = i - 1; j >= 0; j--) { // the user's message its turn began with
+  for (let j = i - 1; j >= 0; j--) {
+    // the user's message its turn began with
     const it = items[j];
     if (it.kind !== 'user' || fromTool.has(it)) continue;
     const q = parseQuote(it.text);

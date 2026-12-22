@@ -2,34 +2,52 @@
 // The recorded config: personal's digest (18:00 on weekdays), reviews (every 5 min between 09:00 and 19:00, Asia/Tokyo,
 // a check on new lines) and old (one the bridge can't run); the recorded State: personal running, digest's last run
 // fine, reviews' check failed.
-import { afterEach, beforeAll, beforeEach, describe, it, vi, type MockInstance } from 'vitest';
-import { prefetchScreens } from '../app/lazy.tsx';
+
 import assert from 'node:assert/strict';
-import { setAppState } from '../shared/store.ts';
-import type { AppState, ConfigSchedule, ScheduleFields } from '../types.ts';
-import { Modals } from '../app/Modals.tsx';
-import { openSchedules, SchedulesSheet } from './SchedulesSheet.tsx';
+import { afterEach, beforeAll, beforeEach, describe, it, type MockInstance, vi } from 'vitest';
 import { config as contract } from '../../test/contract.gen.ts';
 import { fire } from '../../test/render.ts';
 import {
-  $, answer, configWith, confirm, container, draw, escape, fail, patches, saved, settingsTests, shown, stateWith, tap, text, type,
+  $,
+  answer,
+  configWith,
+  confirm,
+  container,
+  draw,
+  escape,
+  fail,
+  patches,
+  saved,
+  settingsTests,
+  shown,
+  stateWith,
+  tap,
+  text,
+  type,
 } from '../../test/settings.ts';
+import { prefetchScreens } from '../app/lazy.tsx';
+import { Modals } from '../app/Modals.tsx';
+import { setAppState } from '../shared/store.ts';
+import type { AppState, ConfigSchedule, ScheduleFields } from '../types.ts';
+import { openSchedules, SchedulesSheet } from './SchedulesSheet.tsx';
 
 settingsTests();
 
 // the recorded file, its schedules as `edit` changes them; reviews' check approved (in the recording it waits for approval:
 // 'a check a Desk set' below)
-const withList = (edit: (l: ConfigSchedule[]) => ConfigSchedule[], rev = contract.rev) => configWith((c) => {
-  c.orchestrators[0].schedules = edit(c.orchestrators[0].schedules.map(({ pending: _, ...s }) => s));
-}, rev);
+const withList = (edit: (l: ConfigSchedule[]) => ConfigSchedule[], rev = contract.rev) =>
+  configWith((c) => {
+    c.orchestrators[0].schedules = edit(c.orchestrators[0].schedules.map(({ pending: _, ...s }) => s));
+  }, rev);
 const recorded = withList((l) => l);
 // the recorded file's schedules as the form sends them (without the bridge's problem)
 const list = (): ScheduleFields[] => recorded.orchestrators[0].schedules.map(({ problem: _, ...f }) => f);
 const twoOk = () => withList((l) => l.slice(0, 2));
 const withCopy = () => withList((l) => [l[0], { ...l[0], label: 'Copy', problem: 'id: digest is there twice' }]);
-const running = (on: boolean): AppState => stateWith((s) => {
-  if (!on) s.orchestrators[0].paneId = null;
-});
+const running = (on: boolean): AppState =>
+  stateWith((s) => {
+    if (!on) s.orchestrators[0].paneId = null;
+  });
 
 const ed = <T extends HTMLElement = HTMLElement>(sel: string) => $<T>(`[data-schedule-editor] ${sel}`);
 const field = <T extends HTMLElement = HTMLInputElement>(name: string) => ed(`[data-field=${name}]`) as T;
@@ -48,7 +66,11 @@ async function openOne(id: string, config: typeof recorded = recorded, state = r
   await open(config, state);
   await tap(`[data-schedule=${id}] [data-action=schedule-open]`);
 }
-const openReviewsAlone = () => openOne('reviews', withList((l) => [l[1]]));
+const openReviewsAlone = () =>
+  openOne(
+    'reviews',
+    withList((l) => [l[1]]),
+  );
 /** The copy that shares digest's id, opened from its own row. */
 async function openCopy(): Promise<void> {
   await open(withCopy());
@@ -57,7 +79,12 @@ async function openCopy(): Promise<void> {
 
 beforeEach(async () => {
   setAppState(running(true));
-  await draw(<><SchedulesSheet /><Modals /></>);
+  await draw(
+    <>
+      <SchedulesSheet />
+      <Modals />
+    </>,
+  );
 });
 afterEach(() => fire(() => container.querySelector<HTMLElement>('#btn-schedules-close')?.click()));
 
@@ -70,14 +97,24 @@ describe('a Desk’s schedules', () => {
 
     it('are titled by the Desk’s label', () => assert.equal(text('.settings-sheet-title'), 'Schedules · Personal'));
     it('are listed in the file’s order', () => assert.deepEqual(ids(), ['digest', 'reviews', 'old']));
-    it('show each one’s name', () => assert.equal(text('[data-schedule=digest] [data-action=schedule-open] p'), 'Evening summary'));
-    it('show when each runs', () => assert.equal(text('[data-schedule=reviews] [data-field=when]'), 'every 5 min · 09:00–19:00 · every day · Asia/Tokyo'));
+    it('show each one’s name', () =>
+      assert.equal(text('[data-schedule=digest] [data-action=schedule-open] p'), 'Evening summary'));
+    it('show when each runs', () =>
+      assert.equal(
+        text('[data-schedule=reviews] [data-field=when]'),
+        'every 5 min · 09:00–19:00 · every day · Asia/Tokyo',
+      ));
     it('show each one’s switch', () => assert.ok(switchOf('digest').checked));
-    it('say what each did last', () => assert.match(text('[data-schedule=digest] [data-field=status]')!, / · woke its Desk: its instruction · /));
-    it('say whose time zone their times are in', () => assert.match(text('#schedules-note')!, /the PC's \(Asia\/Tokyo\)/));
+    it('say what each did last', () =>
+      assert.match(text('[data-schedule=digest] [data-field=status]')!, / · woke its Desk: its instruction · /));
+    it('say whose time zone their times are in', () =>
+      assert.match(text('#schedules-note')!, /the PC's \(Asia\/Tokyo\)/));
 
     it('mark a failure', () => {
-      assert.match(text('[data-schedule=reviews] [data-field=status]')!, /^⚠ .* · its check failed: it exited with 1: gh: not logged in$/);
+      assert.match(
+        text('[data-schedule=reviews] [data-field=status]')!,
+        /^⚠ .* · its check failed: it exited with 1: gh: not logged in$/,
+      );
       assert.ok($('[data-schedule=reviews] [data-field=status]').hasAttribute('data-failed'));
     });
 
@@ -99,7 +136,10 @@ describe('a Desk’s schedules', () => {
 
   it('take no more than ten, from a template neither', async () => {
     await open(withList((l) => Array.from({ length: 10 }, (_, i) => ({ ...l[0], id: `s${i}` }))));
-    assert.ok($<HTMLButtonElement>('[data-action=schedule-add]').disabled && $<HTMLButtonElement>('[data-action=schedule-from-template]').disabled);
+    assert.ok(
+      $<HTMLButtonElement>('[data-action=schedule-add]').disabled &&
+        $<HTMLButtonElement>('[data-action=schedule-from-template]').disabled,
+    );
     assert.equal(text('[data-action=schedule-add]'), 'At most 10 per Desk');
   });
 
@@ -116,7 +156,10 @@ describe('a switch', () => {
     await open();
     await fire(() => switchOf('digest').click());
     assert.equal(patches().length, 0);
-    assert.equal(text('[data-field=error]'), '“old” first (fix it in its desk.json, or delete it): at (HH:MM) or every (minutes): one of the two');
+    assert.equal(
+      text('[data-field=error]'),
+      '“old” first (fix it in its desk.json, or delete it): at (HH:MM) or every (minutes): one of the two',
+    );
     assert.ok(switchOf('digest').checked);
   });
 
@@ -127,14 +170,19 @@ describe('a switch', () => {
     });
 
     it('saves the whole list at once over the rev it was read at', () => {
-      assert.deepEqual(patches(), [{ baseRev: recorded.rev, schedules: { desk: 'personal', list: [list()[0], { ...list()[1], enabled: false }] } }]);
+      assert.deepEqual(patches(), [
+        { baseRev: recorded.rev, schedules: { desk: 'personal', list: [list()[0], { ...list()[1], enabled: false }] } },
+      ]);
     });
 
     it('holds the other switches while it saves', () => assert.ok(switchOf('digest').disabled));
 
     it('shows the file as read after its save', async () => {
       await saved(withList((l) => [l[0], { ...l[1], enabled: false }]));
-      assert.deepEqual([switchOf('reviews').checked, text('[data-schedule=reviews] [data-field=status]'), text('[data-field=error]')], [false, 'Off', null]);
+      assert.deepEqual(
+        [switchOf('reviews').checked, text('[data-schedule=reviews] [data-field=status]'), text('[data-field=error]')],
+        [false, 'Off', null],
+      );
     });
   });
 });
@@ -159,7 +207,12 @@ describe('a check a Desk set', () => {
 
     it('is approved by its Approve alone, which names that command and that schedule', async () => {
       await tap('[data-action=schedule-approve]');
-      assert.deepEqual(patches(), [{ baseRev: recorded.rev, schedules: { desk: 'personal', list: list().slice(0, 2), approve: { reviews: hash } } }]);
+      assert.deepEqual(patches(), [
+        {
+          baseRev: recorded.rev,
+          schedules: { desk: 'personal', list: list().slice(0, 2), approve: { reviews: hash } },
+        },
+      ]);
       await saved(twoOk());
       assert.equal(ed('[data-field=pending]'), null);
     });
@@ -177,19 +230,30 @@ describe('a schedule’s editor', () => {
     beforeEach(() => openOne('reviews', twoOk()));
 
     it('has its fields', () => {
-      assert.deepEqual(['label', 'every', 'from', 'to', 'tz'].map((f) => field(f).value), ['Review requests', '5', '09:00', '19:00', 'Asia/Tokyo']);
+      assert.deepEqual(
+        ['label', 'every', 'from', 'to', 'tz'].map((f) => field(f).value),
+        ['Review requests', '5', '09:00', '19:00', 'Asia/Tokyo'],
+      );
     });
     it('has its window, its check and new lines picked', () => {
       assert.ok(field('window').checked && radio('trigger', 'check').checked && radio('wake-on', 'new_lines').checked);
     });
-    it('has every day pressed', () => assert.equal(container.querySelectorAll('[data-day][aria-pressed=true]').length, 7));
+    it('has every day pressed', () =>
+      assert.equal(container.querySelectorAll('[data-day][aria-pressed=true]').length, 7));
     it('has its check’s command', () => assert.equal(field<HTMLTextAreaElement>('command').value, list()[1].command));
     it('says what it did last', () => assert.match(text('[data-field=last]')!, /its check failed/));
 
     it.each([
-      ['names the example wake-up by its id while it has no name, as the bridge does', '', /^\[yoicks\] schedule "reviews" at /],
-      ['writes the example wake-up from what is typed', 'PRs to review',
-        /^\[yoicks\] schedule "PRs to review" at \d\d:\d\d: its check found 2 new lines\n\[yoicks\] > /],
+      [
+        'names the example wake-up by its id while it has no name, as the bridge does',
+        '',
+        /^\[yoicks\] schedule "reviews" at /,
+      ],
+      [
+        'writes the example wake-up from what is typed',
+        'PRs to review',
+        /^\[yoicks\] schedule "PRs to review" at \d\d:\d\d: its check found 2 new lines\n\[yoicks\] > /,
+      ],
     ])('%s', async (_, label, example) => {
       await type(field('label'), label);
       assert.match(text('[data-field=example]')!, example);
@@ -208,15 +272,25 @@ describe('a schedule’s editor', () => {
         assert.deepEqual(patches(), [{ baseRev: recorded.rev, schedules: { desk: 'personal', list: want } }]);
       });
 
-      it('takes nothing typed while a save is on its way', () => assert.ok(ed<HTMLFieldSetElement>('fieldset').disabled));
+      it('takes nothing typed while a save is on its way', () =>
+        assert.ok(ed<HTMLFieldSetElement>('fieldset').disabled));
 
       describe('and read again', () => {
         // the file as the bridge wrote it: a new rev, and its own words
-        beforeEach(() => saved(withList((l) => [l[0], { ...l[1], label: 'PRs to review.', days: ['mon', 'tue', 'wed', 'thu', 'fri'] }], 'r2')));
+        beforeEach(() =>
+          saved(
+            withList(
+              (l) => [l[0], { ...l[1], label: 'PRs to review.', days: ['mon', 'tue', 'wed', 'thu', 'fri'] }],
+              'r2',
+            ),
+          ),
+        );
 
         it('is filled again from the file, and says so', () => {
-          assert.deepEqual([field('label').value, ed<HTMLFieldSetElement>('fieldset').disabled, text('[data-field=saved]')],
-            ['PRs to review.', false, 'Saved.']);
+          assert.deepEqual(
+            [field('label').value, ed<HTMLFieldSetElement>('fieldset').disabled, text('[data-field=saved]')],
+            ['PRs to review.', false, 'Saved.'],
+          );
         });
 
         it('takes Saved. back once something is typed', async () => {
@@ -288,10 +362,14 @@ describe('a new schedule', () => {
 
   it.each([
     ['without a time or an instruction', async () => {}, [/A time/, /What the Desk is to do/]],
-    ['every more than 1440 minutes', async () => {
-      await pick('mode', 'every');
-      await type(field('every'), '1441');
-    }, [/1 to 1440 minutes/]],
+    [
+      'every more than 1440 minutes',
+      async () => {
+        await pick('mode', 'every');
+        await type(field('every'), '1441');
+      },
+      [/1 to 1440 minutes/],
+    ],
     ['with a check but no command', () => pick('trigger', 'check'), [/A command to run, or pick Every time/]],
   ])('is not sent %s', async (_, steps, said) => {
     await steps();
@@ -337,21 +415,42 @@ describe('a new schedule', () => {
       const added = p.schedules.list.at(-1);
       assert.deepEqual(p.schedules.list.slice(0, 2), list().slice(0, 2));
       assert.match(added.id, /^[0-9a-f]{8}$/);
-      assert.deepEqual({ ...added, id: '' }, { id: '', label: '', enabled: true, at: '', every: 15, days: ['tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
-        between: ['22:00', '02:00'], tz: '', command: 'ls ~/inbox', wakeOn: 'new_lines', prompt: 'Tell me what came in.' });
+      assert.deepEqual(
+        { ...added, id: '' },
+        {
+          id: '',
+          label: '',
+          enabled: true,
+          at: '',
+          every: 15,
+          days: ['tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
+          between: ['22:00', '02:00'],
+          tz: '',
+          command: 'ls ~/inbox',
+          wakeOn: 'new_lines',
+          prompt: 'Tell me what came in.',
+        },
+      );
     });
 
     it('shows the bridge’s 400 for it under the field it names, what was typed kept', async () => {
-      await refused('schedules.list[2].command: a command or script for sh (or one starting with #!), at most 8000 bytes');
-      assert.equal(text('[data-field=command] + .mantine-InputWrapper-error') ?? text('.mantine-Textarea-error'),
-        'a command or script for sh (or one starting with #!), at most 8000 bytes');
+      await refused(
+        'schedules.list[2].command: a command or script for sh (or one starting with #!), at most 8000 bytes',
+      );
+      assert.equal(
+        text('[data-field=command] + .mantine-InputWrapper-error') ?? text('.mantine-Textarea-error'),
+        'a command or script for sh (or one starting with #!), at most 8000 bytes',
+      );
       assert.equal(field<HTMLTextAreaElement>('prompt').value, ' Tell me what came in. ');
     });
 
     it.each([
       ['that names no field', 'x', 'x'],
-      ['for another schedule, by that one’s name', "schedules.list[0].tz: a time zone's name, as Asia/Tokyo (empty: the PC's)",
-        "“Evening summary” (fix or delete it first): a time zone's name, as Asia/Tokyo (empty: the PC's)"],
+      [
+        'for another schedule, by that one’s name',
+        "schedules.list[0].tz: a time zone's name, as Asia/Tokyo (empty: the PC's)",
+        "“Evening summary” (fix or delete it first): a time zone's name, as Asia/Tokyo (empty: the PC's)",
+      ],
     ])('shows a 400 %s beside Save', async (_, message, said) => {
       await refused(message);
       assert.equal(text('[data-schedule-editor] [data-field=error]'), said);
@@ -395,13 +494,27 @@ describe('Add from template…', () => {
     });
 
     it('opens a new one filled for this Desk', () => {
-      assert.deepEqual([text('.settings-section-title'), field('label').value, field('every').value], ['New schedule', 'To-do watch', '60']);
-      assert.ok(!shown('[data-schedule-editor] [data-template]') && radio('mode', 'every').checked && radio('wake-on', 'new_lines').checked);
+      assert.deepEqual(
+        [text('.settings-section-title'), field('label').value, field('every').value],
+        ['New schedule', 'To-do watch', '60'],
+      );
+      assert.ok(
+        !shown('[data-schedule-editor] [data-template]') &&
+          radio('mode', 'every').checked &&
+          radio('wake-on', 'new_lines').checked,
+      );
     });
     it('has its check', () => {
-      assert.match(field<HTMLTextAreaElement>('command').value, /^#!\/bin\/sh\n# yoicks todo-status <desk>.*\n"\$YOICKS_BIN" todo-status personal$/s);
+      assert.match(
+        field<HTMLTextAreaElement>('command').value,
+        /^#!\/bin\/sh\n# yoicks todo-status <desk>.*\n"\$YOICKS_BIN" todo-status personal$/s,
+      );
     });
-    it('has its instruction', () => assert.match(field<HTMLTextAreaElement>('prompt').value, /^Each line the check found is an item on your to-do list/));
+    it('has its instruction', () =>
+      assert.match(
+        field<HTMLTextAreaElement>('prompt').value,
+        /^Each line the check found is an item on your to-do list/,
+      ));
 
     describe('saved with what is typed over it', () => {
       beforeEach(async () => {
@@ -409,7 +522,8 @@ describe('Add from template…', () => {
         await save();
       });
 
-      it('is added so', () => assert.deepEqual(patches()[0].schedules.list, [...list().slice(0, 2), { ...template.fields, every: 2 }]));
+      it('is added so', () =>
+        assert.deepEqual(patches()[0].schedules.list, [...list().slice(0, 2), { ...template.fields, every: 2 }]));
 
       it('makes a schedule as any', async () => {
         await saved(withList((l) => [...l.slice(0, 2), { ...template.fields, every: 2, problem: '' }], 'r2'));
@@ -470,10 +584,14 @@ describe('a pick', () => {
   beforeEach(openReviewsAlone);
 
   it.each([
-    ['of At a time leaves every’s fields out of the save', async () => {
-      await pick('mode', 'at');
-      await type(field('at'), '07:30');
-    }, { at: '07:30', every: 0, between: null }],
+    [
+      'of At a time leaves every’s fields out of the save',
+      async () => {
+        await pick('mode', 'at');
+        await type(field('at'), '07:30');
+      },
+      { at: '07:30', every: 0, between: null },
+    ],
     ['of Every time leaves the check out of the save', () => pick('trigger', 'always'), { command: '', wakeOn: '' }],
   ])('%s', async (_, steps, changed) => {
     await steps();
@@ -505,8 +623,10 @@ describe('the check’s larger editor (⤢)', () => {
     history.replaceState(null, '');
   });
 
-  it('opens on the check’s command, unwrapped', () => assert.deepEqual([big().value, big().getAttribute('wrap')], [list()[1].command, 'off']));
-  it('opens on a history entry of its own, over the sheet’s', () => assert.deepEqual(history.state, { ...sheet, checkEditor: true }));
+  it('opens on the check’s command, unwrapped', () =>
+    assert.deepEqual([big().value, big().getAttribute('wrap')], [list()[1].command, 'off']));
+  it('opens on a history entry of its own, over the sheet’s', () =>
+    assert.deepEqual(history.state, { ...sheet, checkEditor: true }));
 
   it('types into the check’s field, unsaved', async () => {
     await type(big(), 'gh pr list');
@@ -516,17 +636,23 @@ describe('the check’s larger editor (⤢)', () => {
   it('types four spaces for Tab', async () => {
     await type(big(), 'gh pr list');
     big().setSelectionRange(0, 0);
-    await fire(() => big().dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })));
+    await fire(() =>
+      big().dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })),
+    );
     assert.deepEqual([big().value, command().value], ['    gh pr list', '    gh pr list']);
   });
 
   it.each([
     ['closes on Done, its entry taken off', () => tap('[data-action=check-done]'), 1],
     ['closes alone on Escape, the sheet staying on this schedule', escape, 1],
-    ['closes on the phone’s Back off its entry, with no second Back', () => {
-      history.replaceState(sheet, '');
-      return fire(() => dispatchEvent(new PopStateEvent('popstate')));
-    }, 0],
+    [
+      'closes on the phone’s Back off its entry, with no second Back',
+      () => {
+        history.replaceState(sheet, '');
+        return fire(() => dispatchEvent(new PopStateEvent('popstate')));
+      },
+      0,
+    ],
   ])('%s', async (_, close, backs) => {
     await close();
     assert.ok(!shown('[data-check-editor]') && shown('[data-schedule-editor]'));
@@ -550,7 +676,14 @@ describe('the check’s larger editor (⤢)', () => {
 });
 
 describe('a wake_on the bridge refuses (written by hand)', () => {
-  beforeEach(() => openOne('reviews', withList((l) => [{ ...l[1], wakeOn: 'lines' as ScheduleFields['wakeOn'], problem: 'wake_on: change or new_lines' }])));
+  beforeEach(() =>
+    openOne(
+      'reviews',
+      withList((l) => [
+        { ...l[1], wakeOn: 'lines' as ScheduleFields['wakeOn'], problem: 'wake_on: change or new_lines' },
+      ]),
+    ),
+  );
 
   it('shows neither as picked', () => assert.ok(!shown('[data-schedule-editor] [data-field=wake-on] input:checked')));
 
@@ -569,7 +702,14 @@ describe('Run now', () => {
   it.each([
     ['while its Desk isn’t running', 'digest', false, false, '[data-field=run-why]', /^Its Desk isn’t running$/],
     ['while what is typed isn’t saved', 'digest', true, true, '[data-field=run-why]', /^Save first: it runs as saved$/],
-    ['for one the bridge can’t run, which says why', 'old', true, false, '[data-field=problem]', /^It doesn’t run: at \(HH:MM\)/],
+    [
+      'for one the bridge can’t run, which says why',
+      'old',
+      true,
+      false,
+      '[data-field=problem]',
+      /^It doesn’t run: at \(HH:MM\)/,
+    ],
   ])('is off %s', async (_, id, on, typed, why, said) => {
     await openOne(id, recorded, running(on));
     if (typed) await type(field('label'), 'Typed');
@@ -586,12 +726,25 @@ describe('Run now', () => {
     it('says it is running until it answers', () => assert.equal(run().textContent, 'Running…'));
 
     it.each([
-      ['says what its run did, and saves nothing', { ok: true, result: { at: 1, ok: true, text: 'on its way to its Desk: its instruction' } }, 200,
-        'on its way to its Desk: its instruction'],
-      ['says why the bridge refused it', fail('pending', "its last run's wake-up is on its way to the Desk: try again once it got it"), 409,
-        "⚠ its last run's wake-up is on its way to the Desk: try again once it got it"],
+      [
+        'says what its run did, and saves nothing',
+        { ok: true, result: { at: 1, ok: true, text: 'on its way to its Desk: its instruction' } },
+        200,
+        'on its way to its Desk: its instruction',
+      ],
+      [
+        'says why the bridge refused it',
+        fail('pending', "its last run's wake-up is on its way to the Desk: try again once it got it"),
+        409,
+        "⚠ its last run's wake-up is on its way to the Desk: try again once it got it",
+      ],
       // turned off or deleted on another device while its check ran
-      ['says the schedule changed meanwhile when no result comes', { ok: true, result: null }, 200, '⚠ it was turned off, deleted or changed meanwhile'],
+      [
+        'says the schedule changed meanwhile when no result comes',
+        { ok: true, result: null },
+        200,
+        '⚠ it was turned off, deleted or changed meanwhile',
+      ],
     ])('%s', async (_, body, status, said) => {
       await answer('POST /api/orchestrators/personal/schedules/digest/run', body, status);
       assert.deepEqual([text('[data-field=run-result]'), patches().length], [said, 0]);
@@ -606,11 +759,19 @@ describe('Delete…', () => {
       await tap('[data-action=schedule-delete]');
     });
 
-    it('asks first', () => assert.match(document.querySelector('#cf-ok')!.closest('.mantine-Modal-content')!.textContent!, /^Delete “Evening summary”\?/));
+    it('asks first', () =>
+      assert.match(
+        document.querySelector('#cf-ok')!.closest('.mantine-Modal-content')!.textContent!,
+        /^Delete “Evening summary”\?/,
+      ));
 
     it.each([
       ['sends nothing when cancelled', '#cf-cancel', []],
-      ['saves the list without it', '#cf-ok', [{ baseRev: recorded.rev, schedules: { desk: 'personal', list: [list()[1]] } }]],
+      [
+        'saves the list without it',
+        '#cf-ok',
+        [{ baseRev: recorded.rev, schedules: { desk: 'personal', list: [list()[1]] } }],
+      ],
     ])('%s', async (_, button, want) => {
       await confirm(button);
       assert.deepEqual(patches(), want);

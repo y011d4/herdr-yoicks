@@ -30,7 +30,13 @@ export function Toasts() {
       box.removeEventListener('animationend', check);
     };
   }, [toasts]);
-  return <>{toasts.map((t) => <ToastItem key={t.id} toast={t} />)}</>;
+  return (
+    <>
+      {toasts.map((t) => (
+        <ToastItem key={t.id} toast={t} />
+      ))}
+    </>
+  );
 }
 
 function ToastItem({ toast: t }: { toast: Toast }) {

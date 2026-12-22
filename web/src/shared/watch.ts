@@ -3,8 +3,7 @@
  * visibilitychange, all through this one decision, so a reconnect while hidden can't restart a paused watch.
  */
 export type WatchMessage =
-  | { type: 'watch_pane' | 'watch_transcript'; paneId: string }
-  | { type: 'unwatch_pane' | 'unwatch_transcript' };
+  { type: 'watch_pane' | 'watch_transcript'; paneId: string } | { type: 'unwatch_pane' | 'unwatch_transcript' };
 
 export function watchMessages(paneId: string | null, mode: 'terminal' | 'chat', hidden: boolean): WatchMessage[] {
   if (!paneId) return [{ type: 'unwatch_pane' }, { type: 'unwatch_transcript' }];

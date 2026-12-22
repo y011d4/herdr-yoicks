@@ -1,10 +1,28 @@
 // @vitest-environment happy-dom
+
+import assert from 'node:assert/strict';
 import { MantineProvider } from '@mantine/core';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, beforeAll, beforeEach, describe, it, onTestFinished, vi, type MockInstance } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, it, type MockInstance, onTestFinished, vi } from 'vitest';
+import { rules as recorded, rulesConflict, rulesSaved } from '../../test/contract.gen.ts';
+import { fire } from '../../test/render.ts';
+import {
+  $,
+  answer,
+  container,
+  draw,
+  erase,
+  fail,
+  reqs,
+  settingsTests,
+  shown,
+  stateWith,
+  tap,
+  text,
+  type as typeInto,
+} from '../../test/settings.ts';
 import { prefetchScreens } from '../app/lazy.tsx';
-import assert from 'node:assert/strict';
 import { getDraft, pruneDrafts, rulesDraftKey } from '../shared/drafts.ts';
 import { getToasts } from '../shared/notify.ts';
 import { setAppState } from '../shared/store.ts';
@@ -12,9 +30,6 @@ import { theme } from '../theme.ts';
 import type { AppState, RulesResponse } from '../types.ts';
 import { importsOutside, rulesText } from './Rules.tsx';
 import { closeRules, onRulesReload, openRules, RulesSheet } from './RulesSheet.tsx';
-import { rules as recorded, rulesConflict, rulesSaved } from '../../test/contract.gen.ts';
-import { fire } from '../../test/render.ts';
-import { $, answer, container, draw, erase, fail, reqs, settingsTests, shown, stateWith, tap, text, type as typeInto } from '../../test/settings.ts';
 
 settingsTests();
 
@@ -31,9 +46,10 @@ const close = () => fire(() => closeRules());
 const tab = (value: string) => tap(`#rules-view input[value=${value}]`);
 const file = (value: string) => tap(`#rules-files-tab-${value}`);
 // the recorded State's "personal" (running, idle) and "work" (stopped)
-const withStale = (stale: boolean): AppState => stateWith((s) => {
-  s.orchestrators[0].headless.rulesStale = stale;
-});
+const withStale = (stale: boolean): AppState =>
+  stateWith((s) => {
+    s.orchestrators[0].headless.rulesStale = stale;
+  });
 /** Opens `name`'s sheet and answers its read. */
 async function open(name = 'personal', r: RulesResponse = recorded): Promise<void> {
   await fire(() => openRules(name));
@@ -46,7 +62,12 @@ beforeEach(async () => {
 });
 afterEach(close);
 
-it.each([['', ''], ['a', 'a\n'], ['a\n', 'a\n'], ['a\r\nb', 'a\nb\n']])('rulesText stores %j as %j', (text, want) => assert.equal(rulesText(text), want));
+it.each([
+  ['', ''],
+  ['a', 'a\n'],
+  ['a\n', 'a\n'],
+  ['a\r\nb', 'a\nb\n'],
+])('rulesText stores %j as %j', (text, want) => assert.equal(rulesText(text), want));
 
 // the lazy screens (app/lazy.tsx) loaded, as the app has them a moment after it starts: drawn at once
 beforeAll(() => prefetchScreens());
@@ -54,13 +75,18 @@ beforeAll(() => prefetchScreens());
 describe('importsOutside', () => {
   const outside = ['@/etc/passwd', 'see @~/notes.md', 'x\n  @../other/rules.md\n'];
   it.each(outside)('finds an import from outside the directory in %j', (t) => assert.ok(importsOutside(t)));
-  it.each(['@inside.md', 'mail me@example.com', 'a @ b', '@rules.md and @./local.md'])('finds none in %j', (t) => assert.ok(!importsOutside(t)));
+  it.each(['@inside.md', 'mail me@example.com', 'a @ b', '@rules.md and @./local.md'])('finds none in %j', (t) =>
+    assert.ok(!importsOutside(t)),
+  );
 });
 
 describe('the Rules sheet', () => {
   it('shows nothing until opened', () => assert.ok(!shown('#rules-input')));
 
-  it.each([['personal', 'Rules · Personal'], ['work', 'Rules · work']])('is titled $1', async (name, title) => {
+  it.each([
+    ['personal', 'Rules · Personal'],
+    ['work', 'Rules · work'],
+  ])('is titled $1', async (name, title) => {
     await open(name);
     assert.match(container.textContent!, new RegExp(title));
   });
@@ -81,7 +107,10 @@ describe('the Rules sheet', () => {
   });
 
   it('takes no draft on the next open where it is the file but for its final newline', async () => {
-    localStorage.setItem('herdr_drafts', JSON.stringify({ [rulesDraftKey('personal')]: 'old-rev\nAnswer in Japanese.' }));
+    localStorage.setItem(
+      'herdr_drafts',
+      JSON.stringify({ [rulesDraftKey('personal')]: 'old-rev\nAnswer in Japanese.' }),
+    );
     await open(); // the recorded file: 'Answer in Japanese.\n'
     assert.deepEqual([input().value, draft(), save().disabled], [recorded.local, '', true]);
   });
@@ -91,7 +120,10 @@ describe('opened', () => {
   beforeEach(() => open());
 
   it('shows its Desk’s local.md, Save off until it is edited', () => {
-    assert.deepEqual([input().value, input().disabled, input().readOnly, save().disabled], [recorded.local, false, false, true]);
+    assert.deepEqual(
+      [input().value, input().disabled, input().readOnly, save().disabled],
+      [recorded.local, false, false, true],
+    );
     assert.match(note(), /^Yours: Yoicks never changes this file/);
   });
 
@@ -166,7 +198,10 @@ describe('opened', () => {
 
   describe('the two files', () => {
     it('are a tab each', () => {
-      assert.deepEqual([...container.querySelectorAll('[role=tab]')].map((t) => t.textContent), ['Your ruleslocal.md', 'Built-in rulesrules.md · read only']);
+      assert.deepEqual(
+        [...container.querySelectorAll('[role=tab]')].map((t) => t.textContent),
+        ['Your ruleslocal.md', 'Built-in rulesrules.md · read only'],
+      );
     });
 
     it('are said to combine, over either one', async () => {
@@ -178,7 +213,10 @@ describe('opened', () => {
     it('have Edit, Preview and Save in Your rules alone', () => {
       const mine = $('#rules-files-panel-local');
       assert.ok(mine.contains($('#rules-view')) && mine.contains(save()) && mine.contains(input()));
-      assert.deepEqual([...container.querySelectorAll<HTMLInputElement>('#rules-view input')].map((i) => i.value), ['edit', 'preview']);
+      assert.deepEqual(
+        [...container.querySelectorAll<HTMLInputElement>('#rules-view input')].map((i) => i.value),
+        ['edit', 'preview'],
+      );
     });
 
     it('show the bundled rules in Built-in rules, nothing there to edit or save', async () => {
@@ -204,7 +242,8 @@ describe('opened', () => {
       await tap('#rules-save');
     });
 
-    it('sends the text as stored, naming the rev it read', () => assert.deepEqual(puts(), [{ text: 'mine\n', baseRev: recorded.rev }]));
+    it('sends the text as stored, naming the rev it read', () =>
+      assert.deepEqual(puts(), [{ text: 'mine\n', baseRev: recorded.rev }]));
     it('holds Save while it is on its way', () => assert.ok(save().disabled));
 
     it('is said in the sheet, no draft left, no toast', async () => {
@@ -224,7 +263,10 @@ describe('opened', () => {
     it('keeps what is typed while it is on its way, a draft on the new rev', async () => {
       await type('mine, and more');
       await answer(PUT, rulesSaved);
-      assert.deepEqual([input().value, draft(), save().disabled], ['mine, and more', `${rulesSaved.rev}\nmine, and more`, false]);
+      assert.deepEqual(
+        [input().value, draft(), save().disabled],
+        ['mine, and more', `${rulesSaved.rev}\nmine, and more`, false],
+      );
       assert.match(note(), /^Unsaved draft/);
       await tap('#rules-save');
       assert.deepEqual(puts()[1], { text: 'mine, and more\n', baseRev: rulesSaved.rev });
@@ -267,9 +309,11 @@ describe('opened', () => {
     });
 
     describe('over a file changed on the PC (a 409)', () => {
-      const clipboard = (writeText: (t: string) => Promise<void>) => vi.stubGlobal('navigator', { clipboard: { writeText } });
+      const clipboard = (writeText: (t: string) => Promise<void>) =>
+        vi.stubGlobal('navigator', { clipboard: { writeText } });
       /** The PC's file loaded in the editor, the choice gone. */
-      const loadedTheirs = () => assert.deepEqual([input().value, draft(), shown('#rules-conflict')], [rulesConflict.local, '', false]);
+      const loadedTheirs = () =>
+        assert.deepEqual([input().value, draft(), shown('#rules-conflict')], [rulesConflict.local, '', false]);
       beforeEach(() => answer(PUT, rulesConflict, 409));
 
       it('asks which to keep, what was typed staying, with no plain Save', () => {
@@ -286,11 +330,13 @@ describe('opened', () => {
 
       it('copies what was typed to the clipboard on Load the PC’s, then loads it', async () => {
         const copied: string[] = [];
-        clipboard(async (t) => { copied.push(t); });
+        clipboard(async (t) => {
+          copied.push(t);
+        });
         await tap('#rules-theirs');
         assert.deepEqual(copied, ['mine']);
         loadedTheirs();
-        assert.ok(save().disabled, 'the file\'s own text: nothing to save');
+        assert.ok(save().disabled, "the file's own text: nothing to save");
       });
 
       it('names its rev in a save after Load the PC’s', async () => {
@@ -303,14 +349,23 @@ describe('opened', () => {
 
       it('replaces nothing typed while Load the PC’s copies', async () => {
         let copied!: () => void;
-        clipboard(() => new Promise<void>((r) => { copied = r; }));
+        clipboard(
+          () =>
+            new Promise<void>((r) => {
+              copied = r;
+            }),
+        );
         await tap('#rules-theirs');
         await type('mine, and more');
         await act(async () => {
           copied();
           for (let i = 0; i < 20; i++) await Promise.resolve();
         });
-        assert.deepEqual([input().value, shown('#rules-conflict')], ['mine, and more', true], 'the choice is still there');
+        assert.deepEqual(
+          [input().value, shown('#rules-conflict')],
+          ['mine, and more', true],
+          'the choice is still there',
+        );
       });
 
       describe('without a clipboard (plain HTTP), at Load the PC’s', () => {
@@ -358,8 +413,10 @@ describe('before its read lands', () => {
       await answer(GET, fail('error', 'bridge restarting'), 502);
       const error = $('#rules-error');
       assert.equal(error.textContent, 'bridge restarting');
-      assert.ok(!$('#rules-files-panel-local').contains(error) && !$('#rules-files-panel-builtin').contains(error),
-        'outside the panels: on show whichever tab is');
+      assert.ok(
+        !$('#rules-files-panel-local').contains(error) && !$('#rules-files-panel-builtin').contains(error),
+        'outside the panels: on show whichever tab is',
+      );
       await file('local');
       assert.equal(text('#rules-error'), 'bridge restarting');
     });
@@ -374,13 +431,20 @@ it('takes a read landing while Built-in rules shows into the editor under Mantin
   const portal = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'modal-root' }));
   const host = document.body.appendChild(document.createElement('div'));
   const root = createRoot(host);
-  await act(async () => root.render(
-    <MantineProvider theme={theme} forceColorScheme="dark" withCssVariables={false} withGlobalClasses={false}><RulesSheet /></MantineProvider>));
-  onTestFinished(() => act(async () => {
-    root.unmount();
-    host.remove();
-    portal.remove();
-  }));
+  await act(async () =>
+    root.render(
+      <MantineProvider theme={theme} forceColorScheme="dark" withCssVariables={false} withGlobalClasses={false}>
+        <RulesSheet />
+      </MantineProvider>,
+    ),
+  );
+  onTestFinished(() =>
+    act(async () => {
+      root.unmount();
+      host.remove();
+      portal.remove();
+    }),
+  );
   const q = <T extends HTMLElement = HTMLElement>(sel: string): T => portal.querySelector<T>(sel)!;
   await fire(() => openRules('personal'));
   await fire(() => q('#rules-files-tab-builtin').click());
@@ -410,10 +474,14 @@ describe('Reload', () => {
     });
 
     it('is off until its turn has ended, which the bridge would refuse', async () => {
-      await act(async () => setAppState(stateWith((s) => {
-        s.orchestrators[0].headless.rulesStale = true;
-        s.orchestrators[0].headless.status = 'working';
-      })));
+      await act(async () =>
+        setAppState(
+          stateWith((s) => {
+            s.orchestrators[0].headless.rulesStale = true;
+            s.orchestrators[0].headless.status = 'working';
+          }),
+        ),
+      );
       assert.ok(reload().disabled);
       assert.match(text('#rules-stale')!, /once its turn has ended/);
       await act(async () => setAppState(withStale(true)));
@@ -422,7 +490,9 @@ describe('Reload', () => {
 
     it('closes the sheet and reloads the Desk', async () => {
       const reloaded: string[] = [];
-      onRulesReload((name) => { reloaded.push(name); });
+      onRulesReload((name) => {
+        reloaded.push(name);
+      });
       await tap('#rules-reload');
       assert.deepEqual([reloaded, shown('#rules-input')], [['personal'], false]);
     });
@@ -434,7 +504,11 @@ describe('Reload', () => {
     setAppState(s);
     await open('work');
     assert.ok(!shown('#rules-stale'));
-    s.orchestrators[1] = { ...s.orchestrators[1], paneId: 'hl:work', headless: { ...s.orchestrators[1].headless, status: 'idle', rulesStale: true } };
+    s.orchestrators[1] = {
+      ...s.orchestrators[1],
+      paneId: 'hl:work',
+      headless: { ...s.orchestrators[1].headless, status: 'idle', rulesStale: true },
+    };
     await act(async () => setAppState({ ...s }));
     assert.ok(!reload().disabled);
   });
@@ -459,17 +533,23 @@ describe('the sheet’s history entry', () => {
     await fire(() => dispatchEvent(new PopStateEvent('popstate')));
     return mark;
   };
-  beforeEach(() => { back = vi.spyOn(history, 'back'); });
+  beforeEach(() => {
+    back = vi.spyOn(history, 'back');
+  });
   afterEach(() => {
     back.mockRestore();
     history.replaceState(null, '');
   });
 
   it.each([
-    ['is taken back off by a close', async () => {
-      await open();
-      await tap('#btn-rules-close');
-    }, 1],
+    [
+      'is taken back off by a close',
+      async () => {
+        await open();
+        await tap('#btn-rules-close');
+      },
+      1,
+    ],
     ['closes the sheet when the phone’s Back leaves it, with no second Back', leftByBack, 0],
   ])('%s', async (_, leave, backs) => {
     await leave();

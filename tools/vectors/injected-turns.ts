@@ -25,7 +25,7 @@ const texts = [
   '  \n<system-reminder>indented</system-reminder>',
   '　<task-notification>ideographic space first</task-notification>',
   ' <bash-input>no-break space first</bash-input>',
-  '<pasted_content>the user\'s own paste</pasted_content>',
+  "<pasted_content>the user's own paste</pasted_content>",
   'see <system-reminder> later in the text',
   '<System-Reminder>case matters</System-Reminder>',
   '<command-namex>not a known tag</command-namex>',

@@ -8,9 +8,9 @@
  */
 import { apiPost } from '../shared/api.ts';
 import { showToast } from '../shared/notify.ts';
-import { isOverlay, paneRoute } from './routes.ts';
 import { deskTopics, deskTopicsRead, setTopic, store, topicPicks } from '../shared/store.ts';
 import { WIDE_QUERY } from '../theme.ts';
+import { isOverlay, paneRoute } from './routes.ts';
 
 /** To `hash`: from an overlay to an overlay in place, else as a new history entry. */
 export function go(hash: string): void {
@@ -43,7 +43,10 @@ export const settingsFieldAsked = (): SettingsField | null => settingsField;
 /** The Desk Settings is to open on (openSettings); null: the one on screen. */
 export const settingsDesk = (): string | null => settingsOn;
 /** Settings has opened on it: the next open by a link or Back is on the Desk on screen again, and shows no field. */
-export const settingsOpened = (): void => { settingsOn = null; settingsField = null; };
+export const settingsOpened = (): void => {
+  settingsOn = null;
+  settingsField = null;
+};
 
 /** Opens an agent the way a click on it does: on a PC (WIDE_QUERY) in herdr (focusInHerdr: the PC's herdr switches to its
  *  pane), on a phone in its drawer (showAgent); an orchestrator's pane is its Desk at every width. */
@@ -61,8 +64,13 @@ export const showAgent = (paneId: string): void => go(paneRoute(store.appState, 
  *  drawer of Desks it was tapped in; the focus left where it is, or a phone's keyboard would come up). With no card on
  *  show (an agent of no Desk, a stopped Desk's, nothing read, an overlay over the chat), its drawer (showAgent). */
 export function answerAgent(paneId: string, close?: (focus?: boolean) => void): void {
-  const card = isOverlay(location.hash) ? null : document.querySelector(`#screen [data-question-card="${CSS.escape(paneId)}"]`);
-  if (!card) { showAgent(paneId); return; }
+  const card = isOverlay(location.hash)
+    ? null
+    : document.querySelector(`#screen [data-question-card="${CSS.escape(paneId)}"]`);
+  if (!card) {
+    showAgent(paneId);
+    return;
+  }
   close?.(false);
   requestAnimationFrame(() => card.dispatchEvent(new Event('answer')));
 }
@@ -72,10 +80,12 @@ export function answerAgent(paneId: string, close?: (focus?: boolean) => void): 
 export function focusInHerdr(paneId: string): void {
   apiPost(`/api/panes/${encodeURIComponent(paneId)}/focus`).then(
     () => showToast('Opened in herdr', 'Its pane has the focus in herdr'),
-    (err: Error) => showToast('Could not open in herdr', err.message));
+    (err: Error) => showToast('Could not open in herdr', err.message),
+  );
 }
 
-const agentPanes = () => (store.appState?.workspaces ?? []).flatMap((w) => w.tabs.flatMap((t) => t.panes)).filter((p) => p.agent);
+const agentPanes = () =>
+  (store.appState?.workspaces ?? []).flatMap((w) => w.tabs.flatMap((t) => t.panes)).filter((p) => p.agent);
 /** The pane of the agent herdr names `name` (a [yoicks] notice's worker), if the State has one. */
 export const paneNamed = (name: string) => agentPanes().find((p) => p.agent!.herdrName === name);
 
@@ -85,7 +95,8 @@ export function openAgentNamed(name: string): void {
   const agents = agentPanes();
   const pane = paneNamed(name);
   if (pane) openAgent(pane.paneId);
-  else if (agents.some((p) => p.agent!.herdrName === null)) showToast('Agent not found', `${name} isn't known yet, or is gone: try again in a moment.`);
+  else if (agents.some((p) => p.agent!.herdrName === null))
+    showToast('Agent not found', `${name} isn't known yet, or is gone: try again in a moment.`);
   else showToast('Agent not found', `No running agent is named ${name}.`);
 }
 
@@ -96,9 +107,14 @@ const deskChatShown = (desk: string): boolean =>
 /** Opens worker `name` as a click on its name does where Desk `desk` names it (its chat, a to-do item):
  *  that Desk's chat on show filtered to the worker's topic (`slug`: the one the name was in, else its latest), after
  *  `close` (a phone's drawer of Desks it was tapped in); filtered to it already, or none: the agent itself (openAgentNamed). */
-export function openWorker(name: string, desk: string | null, slug?: string | null, close?: (focus?: boolean) => void): void {
+export function openWorker(
+  name: string,
+  desk: string | null,
+  slug?: string | null,
+  close?: (focus?: boolean) => void,
+): void {
   const t = desk && deskChatShown(desk) ? deskTopics() : null;
-  const s = t?.desk === desk ? slug ?? t.list.find((x) => x.workers.includes(name))?.slug : undefined;
+  const s = t?.desk === desk ? (slug ?? t.list.find((x) => x.workers.includes(name))?.slug) : undefined;
   if (!s || (store.topic?.desk === desk && store.topic.slug === s)) {
     openAgentNamed(name);
     return;
@@ -124,7 +140,9 @@ export function openTopic(desk: string, slug: string, close?: (focus?: boolean) 
     const wait = t?.desk === desk ? deskTopicsRead(desk) : null;
     if (wait) {
       const was = [++waits, topicPicks(), location.hash];
-      void wait.then(() => { if (was[0] === waits && was[1] === topicPicks() && was[2] === location.hash) openTopic(desk, slug, close); });
+      void wait.then(() => {
+        if (was[0] === waits && was[1] === topicPicks() && was[2] === location.hash) openTopic(desk, slug, close);
+      });
       return;
     }
     showToast('Not in this chat', `The Desk's chat shown has no post on #${slug}.`);
@@ -141,7 +159,10 @@ export function openTopic(desk: string, slug: string, close?: (focus?: boolean) 
 // at the same URL (an image preview's) moves no hash, so popstate ends both.
 let closing: string | null = null;
 let traversing = false;
-const moved = (): void => { closing = null; traversing = false; };
+const moved = (): void => {
+  closing = null;
+  traversing = false;
+};
 addEventListener('hashchange', moved);
 addEventListener('popstate', moved); // first: before a close waiting on the same popstate
 
@@ -150,7 +171,8 @@ const closingDrawer = (): boolean => closing === location.href;
 
 /** Whether `paneId` is the drawer's pane now, not closing. The hash, not view.activePaneId: it changes at
  *  once; a close going Back changes it only once that lands (closingDrawer). */
-export const drawerShows = (paneId: string): boolean => location.hash === `#/pane/${encodeURIComponent(paneId)}` && !closingDrawer();
+export const drawerShows = (paneId: string): boolean =>
+  location.hash === `#/pane/${encodeURIComponent(paneId)}` && !closingDrawer();
 
 /** The app's every history.back(): one close waits for it to land. */
 export function back(): void {

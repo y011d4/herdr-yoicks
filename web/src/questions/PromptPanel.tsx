@@ -13,21 +13,29 @@
  */
 import { Button, Loader, SegmentedControl, Text, UnstyledButton } from '@mantine/core';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { orchestratorPost } from '../shared/api.ts';
-import { pressOption } from './blocked-prompts.ts';
-import { showToast } from '../shared/notify.ts';
-import type { PaneView, PanelPrompt } from '../chat/pane-view.ts';
-import type { PromptOption } from './prompt.ts';
-import type { Draft } from './questions.ts';
-import type { AskQuestion } from '../transcript.ts';
-import { Disclosure } from '../chat/ChatItem.tsx';
 import { confirmModal } from '../app/Modals.tsx';
-import { answerOf, blank, Head, Option, Options, OwnField, Question, steps, STEPS } from './QuestionParts.tsx';
+import { Disclosure } from '../chat/ChatItem.tsx';
+import type { PanelPrompt, PaneView } from '../chat/pane-view.ts';
 import { BUILD } from '../settings/SettingsSheet.tsx';
+import { orchestratorPost } from '../shared/api.ts';
+import { showToast } from '../shared/notify.ts';
+import type { AskQuestion } from '../transcript.ts';
+import { pressOption } from './blocked-prompts.ts';
+import type { PromptOption } from './prompt.ts';
+import { answerOf, blank, Head, Option, Options, OwnField, Question, STEPS, steps } from './QuestionParts.tsx';
+import type { Draft } from './questions.ts';
 
 const COOLDOWN_MS = 1500; // the floor of the re-tap block after a sent answer
 
-export function PromptPanel({ paneId, prompt, view }: { paneId: string; prompt: PanelPrompt; view: Pick<PaneView, 'answered' | 'reread' | 'setMode'> }) {
+export function PromptPanel({
+  paneId,
+  prompt,
+  view,
+}: {
+  paneId: string;
+  prompt: PanelPrompt;
+  view: Pick<PaneView, 'answered' | 'reread' | 'setMode'>;
+}) {
   const { parsed, id, screen } = prompt;
   const busy = useRef(false); // an answer is in flight or just sent: taps are ignored
   const gen = useRef(0); // per answer, so a stale POST or timer can't release a newer answer's guard
@@ -38,7 +46,10 @@ export function PromptPanel({ paneId, prompt, view }: { paneId: string; prompt: 
   const [sent, setSent] = useState<string | null>(null); // the tapped option, on this prompt's buttons
 
   const endCooldown = (): void => {
-    if (cooldown.current) { clearTimeout(cooldown.current); cooldown.current = null; }
+    if (cooldown.current) {
+      clearTimeout(cooldown.current);
+      cooldown.current = null;
+    }
     busy.current = false;
     setSending(false);
   };
@@ -71,7 +82,10 @@ export function PromptPanel({ paneId, prompt, view }: { paneId: string; prompt: 
     if (!post) return;
     const mine = ++gen.current;
     busy.current = true;
-    if (cooldown.current) { clearTimeout(cooldown.current); cooldown.current = null; }
+    if (cooldown.current) {
+      clearTimeout(cooldown.current);
+      cooldown.current = null;
+    }
     setSending(true);
     setSent(o.send);
     // "Chat about this" hands the turn back to the user in this pane (no closing the drawer after it);
@@ -81,14 +95,20 @@ export function PromptPanel({ paneId, prompt, view }: { paneId: string; prompt: 
     const typing = /^(?:\[.\] )?Type something/i.test(o.label); // a multi-select's has its box: "[ ] Type something"
     if (!typing) view.answered(id, chat, post);
     // the view's to do, not the panel's: the pane may leave `blocked` (the panel gone) before the press answers
-    if (chat || typing) post.then(() => view.setMode('terminal', false), () => {});
+    if (chat || typing)
+      post.then(
+        () => view.setMode('terminal', false),
+        () => {},
+      );
     try {
       await post;
       if (!alive.current || mine !== gen.current) return;
       // The digit submitted the prompt, but the panel shows it (tappable) until the pane's status
       // refreshes: the guard holds through that, so a double tap can't press the digit again into
       // the next prompt. A new prompt or the pane leaving `blocked` releases it sooner.
-      cooldown.current = setTimeout(() => { if (mine === gen.current) endCooldown(); }, COOLDOWN_MS);
+      cooldown.current = setTimeout(() => {
+        if (mine === gen.current) endCooldown();
+      }, COOLDOWN_MS);
     } catch (err) {
       if (mine !== gen.current) return; // a newer answer owns the guard
       setSent(null);
@@ -105,21 +125,45 @@ export function PromptPanel({ paneId, prompt, view }: { paneId: string; prompt: 
 
   return (
     <div className={`${PANEL} ${RULE}`} id="chat-prompt">
-      <Head>&#9203; Waiting for your input <Text span ff="monospace" fz={10} fw={400} c="dimmed">{BUILD}</Text></Head>
+      <Head>
+        &#9203; Waiting for your input{' '}
+        <Text span ff="monospace" fz={10} fw={400} c="dimmed">
+          {BUILD}
+        </Text>
+      </Head>
       <Question>{parsed?.question ?? ''}</Question>
       <Options>
         {parsed?.options.map((o) => (
           // while an answer is settling, the buttons take no taps: a double tap can't press the digit again into the next prompt
-          <Option key={`${id}\n${o.send}`} num={o.send} label={o.label} description={o.description} marked={sent === o.send} disabled={sending}
-            onClick={() => { void tap(o); }} />
+          <Option
+            key={`${id}\n${o.send}`}
+            num={o.send}
+            label={o.label}
+            description={o.description}
+            marked={sent === o.send}
+            disabled={sending}
+            onClick={() => {
+              void tap(o);
+            }}
+          />
         ))}
       </Options>
-      <Disclosure className="chat-prompt-term text-[11px]" ref={term} summary={<span className="inline-block pt-0.5 pb-1.5">Terminal</span>}>
-        {screen === null
-          ? <div className="chat-prompt-screen"><Loader size={20} /></div>
-          : <div className="chat-prompt-screen"
+      <Disclosure
+        className="chat-prompt-term text-[11px]"
+        ref={term}
+        summary={<span className="inline-block pt-0.5 pb-1.5">Terminal</span>}
+      >
+        {screen === null ? (
+          <div className="chat-prompt-screen">
+            <Loader size={20} />
+          </div>
+        ) : (
+          <div
+            className="chat-prompt-screen"
             // biome-ignore lint/plugin/inner-html: ansiToHtml's (pane-view.ts's renderPromptPanel)
-            dangerouslySetInnerHTML={{ __html: screen }}></div>}
+            dangerouslySetInnerHTML={{ __html: screen }}
+          ></div>
+        )}
       </Disclosure>
     </div>
   );
@@ -134,10 +178,21 @@ type Keep = (text: string, focus?: boolean) => void;
 
 /** Orchestrator `name`'s questions, above its composer: the ones put off (the State's headless.deferred), oldest first, then
  *  the open one (headless.pending). Put off, the open one becomes the last of the others: its panel (its key, its place) stays as it is. */
-export function HeadlessQuestions({ name, pending, deferred, keep }: { name: string; pending: Asked | null; deferred: Asked[]; keep: Keep }) {
+export function HeadlessQuestions({
+  name,
+  pending,
+  deferred,
+  keep,
+}: {
+  name: string;
+  pending: Asked | null;
+  deferred: Asked[];
+  keep: Keep;
+}) {
   const all = [...deferred, ...(pending ? [pending] : [])];
   const ids = all.map((q) => q.id).join(' ');
-  useEffect(() => { // the folds of the ones gone
+  useEffect(() => {
+    // the folds of the ones gone
     const mine = folded.get(name);
     for (const id of mine?.keys() ?? []) if (!all.some((q) => q.id === id)) mine!.delete(id);
   }, [name, ids]);
@@ -146,13 +201,24 @@ export function HeadlessQuestions({ name, pending, deferred, keep }: { name: str
   // in view; where even that is too much (a phone's keyboard up, a long draft), it gives way, not the composer. It scrolls from its
   // end (column-reverse: the open one is first in the DOM, last on screen), the oldest out of view first.
   return (
-    <div className="flex min-h-0 flex-col-reverse overflow-y-auto max-h-[calc(var(--app-height,100dvh)*0.6)]" data-questions="">
-      {[...all].reverse().map((q) => <HeadlessPrompt key={q.id} name={name} pending={q} deferred={q !== pending} behind={q !== pending && !!pending} keep={keep} />)}
+    <div
+      className="flex min-h-0 flex-col-reverse overflow-y-auto max-h-[calc(var(--app-height,100dvh)*0.6)]"
+      data-questions=""
+    >
+      {[...all].reverse().map((q) => (
+        <HeadlessPrompt
+          key={q.id}
+          name={name}
+          pending={q}
+          deferred={q !== pending}
+          behind={q !== pending && !!pending}
+          keep={keep}
+        />
+      ))}
     </div>
   );
 }
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
-
 
 /**
  * One of a headless orchestrator's questions (HeadlessQuestions). The open one (the State's headless.pending: its
@@ -185,7 +251,19 @@ const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
  * While another question is open (`behind`) it waits as its line: the bridge would refuse its answer, which Claude Code
  * would hold behind the open one.
  */
-function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: string; pending: Asked; deferred: boolean; behind: boolean; keep: Keep }) {
+function HeadlessPrompt({
+  name,
+  pending,
+  deferred,
+  behind,
+  keep,
+}: {
+  name: string;
+  pending: Asked;
+  deferred: boolean;
+  behind: boolean;
+  keep: Keep;
+}) {
   const [step, setStep] = useState(0);
   const [drafts, setDrafts] = useState<Draft[]>(() => blank(pending.questions));
   const [chatting, setChatting] = useState(false); // "Chat about this" is open
@@ -240,7 +318,8 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
     const p = box.current;
     if (!p) return;
     p.scrollTop = 0;
-    if (focused.current) p.querySelector<HTMLElement>('[role=radiogroup] input:checked')?.focus({ preventScroll: true });
+    if (focused.current)
+      p.querySelector<HTMLElement>('[role=radiogroup] input:checked')?.focus({ preventScroll: true });
     focused.current = false;
   }, [step]);
   const q = pending.questions[step];
@@ -253,8 +332,8 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
   const unanswered = answers.findIndex((a) => !a); // the first question without an answer: no step past it
   const reach = unanswered < 0 ? count - 1 : unanswered;
   /** The answers `all` has, by question: every one at the last question's Send, those so far for Chat about this. */
-  const given = (all: Draft[]): Record<string, string> => Object.fromEntries(
-    pending.questions.map((x, i) => [x.question, answerOf(x, all[i])]).filter(([, a]) => a));
+  const given = (all: Draft[]): Record<string, string> =>
+    Object.fromEntries(pending.questions.map((x, i) => [x.question, answerOf(x, all[i])]).filter(([, a]) => a));
   const edit = (patch: Partial<Draft>): Draft[] => drafts.map((x, i) => (i === step ? { ...x, ...patch } : x));
 
   function go(to: number): void {
@@ -265,7 +344,10 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
 
   const failed = (err: unknown, what: string): void => {
     const stale = (err as { code?: string }).code === 'stale_question';
-    showToast(stale ? 'Question changed' : `${what} failed`, stale ? 'It was answered or withdrawn before yours arrived.' : (err as Error).message);
+    showToast(
+      stale ? 'Question changed' : `${what} failed`,
+      stale ? 'It was answered or withdrawn before yours arrived.' : (err as Error).message,
+    );
   };
 
   // the answers, or (one put off) its dismissal; sent, the panel waits (disabled) for the State to take the question away.
@@ -278,7 +360,8 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
     } catch (err) {
       busy.current = false;
       setSending(false);
-      if ((err as { code?: string }).code === 'stale_question') { // gone; any other refusal (one put off behind an open question, say) keeps the answers, to send again
+      if ((err as { code?: string }).code === 'stale_question') {
+        // gone; any other refusal (one put off behind an open question, say) keeps the answers, to send again
         setStep(0);
         setDrafts(blank(pending.questions));
       } else if (tap) {
@@ -292,7 +375,15 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
   // Dismiss, after a confirm: it can't be taken back, and it stands where Chat about this stood until the bridge put the question off
   async function dismiss(): Promise<void> {
     if (busy.current) return;
-    if (await confirmModal('Dismiss this question?', 'It goes unanswered, and the orchestrator is told no answer will come.', 'Dismiss', true)) void submit({ dismiss: true }, 'Dismiss');
+    if (
+      await confirmModal(
+        'Dismiss this question?',
+        'It goes unanswered, and the orchestrator is told no answer will come.',
+        'Dismiss',
+        true,
+      )
+    )
+      void submit({ dismiss: true }, 'Dismiss');
   }
 
   // Answer later: put off, it stays as its line (the State's deferred), the answers so far in it
@@ -326,7 +417,11 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
     setSending(true);
     const soFar = given(drafts);
     try {
-      await orchestratorPost(name, 'send', { text, question: pending.id, ...(Object.keys(soFar).length ? { answers: soFar } : {}) });
+      await orchestratorPost(name, 'send', {
+        text,
+        question: pending.id,
+        ...(Object.keys(soFar).length ? { answers: soFar } : {}),
+      });
       chatDone.current = true;
       if (off.current) release();
     } catch (err) {
@@ -337,7 +432,9 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
     }
   }
 
-  const next = (): void => { if (answers[step] && !sending) advance(drafts); }; // Next, or Send on the last
+  const next = (): void => {
+    if (answers[step] && !sending) advance(drafts);
+  }; // Next, or Send on the last
   const typed = d.typing && !!d.own.trim();
   // Next shows where it has something to do: a multiSelect's checks and a typed answer wait for it; among several
   // questions it also leaves an answered one as it is (a single question's tapped option is sent by the tap)
@@ -347,32 +444,77 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
   const root = { id: id('headless-prompt'), 'data-deferred': deferred ? pending.id : undefined };
   const panel = `${PANEL} ${deferred ? 'border-t border-(--color-border)' : RULE}`;
   // the same element either way: expanding doesn't flash it again
-  if (small || behind) return (
-    <div ref={box} className={`${panel} py-0`} {...root} data-minimized="">
-      <UnstyledButton id={id('headless-prompt-expand')} data-action="question-expand" disabled={behind}
-        className="flex min-h-11 w-full items-center gap-2 text-left" onClick={() => minimize(false)}>
-        <Text span fz={13} fw={650} c={deferred ? 'dimmed' : 'blocked'} className="min-w-0 flex-1 truncate">
-          &#9203; {deferred ? `Later: ${oneLine(pending.questions[0].question)}${count > 1 ? ` (+${count - 1})` : ''}` : `${count > 1 ? `Questions (${count})` : 'Question'} — tap to answer`}
-        </Text>
-        {!behind && <Text span fz={12} c="dimmed" aria-hidden>&#9650;</Text>}
-      </UnstyledButton>
-    </div>
-  );
+  if (small || behind)
+    return (
+      <div ref={box} className={`${panel} py-0`} {...root} data-minimized="">
+        <UnstyledButton
+          id={id('headless-prompt-expand')}
+          data-action="question-expand"
+          disabled={behind}
+          className="flex min-h-11 w-full items-center gap-2 text-left"
+          onClick={() => minimize(false)}
+        >
+          <Text span fz={13} fw={650} c={deferred ? 'dimmed' : 'blocked'} className="min-w-0 flex-1 truncate">
+            &#9203;{' '}
+            {deferred
+              ? `Later: ${oneLine(pending.questions[0].question)}${count > 1 ? ` (+${count - 1})` : ''}`
+              : `${count > 1 ? `Questions (${count})` : 'Question'} — tap to answer`}
+          </Text>
+          {!behind && (
+            <Text span fz={12} c="dimmed" aria-hidden>
+              &#9650;
+            </Text>
+          )}
+        </UnstyledButton>
+      </div>
+    );
   return (
     <div ref={box} className={panel} {...root}>
       <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1"><Head>&#9203; {deferred ? 'Later · ' : ''}{q.header || 'Question'}{count > 1 ? ` (${step + 1}/${count})` : ''}</Head></div>
+        <div className="min-w-0 flex-1">
+          <Head>
+            &#9203; {deferred ? 'Later · ' : ''}
+            {q.header || 'Question'}
+            {count > 1 ? ` (${step + 1}/${count})` : ''}
+          </Head>
+        </div>
         {/* in its head, not under its options: there a phone's panel (it scrolls) would hide it */}
         {!deferred && (
-          <Button id="headless-prompt-later" {...HEAD_BUTTON} disabled={sending} title="It waits here; the orchestrator goes on without it"
-            onClick={() => { void later(); }}>Answer later</Button>
+          <Button
+            id="headless-prompt-later"
+            {...HEAD_BUTTON}
+            disabled={sending}
+            title="It waits here; the orchestrator goes on without it"
+            onClick={() => {
+              void later();
+            }}
+          >
+            Answer later
+          </Button>
         )}
-        <Button id={id('headless-prompt-minimize')} data-action="question-minimize" {...HEAD_BUTTON} onClick={() => minimize(true)}>Minimize &#9660;</Button>
+        <Button
+          id={id('headless-prompt-minimize')}
+          data-action="question-minimize"
+          {...HEAD_BUTTON}
+          onClick={() => minimize(true)}
+        >
+          Minimize &#9660;
+        </Button>
       </div>
       {count > 1 && (
-        <SegmentedControl id={id('headless-prompt-steps')} data-action="question-steps" aria-label="Questions" fullWidth size="xs" mb={8} disabled={sending} classNames={STEPS}
-          value={String(step)} onChange={(to) => go(Number(to))}
-          data={steps(pending.questions, answers, reach)} />
+        <SegmentedControl
+          id={id('headless-prompt-steps')}
+          data-action="question-steps"
+          aria-label="Questions"
+          fullWidth
+          size="xs"
+          mb={8}
+          disabled={sending}
+          classNames={STEPS}
+          value={String(step)}
+          onChange={(to) => go(Number(to))}
+          data={steps(pending.questions, answers, reach)}
+        />
       )}
       <Question>{q.question}</Question>
       <Options>
@@ -381,28 +523,76 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
           // One without a label would be no answer: it is off.
           const on = d.picked.includes(o.label) && (q.multiSelect || !typed);
           return (
-            <Option key={o.label} num={on ? '✓' : q.multiSelect ? '' : String(i + 1)} label={o.label} description={o.description}
-              marked={on} pressed={on} disabled={sending || !o.label}
+            <Option
+              key={o.label}
+              num={on ? '✓' : q.multiSelect ? '' : String(i + 1)}
+              label={o.label}
+              description={o.description}
+              marked={on}
+              pressed={on}
+              disabled={sending || !o.label}
               onClick={() => {
-                if (q.multiSelect) setDrafts(edit({ picked: on ? d.picked.filter((l) => l !== o.label) : [...d.picked, o.label] }));
+                if (q.multiSelect)
+                  setDrafts(edit({ picked: on ? d.picked.filter((l) => l !== o.label) : [...d.picked, o.label] }));
                 else advance(edit({ picked: [o.label], typing: false }));
-              }} />
+              }}
+            />
           );
         })}
-        <Option ref={ownOpt} id={id('headless-prompt-own')} data-action="question-own" extra num={q.multiSelect ? (d.typing ? '✓' : '') : String(n + 1)} label={q.multiSelect ? 'Type something' : 'Type something.'}
-          description="" marked={q.multiSelect && d.typing} pressed={d.typing} disabled={sending}
-          onClick={() => { ownFocus.current = !d.typing; setDrafts(edit({ typing: !d.typing })); }} />
+        <Option
+          ref={ownOpt}
+          id={id('headless-prompt-own')}
+          data-action="question-own"
+          extra
+          num={q.multiSelect ? (d.typing ? '✓' : '') : String(n + 1)}
+          label={q.multiSelect ? 'Type something' : 'Type something.'}
+          description=""
+          marked={q.multiSelect && d.typing}
+          pressed={d.typing}
+          disabled={sending}
+          onClick={() => {
+            ownFocus.current = !d.typing;
+            setDrafts(edit({ typing: !d.typing }));
+          }}
+        />
         {d.typing && (
-          <OwnField key={step} autoFocus={ownFocus.current} id={id('headless-prompt-text')} aria-label={`Your answer to: ${q.question}`} placeholder="Your answer"
-            value={d.own} onChange={(e) => setDrafts(edit({ own: e.currentTarget.value }))} enter={next}
-            cancel={() => { setDrafts(edit({ typing: false })); ownOpt.current?.focus(); }} />
+          <OwnField
+            key={step}
+            autoFocus={ownFocus.current}
+            id={id('headless-prompt-text')}
+            aria-label={`Your answer to: ${q.question}`}
+            placeholder="Your answer"
+            value={d.own}
+            onChange={(e) => setDrafts(edit({ own: e.currentTarget.value }))}
+            enter={next}
+            cancel={() => {
+              setDrafts(edit({ typing: false }));
+              ownOpt.current?.focus();
+            }}
+          />
         )}
       </Options>
       {(step > 0 || nextOn) && (
         <div className="mt-0.5 flex gap-1.5">
-          {step > 0 && <Button id={id('headless-prompt-back')} data-action="question-back" variant="default" disabled={sending} onClick={() => go(step - 1)}>&larr; Back</Button>}
+          {step > 0 && (
+            <Button
+              id={id('headless-prompt-back')}
+              data-action="question-back"
+              variant="default"
+              disabled={sending}
+              onClick={() => go(step - 1)}
+            >
+              &larr; Back
+            </Button>
+          )}
           {nextOn && (
-            <Button id={id('headless-prompt-next')} data-action="question-next" className="min-w-0 flex-1" disabled={!answers[step] || sending} onClick={next}>
+            <Button
+              id={id('headless-prompt-next')}
+              data-action="question-next"
+              className="min-w-0 flex-1"
+              disabled={!answers[step] || sending}
+              onClick={next}
+            >
               {last ? 'Send' : 'Next'}
             </Button>
           )}
@@ -411,20 +601,66 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
       {/* not an answer: set apart from them, as the TUI rules it off; its field and Send in one row, as the composer's */}
       <div className="mt-3 flex flex-col gap-1.5">
         {deferred ? (
-          <Option extra data-action="question-dismiss" num="✕" label="Dismiss" description="No answer needed any more: the orchestrator is told"
-            marked={false} disabled={sending} onClick={() => { void dismiss(); }} />
-        ) : (<>
-          <Option ref={chatOpt} id="headless-prompt-chat" extra num={String(n + 2)} label="Chat about this" description="Write about it below instead of answering"
-            marked={false} pressed={chatting} disabled={sending} onClick={() => setChatting(!chatting)} />
-          {chatting && (
-            <div className="flex items-end gap-1.5">
-              <OwnField id="headless-prompt-chat-text" className="min-w-0 flex-1" aria-label={`About: ${q.question}`} placeholder="Write about the question…"
-                disabled={sending} value={about} onChange={(e) => setAbout(e.currentTarget.value)}
-                enter={() => { void sendChat(); }} cancel={() => { setChatting(false); chatOpt.current?.focus(); }} />
-              <Button id="headless-prompt-chat-send" miw={64} px={12} fz={13} disabled={!about.trim() || sending} onClick={() => { void sendChat(); }}>Send</Button>
-            </div>
-          )}
-        </>)}
+          <Option
+            extra
+            data-action="question-dismiss"
+            num="✕"
+            label="Dismiss"
+            description="No answer needed any more: the orchestrator is told"
+            marked={false}
+            disabled={sending}
+            onClick={() => {
+              void dismiss();
+            }}
+          />
+        ) : (
+          <>
+            <Option
+              ref={chatOpt}
+              id="headless-prompt-chat"
+              extra
+              num={String(n + 2)}
+              label="Chat about this"
+              description="Write about it below instead of answering"
+              marked={false}
+              pressed={chatting}
+              disabled={sending}
+              onClick={() => setChatting(!chatting)}
+            />
+            {chatting && (
+              <div className="flex items-end gap-1.5">
+                <OwnField
+                  id="headless-prompt-chat-text"
+                  className="min-w-0 flex-1"
+                  aria-label={`About: ${q.question}`}
+                  placeholder="Write about the question…"
+                  disabled={sending}
+                  value={about}
+                  onChange={(e) => setAbout(e.currentTarget.value)}
+                  enter={() => {
+                    void sendChat();
+                  }}
+                  cancel={() => {
+                    setChatting(false);
+                    chatOpt.current?.focus();
+                  }}
+                />
+                <Button
+                  id="headless-prompt-chat-send"
+                  miw={64}
+                  px={12}
+                  fz={13}
+                  disabled={!about.trim() || sending}
+                  onClick={() => {
+                    void sendChat();
+                  }}
+                >
+                  Send
+                </Button>
+              </div>
+            )}
+          </>
+        )}
       </div>
     </div>
   );
@@ -432,11 +668,18 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
 
 // ── The panels' parts ─────────────────────────────────────────────────────────
 
-
 // below the chat, an orange rule on top; past 40% of what the screen shows (the keyboard's room left out:
 // --app-height) it scrolls on its own, so some of the chat stays in view
-const PANEL = 'chat-prompt shrink-0 max-h-[calc(var(--app-height,100dvh)*0.4)] overflow-y-auto bg-(--color-surface) px-3 py-2.5 lg:px-(--wide-gutter)';
+const PANEL =
+  'chat-prompt shrink-0 max-h-[calc(var(--app-height,100dvh)*0.4)] overflow-y-auto bg-(--color-surface) px-3 py-2.5 lg:px-(--wide-gutter)';
 const RULE = 'border-t-2 border-(--color-blocked)'; // a question put off has a plain one
 // a headless question's head: Answer later, Minimize
-const HEAD_BUTTON = { variant: 'default', size: 'compact-xs', radius: 'xl', fz: 12, fw: 600, c: 'dimmed', className: 'shrink-0 bg-transparent hover:bg-(--color-surface-2)' } as const;
-
+const HEAD_BUTTON = {
+  variant: 'default',
+  size: 'compact-xs',
+  radius: 'xl',
+  fz: 12,
+  fw: 600,
+  c: 'dimmed',
+  className: 'shrink-0 bg-transparent hover:bg-(--color-surface-2)',
+} as const;

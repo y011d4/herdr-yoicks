@@ -13,20 +13,28 @@
  * A headless orchestrator (hl:<name>) has no terminal: its view is the chat alone, empty until its
  * session's transcript has a line, and its question comes from the State (chat/Pane.tsx), not the screen.
  */
+
+import { closeOverlay } from '../app/nav.ts';
+import { orchestratorOfPane } from '../app/routes.ts';
+import type { ParsedPrompt } from '../questions/prompt.ts';
+import { answerOutcome, parsePrompt, promptIdentity, stripAnsi } from '../questions/prompt.ts';
 import { ansiToHtml } from '../shared/ansi.ts';
 import { apiGet, headlessName, orchestratorPost } from '../shared/api.ts';
-import { closeOverlay } from '../app/nav.ts';
 import { showToast } from '../shared/notify.ts';
-import { answerOutcome, parsePrompt, promptIdentity, stripAnsi } from '../questions/prompt.ts';
-import type { ParsedPrompt } from '../questions/prompt.ts';
-import { orchestratorOfPane } from '../app/routes.ts';
 import { findPane, store } from '../shared/store.ts';
-import { createTerminal } from './terminal.ts';
+import { onWsMessage, wsSendWatch } from '../shared/ws.ts';
+import type { ToolUse } from '../transcript/conversation.ts';
 import { conversationItems, latestActivity, latestSuggestions } from '../transcript/conversation.ts';
 import type { TimelineItem } from '../transcript.ts';
-import type { ToolUse } from '../transcript/conversation.ts';
-import type { HeadlessCompaction, HeadlessOutgoing, ReadResponse, TranscriptResponse, WsMessage, WsTranscriptItemsMessage } from '../types.ts';
-import { onWsMessage, wsSendWatch } from '../shared/ws.ts';
+import type {
+  HeadlessCompaction,
+  HeadlessOutgoing,
+  ReadResponse,
+  TranscriptResponse,
+  WsMessage,
+  WsTranscriptItemsMessage,
+} from '../types.ts';
+import { createTerminal } from './terminal.ts';
 
 const PANE_REFRESH_INTERVAL_MS = 3_000; // polling while pane detail is visible
 const PROMPT_SCREEN_INTERVAL_MS = 1200;
@@ -78,8 +86,12 @@ export interface ChatLog {
  *  `interrupt`: the typing bubble's ■; `deskName`: the Desk's name, whose chat this is: its items are that Desk's chat on
  *  show (store.ts's setDeskChat), by topic. */
 export interface ChatLogOpts {
-  desk?: boolean; reply?: (quote: string) => void; todo?: (line: string) => void; undelivered?: (id: string, resend: boolean) => void;
-  interrupt?: () => void; deskName?: string;
+  desk?: boolean;
+  reply?: (quote: string) => void;
+  todo?: (line: string) => void;
+  undelivered?: (id: string, resend: boolean) => void;
+  interrupt?: () => void;
+  deskName?: string;
 }
 
 /** What the answer panel (questions/PromptPanel.tsx) shows. */
@@ -132,27 +144,38 @@ function paneIsClaude(paneId: string): boolean {
 // A tapped answer until it is seen landing (settlePendingAnswer). `back`: close the drawer once
 // the agent resumes work (false = stay); `prompt`: the identity of the prompt it answers.
 interface PendingAnswer {
-  prompt: string; back: boolean;
-  sent: boolean; resumed: boolean; timer: ReturnType<typeof setTimeout> | null;
+  prompt: string;
+  back: boolean;
+  sent: boolean;
+  resumed: boolean;
+  timer: ReturnType<typeof setTimeout> | null;
 }
 
 /** The view a pane opens on: a headless orchestrator's chat; a Claude pane's chat, but where its terminal was
  *  chosen (an orchestrator's always its chat); any other pane's terminal. Also the route's first watch (app/routing.tsx). */
 export function openingMode(paneId: string): 'terminal' | 'chat' {
   if (paneId.startsWith('hl:')) return 'chat';
-  return paneIsClaude(paneId) && (preferredView(paneId) === 'chat' || orchestratorOfPane(store.appState, paneId)) ? 'chat' : 'terminal';
+  return paneIsClaude(paneId) && (preferredView(paneId) === 'chat' || orchestratorOfPane(store.appState, paneId))
+    ? 'chat'
+    : 'terminal';
 }
 
 /** Desk `desk`'s undelivered message's Resend (`resend`) and Dismiss (its chat's): the State shows what came of it. */
-const undelivered = (desk: string) => (id: string, resend: boolean): void => {
-  orchestratorPost(desk, 'undelivered', resend ? { id, resend } : { id, dismiss: true })
-    .catch((err: Error) => showToast(resend ? 'Not resent' : 'Not dismissed', err.message));
-};
+const undelivered =
+  (desk: string) =>
+  (id: string, resend: boolean): void => {
+    orchestratorPost(desk, 'undelivered', resend ? { id, resend } : { id, dismiss: true }).catch((err: Error) =>
+      showToast(resend ? 'Not resent' : 'Not dismissed', err.message),
+    );
+  };
 
 export function createPaneView(container: HTMLElement, paneId: string, opts: PaneViewOpts): PaneView {
   const { view } = store;
   const headless = paneId.startsWith('hl:');
-  const terminalEl = Object.assign(document.createElement('div'), { className: 'terminal-output', id: 'terminal-output' });
+  const terminalEl = Object.assign(document.createElement('div'), {
+    className: 'terminal-output',
+    id: 'terminal-output',
+  });
   const chatEl = Object.assign(document.createElement('div'), { className: 'chat-log', id: 'chat-log' });
   chatEl.style.display = 'none';
   container.replaceChildren(terminalEl, chatEl);
@@ -163,12 +186,16 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
   // A tap on a link while text in the log is selected only ends the selection: on a phone
   // that tap is how a selection is dismissed, so it mustn't open a tab. (A long press on a
   // link keeps the browser's own menu: open, copy the link.)
-  chatEl.addEventListener('click', (e) => {
-    const sel = getSelection();
-    if (!sel || sel.isCollapsed || !chatEl.contains(sel.anchorNode) || !(e.target as Element).closest('a')) return;
-    e.preventDefault();
-    sel.removeAllRanges();
-  }, { signal });
+  chatEl.addEventListener(
+    'click',
+    (e) => {
+      const sel = getSelection();
+      if (!sel || sel.isCollapsed || !chatEl.contains(sel.anchorNode) || !(e.target as Element).closest('a')) return;
+      e.preventDefault();
+      sel.removeAllRanges();
+    },
+    { signal },
+  );
 
   // `pinned`: the chat stays at its newest item: an append follows, and so does the log growing under it (an
   // image coming in after its item was drawn) or its box shrinking (the composer growing, the phone's keyboard).
@@ -188,24 +215,53 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     told = { away, unread };
     opts.jump(away, unread);
   }
-  const toEnd = (): void => { pinned = true; chatEl.scrollTop = chatEl.scrollHeight; };
+  const toEnd = (): void => {
+    pinned = true;
+    chatEl.scrollTop = chatEl.scrollHeight;
+  };
   // `held`: a card opened in the chat to be answered there (questions/QuestionCard.tsx's `unpin` event) unpinned it, and the chat
   // reaching its end doesn't pin it again (opening may scroll it there, a short chat): what comes in meanwhile would carry the
   // card away. The user's own scroll (a finger moving, a wheel) or the ↓ ends it.
   let held = false;
-  chatEl.addEventListener('unpin', () => { pinned = false; held = true; reportJump(); }, { signal, capture: true });
-  for (const user of ['touchmove', 'wheel']) chatEl.addEventListener(user, () => { held = false; }, { signal, passive: true });
-  chatEl.addEventListener('scroll', () => {
-    if (fromBottom() < NEAR_BOTTOM_PX) pinned ||= !held;
-    else if (chatEl.scrollTop < lastTop) pinned = false;
-    lastTop = chatEl.scrollTop;
-    reportJump();
-  }, { signal, passive: true });
-  chatEl.addEventListener('toggle', () => { // a <details>: the user's own change to the log
-    pinned = fromBottom() < NEAR_BOTTOM_PX;
-    reportJump();
-  }, { signal, capture: true });
-  const stay = (): void => { if (mode === 'chat' && pinned) toEnd(); };
+  chatEl.addEventListener(
+    'unpin',
+    () => {
+      pinned = false;
+      held = true;
+      reportJump();
+    },
+    { signal, capture: true },
+  );
+  for (const user of ['touchmove', 'wheel'])
+    chatEl.addEventListener(
+      user,
+      () => {
+        held = false;
+      },
+      { signal, passive: true },
+    );
+  chatEl.addEventListener(
+    'scroll',
+    () => {
+      if (fromBottom() < NEAR_BOTTOM_PX) pinned ||= !held;
+      else if (chatEl.scrollTop < lastTop) pinned = false;
+      lastTop = chatEl.scrollTop;
+      reportJump();
+    },
+    { signal, passive: true },
+  );
+  chatEl.addEventListener(
+    'toggle',
+    () => {
+      // a <details>: the user's own change to the log
+      pinned = fromBottom() < NEAR_BOTTOM_PX;
+      reportJump();
+    },
+    { signal, capture: true },
+  );
+  const stay = (): void => {
+    if (mode === 'chat' && pinned) toEnd();
+  };
   chatEl.addEventListener('load', stay, { signal, capture: true });
   const resized = new ResizeObserver(stay);
   resized.observe(chatEl);
@@ -221,13 +277,19 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
   let wanted: { mode: 'terminal' | 'chat'; persist: boolean } | null = null; // a setMode while suspended, for the resume
   const desk = view.deskMode; // a Desk's view (the global changes under a drawer)
   // draws the items (React) into chatEl; this keeps the scroll. A Desk's are its chat on show, by topic too
-  const chat = opts.chatLog(chatEl, { desk, reply: desk ? opts.reply : undefined, todo: desk ? opts.todo : undefined, undelivered: headless ? undelivered(headlessName(paneId)!) : undefined,
-    interrupt: headless ? opts.interrupt : undefined, deskName: desk ? headlessName(paneId) ?? undefined : undefined });
+  const chat = opts.chatLog(chatEl, {
+    desk,
+    reply: desk ? opts.reply : undefined,
+    todo: desk ? opts.todo : undefined,
+    undelivered: headless ? undelivered(headlessName(paneId)!) : undefined,
+    interrupt: headless ? opts.interrupt : undefined,
+    deskName: desk ? (headlessName(paneId) ?? undefined) : undefined,
+  });
   // A Desk's messages its transcript doesn't show yet (its State's headless.outbox), drawn after the chat's items: one
   // just sent brings the chat to its end, as the user is looking for it there
   let outbox: string[] = [];
   function showOutbox(): void {
-    const list = headless ? orchestratorOfPane(store.appState, paneId)?.headless.outbox ?? [] : [];
+    const list = headless ? (orchestratorOfPane(store.appState, paneId)?.headless.outbox ?? []) : [];
     const ids = list.map((o) => `${o.id} ${o.state}`);
     if (ids.join() === outbox.join()) return;
     const added = list.some((o) => !outbox.some((was) => was.startsWith(`${o.id} `)));
@@ -241,7 +303,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
   // comes after its line (Claude Code is asked once the boundary is written) too
   let compactions = '[]';
   function showCompactions(): void {
-    const list = headless ? orchestratorOfPane(store.appState, paneId)?.headless.compactions ?? [] : [];
+    const list = headless ? (orchestratorOfPane(store.appState, paneId)?.headless.compactions ?? []) : [];
     const key = JSON.stringify(list);
     if (key === compactions) return;
     compactions = key;
@@ -261,7 +323,8 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
   let typing: string | null = null;
   function showTyping(): void {
     const h = headless ? orchestratorOfPane(store.appState, paneId)?.headless : undefined;
-    const next = h?.status !== 'working' ? null : h.compact?.state === 'running' ? 'compacting…' : activity ?? 'thinking…';
+    const next =
+      h?.status !== 'working' ? null : h.compact?.state === 'running' ? 'compacting…' : (activity ?? 'thinking…');
     if (next === typing) return;
     typing = next;
     chat.typing(next);
@@ -297,7 +360,8 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
       chatAvailable = data.available;
       opts.showToggle(chatAvailable);
       // the orchestrator is someone to talk to: always open it as chat
-      if (chatAvailable && (preferredView(paneId) === 'chat' || orchestratorOfPane(store.appState, paneId))) switchToChat(data, false);
+      if (chatAvailable && (preferredView(paneId) === 'chat' || orchestratorOfPane(store.appState, paneId)))
+        switchToChat(data, false);
       else opts.modeChanged(); // staying on the terminal: Pane.tsx shows its keys
     } catch {
       // leave the terminal view; toggle stays hidden (Pane.tsx shows the keys)
@@ -347,7 +411,9 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     const lookEpoch = epoch; // one from before a suspend leaves the scrollback to the resume's look
     void term.refresh().then(() => {
       if (destroyed || suspended || lookEpoch !== epoch || historyLoaded) return;
-      void term.loadHistory().then((ok) => { if (ok) historyLoaded = true; });
+      void term.loadHistory().then((ok) => {
+        if (ok) historyLoaded = true;
+      });
     });
   }
 
@@ -363,7 +429,10 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
       const data = await apiGet<TranscriptResponse>(`/api/panes/${encodeURIComponent(paneId)}/transcript`);
       if (destroyed || suspended || reqEpoch !== epoch || mode !== 'chat') return;
       if (chatSessionId !== reqSession || chatCursor !== reqCursor) return; // superseded in flight
-      if (!data.available) { noTranscript(); return; }
+      if (!data.available) {
+        noTranscript();
+        return;
+      }
       opts.showToggle(!headless); // opened on its chat: the toggle once a transcript is there (the socket may be down)
       chatSessionId = data.sessionId ?? null;
       chatCursor = data.cursor ?? 0;
@@ -474,7 +543,10 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
       // BEFORE acting on it — a stale available:false must not force the terminal
       // after a WS push/reset already advanced the chat.
       if (chatSessionId !== reqSession || chatCursor !== reqCursor) return; // superseded in flight
-      if (!data.available) { noTranscript(); return; }
+      if (!data.available) {
+        noTranscript();
+        return;
+      }
       chatAvailable = true;
       opts.showToggle(!headless); // opened on its chat with the socket down: the toggle once a transcript is there
       if (data.reset || data.sessionId !== chatSessionId) {
@@ -521,7 +593,8 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
   // of the screen `parsed` came from; `screen`, that screen (HTML).
   function renderPromptPanel(parsed: ParsedPrompt | null, sid: string, screen = prompt?.screen ?? null): void {
     if (!prompt) return; // the panel went meanwhile
-    if (sid === prompt.id) { // same prompt still on screen — same buttons (keeps a tap from being wiped)
+    if (sid === prompt.id) {
+      // same prompt still on screen — same buttons (keeps a tap from being wiped)
       if (screen !== prompt.screen) showPrompt({ ...prompt, screen });
       return;
     }
@@ -535,13 +608,21 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     if (promptScreenTimer) return;
     const tick = async (): Promise<void> => {
       if (promptPollActive) return; // a poll is in flight — don't overlap (so slow reads aren't all discarded)
-      if (mode !== 'chat' || destroyed) { stopPromptScreenPoll(); return; }
+      if (mode !== 'chat' || destroyed) {
+        stopPromptScreenPoll();
+        return;
+      }
       if (document.hidden) return; // a full screen read every 1.2s — skip while nobody can see it
-      if (findPane(paneId)?.pane?.agent?.status !== 'blocked') { updatePromptPanel(); return; }
+      if (findPane(paneId)?.pane?.agent?.status !== 'blocked') {
+        updatePromptPanel();
+        return;
+      }
       const reqId = ++promptPollSeq;
       promptPollActive = reqId;
       try {
-        const data = await apiGet<ReadResponse>(`/api/panes/${encodeURIComponent(paneId)}/read?source=visible&format=ansi`);
+        const data = await apiGet<ReadResponse>(
+          `/api/panes/${encodeURIComponent(paneId)}/read?source=visible&format=ansi`,
+        );
         // stopPromptScreenPoll bumps promptPollSeq to invalidate a poll from a prior
         // session; the in-flight guard means no concurrent tick supersedes this one.
         if (reqId !== promptPollSeq || destroyed || mode !== 'chat') return;
@@ -549,17 +630,24 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
         const stripped = stripAnsi(ansi);
         const parsed = parsePrompt(stripped);
         renderPromptPanel(parsed, parsed ? promptIdentity(stripped) : '', ansiToHtml(ansi));
-      } catch { /* transient — keep the last screen */ } finally {
+      } catch {
+        /* transient — keep the last screen */
+      } finally {
         if (promptPollActive === reqId) promptPollActive = 0; // only our own poll clears the guard
       }
     };
     void tick();
-    promptScreenTimer = setInterval(() => { void tick(); }, PROMPT_SCREEN_INTERVAL_MS);
+    promptScreenTimer = setInterval(() => {
+      void tick();
+    }, PROMPT_SCREEN_INTERVAL_MS);
   }
 
   function stopPromptScreenPoll(): void {
-    if (promptScreenTimer) { clearInterval(promptScreenTimer); promptScreenTimer = null; }
-    promptPollSeq++;      // invalidate any in-flight poll so its late response can't render
+    if (promptScreenTimer) {
+      clearInterval(promptScreenTimer);
+      promptScreenTimer = null;
+    }
+    promptPollSeq++; // invalidate any in-flight poll so its late response can't render
     promptPollActive = 0; // let a fresh poll start after re-entering (the old one won't clear this)
   }
 
@@ -571,7 +659,9 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
       const stripped = stripAnsi(d.ansi ?? d.text ?? '');
       const parsed = parsePrompt(stripped);
       return { parsed, id: parsed ? promptIdentity(stripped) : '' };
-    } catch { return null; }
+    } catch {
+      return null;
+    }
   }
 
   function dropPendingAnswer(): void {
@@ -641,11 +731,16 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
   // pushing while the WS is up, so the HTTP fallback must only run when the socket is
   // down — otherwise a fallback response racing a WS push duplicates items and rewinds
   // chatCursor. (The shell's own listener resumes the watch and clears notifications.)
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden || suspended) return;
-    if (mode === 'chat') { if (!store.wsConnected) void pollChatFallback(); }
-    else void term.refresh();
-  }, { signal });
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      if (document.hidden || suspended) return;
+      if (mode === 'chat') {
+        if (!store.wsConnected) void pollChatFallback();
+      } else void term.refresh();
+    },
+    { signal },
+  );
 
   // Current screen first (small, fast), then the scrollback above it; then polling, and the probe for a
   // Claude transcript (it reveals the toggle and switches to chat when that's the preferred view).
@@ -655,22 +750,29 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     chatAvailable = true;
     startPaneRefresh();
     switchToChat(undefined, false);
-  } else void (async () => {
-    const startEpoch = epoch;
-    await term.refresh();
-    // Left (or suspended) while the first read was in flight: no history load against a gone view; a resume
-    // looks at the terminal itself.
-    if (destroyed || suspended || startEpoch !== epoch) return;
-    void term.loadHistory().then((ok) => { if (ok) historyLoaded = true; });
-    startPaneRefresh();
-    void initChatAvailability();
-  })();
+  } else
+    void (async () => {
+      const startEpoch = epoch;
+      await term.refresh();
+      // Left (or suspended) while the first read was in flight: no history load against a gone view; a resume
+      // looks at the terminal itself.
+      if (destroyed || suspended || startEpoch !== epoch) return;
+      void term.loadHistory().then((ok) => {
+        if (ok) historyLoaded = true;
+      });
+      startPaneRefresh();
+      void initChatAvailability();
+    })();
 
   return {
     setMode(next, persist) {
       if (destroyed) return; // a late caller (an answer landing after the pane was left)
-      if (suspended) { wanted = { mode: next, persist }; return; } // under a drawer: as it resumes
-      if (next === 'chat') switchToChat(undefined, persist); else switchToTerminal(persist);
+      if (suspended) {
+        wanted = { mode: next, persist };
+        return;
+      } // under a drawer: as it resumes
+      if (next === 'chat') switchToChat(undefined, persist);
+      else switchToTerminal(persist);
     },
     suspend() {
       if (destroyed) return;
@@ -697,8 +799,10 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
       historyLoaded = false; // output may have scrolled into it under the drawer: the next look reads it again
       const w = wanted;
       wanted = null;
-      if (w && w.mode !== mode) { // asked for under the drawer (a typing option's press landing)
-        if (w.mode === 'chat') switchToChat(undefined, w.persist); else switchToTerminal(w.persist);
+      if (w && w.mode !== mode) {
+        // asked for under the drawer (a typing option's press landing)
+        if (w.mode === 'chat') switchToChat(undefined, w.persist);
+        else switchToTerminal(w.persist);
       } else if (mode === 'terminal') lookAtTerminal();
     },
     onState() {
@@ -709,37 +813,48 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
       updatePromptPanel(); // agent may have just become (un)blocked
       settlePendingAnswer(); // ...because a tapped answer landed
     },
-    echo: headless ? () => { suggestions = []; } : term.echo,
+    echo: headless
+      ? () => {
+          suggestions = [];
+        }
+      : term.echo,
     answered(id, chat, post) {
       if (destroyed) return;
       // Tracked before the POST answers: the `working` push can beat its response.
       dropPendingAnswer();
       const pending: PendingAnswer = { prompt: id, back: !desk && !chat, sent: false, resumed: false, timer: null };
       pendingAnswer = pending;
-      post.then(() => {
-        if (pendingAnswer !== pending) return; // left, or a newer answer took over
-        pending.sent = true;
-        pending.timer = setTimeout(() => {
-          if (pendingAnswer !== pending) return;
-          dropPendingAnswer();
-          showToast('Answer not confirmed', 'The prompt is still waiting. Check the terminal.');
-        }, ANSWER_CONFIRM_MS);
-        settlePendingAnswer();
-      }, () => {
-        if (pendingAnswer === pending) dropPendingAnswer(); // not pressed: stay
-      });
+      post.then(
+        () => {
+          if (pendingAnswer !== pending) return; // left, or a newer answer took over
+          pending.sent = true;
+          pending.timer = setTimeout(() => {
+            if (pendingAnswer !== pending) return;
+            dropPendingAnswer();
+            showToast('Answer not confirmed', 'The prompt is still waiting. Check the terminal.');
+          }, ANSWER_CONFIRM_MS);
+          settlePendingAnswer();
+        },
+        () => {
+          if (pendingAnswer === pending) dropPendingAnswer(); // not pressed: stay
+        },
+      );
     },
     async reread(current) {
       if (suspended) return; // under a drawer: the resume polls the prompt anew
       const reqEpoch = epoch;
       const live = await readPromptScreen();
-      if (current() && !destroyed && !suspended && reqEpoch === epoch) renderPromptPanel(live?.parsed ?? null, live?.id ?? '');
+      if (current() && !destroyed && !suspended && reqEpoch === epoch)
+        renderPromptPanel(live?.parsed ?? null, live?.id ?? '');
     },
     toBottom() {
       if (destroyed || mode !== 'chat') return;
       pinned = true; // a scroll up on its way unpins it again
       held = false;
-      chatEl.scrollTo({ top: chatEl.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      chatEl.scrollTo({
+        top: chatEl.scrollHeight,
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      });
       reportJump();
     },
     destroy() {

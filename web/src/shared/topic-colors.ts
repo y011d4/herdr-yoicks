@@ -36,6 +36,11 @@ export function colorTopics(slugs: string[]): void {
     kept[s] = TOPIC_COLORS[pick];
   }
   const all = Object.keys(kept); // the oldest first: past KEEP, those of no topic of this chat go first
-  for (const s of all.sort((a, b) => +slugs.includes(a) - +slugs.includes(b)).slice(0, all.length - KEEP)) delete kept[s];
-  try { localStorage.setItem(KEY, JSON.stringify(kept)); } catch { /* this page's only */ }
+  for (const s of all.sort((a, b) => +slugs.includes(a) - +slugs.includes(b)).slice(0, all.length - KEEP))
+    delete kept[s];
+  try {
+    localStorage.setItem(KEY, JSON.stringify(kept));
+  } catch {
+    /* this page's only */
+  }
 }

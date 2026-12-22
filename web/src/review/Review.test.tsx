@@ -2,25 +2,33 @@
 // review/Review.tsx: an agent's or a to-do PR's diff in crit, where the PC has it (the State's `crit`). Review diff opens it
 // in a tab of its own (the tab first, in the tap; then POST /api/crit's one-time link), the State's `critReviews` marks
 // what runs (Open review, Stop review: DELETE /api/crit/<id>), and a finished one no one took shows on its Desk.
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+
 import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { holdBridge, type Req, sent } from '../../test/bridge.ts';
+import { state as recorded } from '../../test/contract.gen.ts';
+import { respond } from '../../test/headless.ts';
+import { fakeMedia, fire, render } from '../../test/render.ts';
+import { item } from '../../test/rows.ts';
+import { DeskStatus } from '../chat/DeskBar.tsx';
+import { AgentRow, agentCards } from '../desk/AgentRow.tsx';
 import { clearToasts, getToasts } from '../shared/notify.ts';
 import { setAppState, store } from '../shared/store.ts';
-import type { AppState, CritReview } from '../types.ts';
-import { AgentRow, agentCards } from '../desk/AgentRow.tsx';
-import { DeskStatus } from '../chat/DeskBar.tsx';
-import { canReview, canReviewPR, prUrl, runningReview, undelivered } from './Review.tsx';
 import { Todos } from '../todos/Todos.tsx';
-import { state as recorded } from '../../test/contract.gen.ts';
-import { fakeMedia, fire, render } from '../../test/render.ts';
-import { holdBridge, sent, type Req } from '../../test/bridge.ts';
-import { respond } from '../../test/headless.ts';
-import { item } from '../../test/rows.ts';
+import type { AppState, CritReview } from '../types.ts';
+import { canReview, canReviewPR, prUrl, runningReview, undelivered } from './Review.tsx';
 
 const PR = 'https://github.com/o/r/pull/12';
 const ID = '0123456789abcdef';
 const OPEN = `/crit/${ID}/?code=c0de`;
-const running = (r: Partial<CritReview>): CritReview => ({ id: ID, paneId: null, url: null, desk: 'personal', undelivered: null, ...r });
+const running = (r: Partial<CritReview>): CritReview => ({
+  id: ID,
+  paneId: null,
+  url: null,
+  desk: 'personal',
+  undelivered: null,
+  ...r,
+});
 const withCrit = (crit: boolean, reviews: CritReview[] = []): AppState => {
   const s = structuredClone(recorded);
   s.crit = crit;
@@ -37,10 +45,22 @@ const answer = (match: string, body: unknown, status = 200): Promise<void> => re
 const asked = (match: string): boolean => sent(reqs).includes(match);
 
 // the tabs window.open made: the first, opened in the tap, written to while crit starts, then sent to its link
-interface Tab { opener: unknown; closed: boolean; document: { title: string; body: { textContent: string } }; location: { replace: (u: string) => void }; close: () => void }
+interface Tab {
+  opener: unknown;
+  closed: boolean;
+  document: { title: string; body: { textContent: string } };
+  location: { replace: (u: string) => void };
+  close: () => void;
+}
 let tabs: Array<{ url: string; tab: Tab | null }>;
 let blocked: boolean;
-const newTab = (): Tab => ({ opener: window, closed: false, document: { title: '', body: { textContent: '' } }, location: { replace: vi.fn() }, close: vi.fn() });
+const newTab = (): Tab => ({
+  opener: window,
+  closed: false,
+  document: { title: '', body: { textContent: '' } },
+  location: { replace: vi.fn() },
+  close: vi.fn(),
+});
 const calls = (f: unknown) => (f as ReturnType<typeof vi.fn>).mock.calls;
 
 let container: HTMLElement;
@@ -48,9 +68,14 @@ let unmount: () => Promise<void>;
 const $ = <T extends HTMLElement = HTMLElement>(sel: string): T | null => container.querySelector<T>(sel);
 const click = (sel: string) => fire(() => $(sel)!.click());
 const items = (menu: HTMLElement | null): string[] =>
-  [...(menu?.querySelectorAll('[role="menuitem"]') ?? [])].map((e) => e.querySelector('.mantine-Menu-itemLabel')?.firstChild?.textContent ?? e.textContent ?? '');
+  [...(menu?.querySelectorAll('[role="menuitem"]') ?? [])].map(
+    (e) => e.querySelector('.mantine-Menu-itemLabel')?.firstChild?.textContent ?? e.textContent ?? '',
+  );
 const ROW = '.agent-row[data-pane-id="p7"]';
-const rowMenu = async (): Promise<string[]> => { await click(ROW); return items($('[data-agent-more="p7"]')); };
+const rowMenu = async (): Promise<string[]> => {
+  await click(ROW);
+  return items($('[data-agent-more="p7"]'));
+};
 async function reviewFromRow(): Promise<void> {
   await click(ROW);
   await click('[data-agent-more="p7"] [data-action="review"]');
@@ -59,8 +84,13 @@ async function reviewFromRow(): Promise<void> {
 async function show(state: AppState): Promise<void> {
   setAppState(state);
   const card = agentCards(state).find((c) => c.pane.paneId === 'p7')!;
-  ({ container, unmount } = await render(<><AgentRow card={card} /><Todos o={state.orchestrators[0]} now={10} />
-    <DeskStatus name="personal" state={store.appState} /></>));
+  ({ container, unmount } = await render(
+    <>
+      <AgentRow card={card} />
+      <Todos o={state.orchestrators[0]} now={10} />
+      <DeskStatus name="personal" state={store.appState} />
+    </>,
+  ));
 }
 
 beforeEach(() => {
@@ -93,13 +123,22 @@ describe('which reviews there are', () => {
 
   it('canReviewPR takes only a github.com PR, only where the PC has crit', () => {
     assert.equal(canReviewPR(withCrit(true), PR), true);
-    for (const other of [null, 'https://github.com/o/r/issues/12', 'https://github.com/o/r', 'https://example.com/o/r/pull/12'])
+    for (const other of [
+      null,
+      'https://github.com/o/r/issues/12',
+      'https://github.com/o/r',
+      'https://example.com/o/r/pull/12',
+    ])
       assert.equal(canReviewPR(withCrit(true), other), false, String(other));
     assert.equal(canReviewPR(withCrit(false), PR), false);
   });
 
   it('runningReview finds the review running for an agent or a PR of its Desk', () => {
-    const s = withCrit(true, [running({ paneId: 'p7' }), running({ id: 'b', url: PR }), running({ id: 'c', paneId: 'p3', undelivered: 'x' })]);
+    const s = withCrit(true, [
+      running({ paneId: 'p7' }),
+      running({ id: 'b', url: PR }),
+      running({ id: 'c', paneId: 'p3', undelivered: 'x' }),
+    ]);
     assert.equal(runningReview(s, { paneId: 'p7' })?.id, ID);
     assert.equal(runningReview(s, { desk: 'personal', url: `${PR}/files` })?.id, 'b');
     assert.equal(runningReview(s, { desk: 'work', url: PR }), null, "another Desk's");
@@ -108,7 +147,10 @@ describe('which reviews there are', () => {
 
   it("undelivered lists a Desk's reviews no one took", () => {
     const s = withCrit(true, [running({ paneId: 'p7' }), running({ id: 'c', paneId: 'p3', undelivered: 'x' })]);
-    assert.deepEqual(undelivered(s, 'personal').map((r) => r.id), ['c']);
+    assert.deepEqual(
+      undelivered(s, 'personal').map((r) => r.id),
+      ['c'],
+    );
     assert.deepEqual(undelivered(s, 'work'), []);
   });
 });
@@ -125,7 +167,10 @@ describe('Review diff', () => {
 
     it('opens a blank tab in the tap, with no way back into the app, and asks the bridge for the review', async () => {
       await reviewFromRow();
-      assert.deepEqual(tabs.map((t) => t.url), ['']);
+      assert.deepEqual(
+        tabs.map((t) => t.url),
+        [''],
+      );
       assert.equal(tabs[0].tab!.opener, null);
       assert.equal(tabs[0].tab!.document.body.textContent, 'Starting crit on the PC…');
       const post = reqs.find((q) => q.url === '/api/crit')!;
@@ -143,13 +188,20 @@ describe('Review diff', () => {
       blocked = true;
       await reviewFromRow();
       await answer('POST /api/crit', { ok: true, id: ID, open: OPEN });
-      assert.deepEqual(tabs.map((t) => t.url), ['', OPEN]);
+      assert.deepEqual(
+        tabs.map((t) => t.url),
+        ['', OPEN],
+      );
       assert.equal(getToasts().at(-1)?.title, 'The review is ready');
     });
 
     it('failed, closes the tab and says why', async () => {
       await reviewFromRow();
-      await answer('POST /api/crit', { error: { code: 'not_a_repo', message: "the agent isn't in a git checkout" } }, 400);
+      await answer(
+        'POST /api/crit',
+        { error: { code: 'not_a_repo', message: "the agent isn't in a git checkout" } },
+        400,
+      );
       assert.equal(calls(tabs[0].tab!.close).length, 1);
       assert.equal(getToasts().at(-1)?.body, "the agent isn't in a git checkout");
     });
@@ -189,7 +241,10 @@ describe('a review running', () => {
   it("opens from its PR item's Open review", async () => {
     await click('[data-todo="t1"]');
     await click('[data-todo-menu="t1"] [data-action="todo-review-open"]');
-    assert.deepEqual(reqs.find((q) => q.method === 'POST' && q.url === '/api/crit')!.body, { desk: 'personal', url: `${PR}/files` });
+    assert.deepEqual(reqs.find((q) => q.method === 'POST' && q.url === '/api/crit')!.body, {
+      desk: 'personal',
+      url: `${PR}/files`,
+    });
     assert.equal(tabs.length, 1);
   });
 });
@@ -210,8 +265,18 @@ describe('a finished review no one took', () => {
 
   it('Copy copies its message', async () => {
     const copied: string[] = [];
-    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (t: string) => { copied.push(t); } } });
-    await fire(async () => { $('[data-action="review-copy"]')!.click(); await Promise.resolve(); });
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      clipboard: {
+        writeText: async (t: string) => {
+          copied.push(t);
+        },
+      },
+    });
+    await fire(async () => {
+      $('[data-action="review-copy"]')!.click();
+      await Promise.resolve();
+    });
     assert.deepEqual(copied, [text]);
   });
 

@@ -1,22 +1,58 @@
-import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
-import { agentQuote, quoteLine, todoQuote, topicLine } from './quotes.ts';
-import { topicItems, type Topics } from './topics.ts';
-import type { TimelineItem } from '../transcript.ts';
+import { describe, it } from 'vitest';
 import { said, user } from '../../test/chat.ts';
+import type { TimelineItem } from '../transcript.ts';
+import { agentQuote, quoteLine, todoQuote, topicLine } from './quotes.ts';
+import { type Topics, topicItems } from './topics.ts';
 
 describe("topicItems (a Desk's chat by topic)", () => {
   describe('puts each item in the topics its tags, notices, quotes and answers give it', () => {
-    const ask = user('add image paste'), plan = said('<!-- topic img: plan -->\nplan'), start = user('[yoicks] started api (pane p1) in /r; delivered');
-    const done = user('[yoicks] api: working → done'), pr = said('<!-- topic img (api): PR #1 -->\nPR #1 is open');
-    const flaky = user('fix the flaky test'), fstart = user('[yoicks] started flaky (pane p2) in /r; delivered'), fpost = said('<!-- thread flaky: PR #2 -->\nPR');
-    const status = user('how is it going?'), s1 = said('<!-- topic img (api): ok -->\nok'), s2 = said('<!-- thread flaky: ci -->\nci'), s3 = said('nothing else');
-    const askApi = user('> Agent: api — the API (pane p1, idle)\n\nuse 1600px'), okApi = said('Told api.');
-    const dismissed = user('[yoicks] to-do dismissed by the user: Look at the cache'), okCache = said("I'll leave it.");
-    const reply = user(`${quoteLine('you', 'PR #1 is open')}\n\nmerge it`), merged = said('Merged.');
-    const other = user('[yoicks] direnv: not found'), pending = user('one more thing');
-    const all = [ask, plan, start, done, pr, flaky, fstart, fpost, status, s1, s2, s3, askApi, okApi, other, dismissed, okCache, reply, merged, pending];
-    const of = (...items: TimelineItem[]): Array<string[] | undefined> => { const t = topicItems(all); return items.map((it) => t.of.get(it)); };
+    const ask = user('add image paste'),
+      plan = said('<!-- topic img: plan -->\nplan'),
+      start = user('[yoicks] started api (pane p1) in /r; delivered');
+    const done = user('[yoicks] api: working → done'),
+      pr = said('<!-- topic img (api): PR #1 -->\nPR #1 is open');
+    const flaky = user('fix the flaky test'),
+      fstart = user('[yoicks] started flaky (pane p2) in /r; delivered'),
+      fpost = said('<!-- thread flaky: PR #2 -->\nPR');
+    const status = user('how is it going?'),
+      s1 = said('<!-- topic img (api): ok -->\nok'),
+      s2 = said('<!-- thread flaky: ci -->\nci'),
+      s3 = said('nothing else');
+    const askApi = user('> Agent: api — the API (pane p1, idle)\n\nuse 1600px'),
+      okApi = said('Told api.');
+    const dismissed = user('[yoicks] to-do dismissed by the user: Look at the cache'),
+      okCache = said("I'll leave it.");
+    const reply = user(`${quoteLine('you', 'PR #1 is open')}\n\nmerge it`),
+      merged = said('Merged.');
+    const other = user('[yoicks] direnv: not found'),
+      pending = user('one more thing');
+    const all = [
+      ask,
+      plan,
+      start,
+      done,
+      pr,
+      flaky,
+      fstart,
+      fpost,
+      status,
+      s1,
+      s2,
+      s3,
+      askApi,
+      okApi,
+      other,
+      dismissed,
+      okCache,
+      reply,
+      merged,
+      pending,
+    ];
+    const of = (...items: TimelineItem[]): Array<string[] | undefined> => {
+      const t = topicItems(all);
+      return items.map((it) => t.of.get(it));
+    };
 
     it.each<[string, TimelineItem[], string[][]]>([
       ["a message under its answer's", [ask], [['img']]],
@@ -24,7 +60,7 @@ describe("topicItems (a Desk's chat by topic)", () => {
       ["a thread tag's worker under a topic of its own name", [flaky, fpost], [['flaky'], ['flaky']]],
       ['a message answered on two topics under both', [status], [['img', 'flaky']]],
       ['an untagged post of a two-topic turn under none', [s3], [[]]],
-      ["a quote of an agent under its topic, its untagged answer too", [askApi, okApi], [['img'], ['img']]],
+      ['a quote of an agent under its topic, its untagged answer too', [askApi, okApi], [['img'], ['img']]],
       ['a notice naming no worker, and its untagged answer, under none', [dismissed, okCache], [[], []]],
       ['a reply under the post it quotes, the latest alike', [reply, merged], [['img'], ['img']]],
       ["a notice of that shape naming no worker's change under none", [other], [[]]],
@@ -36,44 +72,67 @@ describe("topicItems (a Desk's chat by topic)", () => {
       ['lists no message answered as pending', [ask, plan], []],
     ])('%s', (_, items, want) => assert.deepEqual(topicItems(items).pending, want));
 
-    it("lists each topic's workers", () => assert.deepEqual(Object.fromEntries(topicItems(all).workers), { img: ['api'], flaky: ['flaky'] }));
+    it("lists each topic's workers", () =>
+      assert.deepEqual(Object.fromEntries(topicItems(all).workers), { img: ['api'], flaky: ['flaky'] }));
 
     it("files a worker's new task, and its turn, under the topic the post after it names", () => {
-      const docs = user('now the docs'), sent = user('[yoicks] sent to api: write the docs'), dpost = said('<!-- topic docs (api): on it -->\nOn it.');
+      const docs = user('now the docs'),
+        sent = user('[yoicks] sent to api: write the docs'),
+        dpost = said('<!-- topic docs (api): on it -->\nOn it.');
       const t = topicItems([ask, plan, start, pr, docs, sent, dpost, done]);
-      assert.deepEqual([start, docs, sent, done].map((it) => t.of.get(it)), [['img'], ['docs'], ['docs'], ['docs']]);
+      assert.deepEqual(
+        [start, docs, sent, done].map((it) => t.of.get(it)),
+        [['img'], ['docs'], ['docs'], ['docs']],
+      );
     });
   });
 
   describe('a message quoting a worker (an agent, a to-do item of one)', () => {
-    const plan = said('<!-- topic img (api): plan -->\nplan'), docs = said('<!-- topic docs: on it -->\nOn it.'), img = said('<!-- topic img (api): ok -->\nok');
+    const plan = said('<!-- topic img (api): plan -->\nplan'),
+      docs = said('<!-- topic docs: on it -->\nOn it.'),
+      img = said('<!-- topic img (api): ok -->\nok');
     const quotes = [
       agentQuote({ name: 'api', purpose: 'the API', paneId: 'p1', status: 'idle' }),
       todoQuote({ id: 't1', text: 'Look at the cache', agent: 'api', url: null }),
     ];
     const of = (quote: string, ...answer: TimelineItem[]): [string[] | undefined, TimelineItem[]] => {
-      const msg = user(`${quote}\n\nand the docs?`), t = topicItems([plan, msg, ...answer]);
+      const msg = user(`${quote}\n\nand the docs?`),
+        t = topicItems([plan, msg, ...answer]);
       return [t.of.get(msg), t.pending];
     };
 
-    it.each(quotes)("is filed under the topic its answer gives, not the worker's (%s)", (q) => assert.deepEqual(of(q, docs), [['docs'], []]));
+    it.each(quotes)("is filed under the topic its answer gives, not the worker's (%s)", (q) =>
+      assert.deepEqual(of(q, docs), [['docs'], []]),
+    );
 
-    it.each(quotes)("is filed under the worker's topic when its answer gives that (%s)", (q) => assert.deepEqual(of(q, img), [['img'], []]));
+    it.each(quotes)("is filed under the worker's topic when its answer gives that (%s)", (q) =>
+      assert.deepEqual(of(q, img), [['img'], []]),
+    );
 
-    it.each(quotes)("is filed under the worker's topic, not pending, until an answer comes (%s)", (q) => assert.deepEqual(of(q), [['img'], []]));
+    it.each(quotes)("is filed under the worker's topic, not pending, until an answer comes (%s)", (q) =>
+      assert.deepEqual(of(q), [['img'], []]),
+    );
   });
 
   describe('a message sent reading a topic (a hint for the Desk, not its topic)', () => {
-    const plan = said('<!-- topic img: plan -->\nplan'), fpost = said('<!-- thread flaky: PR #2 -->\nPR');
-    const sent = user(`${topicLine('img', 'plan')}\n\nand the docs?`), older = user('> Topic: img — plan\n\nand the docs?');
+    const plan = said('<!-- topic img: plan -->\nplan'),
+      fpost = said('<!-- thread flaky: PR #2 -->\nPR');
+    const sent = user(`${topicLine('img', 'plan')}\n\nand the docs?`),
+      older = user('> Topic: img — plan\n\nand the docs?');
     const t = (...items: TimelineItem[]): Topics => topicItems([plan, fpost, ...items]);
 
-    it.each([['its line', sent], ["an older app's line", older]])('is in no topic, pending, until an answer comes (%s)', (_, it) =>
-      assert.deepEqual([t(it).of.get(it), t(it).pending], [[], [it]]));
+    it.each([
+      ['its line', sent],
+      ["an older app's line", older],
+    ])('is in no topic, pending, until an answer comes (%s)', (_, it) =>
+      assert.deepEqual([t(it).of.get(it), t(it).pending], [[], [it]]),
+    );
 
-    it('is filed under the topic its answer gives, that one', () => assert.deepEqual(t(sent, plan).of.get(sent), ['img']));
+    it('is filed under the topic its answer gives, that one', () =>
+      assert.deepEqual(t(sent, plan).of.get(sent), ['img']));
 
-    it('is filed under the topic its answer gives, another', () => assert.deepEqual(t(sent, fpost).of.get(sent), ['flaky']));
+    it('is filed under the topic its answer gives, another', () =>
+      assert.deepEqual(t(sent, fpost).of.get(sent), ['flaky']));
 
     it('is filed under the post it quotes', () => {
       const reply = user(`${quoteLine('you', 'PR')}\n\n${topicLine('img', 'plan')}\n\nand the docs?`);

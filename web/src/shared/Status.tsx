@@ -12,8 +12,17 @@ const TEXT: Record<string, string> = { idle: 'dark.1', unknown: 'dark.2' };
 export function StatusBadge({ status, small = false }: { status: string; small?: boolean }) {
   const s = known(status);
   return (
-    <Badge className="status-badge shrink-0" data-status={status} color={s} c={TEXT[s] ?? 'white'} radius="xl"
-      tt="lowercase" fw={600} fz={small ? 11 : 12} px={small ? 7 : 8}>
+    <Badge
+      className="status-badge shrink-0"
+      data-status={status}
+      color={s}
+      c={TEXT[s] ?? 'white'}
+      radius="xl"
+      tt="lowercase"
+      fw={600}
+      fz={small ? 11 : 12}
+      px={small ? 7 : 8}
+    >
       {status}
     </Badge>
   );
@@ -28,7 +37,9 @@ export function StatusCounts({ n }: { n: Record<(typeof COUNTED)[number], number
     <span className="status-counts flex items-center gap-2.5 text-[12px] tabular-nums text-(--color-text-dim)">
       {COUNTED.map((k) => (
         <span key={k} data-count={k} className={`flex items-center gap-1 ${n[k] ? '' : 'opacity-40'}`}>
-          <StatusDot status={k} />{n[k]}<span className="sr-only">{` ${k}`}</span>
+          <StatusDot status={k} />
+          {n[k]}
+          <span className="sr-only">{` ${k}`}</span>
         </span>
       ))}
     </span>
@@ -40,7 +51,14 @@ export function StatusDot({ status }: { status: string }) {
   const ring = status === 'stopped';
   const s = known(status);
   return (
-    <span className="status-dot inline-block size-2 shrink-0 rounded-full" data-status={status}
-      style={ring ? { boxShadow: 'inset 0 0 0 1px var(--color-idle)' } : { background: `var(--color-${s === 'unknown' ? 'idle' : s})` }} />
+    <span
+      className="status-dot inline-block size-2 shrink-0 rounded-full"
+      data-status={status}
+      style={
+        ring
+          ? { boxShadow: 'inset 0 0 0 1px var(--color-idle)' }
+          : { background: `var(--color-${s === 'unknown' ? 'idle' : s})` }
+      }
+    />
   );
 }

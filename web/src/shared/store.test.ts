@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import { it, vi } from 'vitest';
+
 import assert from 'node:assert/strict';
+import { it, vi } from 'vitest';
 
 it.each(['5', '"p1"', '[7]', 'true'])('reads a stored seen-done of %s, no object, as none', async (stored) => {
   localStorage.setItem('herdr_seen_done', stored);

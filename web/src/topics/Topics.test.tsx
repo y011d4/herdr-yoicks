@@ -3,26 +3,39 @@
 // the bar over it, a PC's right pane (Topics ▾ while it is folded) and a phone's sheet, a dot on the topics updated since
 // the user last looked (the Desk's activity log). The recorded State: personal runs (hl:personal), its account's p3 is
 // w-review (done).
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+
 import assert from 'node:assert/strict';
 import { act, type ReactNode } from 'react';
-import { readActivity } from './activity.ts';
-import { setAppState, setTopic, store } from '../shared/store.ts';
-import { WIDE_QUERY } from '../theme.ts';
-import { topicColor, topicCss } from '../shared/topic-colors.ts';
-import { quoteLine } from '../transcript/quotes.ts';
-import type { TimelineItem } from '../transcript.ts';
-import type { ChatLog } from '../chat/pane-view.ts';
-import { createChatLog } from '../chat/ChatLog.tsx';
-import { showTodoSource } from '../chat/Message.tsx';
-import { openTopic } from '../app/nav.ts';
-import { getToasts } from '../shared/notify.ts';
-import type { ActivityEvent, AppState, DeskTopic } from '../types.ts';
-import { setTopicsFolded, showTopicList, TopicBar, TopicMark, TopicsButton, TopicSheet, TopicsMenu, TopicsPane } from './Topics.tsx';
+import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import { state as recorded } from '../../test/contract.gen.ts';
 import { fakeMedia, fire, render } from '../../test/render.ts';
+import { openTopic } from '../app/nav.ts';
+import { createChatLog } from '../chat/ChatLog.tsx';
+import { showTodoSource } from '../chat/Message.tsx';
+import type { ChatLog } from '../chat/pane-view.ts';
+import { getToasts } from '../shared/notify.ts';
+import { setAppState, setTopic, store } from '../shared/store.ts';
+import { topicColor, topicCss } from '../shared/topic-colors.ts';
+import { WIDE_QUERY } from '../theme.ts';
+import { quoteLine } from '../transcript/quotes.ts';
+import type { TimelineItem } from '../transcript.ts';
+import type { ActivityEvent, AppState, DeskTopic } from '../types.ts';
+import { readActivity } from './activity.ts';
+import {
+  setTopicsFolded,
+  showTopicList,
+  TopicBar,
+  TopicMark,
+  TopicSheet,
+  TopicsButton,
+  TopicsMenu,
+  TopicsPane,
+} from './Topics.tsx';
 
-const settle = (): Promise<void> => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+const settle = (): Promise<void> =>
+  act(async () => {
+    await new Promise((r) => setTimeout(r, 0));
+  });
 
 const u = (text: string): TimelineItem => ({ kind: 'user', text, sidechain: false, ts: null });
 const a = (text: string): TimelineItem => ({ kind: 'assistant', text, sidechain: false, ts: null });
@@ -36,12 +49,29 @@ const CHAT = [
   u('one more thing'),
 ];
 
-const ev = (id: number, kind: ActivityEvent['kind'], rest: Partial<ActivityEvent> = {}): ActivityEvent => ({ id, at: 1_000_000 + id * 60_000, kind,
-  text: '', agent: null, url: null, detail: null, due: null, count: 1, since: null, notice: null, toolUse: null, topic: null, ...rest });
+const ev = (id: number, kind: ActivityEvent['kind'], rest: Partial<ActivityEvent> = {}): ActivityEvent => ({
+  id,
+  at: 1_000_000 + id * 60_000,
+  kind,
+  text: '',
+  agent: null,
+  url: null,
+  detail: null,
+  due: null,
+  count: 1,
+  since: null,
+  notice: null,
+  toolUse: null,
+  topic: null,
+  ...rest,
+});
 // newest first, as the bridge answers: img's worker blocked after the user's last look (1), the user's own tick on w-docs's
 // item (no news), w-docs's report before that look
-const EVENTS = [ev(3, 'worker_status', { text: 'blocked', agent: 'w-review' }), ev(2, 'todo_done', { text: 'x', agent: 'w-docs' }),
-  ev(1, 'report', { text: 'found it', agent: 'w-docs', topic: 'w-docs' })];
+const EVENTS = [
+  ev(3, 'worker_status', { text: 'blocked', agent: 'w-review' }),
+  ev(2, 'todo_done', { text: 'x', agent: 'w-docs' }),
+  ev(1, 'report', { text: 'found it', agent: 'w-docs', topic: 'w-docs' }),
+];
 let events: ActivityEvent[] = [];
 let seenPosts: unknown[] = [];
 // the Desk's topics from its whole transcript (GET …/topics), and the posts of each (GET …/topics/:slug)
@@ -65,15 +95,26 @@ async function draw(node: ReactNode): Promise<HTMLElement> {
   return r.container;
 }
 const $ = (el: ParentNode, sel: string): HTMLElement | null => el.querySelector<HTMLElement>(sel);
-const texts = (el: ParentNode, sel: string): string[] => [...el.querySelectorAll<HTMLElement>(sel)].map((e) => e.textContent!.trim());
+const texts = (el: ParentNode, sel: string): string[] =>
+  [...el.querySelectorAll<HTMLElement>(sel)].map((e) => e.textContent!.trim());
 // the color of the topic mark in it (TopicMark)
 const mark = (el: ParentNode): string | undefined => $(el, '[data-topic-mark]')?.dataset.topicMark;
 // the chat's rows: a run of one topic's items (data-topic-run) its items, under its name
-const flat = (el: Element): Element[] => [...el.children].flatMap((e) => (e.hasAttribute('data-topic-run') ? [...e.children].slice(1) : [e]));
+const flat = (el: Element): Element[] =>
+  [...el.children].flatMap((e) => (e.hasAttribute('data-topic-run') ? [...e.children].slice(1) : [e]));
 // what the chat shows of its items, the lines between them, by their words
-const shown = (): string[] => flat(chat).flatMap((e) => (e.classList.contains('chat-gap') ? [`— ${e.textContent} —`]
-  : e.matches('.chat-item') ? [(e.matches('.chat-notice') ? e : e.querySelector('.chat-md'))?.textContent ?? ''] : e.hasAttribute('data-topic-pending') ? ['(pending)'] : []));
-const escape = (on: EventTarget = document): Promise<void> => fire(() => on.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+const shown = (): string[] =>
+  flat(chat).flatMap((e) =>
+    e.classList.contains('chat-gap')
+      ? [`— ${e.textContent} —`]
+      : e.matches('.chat-item')
+        ? [(e.matches('.chat-notice') ? e : e.querySelector('.chat-md'))?.textContent ?? '']
+        : e.hasAttribute('data-topic-pending')
+          ? ['(pending)']
+          : [],
+  );
+const escape = (on: EventTarget = document): Promise<void> =>
+  fire(() => on.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
 const IMG = { desk: 'personal', slug: 'img' };
 
 beforeEach(async () => {
@@ -86,19 +127,27 @@ beforeEach(async () => {
   held = Promise.resolve();
   heldList = Promise.resolve();
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
-    if (url.endsWith('/api/orchestrators/personal/activity')) return Promise.resolve({ ok: true, status: 200, json: async () => ({ events, more: false }) });
+    if (url.endsWith('/api/orchestrators/personal/activity'))
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({ events, more: false }) });
     if (url.endsWith('/activity/seen')) seenPosts.push(JSON.parse(String(init?.body)));
-    if (url.endsWith('/api/orchestrators/personal/topics')) return heldList.then(() => ({ ok: true, status: 200, json: async () => ({ topics: whole }) }));
+    if (url.endsWith('/api/orchestrators/personal/topics'))
+      return heldList.then(() => ({ ok: true, status: 200, json: async () => ({ topics: whole }) }));
     const slug = /\/api\/orchestrators\/personal\/topics\/([^/]+)$/.exec(url)?.[1];
     if (slug) return held.then(() => ({ ok: true, status: 200, json: async () => ({ items: older[slug] ?? [] }) }));
     return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true }) });
   });
   chat = document.body.appendChild(document.createElement('div'));
-  await act(async () => { log = createChatLog(chat, { desk: true, deskName: 'personal' }); log.reset(CHAT); });
+  await act(async () => {
+    log = createChatLog(chat, { desk: true, deskName: 'personal' });
+    log.reset(CHAT);
+  });
 });
 afterEach(async () => {
   for (const un of unmounts.splice(0)) await un();
-  await act(async () => { log?.destroy(); await Promise.resolve(); });
+  await act(async () => {
+    log?.destroy();
+    await Promise.resolve();
+  });
   chat.remove();
   setTopicsFolded(false);
   localStorage.clear();
@@ -113,10 +162,26 @@ describe("a Desk's chat by topic", () => {
   const runs = (): HTMLElement[] => [...chat.querySelectorAll<HTMLElement>('[data-topic-run]')];
 
   it('puts each run of one topic under its color and its name, the rest as they are', () => {
-    assert.deepEqual(runs().map((r) => [r.dataset.topicRun, r.querySelectorAll('.chat-item').length, r.firstElementChild!.textContent, mark(r.firstElementChild!)]),
-      [['img', 4, '# img', topicColor('img')], ['w-docs', 2, '# w-docs', topicColor('w-docs')]]);
-    assert.ok(runs().every((r) => r.getAttribute('style')!.includes(topicCss(r.dataset.topicRun!))), 'its bar in its color');
-    assert.ok([...chat.children].some((e) => e.matches('.chat-user') && e.textContent === 'one more thing'), 'in no topic yet: in none');
+    assert.deepEqual(
+      runs().map((r) => [
+        r.dataset.topicRun,
+        r.querySelectorAll('.chat-item').length,
+        r.firstElementChild!.textContent,
+        mark(r.firstElementChild!),
+      ]),
+      [
+        ['img', 4, '# img', topicColor('img')],
+        ['w-docs', 2, '# w-docs', topicColor('w-docs')],
+      ],
+    );
+    assert.ok(
+      runs().every((r) => r.getAttribute('style')!.includes(topicCss(r.dataset.topicRun!))),
+      'its bar in its color',
+    );
+    assert.ok(
+      [...chat.children].some((e) => e.matches('.chat-user') && e.textContent === 'one more thing'),
+      'in no topic yet: in none',
+    );
   });
 
   it("names a post's topic on its run alone, no chip, its workers by name still", () => {
@@ -125,19 +190,37 @@ describe("a Desk's chat by topic", () => {
   });
 
   it('leaves a post of two topics out of any run, a chip for each; a worker named alone keeps its name', async () => {
-    await act(async () => log!.append([a('<!-- thread w-docs, w-review: both moved -->\nBoth.'), a('<!-- topic w-docs (w-docs) -->\nDone.')]));
+    await act(async () =>
+      log!.append([
+        a('<!-- thread w-docs, w-review: both moved -->\nBoth.'),
+        a('<!-- topic w-docs (w-docs) -->\nDone.'),
+      ]),
+    );
     const both = [...chat.children].find((e) => e.matches('.chat-assistant') && e.textContent!.includes('Both.'))!;
-    assert.deepEqual([texts(both, '[data-topic]'), [...both.querySelectorAll<HTMLElement>('[data-topic]')].map(mark)],
-      [['#w-docs', '#img'], [topicColor('w-docs'), topicColor('img')]]);
-    assert.deepEqual(runs().map((r) => r.dataset.topicRun), ['img', 'w-docs', 'w-docs']);
+    assert.deepEqual(
+      [texts(both, '[data-topic]'), [...both.querySelectorAll<HTMLElement>('[data-topic]')].map(mark)],
+      [
+        ['#w-docs', '#img'],
+        [topicColor('w-docs'), topicColor('img')],
+      ],
+    );
+    assert.deepEqual(
+      runs().map((r) => r.dataset.topicRun),
+      ['img', 'w-docs', 'w-docs'],
+    );
     assert.ok($(runs().at(-1)!, '.chat-thread [data-agent="w-docs"]'), 'no summary, one worker: its name');
   });
 
   it('gives topics shown together a color each, though their hashes collide', async () => {
     const hash = Array.from({ length: 200 }, (_, i) => `c${i}`); // never shown: their hashes' colors
     const [x, y] = hash.filter((s) => topicColor(s) === topicColor(hash[0])).slice(0, 2);
-    await act(async () => log!.reset([u('two things'), a(`<!-- topic ${x}: one -->\nOne.`), a(`<!-- topic ${y}: two -->\nTwo.`)]));
-    assert.deepEqual(runs().map((r) => r.dataset.topicRun), [x, y]);
+    await act(async () =>
+      log!.reset([u('two things'), a(`<!-- topic ${x}: one -->\nOne.`), a(`<!-- topic ${y}: two -->\nTwo.`)]),
+    );
+    assert.deepEqual(
+      runs().map((r) => r.dataset.topicRun),
+      [x, y],
+    );
     assert.notEqual(mark(runs()[0]), mark(runs()[1]));
   });
 
@@ -146,7 +229,10 @@ describe("a Desk's chat by topic", () => {
     const pane = createChatLog(el, {});
     await act(async () => pane.reset(CHAT));
     assert.ok(el.querySelector('[data-topic-run]') === null && el.querySelector('.chat-assistant'));
-    await act(async () => { pane.destroy(); await Promise.resolve(); });
+    await act(async () => {
+      pane.destroy();
+      await Promise.resolve();
+    });
     el.remove();
   });
 
@@ -156,8 +242,15 @@ describe("a Desk's chat by topic", () => {
     it('is on its topic', () => assert.deepEqual(store.topic, IMG));
 
     it('shows its items, a line per run of the rest, the unanswered message at its end', () =>
-      assert.deepEqual(shown(), ['Add image paste.', 'Plan.', '[yoicks] started w-review (pane p3) in /src/a; delivered to w-review: go', 'It waits for CI.',
-        '— 2 messages in other topics —', 'one more thing', '(pending)']));
+      assert.deepEqual(shown(), [
+        'Add image paste.',
+        'Plan.',
+        '[yoicks] started w-review (pane p3) in /src/a; delivered to w-review: go',
+        'It waits for CI.',
+        '— 2 messages in other topics —',
+        'one more thing',
+        '(pending)',
+      ]));
 
     it('shows the rest of a run dimmed at its line, and hides it again', async () => {
       await fire(() => $(chat, '[data-action="topic-gap"]')!.click());
@@ -174,12 +267,20 @@ describe("a Desk's chat by topic", () => {
 
   it("files an older thread tag's posts under its topic", async () => {
     await fire(() => setTopic('personal', 'w-docs'));
-    assert.deepEqual(shown(), ['— 4 messages in other topics —', 'Fix the flaky test.', 'A race.', 'one more thing', '(pending)']);
+    assert.deepEqual(shown(), [
+      '— 4 messages in other topics —',
+      'Fix the flaky test.',
+      'A race.',
+      'one more thing',
+      '(pending)',
+    ]);
   });
 
   describe('the bar over it', () => {
     let bar: HTMLElement;
-    beforeEach(async () => { bar = await draw(<TopicBar desk="personal" />); });
+    beforeEach(async () => {
+      bar = await draw(<TopicBar desk="personal" />);
+    });
 
     it("isn't there while the chat shows all", () => assert.equal(bar.textContent, ''));
 
@@ -221,7 +322,13 @@ describe("a Desk's chat by topic", () => {
   it('files a message by its answer once one comes', async () => {
     await fire(() => setTopic('personal', 'w-docs'));
     await act(async () => log!.append([a('<!-- thread w-docs: and its test -->\nAdded.')]));
-    assert.deepEqual(shown(), ['— 4 messages in other topics —', 'Fix the flaky test.', 'A race.', 'one more thing', 'Added.']);
+    assert.deepEqual(shown(), [
+      '— 4 messages in other topics —',
+      'Fix the flaky test.',
+      'A race.',
+      'one more thing',
+      'Added.',
+    ]);
   });
 
   describe("a worker's name in the Desk's chat on show", () => {
@@ -230,7 +337,10 @@ describe("a Desk's chat by topic", () => {
       store.view.deskMode = true;
       store.view.activePaneId = 'hl:personal';
       focused = [];
-      vi.stubGlobal('fetch', (url: string) => { focused.push(url); return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true }) }); });
+      vi.stubGlobal('fetch', (url: string) => {
+        focused.push(url);
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true }) });
+      });
     });
 
     it('filters the chat to the topic a tag last put the worker under, from a notice', async () => {
@@ -245,21 +355,34 @@ describe("a Desk's chat by topic", () => {
     });
   });
 
-  it.each([['its line', '> Reading:'], ["an older app's line", '> Topic:']])('shows a message sent reading the topic at its end, pending, with its label, until its answer files it (%s)', async (_, head) => {
-    await fire(() => setTopic('personal', 'img'));
-    await act(async () => log!.append([u(`${head} img — PR #1 is open\n\nand the docs?`)]));
-    assert.deepEqual(shown().slice(-4), ['one more thing', '(pending)', 'and the docs?', '(pending)'], 'not filed by the topic it was sent reading');
-    const sent = [...chat.querySelectorAll<HTMLElement>('.chat-user .chat-bubble')].at(-1)!;
-    assert.equal(sent.textContent, 'and the docs?', 'its words alone: the topic it was sent reading never shown');
-    await act(async () => log!.append([a('<!-- thread w-docs: and its docs -->\nOn it.')]));
-    assert.ok(!shown().includes('and the docs?'), 'answered in another topic: filed there');
-  });
+  it.each([
+    ['its line', '> Reading:'],
+    ["an older app's line", '> Topic:'],
+  ])(
+    'shows a message sent reading the topic at its end, pending, with its label, until its answer files it (%s)',
+    async (_, head) => {
+      await fire(() => setTopic('personal', 'img'));
+      await act(async () => log!.append([u(`${head} img — PR #1 is open\n\nand the docs?`)]));
+      assert.deepEqual(
+        shown().slice(-4),
+        ['one more thing', '(pending)', 'and the docs?', '(pending)'],
+        'not filed by the topic it was sent reading',
+      );
+      const sent = [...chat.querySelectorAll<HTMLElement>('.chat-user .chat-bubble')].at(-1)!;
+      assert.equal(sent.textContent, 'and the docs?', 'its words alone: the topic it was sent reading never shown');
+      await act(async () => log!.append([a('<!-- thread w-docs: and its docs -->\nOn it.')]));
+      assert.ok(!shown().includes('and the docs?'), 'answered in another topic: filed there');
+    },
+  );
 });
 
 describe("a PC's Topics ▾ (its pane folded)", () => {
   let menu: HTMLElement;
   const picks = (): string[] => [...document.querySelectorAll<HTMLElement>('[data-pick]')].map((e) => e.dataset.pick!);
-  const dotted = (): string[] => [...document.querySelectorAll<HTMLElement>('[data-pick]')].filter((e) => $(e, '[data-topic-new]')).map((e) => e.dataset.pick!);
+  const dotted = (): string[] =>
+    [...document.querySelectorAll<HTMLElement>('[data-pick]')]
+      .filter((e) => $(e, '[data-topic-new]'))
+      .map((e) => e.dataset.pick!);
   const open = (): Promise<void> => fire(() => $(menu, '[data-action="topics"]')!.click());
   const show = async (): Promise<void> => {
     setTopicsFolded(true);
@@ -272,7 +395,11 @@ describe("a PC's Topics ▾ (its pane folded)", () => {
     await open();
     assert.deepEqual(picks(), ['w-docs', 'img']);
     assert.ok($(document.body, '[data-pick="img"]')!.textContent!.includes('PR #1 is open'));
-    assert.deepEqual(picks().map((s) => mark($(document.body, `[data-pick="${s}"]`)!)), picks().map(topicColor), 'each with its color');
+    assert.deepEqual(
+      picks().map((s) => mark($(document.body, `[data-pick="${s}"]`)!)),
+      picks().map(topicColor),
+      'each with its color',
+    );
   });
 
   it('filters the chat at a pick', async () => {
@@ -331,12 +458,19 @@ describe("a PC's Topics ▾ (its pane folded)", () => {
 describe("a phone's topbar Topics and its sheet", () => {
   let bar: HTMLElement;
   let setWide: (on: boolean) => Promise<void>;
-  const rows = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-topic-sheet] [data-action^="topic-"]')];
+  const rows = (): HTMLElement[] => [
+    ...document.querySelectorAll<HTMLElement>('[data-topic-sheet] [data-action^="topic-"]'),
+  ];
   const button = (): HTMLElement | null => $(bar, '[data-action="topics-sheet"]');
   beforeEach(async () => {
     setWide = fakeMedia(WIDE_QUERY, false);
     events = EVENTS;
-    bar = await draw(<><TopicsButton desk="personal" /><TopicSheet desk="personal" /></>);
+    bar = await draw(
+      <>
+        <TopicsButton desk="personal" />
+        <TopicSheet desk="personal" />
+      </>,
+    );
     await settle();
   });
 
@@ -347,12 +481,20 @@ describe("a phone's topbar Topics and its sheet", () => {
 
   it('dots on its sheet those updated since the last look', async () => {
     await fire(() => showTopicList(true));
-    assert.deepEqual(rows().filter((e) => $(e, '[data-topic-new]')).map((e) => e.dataset.action), ['topic-img']);
+    assert.deepEqual(
+      rows()
+        .filter((e) => $(e, '[data-topic-new]'))
+        .map((e) => e.dataset.action),
+      ['topic-img'],
+    );
   });
 
   it('opens the sheet, a pick filtering the chat and the close being the look', async () => {
     await fire(() => button()!.click());
-    assert.deepEqual(rows().map((e) => e.dataset.action), ['topic-img', 'topic-w-docs']);
+    assert.deepEqual(
+      rows().map((e) => e.dataset.action),
+      ['topic-img', 'topic-w-docs'],
+    );
     assert.deepEqual(rows().map(mark), ['img', 'w-docs'].map(topicColor), 'each with its color');
     assert.equal(button()!.getAttribute('aria-expanded'), 'true');
     await fire(() => document.querySelector<HTMLElement>('[data-topic-sheet] [data-action="topic-img"]')!.click());
@@ -373,12 +515,22 @@ describe("a phone's topbar Topics and its sheet", () => {
 
 describe("a PC's right pane of topics", () => {
   let p: HTMLElement;
-  const picks = (): string[] => [...p.querySelectorAll<HTMLElement>('#topics-pane [data-pick]')].map((e) => e.dataset.pick!);
-  const current = (): string[] => [...p.querySelectorAll<HTMLElement>('#topics-pane [data-pick][aria-current="true"]')].map((e) => e.dataset.pick!);
-  const dots = (): string[] => [...p.querySelectorAll<HTMLElement>('#topics-pane [data-pick]')].filter((e) => $(e, '[data-topic-new]')).map((e) => e.dataset.pick!);
+  const picks = (): string[] =>
+    [...p.querySelectorAll<HTMLElement>('#topics-pane [data-pick]')].map((e) => e.dataset.pick!);
+  const current = (): string[] =>
+    [...p.querySelectorAll<HTMLElement>('#topics-pane [data-pick][aria-current="true"]')].map((e) => e.dataset.pick!);
+  const dots = (): string[] =>
+    [...p.querySelectorAll<HTMLElement>('#topics-pane [data-pick]')]
+      .filter((e) => $(e, '[data-topic-new]'))
+      .map((e) => e.dataset.pick!);
   const pick = (slug: string): Promise<void> => fire(() => $(p, `[data-pick="${slug}"]`)!.click());
   const pane = async (): Promise<void> => {
-    p = await draw(<><TopicsMenu desk="personal" /><TopicsPane desk="personal" covered={false} /></>);
+    p = await draw(
+      <>
+        <TopicsMenu desk="personal" />
+        <TopicsPane desk="personal" covered={false} />
+      </>,
+    );
     await settle();
   };
   /** an event of img's, the State's newest then */
@@ -394,7 +546,8 @@ describe("a PC's right pane of topics", () => {
       await pane();
     });
 
-    it('lists Everything, then the topics last updated first', () => assert.deepEqual(picks(), ['', 'img', 'w-docs'], 'img: its worker moved last'));
+    it('lists Everything, then the topics last updated first', () =>
+      assert.deepEqual(picks(), ['', 'img', 'w-docs'], 'img: its worker moved last'));
 
     it("has Everything current while the chat shows all, with the chat's count of items", () => {
       assert.deepEqual(current(), ['']);
@@ -405,7 +558,10 @@ describe("a PC's right pane of topics", () => {
       assert.ok(['PR #1 is open', 'w-review'].every((w) => $(p, '[data-pick="img"]')!.textContent!.includes(w))));
 
     it('marks each topic with its color, Everything with none', () =>
-      assert.deepEqual(picks().map((s) => mark($(p, `#topics-pane [data-pick="${s}"]`)!)), [undefined, topicColor('img'), topicColor('w-docs')]));
+      assert.deepEqual(
+        picks().map((s) => mark($(p, `#topics-pane [data-pick="${s}"]`)!)),
+        [undefined, topicColor('img'), topicColor('w-docs')],
+      ));
 
     it('filters the chat at a pick, marking it current', async () => {
       await pick('img');
@@ -484,7 +640,9 @@ describe("a PC's right pane of topics", () => {
   it("is a Desk's first look as it first shows one never looked at, once", async () => {
     setAppState(withSeen(0));
     events = EVENTS;
-    await act(async () => { await readActivity('personal'); }); // its log as read (not an earlier test's)
+    await act(async () => {
+      await readActivity('personal');
+    }); // its log as read (not an earlier test's)
     await pane();
     events = [...EVENTS];
     await fire(() => setAppState(withSeen(0, 4)));
@@ -501,20 +659,28 @@ describe("a PC's right pane of topics", () => {
 
   it('stays while its Desk runs, its chat not on show yet (a Desk switched to, or a reload), its list to come', async () => {
     await pane();
-    await act(async () => { log!.destroy(); log = null; await Promise.resolve(); });
+    await act(async () => {
+      log!.destroy();
+      log = null;
+      await Promise.resolve();
+    });
     assert.deepEqual(picks(), ['']);
     assert.ok(!$(p, '#topics-pane')!.textContent!.includes('No topics yet'));
   });
 
   it("isn't there for a stopped Desk", async () => {
     await pane();
-    await fire(() => { const s = withSeen(1); s.orchestrators.find((o) => o.name === 'personal')!.paneId = null; setAppState(s); });
+    await fire(() => {
+      const s = withSeen(1);
+      s.orchestrators.find((o) => o.name === 'personal')!.paneId = null;
+      setAppState(s);
+    });
     assert.ok($(p, '#topics-pane') === null);
   });
 });
 
 describe("a topic's mark", () => {
-  it("is drawn in its color, hidden from a screen reader (its name says it)", async () => {
+  it('is drawn in its color, hidden from a screen reader (its name says it)', async () => {
     const m = $(await draw(<TopicMark slug="img" />), '[data-topic-mark]')!;
     assert.ok(m.getAttribute('style')!.includes(topicCss('img')), m.getAttribute('style')!);
     assert.equal(m.getAttribute('aria-hidden'), 'true');
@@ -527,25 +693,47 @@ describe('topics older than the part of the chat loaded', () => {
   const TAIL = [{ ...u('Add image paste.'), ts: 4_000 }, at('<!-- topic img: mock, then the API -->\nPlan.', 5_000)];
   let p: HTMLElement;
   beforeEach(async () => {
-    whole = [{ slug: 'old-research', summary: 'looked it up', last: 1_000, workers: ['w-old'] }, { slug: 'img', summary: 'mock, then the API', last: 5_000, workers: [] },
-      { slug: 'later', summary: 'w-old again', last: 3_000, workers: ['w-old'] }];
-    older = { 'old-research': [at('<!-- topic old-research (w-old): looked it up -->\nFound.\n\n<!-- suggest\nmore\n-->', 1_000)],
-      img: [at('<!-- topic img: earlier -->\nBefore.', 2_000), at('<!-- topic img: mock, then the API -->\nPlan.', 5_000)] };
+    whole = [
+      { slug: 'old-research', summary: 'looked it up', last: 1_000, workers: ['w-old'] },
+      { slug: 'img', summary: 'mock, then the API', last: 5_000, workers: [] },
+      { slug: 'later', summary: 'w-old again', last: 3_000, workers: ['w-old'] },
+    ];
+    older = {
+      'old-research': [
+        at('<!-- topic old-research (w-old): looked it up -->\nFound.\n\n<!-- suggest\nmore\n-->', 1_000),
+      ],
+      img: [
+        at('<!-- topic img: earlier -->\nBefore.', 2_000),
+        at('<!-- topic img: mock, then the API -->\nPlan.', 5_000),
+      ],
+    };
     await act(async () => log!.reset(TAIL));
     await settle();
-    p = await draw(<><TopicBar desk="personal" /><TopicsPane desk="personal" covered={false} /></>);
+    p = await draw(
+      <>
+        <TopicBar desk="personal" />
+        <TopicsPane desk="personal" covered={false} />
+      </>,
+    );
     await settle();
   });
-  afterEach(async () => { // none left for the tests after
+  afterEach(async () => {
+    // none left for the tests after
     whole = [];
     await act(async () => log!.reset(CHAT));
     await settle();
   });
 
   it('lists them with those of the tail, last updated first, each with its summary and its workers', () => {
-    assert.deepEqual([...p.querySelectorAll<HTMLElement>('#topics-pane [data-pick]')].map((e) => e.dataset.pick), ['', 'img', 'later', 'old-research']);
+    assert.deepEqual(
+      [...p.querySelectorAll<HTMLElement>('#topics-pane [data-pick]')].map((e) => e.dataset.pick),
+      ['', 'img', 'later', 'old-research'],
+    );
     assert.ok(['looked it up', 'w-old'].every((w) => $(p, '[data-pick="old-research"]')!.textContent!.includes(w)));
-    assert.ok(!('old-research' in JSON.parse(localStorage.getItem('herdr_topic_colors') ?? '{}')), "no color given to one the chat never showed: its hash's");
+    assert.ok(
+      !('old-research' in JSON.parse(localStorage.getItem('herdr_topic_colors') ?? '{}')),
+      "no color given to one the chat never showed: its hash's",
+    );
   });
 
   it("shows an older topic's posts, read from the bridge, the chat's items in a line", async () => {
@@ -574,9 +762,14 @@ describe('topics older than the part of the chat loaded', () => {
   it('keeps the older posts on show as the chat loads again (a reconnect), read again under them', async () => {
     await fire(() => setTopic('personal', 'old-research'));
     await settle();
-    older['old-research'] = [...older['old-research'], at('<!-- topic old-research (w-old): one more -->\nMore.', 1_500)];
+    older['old-research'] = [
+      ...older['old-research'],
+      at('<!-- topic old-research (w-old): one more -->\nMore.', 1_500),
+    ];
     let release = (): void => {};
-    held = new Promise((r) => { release = r; });
+    held = new Promise((r) => {
+      release = r;
+    });
     await act(async () => log!.reset(TAIL));
     await settle(); // its topics read again, its posts not yet
     assert.deepEqual(shown(), ['Found.', '— 2 messages in other topics —'], 'not gone while it is read again');
@@ -600,7 +793,9 @@ describe('topics older than the part of the chat loaded', () => {
     await settle(); // none older now
     whole = [{ slug: 'old-research', summary: 'looked it up', last: 1_000, workers: ['w-old'] }];
     let release = (): void => {};
-    heldList = new Promise((r) => { release = r; });
+    heldList = new Promise((r) => {
+      release = r;
+    });
     await act(async () => log!.reset([...TAIL]));
     await fire(() => openTopic('personal', 'old-research'));
     await fire(() => setTopic('personal', 'img'));
@@ -611,7 +806,9 @@ describe('topics older than the part of the chat loaded', () => {
 
   it('drops posts read for a transcript a Clear left: answered after its new topics', async () => {
     let release = (): void => {};
-    held = new Promise((r) => { release = r; });
+    held = new Promise((r) => {
+      release = r;
+    });
     await fire(() => setTopic('personal', 'old-research'));
     await settle(); // its posts on their way
     whole = [];
@@ -624,12 +821,20 @@ describe('topics older than the part of the chat loaded', () => {
 
   it('takes the chat to its end as the older posts of the topic picked come, then a pin follows them', async () => {
     let release = (): void => {};
-    held = new Promise((r) => { release = r; });
+    held = new Promise((r) => {
+      release = r;
+    });
     await fire(() => setTopic('personal', 'old-research'));
     await settle();
     const tops: number[] = [];
     Object.defineProperty(chat, 'scrollHeight', { configurable: true, get: () => 900 });
-    Object.defineProperty(chat, 'scrollTop', { configurable: true, get: () => 0, set: (v: number) => { tops.push(v); } });
+    Object.defineProperty(chat, 'scrollTop', {
+      configurable: true,
+      get: () => 0,
+      set: (v: number) => {
+        tops.push(v);
+      },
+    });
     let loads = 0;
     chat.addEventListener('load', () => loads++, { capture: true });
     release();
@@ -643,7 +848,9 @@ describe('topics older than the part of the chat loaded', () => {
     await settle(); // none older now
     whole = [{ slug: 'old-research', summary: 'looked it up', last: 1_000, workers: ['w-old'] }];
     let release = (): void => {};
-    heldList = new Promise((r) => { release = r; });
+    heldList = new Promise((r) => {
+      release = r;
+    });
     await act(async () => log!.reset([...TAIL]));
     const toasts = getToasts().length;
     await fire(() => openTopic('personal', 'old-research'));
@@ -656,9 +863,14 @@ describe('topics older than the part of the chat loaded', () => {
     whole = [];
     await act(async () => log!.reset([...TAIL]));
     await settle(); // none older now
-    whole = [{ slug: 'old-research', summary: 'looked it up', last: 1_000, workers: ['w-old'] }, { slug: 'older', summary: 'x', last: 500, workers: [] }];
+    whole = [
+      { slug: 'old-research', summary: 'looked it up', last: 1_000, workers: ['w-old'] },
+      { slug: 'older', summary: 'x', last: 500, workers: [] },
+    ];
     let release = (): void => {};
-    heldList = new Promise((r) => { release = r; });
+    heldList = new Promise((r) => {
+      release = r;
+    });
     await act(async () => log!.reset([...TAIL]));
     await fire(() => openTopic('personal', 'old-research'));
     await fire(() => openTopic('personal', 'older'));
@@ -666,7 +878,9 @@ describe('topics older than the part of the chat loaded', () => {
     await settle();
     assert.deepEqual(store.topic, { desk: 'personal', slug: 'older' });
     await fire(() => setTopic('personal', null));
-    heldList = new Promise((r) => { release = r; });
+    heldList = new Promise((r) => {
+      release = r;
+    });
     await act(async () => log!.reset([...TAIL]));
     await fire(() => openTopic('personal', 'nope'));
     await fire(() => setTopic('personal', 'img'));

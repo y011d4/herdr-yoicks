@@ -1,9 +1,16 @@
-import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
+import { describe, it } from 'vitest';
 import { enterSends, terminalEdit } from './composer-keys.ts';
 
 const key = (k: string, mods: Partial<KeyboardEvent> = {}) => ({
-  key: k, shiftKey: false, ctrlKey: false, altKey: false, metaKey: false, isComposing: false, keyCode: k === 'Enter' ? 13 : 65, ...mods,
+  key: k,
+  shiftKey: false,
+  ctrlKey: false,
+  altKey: false,
+  metaKey: false,
+  isComposing: false,
+  keyCode: k === 'Enter' ? 13 : 65,
+  ...mods,
 });
 
 describe('enterSends', () => {
@@ -21,7 +28,9 @@ describe('enterSends', () => {
     ['isComposing', { isComposing: true }],
     // Safari fires it after compositionend, so isComposing is false
     ['keyCode 229', { keyCode: 229 }],
-  ])('never sends the Enter that confirms an IME conversion (%s)', (_, mods) => assert.equal(enterSends(key('Enter', mods), true), false));
+  ])('never sends the Enter that confirms an IME conversion (%s)', (_, mods) =>
+    assert.equal(enterSends(key('Enter', mods), true), false),
+  );
 });
 
 describe('terminalEdit', () => {

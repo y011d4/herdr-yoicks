@@ -5,8 +5,8 @@
  */
 import { go } from '../app/nav.ts';
 import { deskHash, paneRoute } from '../app/routes.ts';
-import { store } from './store.ts';
 import type { WsAgentStatusMessage, WsOrchestratorAlertMessage } from '../types.ts';
+import { store } from './store.ts';
 
 export const STORAGE_NOTIF = 'herdr_notifications'; // 'true': OS notifications on (Settings)
 
@@ -36,7 +36,9 @@ export const getToasts = (): readonly Toast[] => toasts;
 
 export function subscribeToasts(fn: () => void): () => void {
   listeners.add(fn);
-  return () => { listeners.delete(fn); };
+  return () => {
+    listeners.delete(fn);
+  };
 }
 
 /** A toast, gone after 4s; the stack keeps the newest TOAST_MAX (fading ones count). */
@@ -108,19 +110,25 @@ function showSystemNotification(title: string, body: string, paneId: string): vo
   const onShow = () => tagsOf(store.view.activePaneId).includes(paneId);
   const unseen = () => document.hidden || (store.view.settingsOpen && onShow());
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.getRegistration()
+    navigator.serviceWorker
+      .getRegistration()
       .then((reg) => {
         // The page may have shown while getRegistration() resolved, its dismiss run before this notification
         // exists: check again, or a pane in sight keeps a stale one (one Settings covers isn't seen: shown).
         if (!unseen()) return;
-        if (!reg) { pageNotification(title, body, paneId); return; }
+        if (!reg) {
+          pageNotification(title, body, paneId);
+          return;
+        }
         // showNotification() is async too: a visibilitychange dismiss can miss it, so once it exists, close it if
         // the user now looks at this very pane.
         return reg.showNotification(title, notificationOptions(body, paneId)).then(() => {
           if (!unseen() && onShow()) dismissNotificationsForPane(paneId);
         });
       })
-      .catch(() => { if (unseen()) pageNotification(title, body, paneId); });
+      .catch(() => {
+        if (unseen()) pageNotification(title, body, paneId);
+      });
   } else {
     pageNotification(title, body, paneId);
   }
@@ -171,7 +179,10 @@ export function dismissNotificationsForPane(paneId: string): void {
     }
   }
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.getRegistration()
-    .then((reg) => Promise.all(tags.map((tag) => reg?.getNotifications({ tag }).then((ns) => ns.forEach((n) => n.close())))))
+  navigator.serviceWorker
+    .getRegistration()
+    .then((reg) =>
+      Promise.all(tags.map((tag) => reg?.getNotifications({ tag }).then((ns) => ns.forEach((n) => n.close())))),
+    )
     .catch(() => {});
 }

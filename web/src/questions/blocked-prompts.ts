@@ -8,13 +8,17 @@
  */
 import { useEffect, useSyncExternalStore } from 'react';
 import { apiGet, apiPost } from '../shared/api.ts';
-import { parsePrompt, promptIdentity, stripAnsi, type PromptOption } from './prompt.ts';
 import { findPane, subscribe } from '../shared/store.ts';
 import type { ReadResponse } from '../types.ts';
+import { type PromptOption, parsePrompt, promptIdentity, stripAnsi } from './prompt.ts';
 
 const READ_EVERY = 5000;
 
-export interface RowPrompt { id: string; question: string; options: PromptOption[] }
+export interface RowPrompt {
+  id: string;
+  question: string;
+  options: PromptOption[];
+}
 
 /** A row's prompt from its pane's screen (ANSI): only one with a question, as bare Yes/No buttons wouldn't say what they
  *  answer (null: the row as it is, its drawer the way to answer). */
@@ -31,7 +35,9 @@ export const isQuestion = (p: RowPrompt): boolean => p.options.some((o) => /^Cha
  *  (CLAUDE.md), which the bridge presses only into that prompt (else a 409 prompt_changed). Null for one no digit answers. */
 export function pressOption(paneId: string, send: string, id: string): Promise<unknown> | null {
   const n = +send;
-  return id && n >= 1 && n <= 9 ? apiPost(`/api/panes/${encodeURIComponent(paneId)}/input`, { press: String(n), expect_prompt: id }) : null;
+  return id && n >= 1 && n <= 9
+    ? apiPost(`/api/panes/${encodeURIComponent(paneId)}/input`, { press: String(n), expect_prompt: id })
+    : null;
 }
 
 const prompts = new Map<string, RowPrompt | null>(); // a pane's last read (null: nothing a row offers)
@@ -54,17 +60,42 @@ export function held(then: () => void): boolean {
 const lift = (e: TouchEvent): void => {
   if (e.touches.length) return;
   touching = false;
-  setTimeout(() => { if (touching) return; const fs = [...lifted]; lifted.clear(); fs.forEach((f) => f()); }, 0);
+  setTimeout(() => {
+    if (touching) return;
+    const fs = [...lifted];
+    lifted.clear();
+    fs.forEach((f) => f());
+  }, 0);
 };
-addEventListener('touchstart', (e) => { touching = true; pressed = e.target; }, { capture: true, passive: true });
+addEventListener(
+  'touchstart',
+  (e) => {
+    touching = true;
+    pressed = e.target;
+  },
+  { capture: true, passive: true },
+);
 addEventListener('touchend', lift, true);
 addEventListener('touchcancel', lift, true);
-const tell = (): void => { if (held(tell)) return; drawn = new Map(prompts); fns.forEach((f) => f()); };
-const listen = (f: () => void): (() => void) => { fns.add(f); return () => fns.delete(f); };
+const tell = (): void => {
+  if (held(tell)) return;
+  drawn = new Map(prompts);
+  fns.forEach((f) => f());
+};
+const listen = (f: () => void): (() => void) => {
+  fns.add(f);
+  return () => fns.delete(f);
+};
 const blocked = (id: string): boolean => findPane(id)?.pane?.agent?.status === 'blocked';
 let timer: ReturnType<typeof setInterval> | undefined;
 
-subscribe(() => { for (const id of prompts.keys()) if (!blocked(id)) { prompts.delete(id); drawn.delete(id); } });
+subscribe(() => {
+  for (const id of prompts.keys())
+    if (!blocked(id)) {
+      prompts.delete(id);
+      drawn.delete(id);
+    }
+});
 
 export async function read(paneId: string): Promise<void> {
   if (reading.has(paneId) || !blocked(paneId)) return; // a row held under a finger may still draw it blocked
@@ -74,7 +105,11 @@ export async function read(paneId: string): Promise<void> {
     if (!blocked(paneId)) return;
     prompts.set(paneId, rowPrompt(d.ansi ?? d.text ?? ''));
     tell();
-  } catch { /* the last read stays */ } finally { reading.delete(paneId); }
+  } catch {
+    /* the last read stays */
+  } finally {
+    reading.delete(paneId);
+  }
 }
 
 /** Pane `paneId`'s prompt while it is `isBlocked`, read as long as a row shows it. */
@@ -83,12 +118,17 @@ export function usePrompt(paneId: string, isBlocked: boolean): RowPrompt | null 
     if (!isBlocked) return;
     shown.set(paneId, (shown.get(paneId) ?? 0) + 1);
     void read(paneId);
-    timer ??= setInterval(() => { if (!document.hidden) for (const id of shown.keys()) void read(id); }, READ_EVERY);
+    timer ??= setInterval(() => {
+      if (!document.hidden) for (const id of shown.keys()) void read(id);
+    }, READ_EVERY);
     return () => {
       const n = shown.get(paneId)! - 1;
       if (n) shown.set(paneId, n);
       else shown.delete(paneId);
-      if (!shown.size) { clearInterval(timer); timer = undefined; }
+      if (!shown.size) {
+        clearInterval(timer);
+        timer = undefined;
+      }
     };
   }, [paneId, isBlocked]);
   const p = useSyncExternalStore(listen, () => drawn.get(paneId) ?? null);

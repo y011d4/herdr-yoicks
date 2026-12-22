@@ -2,21 +2,36 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from './cdp.ts';
 import { guard, herdr, mutate, type Rec, record, save } from './herdr.ts';
-import { accountName, checkAccount, orchConfig, pinnedAccount, type Preview } from './preview.ts';
-import { E2E_ROOT, enc, env, js, waitFn, WORK } from './util.ts';
+import { accountName, checkAccount, orchConfig, type Preview, pinnedAccount } from './preview.ts';
+import { E2E_ROOT, enc, env, js, WORK, waitFn } from './util.ts';
 
-export interface Ctx { base: string; port: string; token: string; rec: Rec; pg: Page; preview: Preview | null;
-  build: { vite: boolean; hash: string | null; swName: string; assets: string[] }; failures: number; out: string[] }
+export interface Ctx {
+  base: string;
+  port: string;
+  token: string;
+  rec: Rec;
+  pg: Page;
+  preview: Preview | null;
+  build: { vite: boolean; hash: string | null; swName: string; assets: string[] };
+  failures: number;
+  out: string[];
+}
 
 export async function api(c: Ctx, method: string, p: string, body?: object): Promise<any> {
-  const r = await fetch(c.base + p, { method, headers: { Authorization: `Bearer ${c.token}`, 'Content-Type': 'application/json' }, body: body && js(body) });
+  const r = await fetch(c.base + p, {
+    method,
+    headers: { Authorization: `Bearer ${c.token}`, 'Content-Type': 'application/json' },
+    body: body && js(body),
+  });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(`${method} ${p}: ${r.status} ${js(j)}`);
   return j;
 }
 export const allPanes = (st: any): any[] => st.workspaces.flatMap((w: any) => w.tabs.flatMap((t: any) => t.panes));
-export const paneOf = async (c: Ctx, id: string) => allPanes(await api(c, 'GET', '/api/state')).find((p) => p.paneId === id);
-export const screen = (id: string): string => String(herdr(['pane', 'read', id, '--source', 'visible', '--format', 'text']));
+export const paneOf = async (c: Ctx, id: string) =>
+  allPanes(await api(c, 'GET', '/api/state')).find((p) => p.paneId === id);
+export const screen = (id: string): string =>
+  String(herdr(['pane', 'read', id, '--source', 'visible', '--format', 'text']));
 
 export function result(c: Ctx, ok: boolean, id: string, measured: string, cond: string): void {
   const line = `${ok ? 'PASS' : 'FAIL'} ${id} ${measured.replace(/\s+/g, '_') || '-'} ${cond}`;
@@ -33,14 +48,18 @@ export async function newTab(c: Ctx, ws: string, label: string): Promise<string>
 /** A just-started claude: accept the folder-trust prompt if it shows, then wait until it is idle. The prompt's
  *  default is "No, exit" (Enter alone would quit), so Enter goes only once the cursor is on "Yes, I trust…". */
 async function agentReady(c: Ctx, pane: string, ms: number): Promise<void> {
-  const r = await waitFn(async () => {
-    const st = (await paneOf(c, pane))?.agent?.status;
-    if (st === 'idle' || st === 'done') return true;
-    const s = screen(pane);
-    if (!/Yes, I trust this folder/.test(s)) return false;
-    mutate(c.rec, pane, ['pane', 'send-keys', pane, /❯\s*(?:\d+\.\s*)?Yes, I trust/.test(s) ? 'enter' : 'down']);
-    return false;
-  }, ms, 1000);
+  const r = await waitFn(
+    async () => {
+      const st = (await paneOf(c, pane))?.agent?.status;
+      if (st === 'idle' || st === 'done') return true;
+      const s = screen(pane);
+      if (!/Yes, I trust this folder/.test(s)) return false;
+      mutate(c.rec, pane, ['pane', 'send-keys', pane, /❯\s*(?:\d+\.\s*)?Yes, I trust/.test(s) ? 'enter' : 'down']);
+      return false;
+    },
+    ms,
+    1000,
+  );
   if (r.timeout) throw env('no trust prompt or agent not started');
 }
 
@@ -50,7 +69,10 @@ export async function setup(c: Ctx, needs: Set<string>): Promise<void> {
   if (needs.has('claude') || needs.has('hl2')) {
     account = pinnedAccount();
     // preview start gave the orchestrators that account as env (its record has the Desks it wrote); one from before the .envrc has none
-    if (c.preview?.orch !== orchConfig(account, fake, !!c.preview?.herdr)) throw env(`the preview's orchestrators are not pinned to ${accountName(account)} (restart it with preview start)`);
+    if (c.preview?.orch !== orchConfig(account, fake, !!c.preview?.herdr))
+      throw env(
+        `the preview's orchestrators are not pinned to ${accountName(account)} (restart it with preview start)`,
+      );
   }
   if (!needs.size) return;
   fs.mkdirSync(WORK, { recursive: true });
@@ -62,14 +84,26 @@ export async function setup(c: Ctx, needs: Set<string>): Promise<void> {
   const stop = needs.has('stop') ? await newTab(c, ws, 'wc-stop') : ''; // a shell for P15 to stop
   const probe = needs.has('probe') ? await newTab(c, ws, 'wc-probe') : ''; // a second agent, for P18 to move above wc-less
   for (const id of [...c.rec.workspaces, ...c.rec.tabs, ...c.rec.panes]) {
-    try { guard(c.rec, id); } catch { throw env(`wc- label not found for ${id}`); }
+    try {
+      guard(c.rec, id);
+    } catch {
+      throw env(`wc- label not found for ${id}`);
+    }
   }
   // and the guard refuses a real tab even when it is recorded (read-only: nothing is mutated)
-  const real = herdr(['tab', 'list']).tabs.find((t: any) => !String(t.label).startsWith('wc-') && t.workspace_id !== ws &&
-    !String(herdr(['workspace', 'get', t.workspace_id]).workspace.label).startsWith('wc-'));
+  const real = herdr(['tab', 'list']).tabs.find(
+    (t: any) =>
+      !String(t.label).startsWith('wc-') &&
+      t.workspace_id !== ws &&
+      !String(herdr(['workspace', 'get', t.workspace_id]).workspace.label).startsWith('wc-'),
+  );
   if (real) {
     let refused = false;
-    try { guard({ ...c.rec, tabs: [real.tab_id] }, real.tab_id); } catch { refused = true; }
+    try {
+      guard({ ...c.rec, tabs: [real.tab_id] }, real.tab_id);
+    } catch {
+      refused = true;
+    }
     if (!refused) throw env(`guard accepted the non-wc- tab ${real.tab_id}`);
   }
   for (const p of [shell, less, stop, probe].filter(Boolean)) {
@@ -85,23 +119,42 @@ export async function setup(c: Ctx, needs: Set<string>): Promise<void> {
     c.rec.reported.push(less);
     save(c.rec);
     mutate(c.rec, less, ['pane', 'report-agent', '--source', 'e2e', '--agent', 'claude', '--state', 'idle', less]);
-    const st = await waitFn(async () => { const a = (await paneOf(c, less))?.agent; return a?.name === 'claude' && a.status === 'idle'; }, 10_000, 300);
+    const st = await waitFn(
+      async () => {
+        const a = (await paneOf(c, less))?.agent;
+        return a?.name === 'claude' && a.status === 'idle';
+      },
+      10_000,
+      300,
+    );
     if (st.timeout) throw env('report-agent not reflected');
-    const rd = await waitFn(async () => (await api(c, 'GET', `/api/panes/${enc(less)}/read?source=visible&lines=200&format=ansi`)).appScroll === true, 10_000, 300);
+    const rd = await waitFn(
+      async () =>
+        (await api(c, 'GET', `/api/panes/${enc(less)}/read?source=visible&lines=200&format=ansi`)).appScroll === true,
+      10_000,
+      300,
+    );
     if (rd.timeout) throw env('no appScroll pane');
   }
   if (probe) {
     // a process in its foreground first, as wc-less's less: an agent pane whose shell is in the foreground has no known
     // account (the bridge's paneAccount), so no Desk would list it
     mutate(c.rec, probe, ['pane', 'run', probe, 'cat']);
-    const fg = await waitFn(() => { const pi = herdr(['pane', 'process-info', '--pane', probe]).process_info;
-      return !!pi?.foreground_process_group_id && pi.foreground_process_group_id !== pi.shell_pid; }, 10_000, 200);
+    const fg = await waitFn(
+      () => {
+        const pi = herdr(['pane', 'process-info', '--pane', probe]).process_info;
+        return !!pi?.foreground_process_group_id && pi.foreground_process_group_id !== pi.shell_pid;
+      },
+      10_000,
+      200,
+    );
     if (fg.timeout) throw env('wc-probe: cat not in the foreground');
     c.rec.reported.push(probe);
     save(c.rec);
     mutate(c.rec, probe, ['pane', 'report-agent', '--source', 'e2e', '--agent', 'claude', '--state', 'idle', probe]);
   }
-  if (shell && (await waitFn(() => /^wc-A$/m.test(screen(shell)), 15_000, 300)).timeout) throw env('wc-shell output missing');
+  if (shell && (await waitFn(() => /^wc-A$/m.test(screen(shell)), 15_000, 300)).timeout)
+    throw env('wc-shell output missing');
   if (needs.has('claude')) {
     const dir = path.join(WORK, 'wc-claude');
     fs.writeFileSync(path.join(dir, 'wc-note.txt'), 'wc-note-line-1\n');
@@ -120,5 +173,6 @@ export async function reportLess(c: Ctx, state: string): Promise<void> {
   const less = c.rec.names.less;
   const want = state === 'idle' ? ['idle', 'done'] : [state];
   mutate(c.rec, less, ['pane', 'report-agent', '--source', 'e2e', '--agent', 'claude', '--state', state, less]);
-  if ((await waitFn(async () => want.includes((await paneOf(c, less))?.agent?.status), 5000, 100)).timeout) throw env(`wc-less not ${state}`);
+  if ((await waitFn(async () => want.includes((await paneOf(c, less))?.agent?.status), 5000, 100)).timeout)
+    throw env(`wc-less not ${state}`);
 }

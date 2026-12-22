@@ -1,27 +1,36 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, it, vi } from 'vitest';
+
 import assert from 'node:assert/strict';
+import { beforeEach, describe, it, vi } from 'vitest';
 import { fakeAudio } from '../../test/audio.ts';
 
 // sound.ts keeps its AudioContext for the page's life: each test loads it afresh
-const load = async () => { vi.resetModules(); return import('./sound.ts'); };
-const gesture = (type = 'pointerup'): void => { dispatchEvent(new Event(type)); };
+const load = async () => {
+  vi.resetModules();
+  return import('./sound.ts');
+};
+const gesture = (type = 'pointerup'): void => {
+  dispatchEvent(new Event(type));
+};
 
 beforeEach(() => localStorage.clear());
 
 describe('sound', () => {
-  it.each(['keydown', 'mousedown', 'pointerup', 'touchend'])('plays nothing before a gesture, then (after a %s) the to-do sound: no audio before one, as the browser rules', async (type) => {
-    const audio = fakeAudio();
-    const { playSound } = await load();
-    playSound('todo');
-    assert.deepEqual([audio.contexts.length, audio.tones], [0, []], 'no AudioContext before a gesture');
-    gesture(type);
-    playSound('todo');
-    assert.equal(audio.contexts.length, 1);
-    assert.ok(audio.tones.length > 0, 'tones started');
-    gesture('keydown');
-    assert.equal(audio.contexts.length, 1, 'one AudioContext for the page');
-  });
+  it.each(['keydown', 'mousedown', 'pointerup', 'touchend'])(
+    'plays nothing before a gesture, then (after a %s) the to-do sound: no audio before one, as the browser rules',
+    async (type) => {
+      const audio = fakeAudio();
+      const { playSound } = await load();
+      playSound('todo');
+      assert.deepEqual([audio.contexts.length, audio.tones], [0, []], 'no AudioContext before a gesture');
+      gesture(type);
+      playSound('todo');
+      assert.equal(audio.contexts.length, 1);
+      assert.ok(audio.tones.length > 0, 'tones started');
+      gesture('keydown');
+      assert.equal(audio.contexts.length, 1, 'one AudioContext for the page');
+    },
+  );
 
   it('resumes a context the browser suspended (a phone in the background) at the next gesture; meanwhile nothing', async () => {
     const audio = fakeAudio('suspended');
@@ -55,7 +64,7 @@ describe('sound', () => {
     assert.equal(localStorage.getItem('herdr_sounds'), 'true');
   });
 
-  it("plays for items a Desk added, but not the one the user asked it to add (Add to to-do), within 2 minutes", async () => {
+  it('plays for items a Desk added, but not the one the user asked it to add (Add to to-do), within 2 minutes', async () => {
     const audio = fakeAudio();
     vi.useFakeTimers({ toFake: ['Date'] });
     const { askedToAdd, playNews } = await load();
@@ -93,11 +102,21 @@ describe('sound', () => {
       playNews(news);
       return audio.tones.join(' ');
     };
-    const [question, todo, reply] = [heard({ questions: ['personal'] }), heard({ todos: ['personal'] }), heard({ replies: ['personal'] })];
+    const [question, todo, reply] = [
+      heard({ questions: ['personal'] }),
+      heard({ todos: ['personal'] }),
+      heard({ replies: ['personal'] }),
+    ];
     assert.ok(question && todo && reply, 'each plays');
     assert.equal(new Set([question, todo, reply]).size, 3, 'three sounds told apart');
-    assert.deepEqual([heard({ questions: ['work'], todos: ['personal'], replies: ['personal'] }), heard({ todos: ['personal'], replies: ['work'] }), heard({})],
-      [question, todo, '']);
+    assert.deepEqual(
+      [
+        heard({ questions: ['work'], todos: ['personal'], replies: ['personal'] }),
+        heard({ todos: ['personal'], replies: ['work'] }),
+        heard({}),
+      ],
+      [question, todo, ''],
+    );
     askedToAdd('personal');
     assert.equal(heard({ questions: ['work'], todos: ['personal'] }), question);
     assert.equal(heard({ todos: ['personal'] }), todo, 'the ask taken under the question');
@@ -112,7 +131,14 @@ describe('sound', () => {
   });
 
   it('throws nowhere when the AudioContext cannot be made', async () => {
-    vi.stubGlobal('AudioContext', class { constructor() { throw new Error('no audio device'); } });
+    vi.stubGlobal(
+      'AudioContext',
+      class {
+        constructor() {
+          throw new Error('no audio device');
+        }
+      },
+    );
     const { playSound } = await load();
     gesture();
     playSound('todo');

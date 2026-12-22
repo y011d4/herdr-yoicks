@@ -31,5 +31,22 @@ export type TimelineItem =
   | { kind: 'user'; text: string; images?: string[]; id?: string; sidechain: boolean; ts: number | null }
   | { kind: 'assistant'; text: string; sidechain: boolean; ts: number | null }
   | { kind: 'thinking'; text: string; truncated: boolean; sidechain: boolean; ts: number | null }
-  | { kind: 'tool_use'; id: string; name: string; summary: string; todos: TodoEntry[] | null; ask: AskQuestion[] | null; sidechain: boolean; ts: number | null }
-  | { kind: 'tool_result'; forId: string | null; text: string; truncated: boolean; isError: boolean; sidechain: boolean; ts: number | null };
+  | {
+      kind: 'tool_use';
+      id: string;
+      name: string;
+      summary: string;
+      todos: TodoEntry[] | null;
+      ask: AskQuestion[] | null;
+      sidechain: boolean;
+      ts: number | null;
+    }
+  | {
+      kind: 'tool_result';
+      forId: string | null;
+      text: string;
+      truncated: boolean;
+      isError: boolean;
+      sidechain: boolean;
+      ts: number | null;
+    };

@@ -40,17 +40,22 @@ const SUGGESTION_MAX = 60;
 /** A message's text without its suggestions' blocks, and the last block's suggestions ([]: none). */
 export function splitSuggestions(text: string): { text: string; suggestions: string[] } {
   let last: RegExpExecArray | undefined;
-  const rest = fenceRuns(text).map(({ open, lines }) => {
-    const run = lines.join('\n');
-    if (open) return run;
-    // up to its last `-->` (and the spaces after it): no block ends past it, so none is looked for there (each opening
-    // past it, read to the end, took seconds over a long run of them)
-    const head = /^[\s\S]*-->[ \t]*/.exec(run)?.[0] ?? '';
-    last = [...head.matchAll(SUGGEST_RE)].at(-1) ?? last;
-    return head.replace(SUGGEST_RE, '') + run.slice(head.length);
-  }).join('\n');
+  const rest = fenceRuns(text)
+    .map(({ open, lines }) => {
+      const run = lines.join('\n');
+      if (open) return run;
+      // up to its last `-->` (and the spaces after it): no block ends past it, so none is looked for there (each opening
+      // past it, read to the end, took seconds over a long run of them)
+      const head = /^[\s\S]*-->[ \t]*/.exec(run)?.[0] ?? '';
+      last = [...head.matchAll(SUGGEST_RE)].at(-1) ?? last;
+      return head.replace(SUGGEST_RE, '') + run.slice(head.length);
+    })
+    .join('\n');
   if (!last) return { text, suggestions: [] };
-  const lines = last[1].split('\n').map((l) => l.replace(/^\s*[-*]\s+/, '').trim()).filter((l) => !NOT_A_SUGGESTION.test(l) && [...l].length <= SUGGESTION_MAX);
+  const lines = last[1]
+    .split('\n')
+    .map((l) => l.replace(/^\s*[-*]\s+/, '').trim())
+    .filter((l) => !NOT_A_SUGGESTION.test(l) && [...l].length <= SUGGESTION_MAX);
   return { text: rest.trimEnd(), suggestions: [...new Set(lines)].slice(0, 3) };
 }
 
@@ -71,19 +76,22 @@ const HERDR_NAME = /^[a-z][a-z0-9_-]{0,31}$/;
 // takes its place, so the block it ends (a paragraph, a quote) still ends there, as in CommonMark; one indented under a
 // list item is the item's, whose list goes on past it: no line
 const COMMENT_LINE = /^[ \t]*<!--(?:(?!-->).)*-->[ \t\r]*$/;
-const uncommented = (text: string): string => fenceRuns(text).flatMap(({ open, lines }) => {
-  if (open) return lines;
-  let item = false; // the line over it is a list item's: its marker's, or one indented under it (renderBlocks' list)
-  return lines.flatMap((l) => {
-    if (!COMMENT_LINE.test(l)) {
-      item = (LIST_RE.test(l) && !HR_RE.test(l)) || (item && /^\s+\S/.test(l));
-      return [l];
-    }
-    if (item && /^[ \t]/.test(l)) return [];
-    item = false;
-    return [''];
-  });
-}).join('\n');
+const uncommented = (text: string): string =>
+  fenceRuns(text)
+    .flatMap(({ open, lines }) => {
+      if (open) return lines;
+      let item = false; // the line over it is a list item's: its marker's, or one indented under it (renderBlocks' list)
+      return lines.flatMap((l) => {
+        if (!COMMENT_LINE.test(l)) {
+          item = (LIST_RE.test(l) && !HR_RE.test(l)) || (item && /^\s+\S/.test(l));
+          return [l];
+        }
+        if (item && /^[ \t]/.test(l)) return [];
+        item = false;
+        return [''];
+      });
+    })
+    .join('\n');
 
 interface ThreadTag {
   /** the workers it is about ([]: none, or its tag didn't read) */
@@ -108,12 +116,21 @@ export function splitThread(text: string): ThreadTag {
   const topic = m[1] === 'topic' ? TOPIC_HEAD.exec(head.trim()) : null;
   const listed = m[1] === 'thread' ? head : topic?.[2];
   const names = listed === undefined ? [] : [...new Set(listed.split(',').map((n) => n.trim()))];
-  if ((m[1] === 'topic' && !topic) || !names.every((n) => HERDR_NAME.test(n))) return { names: [], summary: oneLine(m[2]), body };
-  return { names, summary: colon < 0 ? '' : oneLine(m[2].slice(colon + 1)), body, ...(topic ? { topic: topic[1] } : {}) };
+  if ((m[1] === 'topic' && !topic) || !names.every((n) => HERDR_NAME.test(n)))
+    return { names: [], summary: oneLine(m[2]), body };
+  return {
+    names,
+    summary: colon < 0 ? '' : oneLine(m[2].slice(colon + 1)),
+    body,
+    ...(topic ? { topic: topic[1] } : {}),
+  };
 }
 
 // whether a post shows anything in a Desk's chat: its words, or its tag's heading (a summary, or several workers: chat/Workers.tsx's ThreadHead)
-export const shows = (post: string): boolean => { const t = splitThread(post); return !!t.body.trim() || !!t.summary || t.names.length > 1; };
+export const shows = (post: string): boolean => {
+  const t = splitThread(post);
+  return !!t.body.trim() || !!t.summary || t.names.length > 1;
+};
 
 // A Desk's post past FOLD_OVER lines (its non-blank lines as written) folds after its first FOLD_SHOW (chat/ChatItem.tsx:
 // under them a line more fading out, the rest behind Show more), the cut taken back to a line that starts a block
@@ -129,10 +146,15 @@ const BLOCK_START = /^(?:(?:[-*+]|\d+[.)]|#{1,6})\s|```|~~~)/; // at the margin:
 export function foldPost(body: string): { head: string; hidden: number } | null {
   const lines: string[] = [];
   const code: boolean[] = []; // a code block's line, past its opening fence
-  for (const { open, lines: run } of fenceRuns(body)) for (const [i, l] of run.entries()) { lines.push(l); code.push(!!open && i > 0); }
+  for (const { open, lines: run } of fenceRuns(body))
+    for (const [i, l] of run.entries()) {
+      lines.push(l);
+      code.push(!!open && i > 0);
+    }
   const shown = lines.flatMap((l, i) => (l.trim() ? [i] : [])); // the non-blank lines
   if (shown.length <= FOLD_OVER) return null;
-  const starts = (i: number): boolean => !code[i] && /^\S/.test(lines[i]) && (!lines[i - 1].trim() || BLOCK_START.test(lines[i]));
+  const starts = (i: number): boolean =>
+    !code[i] && /^\S/.test(lines[i]) && (!lines[i - 1].trim() || BLOCK_START.test(lines[i]));
   let k = FOLD_SHOW; // the first folded line, of `shown`
   while (k > 1 && !starts(shown[k])) k--;
   if (!starts(shown[k])) k = FOLD_SHOW;

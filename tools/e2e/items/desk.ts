@@ -3,8 +3,8 @@ import path from 'node:path';
 import { mobile } from '../cdp.ts';
 import { allPanes, api, type Ctx, newTab, paneOf, reportLess, result, screen } from '../fixtures.ts';
 import { guard, herdr, mutate, save } from '../herdr.ts';
-import { BASE, deskDrawer, DESKS_BTN, DRAWER_LIST, drawerRow, expectedCards, loadApp, rowItem } from '../probes.ts';
-import { E2E_ROOT, enc, env, js, ms, sleep, waitFn, WORK } from '../util.ts';
+import { BASE, DESKS_BTN, DRAWER_LIST, deskDrawer, drawerRow, expectedCards, loadApp, rowItem } from '../probes.ts';
+import { E2E_ROOT, enc, env, js, ms, sleep, WORK, waitFn } from '../util.ts';
 import { hlUp } from './headless.ts';
 
 export async function p7(c: Ctx) {
@@ -13,29 +13,44 @@ export async function p7(c: Ctx) {
   const r = await deskRows(c, 'wc-o2');
   await c.pg.tapEl(drawerRow(less));
   const menu = await c.pg.until(`!!${rowItem(less, 'show')}`, 2000);
-  const items: string[] = await c.pg.ev(`[...document.querySelectorAll('[data-agent-more=${js(less)}] [role=menuitem]')].map((e) => e.dataset.action)`);
+  const items: string[] = await c.pg.ev(
+    `[...document.querySelectorAll('[data-agent-more=${js(less)}] [role=menuitem]')].map((e) => e.dataset.action)`,
+  );
   if (!menu.timeout) await c.pg.tapEl(rowItem(less, 'show'));
   const nav = await c.pg.until(`location.hash === ${js(`#/pane/${enc(less)}`)}`, 2000);
-  result(c, r.ok && !menu.timeout && js(items) === js(['show', 'stop']) && !nav.timeout, 'P7',
+  result(
+    c,
+    r.ok && !menu.timeout && js(items) === js(['show', 'stop']) && !nav.timeout,
+    'P7',
     `rows(dom/state)=${r.s},menu=${ms(menu)}:${items.join('+')},open=${ms(nav)}`,
-    `${BASE}'s drawer of Desks: one .agent-row in its column per agent of its account in /api/state; a tap on wc-less's opens its menu within 2s (a phone's on a stopped Desk: Open, Stop), its Open #/pane/<it> within 2s`);
+    `${BASE}'s drawer of Desks: one .agent-row in its column per agent of its account in /api/state; a tap on wc-less's opens its menu within 2s (a phone's on a stopped Desk: Open, Stop), its Open #/pane/<it> within 2s`,
+  );
 }
 
 /** Desk `name`'s rows in its open drawer of Desks (its column's, not Other's) = /api/state's agents of its account, within 5s. */
 async function deskRows(c: Ctx, name: string): Promise<{ ok: boolean; s: string }> {
   let last = '';
-  const r = await waitFn(async () => {
-    const dom = await c.pg.ev(`document.querySelectorAll('[data-desk-drawer] :is([data-panel=needs], [data-panel=agents]) .agent-row').length`);
-    const want = expectedCards(await api(c, 'GET', '/api/state'), name);
-    last = `${dom}/${want}`;
-    return dom === want;
-  }, 5000, 300);
+  const r = await waitFn(
+    async () => {
+      const dom = await c.pg.ev(
+        `document.querySelectorAll('[data-desk-drawer] :is([data-panel=needs], [data-panel=agents]) .agent-row').length`,
+      );
+      const want = expectedCards(await api(c, 'GET', '/api/state'), name);
+      last = `${dom}/${want}`;
+      return dom === want;
+    },
+    5000,
+    300,
+  );
   return { ok: !r.timeout, s: last };
 }
 
 /** The stopped Desk of `name` (Start) within `wait`. */
 async function stoppedDesk(c: Ctx, name: string, wait: number): Promise<{ ok: boolean; s: string }> {
-  const r = await c.pg.until(`location.hash === ${js(`#/desk/${enc(name)}`)} && !!document.querySelector('#screen-desk-stopped #btn-desk-start')`, wait);
+  const r = await c.pg.until(
+    `location.hash === ${js(`#/desk/${enc(name)}`)} && !!document.querySelector('#screen-desk-stopped #btn-desk-start')`,
+    wait,
+  );
   return { ok: !r.timeout, s: ms(r) };
 }
 
@@ -50,8 +65,14 @@ export async function p8(c: Ctx) {
   const first = st.orchestrators[0].name; // no Desk used last on this phone (cleared below): the first configured
   await pg.ev(`localStorage.removeItem('herdr_home')`);
   // a fresh document's history.length already counts its own entry: a replace keeps it, a push adds one
-  const { identifier } = await pg.S('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__wcHist0 = history.length' });
-  try { await pg.load(`${c.base}/`); } finally { await pg.S('Page.removeScriptToEvaluateOnNewDocument', { identifier }); }
+  const { identifier } = await pg.S('Page.addScriptToEvaluateOnNewDocument', {
+    source: 'window.__wcHist0 = history.length',
+  });
+  try {
+    await pg.load(`${c.base}/`);
+  } finally {
+    await pg.S('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  }
   const root = await stoppedDesk(c, first, 3000);
   const [h1, h0] = await pg.ev(`[history.length, window.__wcHist0]`);
   // in the app: the hash assignment adds one entry, the redirect none
@@ -63,9 +84,13 @@ export async function p8(c: Ctx) {
   const opened = !(await pg.until(`!!${DESKS_BTN}`, 3000)).timeout;
   if (opened) await pg.tapEl(DESKS_BTN);
   const rows = opened ? await deskRows(c, first) : { ok: false, s: 'no square' };
-  result(c, root.ok && h1 === h0 && desk.ok && g1 === g0 + 1 && rows.ok, 'P8',
+  result(
+    c,
+    root.ok && h1 === h0 && desk.ok && g1 === g0 + 1 && rows.ok,
+    'P8',
     `/=${root.s},history=${h0}->${h1};#/desk=${desk.s},history=${g0}->${g1};agents=${rows.s}`,
-    `nothing running: / and #/desk are replaced by #/desk/${first} (the first configured) within 3s, a stopped Desk with Start (history.length +0, +1 for the #/desk assignment itself); its drawer of Desks' rows = /api/state's agents of its account`);
+    `nothing running: / and #/desk are replaced by #/desk/${first} (the first configured) within 3s, a stopped Desk with Start (history.length +0, +1 for the #/desk assignment itself); its drawer of Desks' rows = /api/state's agents of its account`,
+  );
   await pg.goto(BASE);
 }
 
@@ -102,15 +127,21 @@ export async function p18(c: Ctx) {
     const p1 = await push();
     await sleep(500);
     const [top1, same] = await pg.ev(`[${SC}.scrollTop, ${SC} === window.__wcSc]`);
-    result(c, top0 === 200 && p1 && Math.abs(top1 - top0) <= 1 && same, 'P18.scroll', `push=${p1},scrollTop=${top0}->${top1},sameNode=${same}`,
-      "scrolled to 200px, a state push keeps the drawer's column (same node) and its scrollTop (+-1px)");
+    result(
+      c,
+      top0 === 200 && p1 && Math.abs(top1 - top0) <= 1 && same,
+      'P18.scroll',
+      `push=${p1},scrollTop=${top0}->${top1},sameNode=${same}`,
+      "scrolled to 200px, a state push keeps the drawer's column (same node) and its scrollTop (+-1px)",
+    );
 
     // a push that reorders the rows keeps it too: wc-less first (working, wc-probe idle) and just above the top edge,
     // wc-probe under it becomes working, the newest change, and moves above it. Chrome's scroll anchoring (none in
     // Safari) would scroll the column after the row it anchored on.
     const probe = rec.names.probe;
     const PROBE = drawerRow(probe);
-    const before = (a: string, b: string) => `!!${a} && !!${b} && !!(${a}.compareDocumentPosition(${b}) & Node.DOCUMENT_POSITION_FOLLOWING)`;
+    const before = (a: string, b: string) =>
+      `!!${a} && !!${b} && !!(${a}.compareDocumentPosition(${b}) & Node.DOCUMENT_POSITION_FOLLOWING)`;
     await reportLess(c, 'working');
     const up = await pg.until(before(CARD, PROBE), 5000);
     const top2 = await pg.ev(`(() => { const s = ${SC};
@@ -121,8 +152,13 @@ export async function p18(c: Ctx) {
     await sleep(300);
     const [top3, same3] = await pg.ev(`[${SC}.scrollTop, ${SC} === window.__wcSc]`);
     await reportLess(c, 'idle');
-    result(c, !up.timeout && !moved.timeout && Math.abs(top3 - top2) <= 1 && same3, 'P18.reorder', `order=${!up.timeout && !moved.timeout},scrollTop=${top2}->${top3},sameNode=${same3}`,
-      "wc-less first, scrolled 44px into its row: wc-probe under it reported working moves above it within 5s, and the column keeps its node and scrollTop (+-1px)");
+    result(
+      c,
+      !up.timeout && !moved.timeout && Math.abs(top3 - top2) <= 1 && same3,
+      'P18.reorder',
+      `order=${!up.timeout && !moved.timeout},scrollTop=${top2}->${top3},sameNode=${same3}`,
+      'wc-less first, scrolled 44px into its row: wc-probe under it reported working moves above it within 5s, and the column keeps its node and scrollTop (+-1px)',
+    );
 
     // a finger down and moved 50px: a push changes nothing in the column until it lifts, then what it carried (the new
     // tab label) shows within 100ms, RAIL's response budget, so it reads as part of the lift; a list still held would
@@ -137,18 +173,29 @@ export async function p18(c: Ctx) {
       s.addEventListener('touchend', () => { window.__wcTE = performance.now(); window.__wcDown = window.__wcMut.length; }, { once: true, passive: true }); })()`);
     await pg.touch('touchStart', [[p.x, p.y]]);
     await pg.ev('window.__wcMut = []');
-    for (let i = 1; i <= 5; i++) { await sleep(16); await pg.touch('touchMove', [[p.x, p.y - 10 * i]]); }
+    for (let i = 1; i <= 5; i++) {
+      await sleep(16);
+      await pg.touch('touchMove', [[p.x, p.y - 10 * i]]);
+    }
     const p2 = await push();
     await pg.ev(`window.__wcLabel = ${js(`wc-less-${n}`)}`);
     await sleep(500);
     await pg.touch('touchEnd', []);
     // counted at touchend, and shown only after it: what showed while the finger was down never passes
-    const lift = await pg.until(`window.__wcShown >= window.__wcTE && window.__wcTE && { d: Math.round(window.__wcShown - window.__wcTE) }`, 1000);
+    const lift = await pg.until(
+      `window.__wcShown >= window.__wcTE && window.__wcTE && { d: Math.round(window.__wcShown - window.__wcTE) }`,
+      1000,
+    );
     const down = await pg.ev('window.__wcDown');
     await pg.ev('window.__wcMo.disconnect()');
     const d = lift.timeout ? null : lift.v.d;
-    result(c, p2 && down === 0 && d !== null && d <= 100, 'P18.touch', `push=${p2},mutationsWhileDown=${down},shownAfterLift=${d === null ? 'none' : `${d}ms`}`,
-      "with a finger down (moved 50px) a push records 0 mutations in the column; its new label shows on wc-less's row within 100ms of touchend");
+    result(
+      c,
+      p2 && down === 0 && d !== null && d <= 100,
+      'P18.touch',
+      `push=${p2},mutationsWhileDown=${down},shownAfterLift=${d === null ? 'none' : `${d}ms`}`,
+      "with a finger down (moved 50px) a push records 0 mutations in the column; its new label shows on wc-less's row within 100ms of touchend",
+    );
 
     // a still tap on wc-less's row with a push arriving while the finger is down: what the push changed
     // shows only after touchend, and that mustn't swallow the tap's click
@@ -162,8 +209,13 @@ export async function p18(c: Ctx) {
     await pg.touch('touchEnd', []);
     const menu = await pg.until(`!!${rowItem(less, 'show')}`, 1000);
     const whileDown = p3 && pg.stateMarkT >= tDown && pg.stateMarkT < tUp;
-    result(c, whileDown && !menu.timeout, 'P18.tap', `push=${p3},pushAt=${pg.stateMarkT - tDown}ms,liftAt=${tUp - tDown}ms,menu=${ms(menu)}`,
-      "a push arriving while a finger is down on wc-less's row: lifting it (a still tap) opens its menu within 1s");
+    result(
+      c,
+      whileDown && !menu.timeout,
+      'P18.tap',
+      `push=${p3},pushAt=${pg.stateMarkT - tDown}ms,liftAt=${tUp - tDown}ms,menu=${ms(menu)}`,
+      "a push arriving while a finger is down on wc-less's row: lifting it (a still tap) opens its menu within 1s",
+    );
 
     // a long press (700ms still) on wc-less's row: its menu's actions in a sheet, no menu; the first tap after the lift, on
     // the sheet's Open, is taken (its drawer)
@@ -174,16 +226,24 @@ export async function p18(c: Ctx) {
     await sleep(700);
     await pg.touch('touchEnd', []);
     const sheet = `document.querySelector('[data-agent-sheet=${js(less)}]')`;
-    const sheetUp = await pg.until(`!!${sheet}?.querySelector('[data-action=show]') && !!${sheet}.querySelector('[data-action=stop]')`, 2000);
+    const sheetUp = await pg.until(
+      `!!${sheet}?.querySelector('[data-action=show]') && !!${sheet}.querySelector('[data-action=stop]')`,
+      2000,
+    );
     const noMenu = await pg.ev(`!document.querySelector('[data-agent-more=${js(less)}]')`);
     let opened = { ms: 0, timeout: true };
     if (!sheetUp.timeout) {
       await pg.tapEl(`${sheet}.querySelector('[data-action=show]')`);
       opened = await pg.until(`location.hash === ${js(`#/pane/${enc(less)}`)} && !${sheet}`, 2000);
     }
-    result(c, !sheetUp.timeout && noMenu && !opened.timeout, 'P18.press', `sheet=${ms(sheetUp)},noMenu=${noMenu},firstTap=${ms(opened)}(${await pg.hash()})`,
+    result(
+      c,
+      !sheetUp.timeout && noMenu && !opened.timeout,
+      'P18.press',
+      `sheet=${ms(sheetUp)},noMenu=${noMenu},firstTap=${ms(opened)}(${await pg.hash()})`,
       "a long press (700ms) on wc-less's row in the drawer opens its sheet (Open, Stop agent…) within 2s and no menu; the first tap " +
-        "after the lift, on the sheet's Open, opens its drawer (#/pane/<it>) within 2s, the sheet gone");
+        "after the lift, on the sheet's Open, opens its drawer (#/pane/<it>) within 2s, the sheet gone",
+    );
 
     // a swipe left (140px, stamped) on wc-less's row: More under it (BASE is stopped: no Ask), tapped as soon as it stands
     // still, opens its sheet (a fling Chrome left going would take that tap: RowTouch.tsx cancels a swipe's moves)
@@ -192,7 +252,10 @@ export async function p18(c: Ctx) {
     await pg.uncovered(CARD, rs);
     await pg.drag(rs.x + 60, rs.y, 0, 8, 16, 0, true, -140);
     const acts = `document.querySelector('[data-desk-drawer] [data-agent-acts=${js(less)}]')`;
-    const out = await pg.until(`${acts}?.checkVisibility() && [...${acts}.querySelectorAll('button')].map((b) => b.textContent).join() === 'More'`, 2000);
+    const out = await pg.until(
+      `${acts}?.checkVisibility() && [...${acts}.querySelectorAll('button')].map((b) => b.textContent).join() === 'More'`,
+      2000,
+    );
     const bare = await pg.ev(`!document.querySelector('[data-agent-more=${js(less)}]') && !${sheet}`); // the swipe's lift: neither
     let more = { ms: 0, timeout: true };
     if (!out.timeout) {
@@ -200,9 +263,14 @@ export async function p18(c: Ctx) {
       more = await pg.until(`!!${sheet}?.querySelector('[data-action=show]')`, 2000);
     }
     const noMenu2 = await pg.ev(`!document.querySelector('[data-agent-more=${js(less)}]')`);
-    result(c, !out.timeout && bare && !more.timeout && noMenu2, 'P18.swipe', `out=${ms(out)},bare=${bare},sheet=${ms(more)},noMenu=${noMenu2}`,
+    result(
+      c,
+      !out.timeout && bare && !more.timeout && noMenu2,
+      'P18.swipe',
+      `out=${ms(out)},bare=${bare},sheet=${ms(more)},noMenu=${noMenu2}`,
       "a swipe left (140px) on wc-less's row in the drawer uncovers More (no Ask: a stopped Desk) within 2s, no menu or sheet; tapped as " +
-        "soon as it stands still, it opens the row's sheet within 2s, and no menu");
+        "soon as it stands still, it opens the row's sheet within 2s, and no menu",
+    );
   } finally {
     pg.stateMark = '';
     await pg.ev(`document.getElementById('wc-pad')?.remove(), 1`);
@@ -226,25 +294,39 @@ export async function w1(c: Ctx) {
   const less = c.rec.names.less;
   const click = async (sel: string) => {
     const p = await pg.at(sel);
-    for (const type of ['mousePressed', 'mouseReleased']) await pg.S('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1 });
+    for (const type of ['mousePressed', 'mouseReleased'])
+      await pg.S('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1 });
   };
   try {
     await mobile(pg, false);
     await loadApp(c, BASE); // a new document: a PC's pointer
-    const shown = await pg.until(`!!document.getElementById('sidebar') && !document.querySelector('#sidebar a[href="#/agents"]')`, 5000);
+    const shown = await pg.until(
+      `!!document.getElementById('sidebar') && !document.querySelector('#sidebar a[href="#/agents"]')`,
+      5000,
+    );
     let rows = '';
-    const g = await waitFn(async () => {
-      const st = await api(c, 'GET', '/api/state');
-      const orch: any[] = st.orchestrators;
-      const agents = allPanes(st).filter((p) => p.agent && !orch.some((o) => o.paneId === p.paneId));
-      const base = orch.find((o) => `#/desk/${enc(o.name)}` === BASE);
-      const want = [orch.map((o) => o.name), agents.filter((p) => (base?.agents == null || base.agents.includes(p.paneId)) && p.agent.status !== 'blocked').length];
-      const dom = await pg.ev(`[[...document.querySelectorAll('#desk-rail a.sidebar-desk')].map((a) => a.dataset.desk),
+    const g = await waitFn(
+      async () => {
+        const st = await api(c, 'GET', '/api/state');
+        const orch: any[] = st.orchestrators;
+        const agents = allPanes(st).filter((p) => p.agent && !orch.some((o) => o.paneId === p.paneId));
+        const base = orch.find((o) => `#/desk/${enc(o.name)}` === BASE);
+        const want = [
+          orch.map((o) => o.name),
+          agents.filter((p) => (base?.agents == null || base.agents.includes(p.paneId)) && p.agent.status !== 'blocked')
+            .length,
+        ];
+        const dom =
+          await pg.ev(`[[...document.querySelectorAll('#desk-rail a.sidebar-desk')].map((a) => a.dataset.desk),
         [...document.querySelectorAll('#desk-panel [data-panel="agents"] .status-counts [data-count]')].reduce((n, e) => n + parseInt(e.textContent, 10), 0)]`);
-      rows = `${js(want)}/${js(dom)}`;
-      return js(dom) === js(want);
-    }, 5000, 300);
-    const geo = await pg.ev(`(() => { const x = (id) => Math.round(document.getElementById(id).getBoundingClientRect().x);
+        rows = `${js(want)}/${js(dom)}`;
+        return js(dom) === js(want);
+      },
+      5000,
+      300,
+    );
+    const geo =
+      await pg.ev(`(() => { const x = (id) => Math.round(document.getElementById(id).getBoundingClientRect().x);
       return { w: Math.round(document.getElementById('sidebar').getBoundingClientRect().width), topbar: x('topbar'), screen: x('screen'),
         v: getComputedStyle(document.documentElement).getPropertyValue('--sidebar-w').trim() }; })()`);
     const screen = await pg.ev(`window.__wcScreen = document.getElementById('screen'), 1`);
@@ -254,29 +336,46 @@ export async function w1(c: Ctx) {
     let show: Awaited<ReturnType<typeof waitFn>> | null = null;
     if (!(await pg.until(`!!${card}`, 5000)).timeout) {
       await click(card);
-      const first = (await pg.until(`document.querySelector('[data-agent-more=${js(less)}] [role=menuitem]')?.dataset.action`, 2000)).v;
+      const first = (
+        await pg.until(`document.querySelector('[data-agent-more=${js(less)}] [role=menuitem]')?.dataset.action`, 2000)
+      ).v;
       const t = Date.now();
       if (first === 'herdr') await click(rowItem(less, 'herdr'));
-      herdr = await waitFn(async () => pg.posts(t, `/api/panes/${enc(less)}/focus`).length === 1
-        && await pg.ev(`location.hash === ${js(BASE)} && !document.querySelector('.agent-drawer-content')`), 2000);
+      herdr = await waitFn(
+        async () =>
+          pg.posts(t, `/api/panes/${enc(less)}/focus`).length === 1 &&
+          (await pg.ev(`location.hash === ${js(BASE)} && !document.querySelector('.agent-drawer-content')`)),
+        2000,
+      );
       await click(card);
       await pg.until(`!!${rowItem(less, 'show')}`, 2000);
       await click(rowItem(less, 'show'));
-      show = await pg.until(`location.hash === ${js(`#/pane/${enc(less)}`)} && !!document.querySelector('.agent-drawer-content')`, 2000);
+      show = await pg.until(
+        `location.hash === ${js(`#/pane/${enc(less)}`)} && !!document.querySelector('.agent-drawer-content')`,
+        2000,
+      );
     }
     const orch: any[] = (await api(c, 'GET', '/api/state')).orchestrators;
     const [first, second] = orch.map((o: any) => o.name as string);
     await pg.goto(`#/desk/${enc(first)}`);
     const btn = `document.querySelector('#sidebar a[data-desk=${js(second)}]')`;
-    const own = await pg.until(`!document.querySelector('#topbar #btn-desks') && !!document.querySelector('#topbar-title .desk-state')
-      && (${btn}?.getBoundingClientRect().height ?? 0) > 0`, 5000);
+    const own = await pg.until(
+      `!document.querySelector('#topbar #btn-desks') && !!document.querySelector('#topbar-title .desk-state')
+      && (${btn}?.getBoundingClientRect().height ?? 0) > 0`,
+      5000,
+    );
     let switched = own;
     if (!own.timeout) {
       await click(btn);
       switched = await pg.until(`location.hash === ${js(`#/desk/${enc(second)}`)}`, 2000);
     }
-    result(c, !own.timeout && !switched.timeout, 'W1.switch', `shown=${ms(own)},switched=${ms(switched)}`,
-      `1280px: #/desk/<the first orchestrator>: no Desk square (#btn-desks) in #topbar, its title the Desk's state (.desk-state), and the second on the rail in #sidebar, within 5s; a click on it opens #/desk/<it> within 2s`);
+    result(
+      c,
+      !own.timeout && !switched.timeout,
+      'W1.switch',
+      `shown=${ms(own)},switched=${ms(switched)}`,
+      `1280px: #/desk/<the first orchestrator>: no Desk square (#btn-desks) in #topbar, its title the Desk's state (.desk-state), and the second on the rail in #sidebar, within 5s; a click on it opens #/desk/<it> within 2s`,
+    );
     // the sidebar and its Desk column there from 1024px on, and the Desk's square (its drawer of Desks) in the topbar exactly while they aren't
     const split = `(() => { const side = !!document.getElementById('sidebar'), panel = !!document.querySelector('#sidebar #desk-panel');
       return side === (innerWidth >= 1024) && panel === side
@@ -290,16 +389,38 @@ export async function w1(c: Ctx) {
       split1 &&= !r.timeout;
     }
     await mobile(pg, true);
-    const gone = await pg.until(`!document.getElementById('sidebar') && document.getElementById('screen') === window.__wcScreen`, 2000);
+    const gone = await pg.until(
+      `!document.getElementById('sidebar') && document.getElementById('screen') === window.__wcScreen`,
+      2000,
+    );
     const phone = await pg.until(split, 2000);
-    result(c, split1 && !phone.timeout, 'W1.desk', `${at.join(',')},390:${ms(phone)}`,
-      "#/desk/<the second>: at 1023px no #sidebar, its square (#btn-desks, its drawer of Desks) in #topbar; at 1024px and 1280px #sidebar with its #desk-panel, no square or Needs you in #topbar; at 390px the square again; each within 2s");
-    result(c, !shown.timeout && !g.timeout && geo.w === 368 && geo.topbar === 368 && geo.screen === 368 && geo.v === '368px' && screen === 1
-      && !!herdr && !herdr.timeout && !!show && !show.timeout && !gone.timeout, 'W1',
+    result(
+      c,
+      split1 && !phone.timeout,
+      'W1.desk',
+      `${at.join(',')},390:${ms(phone)}`,
+      '#/desk/<the second>: at 1023px no #sidebar, its square (#btn-desks, its drawer of Desks) in #topbar; at 1024px and 1280px #sidebar with its #desk-panel, no square or Needs you in #topbar; at 390px the square again; each within 2s',
+    );
+    result(
+      c,
+      !shown.timeout &&
+        !g.timeout &&
+        geo.w === 368 &&
+        geo.topbar === 368 &&
+        geo.screen === 368 &&
+        geo.v === '368px' &&
+        screen === 1 &&
+        !!herdr &&
+        !herdr.timeout &&
+        !!show &&
+        !show.timeout &&
+        !gone.timeout,
+      'W1',
       `rail=${ms(shown)},rows=${rows}:${g.timeout ? 'mismatch' : 'ok'},width=${geo.w},topbarX=${geo.topbar},screenX=${geo.screen},--sidebar-w=${geo.v},` +
         `herdr=${herdr ? ms(herdr) : 'no card'},show=${show ? ms(show) : 'no card'},phone=${ms(gone)}`,
-      "1280px: #sidebar 368px left of #topbar and #screen (--sidebar-w 368px), no link to an agents list, within 5s; a Desk on the rail per /api/state orchestrator, in order, " +
-        "BASE's column's counts = its account's agents less the blocked; a click on wc-less's row in its Desk column opens its menu, whose first item, Open in herdr, POSTs …/focus once, no drawer, and whose Show here opens #/pane/<it>, within 2s each; at 390px no #sidebar and the same #screen within 2s");
+      '1280px: #sidebar 368px left of #topbar and #screen (--sidebar-w 368px), no link to an agents list, within 5s; a Desk on the rail per /api/state orchestrator, in order, ' +
+        "BASE's column's counts = its account's agents less the blocked; a click on wc-less's row in its Desk column opens its menu, whose first item, Open in herdr, POSTs …/focus once, no drawer, and whose Show here opens #/pane/<it>, within 2s each; at 390px no #sidebar and the same #screen within 2s",
+    );
   } finally {
     await mobile(pg, true);
     await loadApp(c, BASE); // a phone's document again
@@ -317,21 +438,30 @@ export async function w1(c: Ctx) {
 export async function w2(c: Ctx) {
   const { pg } = c;
   const rowStop = await newTab(c, c.rec.workspaces[0], 'wc-rowstop');
-  if ((await waitFn(() => screen(rowStop).trim(), 15_000, 300)).timeout) throw new Error(`no shell prompt in ${rowStop}`);
+  if ((await waitFn(() => screen(rowStop).trim(), 15_000, 300)).timeout)
+    throw new Error(`no shell prompt in ${rowStop}`);
   mutate(c.rec, rowStop, ['pane', 'run', rowStop, 'cat']);
-  const fg = await waitFn(() => { const pi = herdr(['pane', 'process-info', '--pane', rowStop]).process_info;
-    return !!pi?.foreground_process_group_id && pi.foreground_process_group_id !== pi.shell_pid; }, 10_000, 200);
+  const fg = await waitFn(
+    () => {
+      const pi = herdr(['pane', 'process-info', '--pane', rowStop]).process_info;
+      return !!pi?.foreground_process_group_id && pi.foreground_process_group_id !== pi.shell_pid;
+    },
+    10_000,
+    200,
+  );
   if (fg.timeout) throw new Error('wc-rowstop: cat not in the foreground');
   c.rec.reported.push(rowStop);
   save(c.rec);
   mutate(c.rec, rowStop, ['pane', 'report-agent', '--source', 'e2e', '--agent', 'claude', '--state', 'idle', rowStop]);
   const click = async (sel: string) => {
     const p = await pg.at(sel);
-    for (const type of ['mousePressed', 'mouseReleased']) await pg.S('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1 });
+    for (const type of ['mousePressed', 'mouseReleased'])
+      await pg.S('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1 });
   };
   const MORE = `document.querySelector('#desk-panel [data-agent-menu=${js(rowStop)}]')`;
   const STOP = `document.querySelector('[data-agent-more=${js(rowStop)}] [data-action=stop]')`;
-  const dels = (t: number) => pg.reqs.filter((q) => q.t >= t && q.method === 'DELETE' && q.url.endsWith(`/api/panes/${enc(rowStop)}`)).length;
+  const dels = (t: number) =>
+    pg.reqs.filter((q) => q.t >= t && q.method === 'DELETE' && q.url.endsWith(`/api/panes/${enc(rowStop)}`)).length;
   try {
     await mobile(pg, false);
     await loadApp(c, BASE); // a new document: a PC's pointer
@@ -342,19 +472,25 @@ export async function w2(c: Ctx) {
     const DOTS = `${MORE}.querySelector('[data-action=agent-more]')`;
     const seen = (el: string) => `!!${el}?.checkVisibility({ visibilityProperty: true })`;
     const BADGE = `${MORE}.querySelector('.status-badge')`;
-    const bare = !(await pg.ev(seen(DOTS))) && await pg.ev(seen(BADGE));
+    const bare = !(await pg.ev(seen(DOTS))) && (await pg.ev(seen(BADGE)));
     const over = await pg.at(MORE);
     await pg.S('Input.dispatchMouseEvent', { type: 'mouseMoved', x: over.x, y: over.y });
-    const hover = await pg.until(`${seen(DOTS)} && !${seen(BADGE)} && (() => { const d = ${DOTS}.getBoundingClientRect(), n = ${MORE}.querySelector('.mantine-NavLink-label > span').getBoundingClientRect(),
+    const hover = await pg.until(
+      `${seen(DOTS)} && !${seen(BADGE)} && (() => { const d = ${DOTS}.getBoundingClientRect(), n = ${MORE}.querySelector('.mantine-NavLink-label > span').getBoundingClientRect(),
       r = ${MORE}.getBoundingClientRect();
-      return Math.abs((d.top + d.bottom) / 2 - (n.top + n.bottom) / 2) <= 2 && Math.abs(r.right - d.right - 8) <= 1; })()`, 2000);
+      return Math.abs((d.top + d.bottom) / 2 - (n.top + n.bottom) / 2) <= 2 && Math.abs(r.right - d.right - 8) <= 1; })()`,
+      2000,
+    );
     const t0 = Date.now();
     await click(MORE);
     const menu = await pg.until(`!!${STOP}`, 2000);
     const ask = await pg.ev(`!!document.querySelector('[data-agent-more=${js(rowStop)}] [data-action=ask]')`);
     await click(STOP);
     const ASKS = `document.querySelector('#desk-panel [data-agent-stop=${js(rowStop)}]')`;
-    const confirm = await pg.until(`!!${ASKS}?.querySelector('[data-action=stop-keep]') && !${MORE} && !document.getElementById('cf-ok')`, 3000);
+    const confirm = await pg.until(
+      `!!${ASKS}?.querySelector('[data-action=stop-keep]') && !${MORE} && !document.getElementById('cf-ok')`,
+      3000,
+    );
     await click(`${ASKS}.querySelector('[data-action=stop-keep]')`);
     const kept = await pg.until(`!!${MORE} && !${ASKS}`, 3000);
     await sleep(300);
@@ -368,9 +504,22 @@ export async function w2(c: Ctx) {
     const del = await waitFn(async () => dels(t1) === 1, 3000, 100);
     const gone = await waitFn(async () => !(await paneOf(c, rowStop)), 5000, 200);
     const stayed = await pg.ev(`location.hash === ${js(BASE)} && !document.querySelector('.agent-drawer-content')`);
-    result(c, bare && !hover.timeout && !menu.timeout && !ask && !confirm.timeout && !kept.timeout && cancelled === 0 && !del.timeout && !gone.timeout && stayed, 'W2',
+    result(
+      c,
+      bare &&
+        !hover.timeout &&
+        !menu.timeout &&
+        !ask &&
+        !confirm.timeout &&
+        !kept.timeout &&
+        cancelled === 0 &&
+        !del.timeout &&
+        !gone.timeout &&
+        stayed,
+      'W2',
       `bare=${bare},hover=${ms(hover)},menu=${ms(menu)},ask=${ask},confirm=${ms(confirm)},kept=${ms(kept)},cancelDeletes=${cancelled},delete=${ms(del)},paneGone=${ms(gone)},stayed=${stayed}`,
-      `1280px: wc-rowstop's row in ${BASE}'s panel shows no ⋯ until the pointer is over it, its status shown; then within 2s ⋯ centred on its first line (±2px), its right end 8px in from the row's (±1px), the status hidden; it opens its menu, with Stop agent… (no Ask: a stopped Desk); that turns the row into its confirm within 3s, no dialog: Keep sends no DELETE and the row is back within 3s, Stop sends one DELETE /api/panes/<it> within 3s, /api/state drops the pane within 5s, ${BASE} stays with no drawer`);
+      `1280px: wc-rowstop's row in ${BASE}'s panel shows no ⋯ until the pointer is over it, its status shown; then within 2s ⋯ centred on its first line (±2px), its right end 8px in from the row's (±1px), the status hidden; it opens its menu, with Stop agent… (no Ask: a stopped Desk); that turns the row into its confirm within 3s, no dialog: Keep sends no DELETE and the row is back within 3s, Stop sends one DELETE /api/panes/<it> within 3s, /api/state drops the pane within 5s, ${BASE} stays with no drawer`,
+    );
   } finally {
     await mobile(pg, true);
     await loadApp(c, BASE); // a phone's document again
@@ -388,8 +537,18 @@ async function askPane(c: Ctx, label: string, lines: string[]): Promise<string> 
   fs.writeFileSync(file, lines.join('\n'));
   mutate(c.rec, ask, ['pane', 'run', ask, `clear; cat '${file}'; CLAUDE_CONFIG_DIR='${account}' cat`]);
   const mark = lines.find((l) => l.includes(label))!;
-  const fg = await waitFn(() => { const pi = herdr(['pane', 'process-info', '--pane', ask]).process_info;
-    return !!pi?.foreground_process_group_id && pi.foreground_process_group_id !== pi.shell_pid && screen(ask).includes(mark); }, 10_000, 200);
+  const fg = await waitFn(
+    () => {
+      const pi = herdr(['pane', 'process-info', '--pane', ask]).process_info;
+      return (
+        !!pi?.foreground_process_group_id &&
+        pi.foreground_process_group_id !== pi.shell_pid &&
+        screen(ask).includes(mark)
+      );
+    },
+    10_000,
+    200,
+  );
   if (fg.timeout) throw new Error(`${label}: cat not in the foreground under its screen`);
   c.rec.reported.push(ask);
   save(c.rec);
@@ -407,21 +566,39 @@ const cardOf = (paneId: string) => `document.querySelector('#chat-log [data-ques
 export async function w3(c: Ctx) {
   const { pg } = c;
   await hlUp(c, 'wc-h1');
-  const ask = await askPane(c, 'wc-ask', ['─'.repeat(40), ' Bash command', ' wc-ask: list the files', '╌'.repeat(40), ' ls -l', '╌'.repeat(40),
-    ' Do you want to proceed?', ' ❯ 1. Yes', '   2. Yes, and always allow ls -l in this project', '   3. No', '', ' Esc to cancel · Tab to amend', '']);
+  const ask = await askPane(c, 'wc-ask', [
+    '─'.repeat(40),
+    ' Bash command',
+    ' wc-ask: list the files',
+    '╌'.repeat(40),
+    ' ls -l',
+    '╌'.repeat(40),
+    ' Do you want to proceed?',
+    ' ❯ 1. Yes',
+    '   2. Yes, and always allow ls -l in this project',
+    '   3. No',
+    '',
+    ' Esc to cancel · Tab to amend',
+    '',
+  ]);
   const CARD = cardOf(ask);
   const click = async (sel: string) => {
     const p = await pg.at(sel);
-    for (const type of ['mousePressed', 'mouseReleased']) await pg.S('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1 });
+    for (const type of ['mousePressed', 'mouseReleased'])
+      await pg.S('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1 });
   };
   try {
     await mobile(pg, false);
     const t0 = Date.now();
     await loadApp(c, '#/desk/wc-h1'); // a new document: a PC's pointer
     const shown = await pg.until(`!!${CARD}?.textContent.includes('Do you want to proceed?')`, 15_000);
-    const labels: string[] = shown.timeout ? [] : await pg.ev(`[...${CARD}.querySelectorAll('.ask-opt-label')].map((e) => e.textContent)`);
+    const labels: string[] = shown.timeout
+      ? []
+      : await pg.ev(`[...${CARD}.querySelectorAll('.ask-opt-label')].map((e) => e.textContent)`);
     const open = !shown.timeout && !(await pg.ev(`!!${CARD}.querySelector('[data-action=question-open]')`));
-    const asked = pg.reqs.some((q) => q.t >= t0 && q.method === 'GET' && q.url.endsWith(`/api/panes/${enc(ask)}/question`));
+    const asked = pg.reqs.some(
+      (q) => q.t >= t0 && q.method === 'GET' && q.url.endsWith(`/api/panes/${enc(ask)}/question`),
+    );
     // its row in the Desk's column, the chat scrolled away from the card: Answer… brings the chat to it (its top at the chat's,
     // or the chat at its end if too short for that), marks it, and on a PC gives its first answer the focus
     const ROW = `document.querySelector('#desk-panel [data-row-prompt=${js(ask)}] [data-action=answer]')`;
@@ -429,7 +606,8 @@ export async function w3(c: Ctx) {
     await pg.ev(`document.querySelector('#chat-log').scrollTop = 0`);
     if (!entry.timeout) await click(ROW);
     const lit = await pg.until(`!!${CARD}?.hasAttribute('data-highlight')`, 3000);
-    const placed: { off: number; end: number; focus: boolean } = await pg.ev(`(() => { const log = document.querySelector('#chat-log'), c = ${CARD};
+    const placed: { off: number; end: number; focus: boolean } =
+      await pg.ev(`(() => { const log = document.querySelector('#chat-log'), c = ${CARD};
       return { off: Math.round(c.getBoundingClientRect().top - log.getBoundingClientRect().top), end: Math.round(log.scrollHeight - log.clientHeight - log.scrollTop),
         focus: document.activeElement === c.querySelector('.ask-opt') }; })()`);
     const reached = Math.abs(placed.off) <= 2 || (placed.end <= 1 && placed.off > 0);
@@ -437,21 +615,47 @@ export async function w3(c: Ctx) {
     const t1 = Date.now();
     if (!shown.timeout) await click(`${CARD}.querySelector('[data-answer="1"]')`);
     const said = await pg.until(`${CARD}?.querySelector('[data-sent]')?.textContent === '✓ You answered Yes'`, 5000);
-    const res = await waitFn(() => pg.resps.find((r) => r.t >= t1 && r.url.endsWith(`/api/panes/${enc(ask)}/answer`)), 5000, 50);
+    const res = await waitFn(
+      () => pg.resps.find((r) => r.t >= t1 && r.url.endsWith(`/api/panes/${enc(ask)}/answer`)),
+      5000,
+      50,
+    );
     await sleep(500);
     const bodies = pg.posts(t1, `/api/panes/${enc(ask)}/answer`).map((q) => q.body);
-    const sent = bodies.length === 1 && bodies[0].press === '1' && typeof bodies[0].prompt === 'string' && bodies[0].prompt.includes('Do you want to proceed');
+    const sent =
+      bodies.length === 1 &&
+      bodies[0].press === '1' &&
+      typeof bodies[0].prompt === 'string' &&
+      bodies[0].prompt.includes('Do you want to proceed');
     const status = res.timeout ? 0 : res.v!.status;
     mutate(c.rec, ask, ['pane', 'report-agent', '--source', 'e2e', '--agent', 'claude', '--state', 'working', ask]);
     const gone = await pg.until(`!${CARD}`, 5000);
-    result(c, !shown.timeout && js(labels) === js(['Yes', 'Yes, and always allow ls -l in this project', 'No']) && open && asked && !entry.timeout && !lit.timeout && reached && placed.focus
-      && !said.timeout && sent && status === 200 && !gone.timeout, 'W3',
+    result(
+      c,
+      !shown.timeout &&
+        js(labels) === js(['Yes', 'Yes, and always allow ls -l in this project', 'No']) &&
+        open &&
+        asked &&
+        !entry.timeout &&
+        !lit.timeout &&
+        reached &&
+        placed.focus &&
+        !said.timeout &&
+        sent &&
+        status === 200 &&
+        !gone.timeout,
+      'W3',
       `shown=${ms(shown)},answers=${labels.join('|')},open=${open},questionRead=${asked},row=${ms(entry)},lit=${ms(lit)},placed=${js(placed)},said=${ms(said)},posts=${js(bodies.map((b) => b.press))},status=${status},gone=${ms(gone)}`,
-      `1280px: wc-ask (wc-h1's account) reported blocked on a permission, no transcript -> its card at the end of wc-h1's chat within 15s (its /question read first), open, answers Yes | Yes, and always allow… | No; its row's Answer… in the Desk's column (within 15s), the chat at its top -> the card marked within 3s, its top at the chat's (±2px; or the chat at its end, the card below its top), its first answer focused; a click on Yes -> exactly 1 POST /answer {press:'1', prompt: the prompt's identity}, 200, "✓ You answered Yes" within 5s; reported working -> the card gone within 5s`);
+      `1280px: wc-ask (wc-h1's account) reported blocked on a permission, no transcript -> its card at the end of wc-h1's chat within 15s (its /question read first), open, answers Yes | Yes, and always allow… | No; its row's Answer… in the Desk's column (within 15s), the chat at its top -> the card marked within 3s, its top at the chat's (±2px; or the chat at its end, the card below its top), its first answer focused; a click on Yes -> exactly 1 POST /answer {press:'1', prompt: the prompt's identity}, 200, "✓ You answered Yes" within 5s; reported working -> the card gone within 5s`,
+    );
   } finally {
     await mobile(pg, true);
     await loadApp(c, BASE); // a phone's document again
-    try { mutate(c.rec, ask, ['pane', 'close', ask]); } catch (e) { console.log(`WARN W3: ${(e as Error).message}`); } // teardown retries what is left
+    try {
+      mutate(c.rec, ask, ['pane', 'close', ask]);
+    } catch (e) {
+      console.log(`WARN W3: ${(e as Error).message}`);
+    } // teardown retries what is left
   }
 }
 
@@ -465,15 +669,23 @@ export async function w4(c: Ctx) {
   await hlUp(c, 'wc-h1');
   const ask = await askPane(c, 'wc-ask4', ['wc-ask4 waits on its questions', '']);
   // AskUserQuestion's most (four), each said at length: the card is taller than the chat
-  const opts = (n: number) => Array.from({ length: n }, (_, i) => ({ label: `Option ${i + 1}`,
-    description: `What option ${i + 1} would do, said at the length a model often says it: what it changes, what it leaves as it is, and what to look at after it` }));
-  pg.fakes.set(`/api/panes/${enc(ask)}/question`, { id: 'toolu_e2e', questions: [
-    { question: 'wc-ask4: which one first?', header: 'First', multiSelect: false, options: opts(4) },
-    { question: 'wc-ask4: which ones?', header: 'Which', multiSelect: true, options: opts(3) },
-    { question: 'wc-ask4: when?', header: 'When', multiSelect: false, options: opts(2) }] });
+  const opts = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      label: `Option ${i + 1}`,
+      description: `What option ${i + 1} would do, said at the length a model often says it: what it changes, what it leaves as it is, and what to look at after it`,
+    }));
+  pg.fakes.set(`/api/panes/${enc(ask)}/question`, {
+    id: 'toolu_e2e',
+    questions: [
+      { question: 'wc-ask4: which one first?', header: 'First', multiSelect: false, options: opts(4) },
+      { question: 'wc-ask4: which ones?', header: 'Which', multiSelect: true, options: opts(3) },
+      { question: 'wc-ask4: when?', header: 'When', multiSelect: false, options: opts(2) },
+    ],
+  });
   const CARD = cardOf(ask);
   // where the chat, the card's head and foot and `el` are on screen (top, bottom)
-  const at = (el: string) => pg.ev(`(() => { const r = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom)]; };
+  const at = (el: string) =>
+    pg.ev(`(() => { const r = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom)]; };
     const c = ${CARD}; return { log: r(document.querySelector('#chat-log')), head: r(c.querySelector('[data-card-head]')), foot: r(c.querySelector('[data-card-foot]')), el: r(${el}) }; })()`);
   const OWN = `${CARD}.querySelector('[data-action=question-own]')`;
   try {
@@ -483,9 +695,12 @@ export async function w4(c: Ctx) {
     const ROW = `document.querySelector('[data-desk-drawer] [data-row-prompt=${js(ask)}] [data-action=answer]')`;
     if (!shown.timeout) await pg.tapEl(DESKS_BTN);
     const entry = await pg.until(`!!${ROW}`, 5000);
-    if (!entry.timeout) { await sleep(300); await pg.tapEl(ROW); } // its slide-in: a tap lands where the row ends up
+    if (!entry.timeout) {
+      await sleep(300);
+      await pg.tapEl(ROW);
+    } // its slide-in: a tap lands where the row ends up
     const opened = await pg.until(`!!${CARD}?.querySelector('[data-card-head]')`, 3000);
-    const lit = !opened.timeout && await pg.ev(`!!${CARD}.hasAttribute('data-highlight')`);
+    const lit = !opened.timeout && (await pg.ev(`!!${CARD}.hasAttribute('data-highlight')`));
     const closed = await pg.until(`!document.querySelector('[data-desk-drawer]')`, 3000);
     await sleep(300);
     const first = opened.timeout ? null : await at(`${CARD}.querySelector('.ask-opt')`);
@@ -495,10 +710,16 @@ export async function w4(c: Ctx) {
     await sleep(300);
     const own = opened.timeout ? null : await at(OWN);
     if (own) await pg.tap(195, Math.round((own.el[0] + own.el[1]) / 2));
-    const focused = await pg.until(`document.activeElement?.tagName === 'TEXTAREA' && !!${CARD}?.contains(document.activeElement)`, 3000);
+    const focused = await pg.until(
+      `document.activeElement?.tagName === 'TEXTAREA' && !!${CARD}?.contains(document.activeElement)`,
+      3000,
+    );
     await sleep(500);
     const field = focused.timeout ? null : await at('document.activeElement');
-    if (!focused.timeout) await pg.S('Input.insertText', { text: 'something of my own, long enough to take a second line in the field as it is typed' });
+    if (!focused.timeout)
+      await pg.S('Input.insertText', {
+        text: 'something of my own, long enough to take a second line in the field as it is typed',
+      });
     await sleep(500);
     const typed = focused.timeout ? null : await at('document.activeElement');
     // then a finger scrolls it down, past its top, held still at the end (no fling)
@@ -506,17 +727,41 @@ export async function w4(c: Ctx) {
     await sleep(300);
     const down = opened.timeout ? null : await at(CARD);
     const near = (a: number, b: number) => Math.abs(a - b) <= 2;
-      // the head at the chat's top, the foot in view under it (at the chat's bottom, or where it sits once the card's end is in view)
+    // the head at the chat's top, the foot in view under it (at the chat's bottom, or where it sits once the card's end is in view)
     const stuck = (g: any) => !!g && near(g.head[0], g.log[0]) && g.foot[0] >= g.head[1] && g.foot[1] <= g.log[1] + 1;
     const between = (g: any) => !!g && g.el[0] >= g.head[1] - 1 && g.el[1] <= g.foot[0] + 1;
-    result(c, !shown.timeout && !entry.timeout && !opened.timeout && lit && !closed.timeout && !!first && near(first.head[0], first.log[0]) && !!down && down.el[0] < down.log[0] - 100 && stuck(down) && !!own && own.el[1] <= own.foot[0] && near(own.foot[1], own.log[1])
-      && !focused.timeout && stuck(field) && between(field) && stuck(typed) && between(typed), 'W4',
+    result(
+      c,
+      !shown.timeout &&
+        !entry.timeout &&
+        !opened.timeout &&
+        lit &&
+        !closed.timeout &&
+        !!first &&
+        near(first.head[0], first.log[0]) &&
+        !!down &&
+        down.el[0] < down.log[0] - 100 &&
+        stuck(down) &&
+        !!own &&
+        own.el[1] <= own.foot[0] &&
+        near(own.foot[1], own.log[1]) &&
+        !focused.timeout &&
+        stuck(field) &&
+        between(field) &&
+        stuck(typed) &&
+        between(typed),
+      'W4',
       `shown=${ms(shown)},row=${ms(entry)},opened=${ms(opened)},lit=${lit},drawerClosed=${ms(closed)},first=${js(first)},own=${js(own)},focused=${ms(focused)},field=${js(field)},typed=${js(typed)},down=${js(down)}`,
-      `390x844: wc-ask4's card (3 questions, faked) at the end of wc-h1's chat within 15s; its row's Answer… in the drawer of Desks (within 5s) -> the card open within 3s and marked, the drawer gone within 3s, the head's top at the chat's (±2px); Type something brought to just over the foot (at the chat's bottom) and tapped -> its field (under the foot) focused within 3s, between the head and the foot, the head at the chat's top, and so after typing; then a finger scrolls it down, its top >100px above the chat's: the head at the chat's top (±2px), the foot in view under it`);
+      `390x844: wc-ask4's card (3 questions, faked) at the end of wc-h1's chat within 15s; its row's Answer… in the drawer of Desks (within 5s) -> the card open within 3s and marked, the drawer gone within 3s, the head's top at the chat's (±2px); Type something brought to just over the foot (at the chat's bottom) and tapped -> its field (under the foot) focused within 3s, between the head and the foot, the head at the chat's top, and so after typing; then a finger scrolls it down, its top >100px above the chat's: the head at the chat's top (±2px), the foot in view under it`,
+    );
   } finally {
     pg.fakes.delete(`/api/panes/${enc(ask)}/question`);
     await loadApp(c, BASE);
-    try { mutate(c.rec, ask, ['pane', 'close', ask]); } catch (e) { console.log(`WARN W4: ${(e as Error).message}`); } // teardown retries what is left
+    try {
+      mutate(c.rec, ask, ['pane', 'close', ask]);
+    } catch (e) {
+      console.log(`WARN W4: ${(e as Error).message}`);
+    } // teardown retries what is left
   }
 }
 
@@ -535,7 +780,8 @@ export async function p20(c: Ctx) {
   const DRAWER = `document.querySelector('.desk-drawer-content')`;
   const pick = `document.querySelector('[data-desk-drawer] #desk-rail a[data-desk=${js(to)}]')`;
   const on = `document.querySelector('[data-desk-drawer] #desk-rail [aria-current="page"]')?.dataset.desk`;
-  let got = '', ok = false;
+  let got = '',
+    ok = false;
   try {
     await pg.S('Emulation.setDeviceMetricsOverride', { width: 320, height: 700, deviceScaleFactor: 3, mobile: true });
     await pg.goto(`#/desk/${enc(from)}`);
@@ -548,19 +794,38 @@ export async function p20(c: Ctx) {
     await pg.tapEl(pick);
     const moved = await pg.until(`location.hash === ${js(`#/desk/${enc(to)}`)} && ${on} === ${js(to)}`, 3000);
     await sleep(400); // a close would have run by now
-    const [still, len1, marked] = await pg.ev(`[!!${DRAWER}, history.length, typeof history.state?.deskDrawer === 'number']`);
+    const [still, len1, marked] = await pg.ev(
+      `[!!${DRAWER}, history.length, typeof history.state?.deskDrawer === 'number']`,
+    );
     await pg.tapEl(`document.getElementById('btn-desk-drawer-close')`);
-    const closed = await pg.until(`!${DRAWER} && location.hash === ${js(`#/desk/${enc(to)}`)} && history.state?.deskDrawer === undefined`, 3000);
+    const closed = await pg.until(
+      `!${DRAWER} && location.hash === ${js(`#/desk/${enc(to)}`)} && history.state?.deskDrawer === undefined`,
+      3000,
+    );
     await pg.ev('history.back()');
     const back = await pg.until(`location.hash === ${js(`#/desk/${enc(from)}`)}`, 3000);
-    ok = !open.timeout && left === 0 && Math.abs(width - 282) <= 1 && height === 700 && !moved.timeout && still && marked && len1 === len
-      && !closed.timeout && !back.timeout;
+    ok =
+      !open.timeout &&
+      left === 0 &&
+      Math.abs(width - 282) <= 1 &&
+      height === 700 &&
+      !moved.timeout &&
+      still &&
+      marked &&
+      len1 === len &&
+      !closed.timeout &&
+      !back.timeout;
     got = `open=${ms(open)},drawer=${left}+${width}x${height},moved=${ms(moved)},open=${still},entry=${marked}:${len}->${len1},closed=${ms(closed)},back=${ms(back)}`;
   } finally {
     await mobile(pg, true);
     await pg.goto(BASE);
   }
-  result(c, ok, 'P20', got,
+  result(
+    c,
+    ok,
+    'P20',
+    got,
     `320px: #/desk/<the first>: its topbar's square opens its drawer of Desks within 3s, from the left, 282px wide (88%), 700px tall; a tap on the second on its rail opens #/desk/<it> within 3s, ` +
-      "the drawer still open on its column, on the same history entry (its mark, no new one); ✕ closes it there (no mark left) within 3s, and Back opens #/desk/<the first> within 3s");
+      'the drawer still open on its column, on the same history entry (its mark, no new one); ✕ closes it there (no mark left) within 3s, and Back opens #/desk/<the first> within 3s',
+  );
 }

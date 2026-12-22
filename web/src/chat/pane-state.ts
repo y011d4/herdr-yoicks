@@ -11,7 +11,10 @@ export type Mode = 'terminal' | 'chat';
 // pane has a transcript (the terminal ⇄ chat toggle shows) and its mode (null: not reported yet). Keyed
 // on the pane: a closing drawer's late unmount can't reset the next screen's.
 export let paneView: PaneView | null = null;
-interface Toggle { shown: boolean; mode: Mode | null }
+interface Toggle {
+  shown: boolean;
+  mode: Mode | null;
+}
 const NO_TOGGLE: Toggle = { shown: false, mode: null };
 const toggles = new Map<string, Toggle>(); // per pane: a Desk waiting under a drawer keeps its own
 export const setToggle = (paneId: string, t: Partial<Toggle>): void => {
@@ -19,7 +22,8 @@ export const setToggle = (paneId: string, t: Partial<Toggle>): void => {
   emit();
 };
 /** What `paneId`'s view last reported (nothing once it is gone). */
-export const useToggle = (paneId: string): Toggle => useSyncExternalStore(subscribe, () => toggles.get(paneId) ?? NO_TOGGLE);
+export const useToggle = (paneId: string): Toggle =>
+  useSyncExternalStore(subscribe, () => toggles.get(paneId) ?? NO_TOGGLE);
 export const useAppState = (): AppState | null => useSyncExternalStore(subscribe, () => store.appState);
 // What each Desk's latest reply suggests the user send next (pane-view's opts.suggest), by its pane: offered over its
 // composer (SuggestionBar) until anything is sent from it.
@@ -31,7 +35,8 @@ export function setSuggestions(paneId: string, list: string[]): void {
   else if (!suggested.delete(paneId)) return;
   emit();
 }
-export const useSuggestions = (paneId: string): string[] => useSyncExternalStore(subscribe, () => suggested.get(paneId) ?? NO_SUGGESTIONS);
+export const useSuggestions = (paneId: string): string[] =>
+  useSyncExternalStore(subscribe, () => suggested.get(paneId) ?? NO_SUGGESTIONS);
 
 /** A new State: the answer panel follows the open pane's status. */
 export function paneViewOnState(): void {
@@ -78,7 +83,10 @@ export function mountView(view: PaneView, paneId: string): () => void {
   return () => {
     view.destroy();
     if (paneView === view) paneView = null;
-    if (waiting === view) { waiting = null; waitingPane = ''; }
+    if (waiting === view) {
+      waiting = null;
+      waitingPane = '';
+    }
     toggles.delete(paneId);
     suggested.delete(paneId);
   };

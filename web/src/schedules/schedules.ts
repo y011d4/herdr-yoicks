@@ -37,7 +37,14 @@ const everyText = (n: number): string => (n % 60 ? `every ${n} min` : n === 60 ?
 
 /** When a schedule runs: "18:00 · weekdays", "every 5 min · 09:00–19:00 · every day · Asia/Tokyo". */
 export function whenText(f: ScheduleFields): string {
-  return [f.at || (f.every ? everyText(f.every) : ''), !f.at && f.between ? `${f.between[0]}–${f.between[1]}` : '', daysText(f.days), f.tz].filter(Boolean).join(' · ');
+  return [
+    f.at || (f.every ? everyText(f.every) : ''),
+    !f.at && f.between ? `${f.between[0]}–${f.between[1]}` : '',
+    daysText(f.days),
+    f.tz,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 /** The editor's example of a run's wake-up, as its Desk gets it (internal/schedule/schedule.go's message) but for its time,
@@ -45,12 +52,15 @@ export function whenText(f: ScheduleFields): string {
  *  up: the editor runs nothing; `wake` null = no check) and the instruction, cut at 120 characters. */
 export function wakeExample(name: string, time: string, wake: 'change' | 'new_lines' | null, prompt: string): string[] {
   const chars = [...prompt.trim()];
-  const said = ((chars.length > 120 ? `${chars.slice(0, 120).join('')}…` : chars.join('')) || '…').split('\n')
+  const said = ((chars.length > 120 ? `${chars.slice(0, 120).join('')}…` : chars.join('')) || '…')
+    .split('\n')
     .map((l, i) => (i ? `[yoicks] | ${l}` : `[yoicks] the user's instruction for it: ${l}`).trimEnd());
   const head = `[yoicks] schedule "${name}" at ${time}`;
   if (!wake) return [head, ...said];
-  const [found, ...data] = wake === 'new_lines' ? ['found 2 new lines', 'a new line of its output', 'another new line']
-    : ['gave a new output (2 lines)', 'its output’s first line', 'its second line'];
+  const [found, ...data] =
+    wake === 'new_lines'
+      ? ['found 2 new lines', 'a new line of its output', 'another new line']
+      : ['gave a new output (2 lines)', 'its output’s first line', 'its second line'];
   return [`${head}: its check ${found}`, ...data.map((l) => `[yoicks] > (${l})`), ...said];
 }
 
@@ -68,7 +78,11 @@ export function newScheduleId(): string {
 /** What a schedule's row says of it under its name, and whether that is a failure: its problem, its command waiting
  *  for approval (a Desk set it), off, or what it did last and when it runs next ("due now": its time has come, and it waits, for its Desk's Start or
  *  the hour's room). */
-export function statusText(c: ConfigSchedule, v: ScheduleView | undefined, now: number): { text: string; failed: boolean } {
+export function statusText(
+  c: ConfigSchedule,
+  v: ScheduleView | undefined,
+  now: number,
+): { text: string; failed: boolean } {
   if (c.problem) return { text: c.problem, failed: true };
   if (c.pending) return { text: 'Its check command waits for your approval', failed: true };
   if (!c.enabled) return { text: 'Off', failed: false };

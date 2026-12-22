@@ -8,8 +8,16 @@
  */
 
 // description: the text Claude Code prints under an option, indented ('' if none).
-export interface PromptOption { send: string; label: string; description: string }
-export interface ParsedPrompt { question: string | null; options: PromptOption[]; selected: number }
+export interface PromptOption {
+  send: string;
+  label: string;
+  description: string;
+}
+export interface ParsedPrompt {
+  question: string | null;
+  options: PromptOption[];
+  selected: number;
+}
 
 // Terminal display width of a line: CJK and other wide glyphs occupy two cells.
 const WIDE_CHAR = /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]/;
@@ -43,8 +51,10 @@ function joinWrap(text: string, prev: string, next: string, width: number): stri
   const head = t.match(/^\S+/)?.[0] ?? '';
   const room = width - displayCols(prev);
   const full = room === 0 || (room === 1 && WIDE_CHAR.test(head[0] ?? ''));
-  const split = full && (displayCols(tail + head) > width - next.search(/\S/) ||
-    (WIDE_CHAR.test(tail.slice(-1)) && WIDE_CHAR.test(head[0] ?? '')));
+  const split =
+    full &&
+    (displayCols(tail + head) > width - next.search(/\S/) ||
+      (WIDE_CHAR.test(tail.slice(-1)) && WIDE_CHAR.test(head[0] ?? '')));
   return split ? text + t : `${text} ${t}`;
 }
 
@@ -100,7 +110,11 @@ function menu(text: string): { prompt: ParsedPrompt; top: number } | null {
   let inLabel = false; // ...and on the label's wrapped part, not yet its description
   const commit = (): void => {
     if (cur.length >= 2) blocks.push({ options: cur, selected: sel, first, last });
-    cur = []; sel = 0; first = -1; last = -1; gap = 0;
+    cur = [];
+    sel = 0;
+    first = -1;
+    last = -1;
+    gap = 0;
   };
   for (let i = 0; i < lines.length; i++) {
     const t = lines[i].trim();
@@ -110,12 +124,18 @@ function menu(text: string): { prompt: ParsedPrompt; top: number } | null {
       const o = cur[cur.length - 1];
       const prev = lines[i - 1];
       if (inLabel && isWrap(prev, lines[i], width)) o.label = joinWrap(o.label, prev, lines[i], width);
-      else { inLabel = false; o.description = o.description ? joinWrap(o.description, prev, lines[i], width) : t; }
+      else {
+        inLabel = false;
+        o.description = o.description ? joinWrap(o.description, prev, lines[i], width) : t;
+      }
       continue;
     }
     const m = lines[i].match(/^\s*([❯➤▶►])?\s*(\d+)[.)]\s+(\S.*)$/);
     if (!m) {
-      if (cur.length) { cont = false; if (++gap > 4) commit(); }
+      if (cur.length) {
+        cont = false;
+        if (++gap > 4) commit();
+      }
       continue;
     }
     gap = 0;
@@ -129,7 +149,12 @@ function menu(text: string): { prompt: ParsedPrompt; top: number } | null {
       cur.push({ send: m[2], label: m[3].trim(), description: '' });
     } else {
       commit();
-      if (num === 1) { cur = [{ send: '1', label: m[3].trim(), description: '' }]; first = i; last = i; if (m[1]) sel = 1; }
+      if (num === 1) {
+        cur = [{ send: '1', label: m[3].trim(), description: '' }];
+        first = i;
+        last = i;
+        if (m[1]) sel = 1;
+      }
     }
   }
   commit();
@@ -151,7 +176,10 @@ function menu(text: string): { prompt: ParsedPrompt; top: number } | null {
   for (let i = best.last + 1; i < lines.length; i++) {
     const t = lines[i];
     if (MENU_HINT.test(t)) break; // the menu's own hint (nothing foreign preceded it) — end of the menu
-    if (/[─━]{4,}/.test(raw[i] ?? '')) { sawForeign = true; continue; } // a new box's top rule below = a different prompt
+    if (/[─━]{4,}/.test(raw[i] ?? '')) {
+      sawForeign = true;
+      continue;
+    } // a new box's top rule below = a different prompt
     if (!t.trim()) continue; // blank — continuation
     if (/^\s+\S/.test(t)) continue; // indented option description — continuation (e.g. "     ✓ recommended")
     sawForeign = true; // left-aligned content below the options → a different prompt
@@ -172,8 +200,16 @@ function menu(text: string): { prompt: ParsedPrompt; top: number } | null {
   let top = 0;
   for (let i = best.first - 1; i >= 0; i--) {
     const t = lines[i].trim();
-    if (isRule(i)) { boxed = true; top = i; break; } // box top rule — edge reached
-    if (i >= best.first - 12 && /^\s*[←☐☑✓]/.test(raw[i] ?? '')) { boxed = true; top = i; break; } // category/title line, or the tab bar of several questions — edge reached
+    if (isRule(i)) {
+      boxed = true;
+      top = i;
+      break;
+    } // box top rule — edge reached
+    if (i >= best.first - 12 && /^\s*[←☐☑✓]/.test(raw[i] ?? '')) {
+      boxed = true;
+      top = i;
+      break;
+    } // category/title line, or the tab bar of several questions — edge reached
     if (!t) continue; // padding blank — keep looking for the box edge
     if (/^(Enter to select|Press|Type something|Chat about this|↑|↓|Esc|Tab)/i.test(t)) continue;
     qLines.push(t.replace(/^[•·]+\s*/, ''));
@@ -187,7 +223,11 @@ function menu(text: string): { prompt: ParsedPrompt; top: number } | null {
 // reached it and it moved on), 'stay' when it left the prompt without working (a
 // permission No: it waits for the user's instructions), else 'wait' (still blocked:
 // the next question of several, or not landed yet).
-export function answerOutcome(sent: boolean, sawWorking: boolean, status: string | undefined): 'back' | 'stay' | 'wait' {
+export function answerOutcome(
+  sent: boolean,
+  sawWorking: boolean,
+  status: string | undefined,
+): 'back' | 'stay' | 'wait' {
   if (!sent) return 'wait';
   if (sawWorking) return 'back';
   return status === 'blocked' ? 'wait' : 'stay';
@@ -212,5 +252,9 @@ export function promptIdentity(text: string): string {
   for (let i = 0; i < lines.length; i++) {
     if (MENU_HINT.test(lines[i]) || OPTION.test(lines[i])) end = i + 1;
   }
-  return lines.slice(menu(text)?.top ?? 0, end).join('\n').replace(/\n{2,}/g, '\n').trim();
+  return lines
+    .slice(menu(text)?.top ?? 0, end)
+    .join('\n')
+    .replace(/\n{2,}/g, '\n')
+    .trim();
 }

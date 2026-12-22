@@ -1,20 +1,27 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+
 import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { fire, render } from '../../test/render.ts';
 import { clearToasts, showToast } from '../shared/notify.ts';
 import { Toasts } from './Toasts.tsx';
-import { fire, render } from '../../test/render.ts';
 
 const toasts = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('.toast')];
 const titles = (): string[] => toasts().map((t) => t.querySelector('.mantine-Notification-title')!.textContent!);
 const fading = (): boolean[] => toasts().map((t) => t.classList.contains('fading'));
-const tick = (ms: number): Promise<void> => fire(() => { vi.advanceTimersByTime(ms); });
-const dismiss = (el: ParentNode): Promise<void> => fire(() => el.querySelector<HTMLElement>('button[aria-label="Dismiss"]')!.click());
+const tick = (ms: number): Promise<void> =>
+  fire(() => {
+    vi.advanceTimersByTime(ms);
+  });
+const dismiss = (el: ParentNode): Promise<void> =>
+  fire(() => el.querySelector<HTMLElement>('button[aria-label="Dismiss"]')!.click());
 
 /** A finger from x=100 to 100+dx, then lifted. */
 async function swipe(el: HTMLElement, dx: number): Promise<void> {
   const touch = (type: string, x?: number) =>
-    el.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: x === undefined ? [] : [{ clientX: x } as Touch] }));
+    el.dispatchEvent(
+      new TouchEvent(type, { bubbles: true, touches: x === undefined ? [] : [{ clientX: x } as Touch] }),
+    );
   await fire(() => {
     touch('touchstart', 100);
     touch('touchmove', 100 + dx);
@@ -33,7 +40,9 @@ afterEach(async () => {
 });
 
 describe('Toasts', () => {
-  beforeEach(async () => { ({ unmount } = await render(<Toasts />)); });
+  beforeEach(async () => {
+    ({ unmount } = await render(<Toasts />));
+  });
   /** The one toast shown for `title` and `body`. */
   async function one(title = 't', body = ''): Promise<HTMLElement> {
     await fire(() => showToast(title, body));
@@ -57,7 +66,10 @@ describe('Toasts', () => {
 
   it('keeps the newest 10', async () => {
     for (let i = 1; i <= 12; i++) await fire(() => showToast(`t${i}`, ''));
-    assert.deepEqual(titles(), Array.from({ length: 10 }, (_, i) => `t${i + 3}`));
+    assert.deepEqual(
+      titles(),
+      Array.from({ length: 10 }, (_, i) => `t${i + 3}`),
+    );
   });
 
   it('fades a toast out after 4s', async () => {
@@ -84,7 +96,10 @@ describe('Toasts', () => {
     assert.equal(toasts().length, 0);
   });
 
-  it.each([['dismisses', 73, true], ['keeps', 71, false]] as const)('%s a toast on a right swipe of %spx, the edge at 72px', async (_, dx, gone) => {
+  it.each([
+    ['dismisses', 73, true],
+    ['keeps', 71, false],
+  ] as const)('%s a toast on a right swipe of %spx, the edge at 72px', async (_, dx, gone) => {
     const t = await one();
     await swipe(t, dx);
     assert.equal(t.style.transform, gone ? 'translateX(120%)' : '');
@@ -100,15 +115,24 @@ describe('#toast-container', () => {
   let slide: number;
   /** The box capped at `cap` (its max-height), each toast `per` px tall. */
   async function draw(cap: string, per: number): Promise<void> {
-    ({ unmount } = await render(<div id="toast-container"><Toasts /></div>));
+    ({ unmount } = await render(
+      <div id="toast-container">
+        <Toasts />
+      </div>,
+    ));
     box = document.getElementById('toast-container')!;
     slide = 8;
     box.style.maxHeight = cap;
-    Object.defineProperty(box, 'clientHeight', { get: () => Math.min(per * box.children.length, Math.floor(parseFloat(cap))) });
+    Object.defineProperty(box, 'clientHeight', {
+      get: () => Math.min(per * box.children.length, Math.floor(parseFloat(cap))),
+    });
     Object.defineProperty(box, 'scrollHeight', { get: () => per * box.children.length + slide });
   }
   const overflow = (): boolean => box.hasAttribute('data-overflow');
-  const show = (n: number): Promise<void> => fire(() => { for (let i = 0; i < n; i++) showToast(`t${i}`, ''); });
+  const show = (n: number): Promise<void> =>
+    fire(() => {
+      for (let i = 0; i < n; i++) showToast(`t${i}`, '');
+    });
 
   // marked, its scrollbar takes the mouse (style.css)
   it.each([

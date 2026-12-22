@@ -11,10 +11,27 @@ import { deskHash } from '../app/routes.ts';
 import { DESKTOP_QUERY } from '../shared/composer-keys.ts';
 import { store } from '../shared/store.ts';
 
-addEventListener('keydown', (e) => {
-  const n = /^Digit([1-9])$/.exec(e.code)?.[1];
-  if (!n || !e.ctrlKey || e.shiftKey || e.altKey || e.metaKey || e.isComposing || e.keyCode === 229 || !matchMedia(DESKTOP_QUERY).matches) return;
-  e.preventDefault();
-  const o = store.view.screen !== 'token' && !document.querySelector('.mantine-Modal-content,[data-modal-backdrop]') && store.appState?.orchestrators[+n - 1];
-  if (o) location.hash = deskHash(o.name);
-}, true);
+addEventListener(
+  'keydown',
+  (e) => {
+    const n = /^Digit([1-9])$/.exec(e.code)?.[1];
+    if (
+      !n ||
+      !e.ctrlKey ||
+      e.shiftKey ||
+      e.altKey ||
+      e.metaKey ||
+      e.isComposing ||
+      e.keyCode === 229 ||
+      !matchMedia(DESKTOP_QUERY).matches
+    )
+      return;
+    e.preventDefault();
+    const o =
+      store.view.screen !== 'token' &&
+      !document.querySelector('.mantine-Modal-content,[data-modal-backdrop]') &&
+      store.appState?.orchestrators[+n - 1];
+    if (o) location.hash = deskHash(o.name);
+  },
+  true,
+);

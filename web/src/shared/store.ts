@@ -3,17 +3,26 @@
  * on this phone, and the Desk chat on show with its topics. Plain module state, mutated in place (`store.view` is never
  * replaced); emit() tells subscribers something changed.
  */
+
+import { conversationItems } from '../transcript/conversation.ts';
+import { splitThread } from '../transcript/posts.ts';
+import { type Topics, topicItems } from '../transcript/topics.ts';
+import type { TimelineItem } from '../transcript.ts';
+import type {
+  AgentStatus,
+  AppState,
+  DeskTopic,
+  PaneNode,
+  TopicPostsResponse,
+  TopicsResponse,
+  WorkspaceNode,
+} from '../types.ts';
+import { apiGet } from './api.ts';
+import type { SeenDone } from './dashboard-group.ts';
 import { markSeen } from './dashboard-group.ts';
 import { pruneDrafts } from './drafts.ts';
 import { stored } from './storage.ts';
-import type { SeenDone } from './dashboard-group.ts';
-import { topicItems, type Topics } from '../transcript/topics.ts';
-import { conversationItems } from '../transcript/conversation.ts';
-import { apiGet } from './api.ts';
 import { colorTopics } from './topic-colors.ts';
-import { splitThread } from '../transcript/posts.ts';
-import type { TimelineItem } from '../transcript.ts';
-import type { AgentStatus, AppState, DeskTopic, PaneNode, TopicPostsResponse, TopicsResponse, WorkspaceNode } from '../types.ts';
 
 const STORAGE_SEEN = 'herdr_seen_done'; // done panes already opened on this phone (SeenDone)
 export const STORAGE_DESK = 'herdr_home'; // the orchestrator whose Desk was opened last
@@ -36,13 +45,31 @@ export interface View {
 }
 
 /** The topic a Desk's chat is filtered to (null: the whole chat); in memory only, so a reload shows it all again. */
-interface ShownTopic { desk: string; slug: string }
+interface ShownTopic {
+  desk: string;
+  slug: string;
+}
 
-export const store: { appState: AppState | null; wsConnected: boolean; wsOpens: number; view: View; seenDone: SeenDone; topic: ShownTopic | null } = {
+export const store: {
+  appState: AppState | null;
+  wsConnected: boolean;
+  wsOpens: number;
+  view: View;
+  seenDone: SeenDone;
+  topic: ShownTopic | null;
+} = {
   appState: null,
   wsConnected: false,
   wsOpens: 0, // the sockets opened so far (ws.ts): which one a State came on
-  view: { screen: 'loading', activePaneId: null, deskMode: false, paneViewMode: 'terminal', paneBackRoute: '#/desk', paneOverBase: false, settingsOpen: false },
+  view: {
+    screen: 'loading',
+    activePaneId: null,
+    deskMode: false,
+    paneViewMode: 'terminal',
+    paneBackRoute: '#/desk',
+    paneOverBase: false,
+    settingsOpen: false,
+  },
   seenDone: stored(STORAGE_SEEN, {}),
   topic: null,
 };
@@ -51,7 +78,9 @@ const listeners = new Set<() => void>();
 
 export function subscribe(fn: () => void): () => void {
   listeners.add(fn);
-  return () => { listeners.delete(fn); };
+  return () => {
+    listeners.delete(fn);
+  };
 }
 
 export function emit(): void {
@@ -67,7 +96,11 @@ export function setAppState(state: AppState | null): void {
 
 /** The orchestrator whose Desk was opened last on this phone. */
 export function lastDesk(): string | null {
-  try { return localStorage.getItem(STORAGE_DESK); } catch { return null; }
+  try {
+    return localStorage.getItem(STORAGE_DESK);
+  } catch {
+    return null;
+  }
 }
 
 /** A running Desk (paneId hl:<name>) as a pane, the only place one is made: it has no herdr pane, but findPane and
@@ -78,13 +111,38 @@ function headlessWorkspaces(state: AppState): WorkspaceNode[] {
     if (!h || !o.paneId) return [];
     const status: AgentStatus = h.status === 'stopped' || h.status === 'error' ? 'unknown' : h.status;
     const label = o.label || o.name;
-    const pane: PaneNode = { paneId: o.paneId, focused: false, cwd: null, launchCwd: null, title: null, agent: { name: 'claude', displayName: label,
-      status, sinceUnixMs: 0, completionSeq: h.completionSeq, stateChangeSeq: null, herdrName: null } };
-    return [{ workspaceId: o.paneId, label, cwd: null, worktree: null, tabs: [{ tabId: o.paneId, label: '', panes: [pane] }] }];
+    const pane: PaneNode = {
+      paneId: o.paneId,
+      focused: false,
+      cwd: null,
+      launchCwd: null,
+      title: null,
+      agent: {
+        name: 'claude',
+        displayName: label,
+        status,
+        sinceUnixMs: 0,
+        completionSeq: h.completionSeq,
+        stateChangeSeq: null,
+        herdrName: null,
+      },
+    };
+    return [
+      {
+        workspaceId: o.paneId,
+        label,
+        cwd: null,
+        worktree: null,
+        tabs: [{ tabId: o.paneId, label: '', panes: [pane] }],
+      },
+    ];
   });
 }
 
-const paneWorkspaces = (state: AppState): WorkspaceNode[] => [...(state.workspaces ?? []), ...headlessWorkspaces(state)];
+const paneWorkspaces = (state: AppState): WorkspaceNode[] => [
+  ...(state.workspaces ?? []),
+  ...headlessWorkspaces(state),
+];
 
 /** A pane of the State (a running headless orchestrator's too), with its workspace and tab. */
 export function findPane(paneId: string) {
@@ -117,13 +175,24 @@ export function setDeskChat(owner: object, chat: { desk: string; items: Timeline
 export const deskChatItems = (desk: string): TimelineItem[] | null => (deskChat?.desk === desk ? deskChat.items : null);
 
 /** A topic of the Desk chat on show, for its list: `n` items, `last` the last one's time (null: none known). */
-export interface TopicInfo { slug: string; workers: string[]; summary: string; n: number; last: number | null }
+export interface TopicInfo {
+  slug: string;
+  workers: string[];
+  summary: string;
+  n: number;
+  last: number | null;
+}
 
 /** The Desk chat on show's topics (topicItems), `list` newest first, `none` the items in no topic; null: no chat on show.
  *  `list` has those of its whole transcript too (`whole`), older than its tail: after the tail's, each with its last
  *  summary, time and workers as the bridge read them. The same object while neither changes. Each of the tail's gets its
  *  color as it first comes (topic-colors.ts's colorTopics); an older one has its hash's meanwhile. */
-interface DeskTopics extends Topics { desk: string; items: TimelineItem[]; list: TopicInfo[]; none: number }
+interface DeskTopics extends Topics {
+  desk: string;
+  items: TimelineItem[];
+  list: TopicInfo[];
+  none: number;
+}
 
 let topics: { chat: DeskChat | null; whole: Whole | null; v: DeskTopics | null } = { chat: null, whole: null, v: null };
 export function deskTopics(): DeskTopics | null {
@@ -138,15 +207,25 @@ export function deskTopics(): DeskTopics | null {
       if (!ts.length) none++;
       for (const slug of ts) {
         const x = by.get(slug) ?? { slug, workers: t.workers.get(slug) ?? [], summary: '', n: 0, last: null, at };
-        by.set(slug, { ...x, n: x.n + 1, last: it.ts ?? x.last, at, summary: (it.kind === 'assistant' && splitThread(it.text).summary) || x.summary });
+        by.set(slug, {
+          ...x,
+          n: x.n + 1,
+          last: it.ts ?? x.last,
+          at,
+          summary: (it.kind === 'assistant' && splitThread(it.text).summary) || x.summary,
+        });
       }
     });
     const read = whole?.desk === deskChat.desk ? whole.topics : [];
     const older = read.filter((x) => !by.has(x.slug));
     colorTopics([...by.keys()]); // in the order they came; an older one keeps its hash's, the colors kept being the chats'
     // its workers the tail's alone, whose latest topic of each a worker's name opens (nav.ts's openWorker)
-    const tail = [...by.values()].sort((a, b) => b.at - a.at).map((x) => (x.summary ? x : { ...x, summary: read.find((r) => r.slug === x.slug)?.summary ?? '' }));
-    const rest = older.map(({ slug, summary, last, workers }) => ({ slug, summary, last, workers, n: 0 })).sort((a, b) => (b.last ?? 0) - (a.last ?? 0));
+    const tail = [...by.values()]
+      .sort((a, b) => b.at - a.at)
+      .map((x) => (x.summary ? x : { ...x, summary: read.find((r) => r.slug === x.slug)?.summary ?? '' }));
+    const rest = older
+      .map(({ slug, summary, last, workers }) => ({ slug, summary, last, workers, n: 0 }))
+      .sort((a, b) => (b.last ?? 0) - (a.last ?? 0));
     v = { ...t, desk: deskChat.desk, items: deskChat.items, list: [...tail, ...rest], none };
   }
   topics = { chat: deskChat, whole, v };
@@ -173,14 +252,21 @@ const topicsUrl = (desk: string): string => `/api/orchestrators/${encodeURICompo
 export function readDeskTopics(desk: string): void {
   const n = ++lists;
   reads++; // one on its way read the transcript as it was (a Clear's old one)
-  const done: Promise<void> = apiGet<TopicsResponse>(topicsUrl(desk)).then((r) => {
-    if (n !== lists || (deskChat && deskChat.desk !== desk)) return; // another Desk's chat shows now: its own read is on its way
-    whole = { desk, topics: r.topics ?? [] };
-    // the posts on show stay until read again (no jump), but for a topic it no longer has (a Clear's new session)
-    if (posts && (posts.desk !== desk || !whole.topics.some((x) => x.slug === posts!.slug))) posts = null;
-    readPosts(true);
-    emit();
-  }, () => {}).finally(() => { if (listing?.done === done) listing = null; });
+  const done: Promise<void> = apiGet<TopicsResponse>(topicsUrl(desk))
+    .then(
+      (r) => {
+        if (n !== lists || (deskChat && deskChat.desk !== desk)) return; // another Desk's chat shows now: its own read is on its way
+        whole = { desk, topics: r.topics ?? [] };
+        // the posts on show stay until read again (no jump), but for a topic it no longer has (a Clear's new session)
+        if (posts && (posts.desk !== desk || !whole.topics.some((x) => x.slug === posts!.slug))) posts = null;
+        readPosts(true);
+        emit();
+      },
+      () => {},
+    )
+    .finally(() => {
+      if (listing?.done === done) listing = null;
+    });
   listing = { desk, done };
 }
 
@@ -191,18 +277,31 @@ export const deskTopicsRead = (desk: string): Promise<void> | null => (listing?.
 // moved on from is dropped
 function readPosts(again = false): void {
   const t = store.topic;
-  if (!t || whole?.desk !== t.desk || !whole.topics.some((x) => x.slug === t.slug) || (!again && posts?.desk === t.desk && posts.slug === t.slug)) return;
+  if (
+    !t ||
+    whole?.desk !== t.desk ||
+    !whole.topics.some((x) => x.slug === t.slug) ||
+    (!again && posts?.desk === t.desk && posts.slug === t.slug)
+  )
+    return;
   const n = ++reads;
-  apiGet<TopicPostsResponse>(`${topicsUrl(t.desk)}/${encodeURIComponent(t.slug)}`).then((r) => {
-    if (n !== reads || store.topic?.desk !== t.desk || store.topic.slug !== t.slug) return;
-    posts = { ...t, items: conversationItems(r.items ?? []) };
-    for (const it of posts.items) bridgePosts.add(it);
-    emit();
-  }, () => {});
+  apiGet<TopicPostsResponse>(`${topicsUrl(t.desk)}/${encodeURIComponent(t.slug)}`).then(
+    (r) => {
+      if (n !== reads || store.topic?.desk !== t.desk || store.topic.slug !== t.slug) return;
+      posts = { ...t, items: conversationItems(r.items ?? []) };
+      for (const it of posts.items) bridgePosts.add(it);
+      emit();
+    },
+    () => {},
+  );
 }
 
 const NONE: TimelineItem[] = [];
-let shownOlder: { posts: typeof posts; chat: DeskChat | null; v: TimelineItem[] } = { posts: null, chat: null, v: NONE };
+let shownOlder: { posts: typeof posts; chat: DeskChat | null; v: TimelineItem[] } = {
+  posts: null,
+  chat: null,
+  v: NONE,
+};
 /** Topic `slug`'s posts of Desk `desk` older than its chat on show has (its first item with a time), oldest first: those
  *  the bridge read as it was picked. The same array while neither changes. */
 export function olderPosts(desk: string, slug: string): TimelineItem[] {
@@ -230,5 +329,9 @@ export function setTopic(desk: string, slug: string | null): void {
 export function markPaneSeen(paneId: string): void {
   store.seenDone = markSeen(store.seenDone, store.appState ? paneWorkspaces(store.appState) : [], paneId);
   // best-effort: a storage failure must not stop the pane view from rendering
-  try { localStorage.setItem(STORAGE_SEEN, JSON.stringify(store.seenDone)); } catch { /* memory-only */ }
+  try {
+    localStorage.setItem(STORAGE_SEEN, JSON.stringify(store.seenDone));
+  } catch {
+    /* memory-only */
+  }
 }
