@@ -12,7 +12,7 @@ expect, this page says where it was decided, and so where to change it, or that 
 |---|---|---|
 | **Built in** | the [`yoicks` binary](./files#herdr-dir), with the orchestrator rules bundled into it ([`orchestrator/rules.md`](https://github.com/y011d4/herdr-yoicks/blob/main/orchestrator/rules.md)) | nobody: it changes with a Yoicks update |
 | **`config.json`** | the plugin's configuration ([where](./files#herdr-dir)) | you |
-| **A Desk's files** | [its directory](./files#desk-dirs), `desks/<name>/`: `desk.json` (its label, schedules, repositories) and `env.json` (its [env](#env-json)) | you, or the app |
+| **A Desk's files** | [its directory](./files#desk-dirs), `desks/<name>/`: `desk.json` (its label, color, repositories, schedules and early compaction) and `env.json` (its [env](#env-json)) | you, or the app |
 | **An orchestrator's files** | [its directory](./files#desk-dirs) | Yoicks rewrites `CLAUDE.md`, `rules.md` and `.claude/settings.json`; `local.md` and `.claude/settings.local.json` are yours |
 | **Claude Code settings** | [an account's](./files#claude-accounts), [a repository's](./files#repositories), an orchestrator's | Yoicks writes only the orchestrator's `.claude/settings.json` |
 | **Outside Yoicks** | herdr, git, direnv, `gh`, systemd, GitHub, your network transport | you, with those tools |
@@ -34,7 +34,7 @@ expect, this page says where it was decided, and so where to change it, or that 
 | Behavior | Decided by | Where |
 |---|---|---|
 | The tools an orchestrator drives workers with | built in | [the `yoicks` commands](./cli), as tools, plus `todo` |
-| Which programs a worker can be started with | `config.json` | `launch_profiles`, merged over the built-in `claude`, `codex` and `opencode`; in the file, or in the app: Settings → **Launch profiles**. Yoicks keeps no list of allowed programs (herdr starts the agent kinds it supports) |
+| Which programs a worker can be started with | `config.json` | `launch_profiles`, merged over the built-in `claude`, `codex` and `opencode`; in the file, or in the app: Settings → **General**. Yoicks keeps no list of allowed programs (herdr starts the agent kinds it supports) |
 | Which profile to use when (a cheaper one for lookups, say) | you | `local.md` |
 | Where a new worktree goes | built in | [next to its repository](./files#repositories) |
 | A worker's Claude account | built in | the orchestrator's; refused where the directory's direnv comes to another account (a directory without `CLAUDE_CONFIG_DIR` counts as the default account), and for a new worktree also where direnv can't tell (`worktree remove` goes by it) |
@@ -134,7 +134,7 @@ the API's `POST /api/agents` too, picks a *profile name*, never a raw command). 
 entries merge over the built-in defaults shown above (same name overrides its `argv`; a new name is
 added; a malformed entry is ignored). Use it to add variants, e.g.
 `"claude-yolo": { "argv": ["claude", "--dangerously-skip-permissions"] }`.
-They can be changed in the app too (Settings → **Launch profiles**).
+They can be changed in the app too (Settings → **General**).
 A `codex` profile's workers run on their Desk's Codex home, the `CODEX_HOME` in its `env`: see
 [Codex workers](../guide/orchestrators#codex).
 
@@ -210,7 +210,10 @@ then `…start`. The app's restart is refused where it couldn't follow it or the
 old one): restart those at the PC.
 
 **In the app:** what `config.json` says shows in **Settings** (**⚙** at the bottom of the rail of Desks: a PC's at the left, a phone's in the drawer its Desk's square opens), in two parts. **General** has what belongs to the bridge as a
-whole: the periodic check, the public URL, what the bridge listens on and the launch profiles. **Desks**
+whole: the periodic check, the public URL, what the bridge listens on and the launch profiles. Above those it has
+this device's own settings, which its browser keeps and no file has, so each phone or PC sets its own:
+**Enable notifications** and **Play sounds** ([Notifications](../guide/phone#notifications)), and **Terminal editing
+keys** for a PC's composer ([Agents and panes](../guide/app#pane-view-gestures)). **Desks**
 has each Desk's own entry, on the Desk that is on screen when Settings opens (another is picked with the chips at a phone's top, or the list at the left on a PC): its **Rules**, its **Schedules**
 and, under **Label, account and environment**, its entry itself (a stopped Desk has all of them too).
 Neither part shows `notify_url` (an ntfy topic's address is a secret: only where it goes) nor the value of an `env`

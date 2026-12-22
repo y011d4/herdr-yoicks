@@ -1,9 +1,9 @@
 package question
 
 // A permission prompt's identity, read off the screen. It MUST behave exactly like stripAnsi(), parsePrompt() and
-// promptIdentity() in web/src/prompt.ts: the client sends the identity it computed as `expect_prompt`, and the bridge
-// recomputes it from a fresh read, gated on ParsePrompt as the client gates it, before pressing the answer digit
-// (closing the read → POST gap). If the two diverge, an answer would 409 or, worse, a stale menu could verify.
+// promptIdentity() in web/src/questions/prompt.ts: the client sends the identity it computed as `expect_prompt`, and
+// the bridge recomputes it from a fresh read, gated on ParsePrompt as the client gates it, before pressing the answer
+// digit (closing the read → POST gap). If the two diverge, an answer would 409 or, worse, a stale menu could verify.
 // testdata/vectors/prompt.json (written from the web copy by tools/vectors/prompt.ts) is run by both sides' tests. Only
 // the web shows the options, so only it joins a wrapped label and reads the descriptions; this copy matches it on
 // everything else (labels up to their first line break).
@@ -91,7 +91,7 @@ func PromptIdentity(text string) string {
 	return model.JSTrim(blankLines.ReplaceAllLiteralString(strings.Join(lines[top:end], "\n"), "\n"))
 }
 
-// ParsePrompt is parsePrompt() of web/src/prompt.ts (keep in sync). The bridge gates
+// ParsePrompt is parsePrompt() of web/src/questions/prompt.ts (keep in sync). The bridge gates
 // the verify identity on it so a screen the client would NOT treat as an active
 // answerable menu (e.g. a stale menu above a different active prompt) yields an empty
 // id that won't match the client's expect_prompt → the answer is refused. nil = null.

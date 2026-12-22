@@ -11,7 +11,8 @@ parallel:
   it opened; a worker in a worktree keeps its tab until its branch is merged and `worktree_remove` takes
   the worktree, the tab and the branch away.
 - **It follows them.** A worker that finishes or stops for an answer wakes the orchestrator, which reads the
-  result and gives the next task, or tells you what the worker is waiting for (you answer in that worker's pane).
+  result and gives the next task, or tells you what the worker is waiting for. You
+  [answer it](./guide/desk#worker-asks) on the worker's card in the Desk's chat, or in the worker's pane.
 - **It brings you only what needs you.** The Desk's **Needs you** lists its account's blocked agents and its own
   question. The orchestrator also keeps a [to-do list](./guide/desk#todos) of what only you can do (a PR to
   merge, a login, a decision), each checked again and reminded once when it comes due.

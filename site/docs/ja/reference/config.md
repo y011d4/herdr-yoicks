@@ -11,7 +11,7 @@ Yoicks のふるまいは、それぞれ [5 つの出どころ](#sources)のど�
 |---|---|---|
 | **組み込み** | [`yoicks` のバイナリ](./files#herdr-dir)と、それに同梱の orchestrator の規則 ([`orchestrator/rules.md`](https://github.com/y011d4/herdr-yoicks/blob/main/orchestrator/rules.md)) | 誰も編集しません。Yoicks の更新で変わります |
 | **`config.json`** | プラグインの設定 ([場所](./files#herdr-dir)) | あなた |
-| **Desk のファイル** | [その Desk のディレクトリ](./files#desk-dirs) `desks/<名前>/` の `desk.json` (表示名、スケジュール、リポジトリ) と `env.json` ([環境変数](#env-json)) | あなた、またはアプリ |
+| **Desk のファイル** | [その Desk のディレクトリ](./files#desk-dirs) `desks/<名前>/` の `desk.json` (表示名、色、リポジトリ、スケジュール、早めの compact) と `env.json` ([環境変数](#env-json)) | あなた、またはアプリ |
 | **orchestrator のファイル** | [そのディレクトリ](./files#desk-dirs) | `CLAUDE.md`、`rules.md`、`.claude/settings.json` は Yoicks が書き直します。`local.md` と `.claude/settings.local.json` はあなたのものです |
 | **Claude Code の設定** | [アカウントのもの](./files#claude-accounts)、[リポジトリのもの](./files#repositories)、orchestrator のもの | Yoicks が書くのは orchestrator の `.claude/settings.json` だけです |
 | **Yoicks の外** | herdr、git、direnv、`gh`、systemd、GitHub、ネットワークの経路 | あなたが、それぞれの道具で |
@@ -33,7 +33,7 @@ Yoicks のふるまいは、それぞれ [5 つの出どころ](#sources)のど�
 | ふるまい | 決めるもの | 場所 |
 |---|---|---|
 | orchestrator がワーカーを動かすツール | 組み込み | [`yoicks` のコマンド](./cli)と同じものがツールになり、`todo` が加わります |
-| ワーカーを起動できるプログラム | `config.json` | `launch_profiles`。組み込みの `claude`、`codex`、`opencode` に重ねます。ファイルかアプリの Settings → **Launch profiles** で変えます。Yoicks は許可するプログラムの一覧を持ちません (herdr は自分の対応するエージェントの種類を起動します) |
+| ワーカーを起動できるプログラム | `config.json` | `launch_profiles`。組み込みの `claude`、`codex`、`opencode` に重ねます。ファイルかアプリの Settings → **General** で変えます。Yoicks は許可するプログラムの一覧を持ちません (herdr は自分の対応するエージェントの種類を起動します) |
 | いつどのプロファイルを使うか (調べもの用の安いもの、など) | あなた | `local.md` |
 | 新しい worktree の置き場所 | 組み込み | [リポジトリの隣](./files#repositories) |
 | ワーカーの Claude アカウント | 組み込み | orchestrator と同じ。そのディレクトリの direnv が別のアカウントになる場所では断ります (`CLAUDE_CONFIG_DIR` の無いディレクトリは既定のアカウント)。新しい worktree では、direnv で確かめられない場所も断ります (`worktree remove` がそれで確かめるからです) |
@@ -132,7 +132,7 @@ URL、`"https://gram.your-tailnet.ts.net"` (Tailscale) など。接続用の QR 
 渡しません)。自分のエントリは上の組み込みのデフォルトに重ねられます (同じ名前ならその `argv` を
 上書きし、新しい名前は追加し、形の崩れたエントリは無視します)。たとえば
 `"claude-yolo": { "argv": ["claude", "--dangerously-skip-permissions"] }` のように別の起動方法を足せます。
-アプリでも変えられます (Settings → **Launch profiles**)。
+アプリでも変えられます (Settings → **General**)。
 `codex` のプロファイルのワーカーは、Desk の Codex ホーム (その `env` の `CODEX_HOME`) で動きます。
 [Codex のワーカー](../guide/orchestrators#codex) を参照してください。
 
@@ -205,6 +205,9 @@ PC では `herdr plugin action invoke y011d4.yoicks.stop` の後に `…start` �
 
 **アプリでの表示:** `config.json` の内容は **Settings** (Desk のレールの下端の **⚙**。PC では左端、スマホでは Desk の四角で開くドロワーの中) に出ます。2 つの部分があります。
 **General** には、ブリッジ全体のものがあります。定期の確認、public URL、ブリッジが待ち受けているアドレス、起動プロファイルです。
+その上には、この端末だけの設定があります。ブラウザが持ち、どのファイルにも書かないので、スマホや PC ごとに決めます。
+**Enable notifications** と **Play sounds** ([通知](../guide/phone#notifications))、PC の入力欄の **Terminal editing keys**
+([エージェントとペイン](../guide/app#pane-view-gestures)) です。
 **Desks** には、Settings を開いたときに画面に出ている Desk の項目が出ます (ほかの Desk は、スマホでは上部のチップで、PC では左の一覧で選びます)。その Desk の **Rules**、**Schedules**、
 そして **Label, account and environment** の下にその項目そのものがあります (止まっている Desk にもあります)。
 どちらの部分も、`notify_url` (ntfy のトピックのアドレスは秘密なので、行き先のホストだけ) と、`CLAUDE_CONFIG_DIR` と `CODEX_HOME` 以外の `env` の値 (名前だけ) は表示しません。
