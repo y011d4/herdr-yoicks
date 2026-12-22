@@ -309,7 +309,8 @@ export async function m2(c: Ctx) {
 
 /** P6: wc-shell's composer (what reaches the shell is a comment line). On a PC Enter sends once and Shift+Enter
  *  inserts a newline; an IME composition survives a state push (a rename of wc-shell's tab, wc- kept): the same
- *  textarea, its value kept, then committed and sent once by Enter. On a phone Enter never sends. */
+ *  textarea, its value kept, then committed and sent once by Enter. P6.keys: with Settings' terminal editing keys on, the
+ *  browser's own Ctrl+Z undoes what Ctrl+W and Ctrl+K deleted. On a phone Enter never sends. */
 export async function p6(c: Ctx) {
   const { pg, rec } = c;
   const shell = rec.names.shell;
@@ -357,6 +358,30 @@ export async function p6(c: Ctx) {
     await enter();
     const i1 = await sent(t);
 
+    // a terminal's editing keys, Settings' switch on (read on each keydown): each edit undone by the browser's own Ctrl+Z
+    await pg.ev(`localStorage.setItem('herdr_terminal_keys', 'true'), 1`);
+    const ctrl = async (k: string) => {
+      const e = { key: k, code: `Key${k.toUpperCase()}`, windowsVirtualKeyCode: k.toUpperCase().charCodeAt(0), modifiers: 2 }; // Ctrl
+      await pg.S('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...e });
+      await pg.S('Input.dispatchKeyEvent', { type: 'keyUp', ...e });
+      return pg.ev(`${TA}.value`) as Promise<string>;
+    };
+    await type('# wc-p6 今日は良い天気です');
+    const kw = await ctrl('w');
+    const kz1 = await ctrl('z');
+    await ctrl('a');
+    const kk = await ctrl('k');
+    const kz2 = await ctrl('z');
+    // one line taller than the field (at most 120px), scrolled to its end: Ctrl+A brings its start into view
+    await type(`# wc-p6 ${'word '.repeat(300)}`);
+    const top0: number = await pg.ev(`${TA}.scrollTop`);
+    await ctrl('a');
+    const top1: number = await pg.ev(`${TA}.scrollTop`);
+    const keysOk = kw === '# wc-p6 今日は良い天気' && kz1 === '# wc-p6 今日は良い天気です' && kk === '' && kz2 === kz1 && top0 > 100 && top1 < 20;
+    result(c, keysOk, 'P6.keys', `w=${js(kw)},z=${js(kz1)},a+k=${js(kk)},z=${js(kz2)},scrollTop=${top0}->${top1}`,
+      "PC, terminal keys on: Ctrl+W deletes the word 'です', Ctrl+Z puts it back; Ctrl+A then Ctrl+K empty the line, Ctrl+Z puts it back; " +
+        'on a long line scrolled to its end (scrollTop > 100), Ctrl+A scrolls its start into view (< 20)');
+
     await mobile(pg, true);
     const touch = await pg.ev(DESKTOP);
     await type('# wc-p6-touch');
@@ -371,6 +396,7 @@ export async function p6(c: Ctx) {
         'insertText commits, Enter -> exactly 1 POST {text, enter:true}; phone: Enter -> 0 POSTs');
   } finally {
     pg.stateMark = '';
+    await pg.ev(`localStorage.removeItem('herdr_terminal_keys'), 1`);
     await mobile(pg, true);
     mutate(rec, tab, ['tab', 'rename', tab, 'wc-shell']);
     await pg.goto(BASE);

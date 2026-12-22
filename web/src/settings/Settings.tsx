@@ -6,6 +6,7 @@ import { orchestratorStatus } from '../shared/dashboard-group.ts';
 import { NEW_DESK, settingsFieldAsked, settingsDesk, settingsOpened, type SettingsField } from '../app/nav.ts';
 import { showToast, STORAGE_NOTIF } from '../shared/notify.ts';
 import { setSounds, soundsOn } from '../shared/sound.ts';
+import { setTerminalKeys, terminalKeysOn } from '../shared/composer-keys.ts';
 import { defaultDesk } from '../app/routes.ts';
 import { countText } from '../schedules/schedules.ts';
 import { findPane, lastDesk, setAppState, store, subscribe } from '../shared/store.ts';
@@ -211,6 +212,7 @@ function General({ onSignedOut }: { onSignedOut: () => void }) {
   const state = useSyncExternalStore(subscribe, () => store.appState);
   const [notif, setNotif] = useState(() => localStorage.getItem(STORAGE_NOTIF) === 'true');
   const [sound, setSound] = useState(soundsOn);
+  const [termKeys, setTermKeys] = useState(terminalKeysOn);
   const [permission, setPermission] = useState(() => typeof Notification !== 'undefined' ? Notification.permission : 'unavailable');
   const [cache, setCache] = useState<string | null>(null);
 
@@ -258,6 +260,12 @@ function General({ onSignedOut }: { onSignedOut: () => void }) {
         <Row label="Permission status" value={PERMISSION[permission] ?? permission} valueId="notif-permission" />
         <Row label="Play sounds" hint="A Desk’s question, reply or new to-do item, while the app is open">
           <Switch id="toggle-sound" className="toggle" size="lg" withThumbIndicator={false} aria-label="Play sounds" checked={sound} onChange={(e) => { setSounds(e.currentTarget.checked); setSound(e.currentTarget.checked); }} />
+        </Row>
+      </Section>
+
+      <Section title="Composer">
+        <Row label="Terminal editing keys" hint="On a PC: Ctrl+W, U, K, A, E and H edit as in a terminal; Ctrl+A no longer selects all. Ctrl+W only in a Chrome-family browser, as an installed app or full screen">
+          <Switch id="toggle-terminal-keys" className="toggle" size="lg" withThumbIndicator={false} aria-label="Terminal editing keys" checked={termKeys} onChange={(e) => { setTerminalKeys(e.currentTarget.checked); setTermKeys(e.currentTarget.checked); }} />
         </Row>
       </Section>
 

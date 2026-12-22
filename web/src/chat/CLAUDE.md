@@ -51,7 +51,11 @@ React parts around them (`Pane.tsx`, `ChatLog.tsx`, `ChatItem.tsx`, `Composer.ts
   would fight the value the code sets: `autoGrow` sizes it) has no `value` prop, so a state
   push never resets what is being typed, an IME composition included. Enter sends only on a PC
   (Shift+Enter: a newline), never the Enter that confirms an IME conversion (`isComposing`, or
-  keyCode 229), and once per held key (`composer-keys.ts`); on a touch device only Send sends. A text stays in the field
+  keyCode 229), and once per held key (`composer-keys.ts`); on a touch device only Send sends. On a PC whose Settings
+  turned them on (`terminalKeysOn`, localStorage, off by default) a terminal's editing keys (Ctrl+W/U/K/H delete, Ctrl+A/E
+  move, by the line between breaks; Ctrl+W's word by `Intl.Segmenter`, as Ctrl+Backspace takes one, so Japanese goes by
+  its words, a punctuation mark with the word before it; none mid-IME): the pure `terminalEdit` says the range, `terminalKey` deletes it with the browser's own
+  `execCommand('delete')`, so Ctrl+Z undoes it, then blurs and refocuses the field, which scrolls it to the caret (setting a selection doesn't; e2e's P6.keys checks both in Chrome). A text stays in the field
   until its send went: an Enter or Send meanwhile with the same words under the same draft key is that send, and goes
   nowhere (`onTheWay`; not by its quote or topic, which an earlier send's success or the transcript changes under it); one
   with images holds every send of its composer until it went.
