@@ -9,7 +9,7 @@
 import { apiPost } from '../shared/api.ts';
 import { showToast } from '../shared/notify.ts';
 import { isOverlay, paneRoute } from './routes.ts';
-import { deskTopics, setTopic, store } from '../shared/store.ts';
+import { deskTopics, deskTopicsRead, setTopic, store } from '../shared/store.ts';
 import { WIDE_QUERY } from '../theme.ts';
 
 /** To `hash`: from an overlay to an overlay in place, else as a new history entry. */
@@ -115,6 +115,12 @@ export function openTopic(desk: string, slug: string, close?: (focus?: boolean) 
     return;
   }
   if (t?.desk !== desk || !t.list.some((x) => x.slug === slug)) {
+    // its whole transcript's topics on their way (store.ts's readDeskTopics): looked for again once they are in
+    const wait = t?.desk === desk ? deskTopicsRead(desk) : null;
+    if (wait) {
+      void wait.then(() => openTopic(desk, slug, close));
+      return;
+    }
     showToast('Not in this chat', `The Desk's chat shown has no post on #${slug}.`);
     return;
   }

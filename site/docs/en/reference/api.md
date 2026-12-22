@@ -264,7 +264,8 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
     context then (`<n> tokens`), `detail` the threshold (`past <n>`).
 - `GET /api/orchestrators/:name/topics` — the topics of the Desk's whole transcript, which its topics list shows with
   those of its chat (the chat has only the transcript's latest part): `{ topics: [{ slug, summary, last, workers }] }`,
-  the first to come first, from the topic lines of the Desk's posts (a subagent's are not its own). `summary` is the
+  the first to come first, from the topic lines of the Desk's posts (a subagent's are not its own; a line alone, without a
+  summary, which the chat doesn't show, is not read). `summary` is the
   latest one given (`""` for none), `last` the time of its last post (ms, `null` for none known), `workers` those its
   lines name, the first named first. The bridge reads the transcript whole once (after its start, and a Clear's new
   transcript), then only what was added since. Empty for a Desk with no transcript yet.

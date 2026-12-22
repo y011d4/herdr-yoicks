@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/y011d4/herdr-yoicks/internal/activity"
@@ -59,7 +60,8 @@ func lineTags(line []byte) []postTag {
 			continue
 		}
 		for _, t := range activity.Tags(it.Text) {
-			if t.Topic != nil {
+			// one the chat shows (web/src/transcript/posts.ts's shows): not a tag alone, without a summary
+			if t.Topic != nil && (strings.Contains(t.Post, "\n") || t.Summary != "" || len(t.Names) > 1) {
 				out = append(out, postTag{t, it.TS})
 			}
 		}

@@ -144,7 +144,11 @@ export function deskTopics(): DeskTopics | null {
     const read = whole?.desk === deskChat.desk ? whole.topics : [];
     const older = read.filter((x) => !by.has(x.slug));
     colorTopics([...by.keys()]); // in the order they came; an older one keeps its hash's, the colors kept being the chats'
-    const tail = [...by.values()].sort((a, b) => b.at - a.at).map((x) => (x.summary ? x : { ...x, summary: read.find((r) => r.slug === x.slug)?.summary ?? '' }));
+    // one the bridge has too: its workers those of its older posts too, its summary the bridge's where its items give none
+    const tail = [...by.values()].sort((a, b) => b.at - a.at).map((x) => {
+      const r = read.find((y) => y.slug === x.slug);
+      return r ? { ...x, summary: x.summary || r.summary, workers: [...new Set([...x.workers, ...r.workers])] } : x;
+    });
     const rest = older.map(({ slug, summary, last, workers }) => ({ slug, summary, last, workers, n: 0 })).sort((a, b) => (b.last ?? 0) - (a.last ?? 0));
     v = { ...t, desk: deskChat.desk, items: deskChat.items, list: [...tail, ...rest], none };
   }
@@ -161,28 +165,39 @@ let posts = null as { desk: string; slug: string; items: TimelineItem[] } | null
 /** The posts the bridge read (olderPosts'), each in its one topic: no chip on it (chat/Workers.tsx's ThreadHead), as its
  *  run names it. */
 export const bridgePosts = new WeakSet<TimelineItem>();
+// the latest read of the topics (`lists`) and of the posts (`reads`): an earlier one's answer coming later is dropped
+let lists = 0;
+let reads = 0;
+let listing = null as { desk: string; done: Promise<void> } | null; // the read of the topics on its way
 const topicsUrl = (desk: string): string => `/api/orchestrators/${encodeURIComponent(desk)}/topics`;
 
 /** Reads Desk `desk`'s topics from its whole transcript (GET …/topics): as its chat log (re)loads (an open, a reconnect,
  *  a Clear's new session), so the posts of the topic on show are read again too. A read that fails keeps what there was. */
 export function readDeskTopics(desk: string): void {
-  apiGet<TopicsResponse>(topicsUrl(desk)).then((r) => {
-    if (deskChat && deskChat.desk !== desk) return; // another Desk's chat shows now: its own read is on its way
+  const n = ++lists;
+  const done: Promise<void> = apiGet<TopicsResponse>(topicsUrl(desk)).then((r) => {
+    if (n !== lists || (deskChat && deskChat.desk !== desk)) return; // another Desk's chat shows now: its own read is on its way
     whole = { desk, topics: r.topics ?? [] };
     // the posts on show stay until read again (no jump), but for a topic it no longer has (a Clear's new session)
     if (posts && (posts.desk !== desk || !whole.topics.some((x) => x.slug === posts!.slug))) posts = null;
+    reads++; // one on its way read the transcript as it was (a Clear's old one)
     readPosts(true);
     emit();
-  }, () => {});
+  }, () => {}).finally(() => { if (listing?.done === done) listing = null; });
+  listing = { desk, done };
 }
+
+/** The read of Desk `desk`'s topics on its way (readDeskTopics'), settled once it is in or failed; null: none is. */
+export const deskTopicsRead = (desk: string): Promise<void> | null => (listing?.desk === desk ? listing.done : null);
 
 // the posts of the topic on show, where the bridge has it (GET …/topics/:slug): once (`again`: read anew); a read the user
 // moved on from is dropped
 function readPosts(again = false): void {
   const t = store.topic;
   if (!t || whole?.desk !== t.desk || !whole.topics.some((x) => x.slug === t.slug) || (!again && posts?.desk === t.desk && posts.slug === t.slug)) return;
+  const n = ++reads;
   apiGet<TopicPostsResponse>(`${topicsUrl(t.desk)}/${encodeURIComponent(t.slug)}`).then((r) => {
-    if (store.topic?.desk !== t.desk || store.topic.slug !== t.slug) return;
+    if (n !== reads || store.topic?.desk !== t.desk || store.topic.slug !== t.slug) return;
     posts = { ...t, items: conversationItems(r.items ?? []) };
     for (const it of posts.items) bridgePosts.add(it);
     emit();

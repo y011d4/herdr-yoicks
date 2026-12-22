@@ -25,12 +25,15 @@
 - The chat has only its transcript's tail (the bridge's 300 items, 2 MB at most): `store.ts`'s `deskTopics` lists the topics
   of the whole of it too, the bridge's (`GET …/topics`, internal/app's `topics.go`; `readDeskTopics`, as the Desk's chat log
   resets: an open, a reconnect, a Clear), each one the tail lacks after those it has, with its summary, time and workers
-  (one it has takes the bridge's summary where its own items give none); so the lists, a to-do item's topic (`openTopic`)
-  and a worker's (`openWorker`) find it. Picking one the bridge has reads its posts (`setTopic`: `GET …/topics/:slug`, through
-  `conversationItems`, once per pick, a late answer dropped; a reset reads them again under those on show), and the filtered
-  chat draws those older than the tail's first item with a time (`olderPosts`) first, in its run (no chip: `bridgePosts`;
-  a worker's name on one is in that topic), an empty tail too; the bar counts them. Only the Desk's posts: the user's
-  messages and notices of that time are not in it. A read for another Desk than the one on show is dropped.
+  (one it has takes the bridge's summary where its own items give none, and its older posts' workers beside its own); so
+  the lists, a to-do item's topic (`openTopic`: one tapped while that read is on its way, `deskTopicsRead`, looked for
+  again once it is in) and a worker's (`openWorker`) find it. Picking one the bridge has reads its posts (`setTopic`:
+  `GET …/topics/:slug`, through `conversationItems`, once per pick; a reset reads them again under those on show), and
+  the filtered chat draws those older than the tail's first item with a time (`olderPosts`) first, in its run (no chip:
+  `bridgePosts`; a worker's name on one is in that topic), an empty tail too, a chat pinned to its end following them as
+  they come; the bar counts them. Only the Desk's posts: the user's messages and notices of that time are not in it. Only
+  the latest read of each is taken (`lists`, `reads`: a list's answer drops the posts read before it, a Clear's old
+  transcript's), and not one for another Desk than the one on show.
 - A topic's color (`shared/topic-colors.ts`, one of `theme.ts`'s `TOPIC_COLORS`, ten of Mantine's hues, each 3:1 on white
   and on every dark surface it sits on, `theme.test.ts`): given by this browser as a Desk's chat first shows it
   (`colorTopics`, from `store.ts`'s `deskTopics`, which `setDeskChat` runs before its emit, so it is there before anything

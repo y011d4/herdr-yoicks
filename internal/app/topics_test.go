@@ -54,7 +54,9 @@ func TestTopicIndex(t *testing.T) {
 		`{"type":"user","timestamp":"2026-12-21T06:12:00Z","message":{"role":"user","content":"<!-- topic fake: the user's words -->"}}`+"\n"+
 		assistantLine("2026-12-21T06:20:00Z", true, "<!-- topic side: a subagent's -->\nno")+
 		assistantLine("2026-12-21T06:30:00Z", false, "<!-- topic Bad Slug: no -->\nno\n\n---\n\nno tag")+
-		assistantLine("2026-12-21T06:59:00Z", false, "<!-- topic old (w-b) -->\nNo summary."))
+		assistantLine("2026-12-21T06:59:00Z", false, "<!-- topic old (w-b) -->\nNo summary.")+
+		// a tag alone shows nothing in the chat (web/src/transcript/posts.ts's shows): none, and nothing of old's
+		assistantLine("2026-12-21T06:40:00Z", false, "<!-- topic alone -->\n\n---\n\n<!-- topic old (w-c) -->"))
 	var x topicIndex
 	if got, want := topicsOf(x.list(file)), "old 06:59 [w-a,w-b] looked it up | other 06:11 [] x"; got != want {
 		t.Errorf("got %q, want %q", got, want)
