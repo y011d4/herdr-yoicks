@@ -23,4 +23,5 @@
   press, text}`). What a card was given (`questions.ts`'s `useCard`, by pane and question) outlives a close, a redraw and the
   chat drawn anew, until the pane isn't blocked. Sending, "Sending…"; sent, "✓ You answered …" until the State moves it; a 409
   `question_changed`/`prompt_changed` toasts, reads it again and opens it at the step it stopped at. Its growing is a `load`
-  event (a ResizeObserver), which the chat's pin to its end follows.
+  event (a ResizeObserver), which the chat's pin to its end follows. On a PC, 1…9 pick an open card's options, or the Desk's own
+  question's (`chat/post-keys.ts`, its CLAUDE.md): keep the `ask-opt`, `ask-extra`, `data-answer`, `data-deferred` and `data-card-head` hooks.

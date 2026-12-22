@@ -12,6 +12,7 @@ import { setAppState } from '../shared/store.ts';
 import type { TimelineItem } from '../transcript.ts';
 import type { ChatLog } from '../chat/pane-view.ts';
 import { createChatLog } from '../chat/ChatLog.tsx';
+import '../chat/post-keys.ts';
 import { HIGHLIGHT_MS } from './QuestionCard.tsx';
 import { fakeMedia, fire } from '../../test/render.ts';
 import { ASK, PERMISSION, bridge, cleanup, flush, gets, look, p6, setup } from '../../test/rows.ts';
@@ -361,5 +362,57 @@ describe("a question card at the chat's end", () => {
       await flush();
       assert.equal(notice(el), '[yoicks] w-6: working → blocked');
     });
+  });
+});
+
+describe("a PC's numbers on a card (chat/post-keys.ts)", () => {
+  let el: HTMLElement;
+  /** `key` pressed where the focus is; whether something took it. */
+  const press = async (key: string): Promise<boolean> => {
+    const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    await fire(() => (document.activeElement ?? document.body).dispatchEvent(e));
+    await flush();
+    return e.defaultPrevented;
+  };
+  const ticked = (): string[] => [...card(el)!.querySelectorAll('.ask-opt-sent .ask-opt-label')].map((e) => e.textContent!);
+  beforeEach(() => fakeMedia(DESKTOP_QUERY, true)(true));
+
+  describe('on its question', () => {
+    beforeEach(async () => { el = await asking(); });
+
+    it('pick in an open card as a tap: a single choice goes on, a multiSelect is ticked and stays, Type something and Chat about this never', async () => {
+      assert.equal(await press('1'), false, 'closed: nothing');
+      await open(el);
+      assert.equal(await press('2'), true);
+      assert.equal(step(el), '1', 'docs, then on');
+      await press('3');
+      await press('1');
+      await press('3');
+      assert.deepEqual([step(el), ticked()], ['1', ['Fields']], 'ticked and unticked, never sent');
+      assert.equal(await press('4'), false, 'Type something');
+      assert.equal(await press('5'), false, 'Chat about this');
+      assert.ok(card(el)!.querySelector('textarea') === null && posts().length === 0);
+      (document.activeElement as HTMLElement).blur(); // the focus lost: the open card all the same
+      await press('2');
+      assert.deepEqual(ticked(), ['Fields', 'Errors']);
+    });
+
+    it("leave it alone under an agent's drawer", async () => {
+      await open(el);
+      location.hash = '#/pane/p6';
+      assert.equal(await press('1'), false);
+      assert.equal(step(el), '0');
+    });
+  });
+
+  it("leave a prompt read off a screen (a permission) alone: a digit there answers at once", async () => {
+    vi.useFakeTimers();
+    bridge.screens.p6 = PERMISSION;
+    bridge.questions.p6 = { id: '' };
+    el = await asking();
+    await look();
+    card(el)!.querySelector<HTMLElement>('.ask-opt')!.focus();
+    assert.equal(await press('1'), false);
+    assert.deepEqual(posts(), []);
   });
 });

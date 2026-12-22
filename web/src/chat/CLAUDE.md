@@ -73,6 +73,18 @@ React parts around them (`Pane.tsx`, `ChatLog.tsx`, `ChatItem.tsx`, `Composer.ts
   it or lost to the page: a button disabled as it works). Escape in a Desk's composer, which no other handler takes,
   blurs it for them; mid-IME it is the IME's. happy-dom gets a complex `:not()` wrong: the filters are `closest`
   calls, as the tests check.
+- **`post-keys.ts`'s other keys**, past the same guards, each a click on what the mouse would click, so it does what
+  that does and nothing of its own: **r**, the post with the focus (j's, or its ⋮) → its `.chat-reply` (↩: the quote,
+  the composer focused; its default prevented, so the r isn't typed there; none in a pane's chat); **Enter** on the post
+  itself (on its ⋮, the button's own) → its fold's `summary` (`Folding`'s Show more/less; none: not taken); **1…9**,
+  once a press (`!e.repeat`: a held one would walk the steps and send), not on `#/pane/…` → the N-th `.ask-opt` but
+  `.ask-extra` (Type something, Chat about this, Dismiss) and `[data-answer]` (a card read off a screen: a permission's
+  digit answers at once) of the question the focus is in (`[data-question-card]`, `[data-deferred]`: one put off),
+  else of the Desk's own open one (`#headless-prompt`, not minimized), else of the first open card (its
+  `[data-card-head]`'s parent): a single choice's goes on, a multiSelect's ticks (`QuestionParts.tsx`'s `Option`); the
+  shown step only (a step is the first unanswered one unless the user went back to another). **?** → app/Modals.tsx's
+  `showKeys`, the keys listed (a Markdown list in `Markdown`): keep it true when a key changes. Tests: the Desk's in
+  `headless.test.tsx`, a card's in `questions/QuestionCard.test.tsx`, on the real panels.
 - `terminal.ts`: double-tap detection requires two *stationary* taps (movement > 10px within
   a touch disqualifies it) — fast swipe flicks must not trigger it.
 - WS pushes are deduped server-side against the last serialized state;

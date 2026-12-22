@@ -29,6 +29,12 @@ the composer, to fix and send again); the bubble keeps one width, so ■ stays i
   what it shows: that topic's messages, and yours still waiting for a reply; the first goes to the latest of those. They are typed as letters in a field: **Escape** in a Desk's composer leaves it (what you typed
   stays there), so j and k work next; in an agent's drawer Escape closes the drawer, as before. On a phone nothing
   changes.
+- On a PC, with a message selected by j or k: **r** replies to it (from its ⋮ focused too), as its ↩ does (its line
+  over the composer, the composer focused for you to type), and **Enter** opens a long post's fold, or folds it again, as
+  its **Show more** and **Show less** do; on a message with no fold Enter does nothing. **?** lists the PC's keys in a
+  dialog (Escape closes it): these, **Ctrl+1** to **Ctrl+9**, the numbers that answer a [question](#questions), and the
+  composer's [terminal editing keys](./app#pane-view-gestures), with the setting they need. In a field or during an IME
+  conversion they are typed as usual, and none works while a dialog or a menu is open; on a phone nothing changes.
 - On a Desk, a tap on a message (on a PC a right click, or the ⋮ in its top-right corner, beside the ↩, which replies
   at once) offers **Reply**: the composer shows a line of that message (✕ cancels it), and what you send starts with it
   as a quote, so the orchestrator knows what you answer. A reply shows that line on top of its bubble; tapping it
@@ -234,6 +240,12 @@ Several questions asked at once come one at a time, a step for each above them (
 an answer): **Back**, or a tap on a step, returns to an earlier one to change its answer, and no answer is sent
 before the last question has its own.
 
+On a PC, **1** to **9** pick that option of the question shown, as a tap does, with the focus outside a field: a single
+choice goes on to the next question (or sends the answers, on the last), and one of several to tick is ticked, or
+unticked, sending nothing; a held key picks once. They never pick **Type something.** nor **Chat about this**. A
+[worker's card](#worker-asks) you are answering, or a question put off that you opened and are answering, takes them
+first.
+
 Questions put off stay across Stop and a bridge restart, as the session does; **Clear**, a fresh
 session, drops them.
 
@@ -252,6 +264,11 @@ shown at the end stays there until the worker moves on, even if a line about it 
   previews shows the picked option's preview, as text, and a field for notes on it. **Review** lists the answers, each
   with **Edit**; **Send answers** sends them all, and the bridge types them into the worker's dialog, reading its screen
   before each key. ▴ closes the card; what you gave stays in it until the worker moves on.
+- On a PC, **1** to **9** pick that option of an open card's question, as a tap does (one of several to tick is ticked
+  or unticked, nothing sent), never **Type something** nor **Chat about this**: the card the focus is in (**Answer…**
+  puts it on the first option) or a question put off, opened, with the focus in it, else the Desk's own open
+  [question](#questions), else the first open card. A closed card takes none, nor does one read off the screen (a
+  permission's answer would go at once).
 - **Chat about this** answers none of them: the worker declines the questions, and once its turn has ended it gets what
   you wrote there (the worker, not the orchestrator).
 - While the card is open, its head (the worker, the steps, the question) stays at the top of the chat and **Back** /
