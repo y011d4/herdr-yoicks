@@ -64,7 +64,8 @@ React parts around them (`Pane.tsx`, `ChatLog.tsx`, `ChatItem.tsx`, `Composer.ts
   posts are the `.chat-user`/`.chat-assistant` of the chat on show (on `#/pane/…` the agent's drawer's, over the Desk's
   suspended under it, else `#screen`'s: a closing drawer's lingers a moment; none while its terminal is on show), but a
   `Gap`'s dimmed peek (a topic's view keeps the user's messages no answer has filed in view: they count); j the next, k
-  the one before, the first the one whose bottom is under the chat's top. The post gets the focus (a `tabIndex` of -1
+  the one before, the first the latest (a topic's view: its latest), and so again once the focus left the posts (a Desk or a
+  topic switched). The post gets the focus (a `tabIndex` of -1
   set as it does: never in the tab order, never on a phone, where a tap would focus it), so its outline is style.css's
   `:focus-visible` and the next j goes on from it, or from its ⋮; `scrollIntoView`, `start` for one taller than the
   chat, else `nearest` (its `scroll-margin` keeps the outline in view). Never in a text field (the event's target; a

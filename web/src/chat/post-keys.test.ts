@@ -19,11 +19,8 @@ function chatIn(at: string): { log: HTMLElement; input: HTMLTextAreaElement } {
   return { log, input };
 }
 const posts = (log: HTMLElement): HTMLElement[] => [...log.querySelectorAll<HTMLElement>('.chat-user, .chat-assistant')];
-// where each is on screen: the log's top at 0, the posts' bottoms as given
-const placed = (log: HTMLElement, bottoms: number[]): void => {
-  log.getBoundingClientRect = () => DOMRect.fromRect({ y: 0, height: 100 });
-  posts(log).forEach((p, i) => { p.getBoundingClientRect = () => DOMRect.fromRect({ y: bottoms[i] - 20, height: 20 }); });
-};
+/** Every post on screen, top to bottom under the log's top (happy-dom lays nothing out: all at 0). */
+const onScreen = (log: HTMLElement): void => { posts(log).forEach((p, i) => { p.getBoundingClientRect = () => DOMRect.fromRect({ y: 10 + 20 * i, height: 20 }); }); };
 /** Presses `key` where the focus is; whether something took it (its default prevented). */
 const press = (key: string, init: KeyboardEventInit = {}): boolean => {
   const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
@@ -36,25 +33,32 @@ beforeEach(() => { pc(true); location.hash = '#/desk/personal'; });
 afterEach(() => { vi.unstubAllGlobals(); document.body.replaceChildren(); });
 
 describe('j and k on a PC', () => {
-  it("go from post to post, the user's messages too, never a tool's card; the first the one nearest the top", () => {
+  it("start at the latest post, scrolled into view, then k goes to older ones and j to newer, the user's messages too, never a tool's card", () => {
     const { log } = chatIn('screen');
-    placed(log, [-40, -10, 30, 60, 90]); // hi and one scrolled past: two first
+    onScreen(log);
+    const scrolled: string[] = [];
+    for (const p of posts(log)) p.scrollIntoView = () => { scrolled.push(p.textContent ?? ''); };
     assert.equal(press('j'), true);
-    assert.equal(current(log), 'two');
-    press('j');
+    assert.equal(current(log), 'three');
+    assert.deepEqual(scrolled, ['three']);
+    press('k');
     assert.equal(current(log), 'ok');
-    press('j');
-    press('j');
-    assert.equal(current(log), 'three', 'no further than the last');
+    press('k');
+    press('k');
+    assert.equal(current(log), 'one', "past a tool's card");
     for (let i = 0; i < 5; i++) press('k');
     assert.equal(current(log), 'hi', 'nor before the first');
+    press('j');
+    assert.equal(current(log), 'one');
+    for (let i = 0; i < 5; i++) press('j');
+    assert.equal(current(log), 'three', 'no further than the last');
   });
 
-  it('start at the nearest the top with k too', () => {
+  it('start at the latest post with k too', () => {
     const { log } = chatIn('screen');
-    placed(log, [-40, 10, 30, 60, 90]);
+    onScreen(log);
     press('k');
-    assert.equal(current(log), 'one');
+    assert.equal(current(log), 'three');
   });
 
   it('go on from the post the focus is in (its ⋮)', () => {
@@ -113,22 +117,15 @@ describe('j and k on a PC', () => {
     assert.equal(current(log), '');
   });
 
-  it('start at the last post with every post scrolled past', () => {
-    const { log } = chatIn('screen');
-    placed(log, [-90, -70, -50, -30, -10]);
-    press('j');
-    assert.equal(current(log), 'three');
-  });
-
   it("move in an agent's drawer's chat, not the Desk's under it, the focus in the drawer or not", () => {
     const desk = chatIn('screen').log;
     const { log } = chatIn('drawer');
-    placed(log, [10, 30, 50, 70, 90]);
+    onScreen(log);
     press('j');
     assert.equal(current(desk), '');
-    assert.equal(current(log), 'hi');
-    press('j');
-    assert.equal(current(log), 'one');
+    assert.equal(current(log), 'three');
+    press('k');
+    assert.equal(current(log), 'ok');
   });
 
   it("go on from the drawer's Chat/Term radio, not from a text field in it", () => {
@@ -171,16 +168,20 @@ describe('j and k on a PC', () => {
     assert.equal(press('j'), false);
   });
 
-  it("in a chat filtered to a topic, skip the other topics' posts shown dimmed", () => {
+  it("in a chat filtered to a topic, start at its latest post and skip the other topics' posts shown dimmed", () => {
     const { log } = chatIn('screen');
-    const peek = document.createElement('div'); // where it was
-    peek.dataset.topicPeek = '';
-    const one = posts(log)[1];
-    one.replaceWith(peek);
-    peek.append(one);
-    posts(log)[0].focus();
+    for (const p of [posts(log)[1], posts(log)[4]]) { // one and three: where they were
+      const peek = document.createElement('div');
+      peek.dataset.topicPeek = '';
+      p.replaceWith(peek);
+      peek.append(p);
+    }
+    onScreen(log);
     press('j');
-    assert.equal(current(log), 'two');
+    assert.equal(current(log), 'ok', 'not three, dimmed after it');
+    press('k');
+    press('k');
+    assert.equal(current(log), 'hi', 'past one');
   });
 });
 

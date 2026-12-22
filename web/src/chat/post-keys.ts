@@ -1,5 +1,5 @@
 /** chat/post-keys.ts — a PC's keys for the chat on show, as Gmail's and Zulip's: j the next post (a message's bubble: the
- *  user's, the Desk's, a pane's chat's prose), k the one before, the first the one nearest the chat's top; never typed in
+ *  user's, the Desk's, a pane's chat's prose), k the one before, the first the latest; never typed in
  *  a field, nor with a dialog or a menu open. The post gets the focus (style.css draws it), scrolled into view, a
  *  long one from its start, folded as it was. Escape in a Desk's composer, which took no Escape, leaves it for them. */
 import { DESKTOP_QUERY } from '../shared/composer-keys.ts';
@@ -20,8 +20,7 @@ addEventListener('keydown', (e) => {
   if (!posts.length) return;
   e.preventDefault();
   const at = posts.findIndex((p) => p.contains(document.activeElement));
-  const top = chat!.getBoundingClientRect().top;
-  const next = at < 0 ? posts.find((p) => p.getBoundingClientRect().bottom > top) ?? posts.at(-1)! : posts[at + (e.key === 'j' ? 1 : -1)] ?? posts[at];
+  const next = posts[at < 0 ? posts.length - 1 : at + (e.key === 'j' ? 1 : -1)] ?? posts[at];
   next.tabIndex = -1;
   next.focus({ preventScroll: true });
   next.scrollIntoView({ block: next.offsetHeight > chat!.clientHeight ? 'start' : 'nearest' });
