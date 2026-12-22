@@ -9,7 +9,8 @@ as they are.
 
 - **Desks** (orchestrators: config.json and the API keep that name): each a dir of its own, `<data>/desks/<name>/` (desk.go): its `desk.json` (`label`, `repos`,
   `schedules`, `auto_compact`: the tokens past which the bridge compacts it early, `DefaultAutoCompact` when absent or
-  under `MinAutoCompact` but 0, off; `AutoCompactOK`) and `env.json`, their order config.json's `desk_order`.
+  under `MinAutoCompact` but 0, off; `AutoCompactOK`; `color`: its color in the app, one of `DeskColors`, else none, which
+  `TestDeskColorsInTheWeb` checks against the web's list and style.css's shades) and `env.json`, their order config.json's `desk_order`.
   `orchestrator.go` writes its orchestrator's cwd, `<data>/desks/<name>/orchestrator/` (data = `$XDG_DATA_HOME` or
   `~/.local/share`, + `herdr-yoicks`: `desk.DataDir`; 0700, its files written 0600 through `fsx.WritePrivate`, so a symlink in
   their place is replaced, never written through) at bridge start and before each start: CLAUDE.md
@@ -74,7 +75,8 @@ as they are.
   one this save takes out of the file while it runs is a 409 `running`; an entry's `repos`, its usual repositories, all of them or left as they are, are
   read by the app alone, through `GET /api/config` (absolute, `OrchestratorDef.Repos`), so no restart key); its `autoCompact` (`0`
   or from `MinAutoCompact`; the default takes the key out, one equal to what the bridge reads stays as written) is read
-  again by internal/app's minute look and as the save answers (`applyAutoCompact`), so no restart key either; `canary` on is the key's absence, off `"canary": false`, as the script
+  again by internal/app's minute look and as the save answers (`applyDesks`), so no restart key either, and so is its `color`
+  (`""` takes the key out, any other than `DeskColors`' a 400; the State's `orchestrators[].color`); `canary` on is the key's absence, off `"canary": false`, as the script
   greps it. A save is logged by its keys, told on the PC (`notification.show`, never for a preview's `wc-` Desks), and
   followed by `checkConfig`, so the State's `configStale` and Settings' banner say what needs the restart.
 - `rules.go` (over `fsx.SaveText`): a Desk's rules (`Rules`, `SaveRules`; internal/app's `rulesRoute` the route), `GET /api/orchestrators/:name/rules` (`{local, rev, editable, builtin}`: its `local.md`, and

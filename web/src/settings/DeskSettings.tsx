@@ -7,7 +7,7 @@
  * on the PC or by another device, is shown again instead, the change not made. The bridge reads its Desks at its start,
  * so each save here waits for a restart (Settings' ConfigStale banner).
  */
-import { Button, Group, PasswordInput, Switch, Text, Textarea, TextInput } from '@mantine/core';
+import { Button, Group, Input, PasswordInput, Switch, Text, Textarea, TextInput } from '@mantine/core';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { NEW_DESK, type SettingsField } from '../app/nav.ts';
 import { showToast } from '../shared/notify.ts';
@@ -25,8 +25,10 @@ const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/; // internal/desk's envNameRE a
 const pathError = (path: string): string => (path === '' || path.startsWith('/') || path.startsWith('~/') ? '' : 'A path starting with / or ~/');
 /** A Desk's auto_compact (tokens): the default, the key's absence, and the least one but 0, off (internal/desk's). */
 const AUTO_COMPACT = 150_000, AUTO_COMPACT_MIN = 50_000;
+/** A Desk's color: internal/desk's DeskColors, in its order (its test checks), each with style.css's shade. */
+export const DESK_COLORS = ['red', 'orange', 'lime', 'green', 'cyan', 'blue', 'violet', 'pink'];
 // an entry as the form has it: a label that is only the name's stand-in is none
-const fields = (o: ConfigDesk): DeskFields => ({ name: o.name, label: o.label === o.name ? '' : o.label, claudeConfigDir: o.claudeConfigDir, codexHome: o.codexHome });
+const fields = (o: ConfigDesk): DeskFields => ({ name: o.name, label: o.label === o.name ? '' : o.label, claudeConfigDir: o.claudeConfigDir, codexHome: o.codexHome, color: o.color });
 
 /** A Desk's fields; a new one's name too, which then stays (its directory, its to-do list, its session and the app's
  *  own records go by it). Uncontrolled inputs, read on Save. Move earlier and Move later (`place`: where it is among how
@@ -38,6 +40,7 @@ function DeskEditor({ desk, taken, locked, place, env, repos = [], autoCompact =
     onSave: (h: DeskFields, move: -1 | 0 | 1) => Promise<string>; extra?: ReactNode }) {
   const name = useRef<HTMLInputElement>(null);
   const label = useRef<HTMLInputElement>(null);
+  const colors = useRef<HTMLDivElement>(null);
   const claude = useRef<HTMLInputElement>(null);
   const codex = useRef<HTMLInputElement>(null);
   const repoList = useRef<HTMLTextAreaElement>(null);
@@ -58,6 +61,7 @@ function DeskEditor({ desk, taken, locked, place, env, repos = [], autoCompact =
   const save = async (move: -1 | 0 | 1 = 0, change?: Record<string, string | null>): Promise<void> => {
     const h: DeskFields = { name: desk?.name ?? name.current!.value.trim(), label: label.current!.value.trim(),
       claudeConfigDir: claude.current!.value.trim(), codexHome: codex.current!.value.trim(),
+      color: colors.current!.querySelector<HTMLInputElement>(':checked')!.value,
       repos: repoList.current!.value.split('\n').map((l) => l.trim()).filter(Boolean),
       autoCompact: autoOn.current!.checked ? Number(autoAt.current!.value) : 0, ...(change ? { env: change } : {}) };
     const at = h.autoCompact!, on = autoOn.current!.checked; // on, an empty field is no 0
@@ -90,6 +94,12 @@ function DeskEditor({ desk, taken, locked, place, env, repos = [], autoCompact =
         ? <Text fz={13} c="dimmed" mb={12} data-field="fixed-name">Name <Text span c="var(--color-text)" ff="monospace">{desk.name}</Text>: its directory and its address in the app</Text>
         : <TextInput ref={name} label="Name" description="Its directory and its address in the app: it can't be changed later" placeholder="work" error={errors.name} data-field="name" {...field} />}
       <TextInput ref={label} label="Label" description="Its title in the app (empty: its name)" defaultValue={desk?.label} maxLength={40} data-field="label" {...field} />
+      <Input.Wrapper labelElement="div" label="Color" description="Its topbar, composer and square take it, on every device (no restart)" mb={10}>
+        <div ref={colors} role="radiogroup" aria-label="Color" className="mt-1.5 flex flex-wrap gap-2.5" data-field="color">
+          {['', ...DESK_COLORS].map((c) => <input key={c} type="radio" name="desk-color" value={c} defaultChecked={c === (desk?.color ?? '')} aria-label={c || 'none'}
+            title={c || 'none'} className="desk-swatch" data-desk-color={c || undefined} />)}
+        </div>
+      </Input.Wrapper>
       <TextInput ref={claude} label="Claude account directory" description="CLAUDE_CONFIG_DIR (empty: the default account)" placeholder="~/.config/claude/work"
         defaultValue={desk?.claudeConfigDir} error={errors.claude} data-field="claude" {...field} />
       <TextInput ref={codex} label="Codex home" description="CODEX_HOME, for its Codex workers (empty: none)" placeholder="~/.config/codex/work"

@@ -82,7 +82,12 @@ describe('Sidebar', () => {
         assert.deepEqual([a.title, a.lastElementChild!.textContent, a.getAttribute('aria-label'), desks()[1][3]], ['work', 'work', 'work', '']);
       });
 
-      it('is marked while stopped', () => assert.ok(desk('work').hasAttribute('data-stopped') && !desk('personal').hasAttribute('data-stopped')));
+      it('has its color (Settings) on its square, none without one', async () => {
+        await push((s) => { s.orchestrators[0].color = 'cyan'; });
+        assert.deepEqual(['personal', 'work'].map((n) => (desk(n).firstElementChild as HTMLElement).dataset.deskColor), ['cyan', undefined]);
+      });
+
+      it('is marked while stopped', () =>assert.ok(desk('work').hasAttribute('data-stopped') && !desk('personal').hasAttribute('data-stopped')));
 
       it("has a label's first character in any script", async () => {
         await push((s) => { s.orchestrators[1].label = 'ワーク'; });

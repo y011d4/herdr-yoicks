@@ -7,7 +7,7 @@
  * visibilitychange, the viewport.
  */
 import { useMediaQuery } from '@mantine/hooks';
-import { Fragment, useSyncExternalStore, type ReactNode } from 'react';
+import { Fragment, useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { apiGet, getToken, hashToken, loadToken, onUnauthorized } from '../shared/api.ts';
 import { dismissNotificationsForPane } from '../shared/notify.ts';
@@ -46,6 +46,13 @@ export function App() {
   const side = wide && kind !== 'token';
   // the sidebar's Desk: the one on show, or under an overlay (a drawer, Settings: `shown` stays the Desk's)
   const desk = hash ? deskName(hash) : null;
+  // its color (Settings): style.css's --desk from the root's data-desk-color, the browser's bar too ('' none: index.html's)
+  const color = useSyncExternalStore(subscribe, () => store.appState?.orchestrators.find((o) => o.name === desk)?.color ?? '');
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.deskColor = color;
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(root).getPropertyValue('--desk') || '#111318');
+  }, [color]);
   // the connection: in the topbar, or at the rail's bottom while there is one (the topbar is the screen's own then);
   // style.css shows it only while the link is down
   const connTitle = link === null ? 'Disconnected' : link ? 'Connected' : 'Reconnecting…';

@@ -1184,7 +1184,7 @@ func TestEveryOrchestratorIsHeadless(t *testing.T) {
 		t.Error("fakeclaude ran")
 	}
 	_, body, _ := b.do(t, "GET", "/api/state", b.token, nil)
-	if !strings.Contains(body, `"name":"t1","label":"","paneId":null,"agents":[],"headless":{"status":"stopped"`) || strings.Contains(body, `"mode"`) {
+	if !strings.Contains(body, `"name":"t1","label":"","color":"","paneId":null,"agents":[],"headless":{"status":"stopped"`) || strings.Contains(body, `"mode"`) {
 		t.Errorf("state %s", body)
 	}
 }

@@ -74,6 +74,26 @@ describe('theme', () => {
     it.each(TOPIC_COLORS)('has %s 3:1 on white and on each dark surface', (c) => {
       for (const [name, bg] of Object.entries(on)) assert.ok(ratio(hex(c), bg) >= 3, `${c} ${hex(c)} on ${name} ${bg}: ${ratio(hex(c), bg).toFixed(2)}`);
     });
+
+    // a Desk's color (Settings): style.css's shade for each of the palette's names, a band and a bar (graphics) on the
+    // topbar, the composer's bar and a square's edge on the rail (dark.9)
+    describe("a Desk's", () => {
+      const shades = Object.fromEntries([...css('style.css').matchAll(/\[data-desk-color=(\w+)\] \{ --desk: var\(--mantine-color-(\w+)-(\d)\); \}/g)]
+        .map((m) => [m[1], `${m[2]}.${m[3]}`]));
+      const desk = { ...on, rail: theme.colors!.dark![9] };
+
+      // the names: internal/desk's DeskColors (its TestDeskColorsInTheWeb checks them against this file and Settings' list)
+      const names = Object.keys(shades);
+      it('has eight, each a shade of its own hue, no two alike', () => {
+        assert.equal(names.length, 8);
+        assert.ok(names.every((c) => shades[c].startsWith(`${c}.`)));
+        assert.equal(new Set(Object.values(shades).map(hex)).size, 8);
+      });
+
+      it.each(names)('has %s 3:1 on white and on each dark surface', (c) => {
+        for (const [name, bg] of Object.entries(desk)) assert.ok(ratio(hex(shades[c]), bg) >= 3, `${c} ${shades[c]} on ${name} ${bg}: ${ratio(hex(shades[c]), bg).toFixed(2)}`);
+      });
+    });
   });
 
   // a to-do item's hover actions and its hidden ○: by pointer, not width

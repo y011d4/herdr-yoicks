@@ -14,7 +14,7 @@ Desk's column (`DeskPanel.tsx`) and an agent's row (`AgentRow.tsx`).
   pane view of `hl:<name>` in `deskMode` (Stop leaves the Desk stopped; a Clear holds it ≤8s through the gap until its new
   child is back under the same `hl:<name>`) — on a phone its
   topbar (a stopped one's too) has at its left the Desk's square (`desk/DeskDrawer.tsx`'s `DesksButton`, the rail's
-  `DeskSquare`: on its corner what waits on the user at the *other* Desks, each Desk's "needs you" count, `todos/Todos.tsx`'s
+  `DeskSquare`, with a bar of the Desk's color under it (`data-desk-color`, web/CLAUDE.md's Styles): on its corner what waits on the user at the *other* Desks, each Desk's "needs you" count, `todos/Todos.tsx`'s
   `needsYou`: its account's blocked agents, its question, its questions put off, its to-do items due now), then its name
   and state (`DeskTopTitle`), and at its right a running one's Topics (`TopicsButton`, its topics' sheet, with how many were updated since the last look), then "Needs you · n" (`NeedsOpen`: this Desk's count, orange; `To-do · n`, dim,
   while only items due later wait; none at all otherwise); either opens its drawer of Desks (below); then a

@@ -62,6 +62,8 @@ type DeskEdit struct {
 	// the context, in tokens, past which the bridge compacts its conversation itself (0: never; DefaultAutoCompact is the key's
 	// absence); left out, it stays as it is
 	AutoCompact *int `json:"autoCompact"`
+	// its color, one of DeskColors ("" none); left out, it stays as it is
+	Color *string `json:"color"`
 }
 
 const (
@@ -226,6 +228,9 @@ func (e ConfigEdit) check() string {
 		if h.AutoCompact != nil && !AutoCompactOK(float64(*h.AutoCompact)) {
 			return at + fmt.Sprintf(".autoCompact: 0 (off), or at least %d tokens", MinAutoCompact)
 		}
+		if h.Color != nil && *h.Color != "" && !slices.Contains(DeskColors, *h.Color) {
+			return at + ".color: one of " + strings.Join(DeskColors, ", ") + ", or none"
+		}
 		if len(h.Env) > maxEnvEdits {
 			return at + fmt.Sprintf(".env: at most %d changes at a time", maxEnvEdits)
 		}
@@ -381,6 +386,13 @@ func (e ConfigEdit) apply(top, envs *fsx.Object, home string) {
 			obj.Del("auto_compact")
 		default:
 			obj.Set("auto_compact", *h.AutoCompact)
+		}
+		switch {
+		case h.Color == nil: // as it is
+		case *h.Color == "":
+			obj.Del("color")
+		default:
+			obj.Set("color", *h.Color)
 		}
 		entries = append(entries, obj)
 	}

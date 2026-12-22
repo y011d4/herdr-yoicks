@@ -56,6 +56,9 @@ func TestParseOrchestrators(t *testing.T) {
 			[]OrchestratorDef{func() OrchestratorDef { d := def("a", "a", map[string]string{}); d.AutoCompact = 0; return d }(),
 				func() OrchestratorDef { d := def("b", "b", map[string]string{}); d.AutoCompact = 80000; return d }(),
 				def("c", "c", map[string]string{}), def("d", "d", map[string]string{}), def("e", "e", map[string]string{}), def("f", "f", map[string]string{})}},
+		"color: one of DeskColors, else none": {fromJSON(t, `[{"name": "a", "color": "cyan"}, {"name": "b", "color": "chartreuse"}, {"name": "c", "color": 3}, {"name": "d", "color": " red"}]`),
+			[]OrchestratorDef{func() OrchestratorDef { d := def("a", "a", map[string]string{}); d.Color = "cyan"; return d }(),
+				def("b", "b", map[string]string{}), def("c", "c", map[string]string{}), def("d", "d", map[string]string{})}},
 		"nothing: one named default": {nil, []OrchestratorDef{def("default", "", map[string]string{})}},
 		"nothing usable: the same":   {fromJSON(t, `[{"name": "bad/name"}]`), []OrchestratorDef{def("default", "", map[string]string{})}},
 	} {
@@ -284,6 +287,31 @@ func TestTighten(t *testing.T) {
 		os.Chmod(dir, 0o700)
 		if Tighten(path, data); cant() != 4 {
 			t.Errorf("after a stat that failed: told %d times", cant())
+		}
+	}
+}
+
+// The web has the same palette (Settings' picker, settings/DeskSettings.tsx's DESK_COLORS, in the same order) and a
+// shade for each (style.css's [data-desk-color=…] rules, whose contrast web/src/theme.test.ts checks).
+func TestDeskColorsInTheWeb(t *testing.T) {
+	read := func(name string) string {
+		b, err := os.ReadFile(filepath.Join("..", "..", "web", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	quoted := make([]string, len(DeskColors))
+	for i, c := range DeskColors {
+		quoted[i] = "'" + c + "'"
+	}
+	if list := "DESK_COLORS = [" + strings.Join(quoted, ", ") + "]"; !strings.Contains(read("src/settings/DeskSettings.tsx"), list) {
+		t.Errorf("DeskSettings.tsx has no %s", list)
+	}
+	css := read("style.css")
+	for _, c := range DeskColors {
+		if !strings.Contains(css, "[data-desk-color="+c+"]") {
+			t.Errorf("style.css has no shade for %s", c)
 		}
 	}
 }

@@ -141,6 +141,8 @@ export interface ConfigEdit {
   /** one Desk's schedules, all of them in order: one not in the list is taken out */
   schedules?: { desk: string; list: ScheduleFields[] };
   orchestrators?: Array<Pick<ConfigDesk, 'name' | 'label' | 'claudeConfigDir' | 'codexHome'> & {
+    /** its color ('' none); left out, it stays as it is */
+    color?: string;
     /** changes to its other env variables: a value sets (or replaces) one, null takes one out; one not named stays as
      *  it is. The bridge never sends a value back. */
     env?: Record<string, string | null>;
@@ -180,6 +182,8 @@ export interface ConfigDesk {
   repos: string[];
   /** the context, in tokens, past which the bridge compacts its conversation itself (desk.json's auto_compact; 0: never) */
   autoCompact: number;
+  /** its color in the app, one of the palette's (settings/DeskSettings.tsx's DESK_COLORS), '' none */
+  color: string;
   /** the built-in schedules its Schedules sheet offers to start from, filled for it */
   templates: ScheduleTemplate[];
 }
@@ -230,6 +234,8 @@ export interface OrchestratorView {
   name: string;
   /** '' = use its name (the default orchestrator's, with nothing configured) */
   label: string;
+  /** its color in the app (Settings; style.css's [data-desk-color] shade), '' none: the same on every device */
+  color: string;
   /** 'hl:<name>' while its child (the bridge's own claude -p) runs, else null: it has no herdr pane, only a transcript */
   paneId: string | null;
   /** the agent panes of the Claude account it runs under */

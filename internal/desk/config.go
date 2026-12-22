@@ -59,7 +59,12 @@ type OrchestratorDef struct {
 	// the context, in tokens, past which the bridge compacts its conversation itself (desk.json's auto_compact; internal/app's
 	// autoCompact): 0 never. Read again at the minute's look and after a save from the app, so no restart
 	AutoCompact int
+	// its color in the app (desk.json's color: one of DeskColors, "" none): read again as AutoCompact is, so no restart
+	Color string
 }
+
+// DeskColors is the palette a Desk's color is one of (the app's Settings; web/style.css has a shade for each).
+var DeskColors = []string{"red", "orange", "lime", "green", "cyan", "blue", "violet", "pink"}
 
 // The bounds of a Desk's auto_compact (tokens): its default, the key's absence, and the least one besides 0 (off). After a
 // compaction a Desk's context is some 20k–40k (its rules, tools and the summary), so a lower one would compact it again at
@@ -274,7 +279,7 @@ var (
 	envNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
 
-// parseOrchestrators reads config `orchestrators: [{ name, label?, env?, repos?, auto_compact? }]`, in order: the Desks, as withDesks
+// parseOrchestrators reads config `orchestrators: [{ name, label?, env?, repos?, auto_compact?, color? }]`, in order: the Desks, as withDesks
 // puts them there. Each has its own dir, <data>/desks/<name>, and runs as the bridge's own child process with its env
 // (string values; a leading ~ is expanded, so "CLAUDE_CONFIG_DIR": "~/.config/claude/work" works). Malformed entries and
 // repeated names are dropped. With none left, there is one orchestrator named default.
@@ -313,7 +318,11 @@ func parseOrchestrators(raw any, home, data string) []OrchestratorDef {
 		if n, ok := entry["auto_compact"].(float64); ok && AutoCompactOK(n) {
 			autoCompact = int(n)
 		}
-		out = append(out, OrchestratorDef{Name: name, Label: label, Env: vars, Repos: repos, AutoCompact: autoCompact, Problem: string(problem)}.In(data))
+		color, _ := entry["color"].(string)
+		if !slices.Contains(DeskColors, color) {
+			color = ""
+		}
+		out = append(out, OrchestratorDef{Name: name, Label: label, Env: vars, Repos: repos, AutoCompact: autoCompact, Color: color, Problem: string(problem)}.In(data))
 	}
 	if len(out) > 0 {
 		return out

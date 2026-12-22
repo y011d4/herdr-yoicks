@@ -73,6 +73,8 @@ type ConfigDesk struct {
 	Repos []string `json:"repos"`
 	// the context, in tokens, past which the bridge compacts its conversation itself (auto_compact; 0: never)
 	AutoCompact int `json:"autoCompact"`
+	// its color in the app, one of DeskColors ("" none)
+	Color string `json:"color"`
 	// the built-in schedules its Schedules sheet offers to start from, filled for it (schedule.Templates)
 	Templates []schedule.Template `json:"templates"`
 }
@@ -203,7 +205,7 @@ func View(cfg Config, file map[string]any, rev, problem string, stale []string) 
 	}
 	for _, d := range disk.Orchestrators {
 		h := ConfigDesk{Name: d.Name, Label: d.Label, ClaudeConfigDir: abbrevHome(d.Env["CLAUDE_CONFIG_DIR"], home),
-			CodexHome: abbrevHome(d.Env["CODEX_HOME"], home), OtherEnv: []string{}, Schedules: schedules[d.Name], Repos: d.Repos, AutoCompact: d.AutoCompact}
+			CodexHome: abbrevHome(d.Env["CODEX_HOME"], home), OtherEnv: []string{}, Schedules: schedules[d.Name], Repos: d.Repos, AutoCompact: d.AutoCompact, Color: d.Color}
 		if h.Schedules == nil {
 			h.Schedules = []schedule.Config{}
 		}

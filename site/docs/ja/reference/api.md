@@ -11,7 +11,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
 ## State {#state}
 
 - `GET /api/state` — 正規化したワークスペース / タブ / ペイン / エージェントのツリーと、`orchestrators`
-  (`[{ name, label, paneId, agents, headless, todos, schedules, activity }]`、config の順) を返します。`paneId` は、その orchestrator の
+  (`[{ name, label, color, paneId, agents, headless, todos, schedules, activity }]`、config の順) を返します。`color` はアプリでのその Desk の色で、いまの `desk.json` のものです (毎分と保存のあとに読みます。色なしは `""`)。`paneId` は、その orchestrator の
   ためにブリッジが動かす `claude -p` が動いている間は `"hl:<name>"` で、それ以外は `null` です。`agents` はその orchestrator が
   動く Claude アカウントのエージェントのペインで、`null` にはなりません。`headless` はその状態で、`null` にはなりません (止まっているときも):
   `{ status: stopped|idle|working|blocked|done|error, completionSeq, pending: { id, questions } | null, deferred: [{ id, questions }],
@@ -262,7 +262,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
 
 - `GET /api/config` — Settings と Desk の設定のために、`config.json` と Desk のディレクトリの内容を返します (Desk はそれぞれの `desk.json` と [`env.json`](./config#env-json) のとおりで、`desk_order` の順です): `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
   portFrom }, publicUrl, notifyUrl, canary, orchestrators: [{ name, label, claudeConfigDir, codexHome, otherEnv,
-  problem, schedules, repos, autoCompact, templates }], launchProfiles: [{ name, argv, builtin }], timezone, home }`。値はファイルのもので、動いているブリッジのものではありません。
+  problem, schedules, repos, autoCompact, color, templates }], launchProfiles: [{ name, argv, builtin }], timezone, home }`。値はファイルのもので、動いているブリッジのものではありません。
   `restartNeeded` (State の `configStale`) が、両者の違うキーです。`listen` はブリッジがいま待ち受けているアドレスで、
   それぞれ `env`、`config`、`default` のどれから来たかが付きます。ブリッジの外に出ないものが 2 つあります。`notify_url`
   (`notifyUrl` は `null` か `{ origin }` で、スキームとホストだけ) と、`CLAUDE_CONFIG_DIR` と `CODEX_HOME` 以外の `env` の値
@@ -273,9 +273,9 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   [スケジュール](../guide/schedules)です: `[{ id, label, enabled, at, every, days, between, tz, command, wakeOn, prompt, problem }]`
   (`every` のものは `at` が `""`、`at` のものは `every` が `0`、一日中なら `between` が `null`、毎日なら `days` が `[]`、`problem` は動かない理由で、動くなら `""`)。
   `timezone` は PC のタイムゾーンで、`tz` の無いスケジュールはこれで動きます。orchestrator の `repos` は、ブリッジが読んだ形のリポジトリです
-  (絶対パス。先頭の `~` は展開し、同じものは 1 つだけ)。orchestrator の `autoCompact` は、読んだ形の `auto_compact` です (トークン数。`0` は止めている)。`home` はブリッジのホームディレクトリで、アプリはその下のパスを `~/…` と表示します。
+  (絶対パス。先頭の `~` は展開し、同じものは 1 つだけ)。orchestrator の `autoCompact` は、読んだ形の `auto_compact` です (トークン数。`0` は止めている)。`color` はその `color` です (`""` は色なし)。`home` はブリッジのホームディレクトリで、アプリはその下のパスを `~/…` と表示します。
 - `PATCH /api/config` `{"baseRev": "<rev>", "canary"?: bool, "publicUrl"?: string, "orchestrators"?:
-  [{"name", "label", "claudeConfigDir", "codexHome", "env"?: {"<NAME>": "<値>" | null}, "repos"?: ["<パス>", …], "autoCompact"?: <トークン数>}], "launchProfiles"?: {"<名前>": ["<argv>", …] | null}}`
+  [{"name", "label", "claudeConfigDir", "codexHome", "env"?: {"<NAME>": "<値>" | null}, "repos"?: ["<パス>", …], "autoCompact"?: <トークン数>, "color"?: "<色>"}], "launchProfiles"?: {"<名前>": ["<argv>", …] | null}}`
   — `config.json` (Desk の並び順は `desk_order`) と各 Desk のディレクトリに保存し (その `desk.json` と、環境変数は `env.json` に)、
   `{"ok": true, "rev": "<新しい rev>", "restartNeeded": [...]}` を返します。
   省いたキーはそのまま残ります。ほかのキーは設定できません (400)。`host`、`port`、`notify_url` です。
@@ -289,6 +289,8 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   項目の `repos` は、そのリポジトリすべてを順番に並べたものです (`[]` はなし、省けばそのまま)。30 個まで、どれも `/` か `~/` で始まります
   (ファイルにある同じディレクトリは、ファイルの書き方のまま残ります)。これは再起動が要りません。
   項目の `autoCompact` は `0` (止める) か 50000 以上の整数です (省くか、ブリッジがいま読んでいる値と同じなら、ファイルの書き方のまま残ります。150000 ならキーを取り除きます)。すぐに効きます。
+  項目の `color` は `""` (色なし。キーを取り除きます) か、`red`、`orange`、`lime`、`green`、`cyan`、`blue`、`violet`、`pink` のどれかです
+  (ほかの値は 400、省けばそのまま)。すぐに State に出ます。
   `launchProfiles` は `launch_profiles` への変更で、名前ごとに書きます。argv を書けば設定 (置き換え。その項目のほかの内容は残ります)、
   `null` ならファイルから取り除き (組み込みのものは元に戻ります)、名前を挙げなかったプロファイルはそのままです。
   断るプログラムはありません。argv は 1〜64 個の、それぞれ 1 行の空でない引数で、最初の 1 つは 1 語 (herdr が起動するエージェントの種類。`claude`、`codex`…) です。

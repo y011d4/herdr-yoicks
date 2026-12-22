@@ -418,6 +418,11 @@ with a line on what a Desk is and **Start**.
 - **Its screen:** its chat with only the dialogue (tool calls hidden; while it works, a bubble at its end says what it
   is doing, with ■), beside the Desks and the Desk's column: what needs you there and its Claude account's agents
   (orchestrators aren't listed among them).
+- **Its color**, so you can tell at a glance which Desk you are in: set one in its settings (Settings → **Desks**,
+  **Color**: none, or one of eight), and every device shows it, with no restart. While the Desk is open, a band of it
+  runs under the top bar and a line over the composer, and a phone's browser bar takes it; its square, on the rail and
+  in a phone's top bar, has a bar of it under it. It is never inside the chat, whose colored marks and bars are its
+  [topics](#topics).
 - **On a PC** a narrow rail at the far left lists the Desks: each a square with its name's first letter (its
   name under it), what waits on you there as a count on its corner and its status as a dot; a click opens the Desk,
   and **+** after the last adds one. At the rail's bottom is **⚙**, and over it, while the app has lost its connection to the bridge, an orange dot (on a phone, in the top bar). Beside the rail, the
