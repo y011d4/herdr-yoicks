@@ -23,6 +23,7 @@ import { TopicBar, TopicSheet } from '../topics/Topics.tsx';
 import { addToDraft, addToTodo, Composer, inputUrl, interrupt } from './Composer.tsx';
 import { DeskStatus, type DeskActions } from './DeskBar.tsx';
 import { mountView, paneView, setSuggestions, setToggle, useAppState, useToggle } from './pane-state.ts';
+import './post-keys.ts'; // j and k, Escape in a Desk's composer: a PC's keys for the chat on show
 
 const KEYS: Array<[string, Record<string, unknown>]> = [
   ['Enter', { keys: ['enter'] }],

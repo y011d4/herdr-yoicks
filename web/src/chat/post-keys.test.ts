@@ -1,0 +1,167 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import assert from 'node:assert/strict';
+import { chatDom } from '../../test/render.ts';
+import { call, said, user } from '../../test/chat.ts';
+import './post-keys.ts';
+
+// a PC (composer-keys.ts's DESKTOP_QUERY), or a phone
+const pc = (on: boolean): void => { vi.stubGlobal('matchMedia', (q: string) => ({ matches: on && q === '(hover: hover) and (pointer: fine)' })); };
+
+/** A chat log drawn as a Desk's (ChatLog's items) into `#chat-log` under `at` (#screen, or an agent's drawer: Mantine's
+ *  root, its content the dialog, in #modal-root after #app), with a composer beside it. */
+function chatIn(at: string): { log: HTMLElement; input: HTMLTextAreaElement } {
+  let box: HTMLElement = document.body.appendChild(Object.assign(document.createElement('div'), at === 'screen' ? { id: 'screen' } : { className: 'agent-drawer' }));
+  if (at !== 'screen') { box = box.appendChild(document.createElement('div')); box.setAttribute('role', 'dialog'); }
+  const log = box.appendChild(chatDom([user('hi'), said('one'), call('Bash', 'ls'), said('two'), user('ok'), said('three')], true));
+  log.id = 'chat-log';
+  const input = box.appendChild(Object.assign(document.createElement('textarea'), { id: 'pane-input' }));
+  return { log, input };
+}
+const posts = (log: HTMLElement): HTMLElement[] => [...log.querySelectorAll<HTMLElement>('.chat-user, .chat-assistant')];
+// where each is on screen: the log's top at 0, the posts' bottoms as given
+const placed = (log: HTMLElement, bottoms: number[]): void => {
+  log.getBoundingClientRect = () => DOMRect.fromRect({ y: 0, height: 100 });
+  posts(log).forEach((p, i) => { p.getBoundingClientRect = () => DOMRect.fromRect({ y: bottoms[i] - 20, height: 20 }); });
+};
+/** Presses `key` where the focus is; whether something took it (its default prevented). */
+const press = (key: string, init: KeyboardEventInit = {}): boolean => {
+  const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+  (document.activeElement ?? document.body).dispatchEvent(e);
+  return e.defaultPrevented;
+};
+const current = (log: HTMLElement): string => (log.contains(document.activeElement) ? document.activeElement!.textContent ?? '' : '');
+
+beforeEach(() => pc(true));
+afterEach(() => { vi.unstubAllGlobals(); document.body.replaceChildren(); });
+
+describe('j and k on a PC', () => {
+  it("go from post to post, the user's messages too, never a tool's card; the first the one nearest the top", () => {
+    const { log } = chatIn('screen');
+    placed(log, [-40, -10, 30, 60, 90]); // hi and one scrolled past: two first
+    assert.equal(press('j'), true);
+    assert.equal(current(log), 'two');
+    press('j');
+    assert.equal(current(log), 'ok');
+    press('j');
+    press('j');
+    assert.equal(current(log), 'three', 'no further than the last');
+    for (let i = 0; i < 5; i++) press('k');
+    assert.equal(current(log), 'hi', 'nor before the first');
+  });
+
+  it('start at the nearest the top with k too', () => {
+    const { log } = chatIn('screen');
+    placed(log, [-40, 10, 30, 60, 90]);
+    press('k');
+    assert.equal(current(log), 'one');
+  });
+
+  it('go on from the post the focus is in (its ⋮)', () => {
+    const { log } = chatIn('screen');
+    posts(log)[2].querySelector<HTMLElement>('.chat-more')!.focus();
+    press('j');
+    assert.equal(current(log), 'ok');
+  });
+
+  it('scroll the post into view, a long one from its start', () => {
+    const { log } = chatIn('screen');
+    const calls: unknown[] = [];
+    for (const p of posts(log)) p.scrollIntoView = (o) => { calls.push(o); };
+    Object.defineProperty(log, 'clientHeight', { value: 100 });
+    Object.defineProperty(posts(log)[1], 'offsetHeight', { value: 300 });
+    posts(log)[0].focus();
+    press('j');
+    press('j');
+    assert.deepEqual(calls, [{ block: 'start' }, { block: 'nearest' }]);
+  });
+
+  it("are typed in a text field, the composer's too, and mid-IME", () => {
+    const { log, input } = chatIn('screen');
+    input.focus();
+    assert.equal(press('j'), false);
+    assert.ok(document.activeElement === input);
+    input.blur();
+    assert.equal(press('j', { isComposing: true }), false);
+    assert.equal(current(log), '');
+  });
+
+  it('leave a key with Ctrl, Alt or Meta alone', () => {
+    const { log } = chatIn('screen');
+    for (const mod of ['ctrlKey', 'altKey', 'metaKey']) assert.equal(press('j', { [mod]: true }), false);
+    assert.equal(current(log), '');
+  });
+
+  it("move in an agent's drawer's chat, not the Desk's under it, the focus in the drawer or not", () => {
+    const desk = chatIn('screen').log;
+    const { log } = chatIn('drawer');
+    placed(log, [10, 30, 50, 70, 90]);
+    press('j');
+    assert.equal(current(desk), '');
+    assert.equal(current(log), 'hi');
+    press('j');
+    assert.equal(current(log), 'one');
+  });
+
+  it("do nothing in a dialog's or a menu's focus, nor while its terminal is on show", () => {
+    const { log } = chatIn('screen');
+    const dialog = document.body.appendChild(Object.assign(document.createElement('div'), { tabIndex: 0, innerHTML: '<button>ok</button>' }));
+    dialog.setAttribute('role', 'dialog');
+    dialog.focus();
+    assert.equal(press('j'), false, 'the dialog itself');
+    dialog.querySelector('button')!.focus();
+    assert.equal(press('j'), false, 'a button in it');
+    dialog.remove();
+    const menu = document.body.appendChild(Object.assign(document.createElement('div'), { innerHTML: '<button>Copy</button>' }));
+    menu.setAttribute('role', 'menu');
+    menu.querySelector('button')!.focus();
+    assert.equal(press('j'), false, "a menu's item");
+    menu.remove();
+    log.style.display = 'none';
+    assert.equal(press('j'), false);
+  });
+
+  it("in a chat filtered to a topic, skip the other topics' posts shown dimmed", () => {
+    const { log } = chatIn('screen');
+    const peek = document.createElement('div'); // where it was
+    peek.dataset.topicPeek = '';
+    const one = posts(log)[1];
+    one.replaceWith(peek);
+    peek.append(one);
+    posts(log)[0].focus();
+    press('j');
+    assert.equal(current(log), 'two');
+  });
+});
+
+describe('Escape', () => {
+  it("in a Desk's composer leaves it, so j and k work next", () => {
+    const { log, input } = chatIn('screen');
+    input.focus();
+    press('Escape');
+    assert.ok(document.activeElement !== input);
+    press('j');
+    assert.notEqual(current(log), '');
+  });
+
+  it("in an agent's drawer's composer is the drawer's (it closes), and an IME's", () => {
+    const { input } = chatIn('drawer');
+    input.focus();
+    press('Escape');
+    assert.ok(document.activeElement === input);
+    const desk = chatIn('screen').input;
+    desk.focus();
+    press('Escape', { isComposing: true });
+    assert.ok(document.activeElement === desk);
+  });
+});
+
+it('on a touch device, nothing changes', () => {
+  pc(false);
+  const { log, input } = chatIn('screen');
+  assert.equal(press('j'), false);
+  assert.equal(current(log), '');
+  input.focus();
+  press('Escape');
+  assert.ok(document.activeElement === input);
+});
