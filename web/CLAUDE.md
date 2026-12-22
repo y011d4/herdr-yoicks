@@ -47,7 +47,7 @@ embeds. This file has the shell (`app/`) and what the features share; `chat`, `d
   The screens: `app/Token.tsx`, `chat/Pane.tsx` and `questions/PromptPanel.tsx` (`desk/AgentRow.tsx` has an agent's row, `AgentRow`, and its pieces), and on a PC the sidebar beside them, `Sidebar.tsx`: the rail of Desks and the Desk's column
   `DeskPanel.tsx` (a phone has the two in `DeskDrawer.tsx`); `Status.tsx` is an agent's status as they show it (`StatusBadge`, `StatusDot`, a Desk's `StatusCounts`); `Toasts.tsx` draws into `#toast-container` (each toast
   Mantine's Notification; only the toasts take taps, the box too while the stack overflows) and `Modals.tsx`
-  (Confirm, Rename and the image preview, all on Mantine's Modal) is portalled into `#modal-root`;
+  (Confirm, Rename, the image preview and a PC's list of keys, `showKeys`: its ?, all on Mantine's Modal) is portalled into `#modal-root`;
   a pane's ⋮ is a Mantine Menu (`chat/PaneHeader.tsx`'s `AgentMenu`, in its drawer's header, its dropdown in `#modal-root`
   too, over the drawer; at the PC width, `wide`, its first item is Open in herdr: `POST /api/panes/:id/focus`, herdr's
   `pane.focus`, which switches the PC's herdr to that pane; never on a phone, where it would switch it out of sight). An opened

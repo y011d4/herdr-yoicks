@@ -1,6 +1,6 @@
 /**
  * app/Modals.tsx — the modal dialogs, one at a time, on Mantine's Modal in #modal-root: Confirm (and Stop agent…'s, stopAgentFlow), Rename,
- * a Desk's Compact, and the image preview (full screen). A modal closes on a backdrop tap, Escape or its
+ * a Desk's Compact, the image preview (full screen), and a PC's keys listed (its ?: chat/post-keys.ts). A modal closes on a backdrop tap, Escape or its
  * buttons; its close() is idempotent and fires the opener's onClose exactly once (so a
  * confirm resolves on dismiss). Opening one closes the one before.
  */
@@ -12,6 +12,7 @@ import { showToast } from '../shared/notify.ts';
 import { store } from '../shared/store.ts';
 import type { RenameResponse } from '../types.ts';
 import { focused } from './sheet.ts';
+import { Markdown } from '../chat/Markdown.tsx';
 
 // preview: the image preview's full-screen look. opener: where the focus goes back on close.
 interface Open { id: number; render: (close: () => void) => ReactNode; close: () => void; preview: boolean; opener: HTMLElement | null }
@@ -222,4 +223,21 @@ function Compact({ name, close }: { name: string; close: () => void }) {
       <Actions ids={['cp-cancel', 'cp-ok']} label="Compact" busy={busy} close={close} onAction={() => { void run(); }} />
     </>
   );
+}
+
+// ── The keys (a PC's ?: chat/post-keys.ts) ────────────────────────────────────
+
+// a PC's keys: desk/desk-keys.ts's, chat/post-keys.ts's and the composer's (shared/composer-keys.ts)
+const KEYS = `- \`Ctrl+1…9\` the Desk at that place in the rail
+- \`j\` \`k\` the next message, the one before
+- \`r\` reply to it
+- \`Enter\` show more or less of it
+- \`1…9\` that answer to the question shown (one of several: tick it)
+- \`Esc\` out of a Desk's composer, for these keys
+- \`?\` these keys
+- \`Ctrl+W\` \`U\` \`K\` \`A\` \`E\` \`H\` edit in the composer as in a terminal, once Settings turns them on`;
+
+/** The keys a PC has, listed (its ?); ✕, Escape or a tap around it closes it. */
+export function showKeys(): void {
+  showModal((close) => <><Group justify="space-between" align="start"><Title>Keyboard shortcuts</Title><CloseButton aria-label="Close" onClick={close} /></Group><Markdown text={KEYS} /></>);
 }

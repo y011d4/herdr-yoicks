@@ -1705,6 +1705,103 @@ describe("what a Desk's latest reply suggests sending next", () => {
   });
 });
 
+describe("a PC's keys on a Desk: r, Enter, the numbers and ? (chat/post-keys.ts)", () => {
+  const said = (text: string) => ({ kind: 'assistant' as const, text, sidechain: false, ts: null });
+  /** `key` pressed where the focus is; whether something took it. */
+  const press = async (key: string, init: KeyboardEventInit = {}): Promise<boolean> => {
+    const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+    await fire(() => (document.activeElement ?? document.body).dispatchEvent(e));
+    return e.defaultPrevented;
+  };
+  // a post selected, as j leaves it
+  const select = (post: Element): void => { (post as HTMLElement).tabIndex = -1; (post as HTMLElement).focus(); };
+  const LONG = `<!-- topic site: the plan -->\n${['One.', '2', '3', '4', '5', '6', '7'].join('\n\n')}`;
+  beforeEach(() => {
+    document.body.insertAdjacentHTML('beforeend', '<div id="modal-root"></div>');
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === DESKTOP_QUERY }));
+  });
+  afterEach(() => { document.querySelector('#modal-root')?.remove(); });
+
+  it('r replies to the post selected as its ↩ does: its quote over the composer, focused, the r not typed; from its ⋮ too', async () => {
+    await deskChat([said('The PR is ready'), user('deploy it')]);
+    assert.equal(await press('r'), false, 'no post selected');
+    select($('#chat-log .chat-assistant'));
+    assert.equal(await press('r'), true);
+    assert.equal(getQuote(key), quoteLine('you', 'The PR is ready'));
+    assert.ok(document.activeElement === input(), 'in the composer, to type at once');
+    $<HTMLElement>('#chat-log .chat-user .chat-more').focus();
+    await press('r');
+    assert.equal(getQuote(key), quoteLine('me', 'deploy it'));
+  });
+
+  it("Enter on the post selected opens its fold, and closes it again; on one with no fold, or on its ⋮, it isn't taken", async () => {
+    await deskChat([said(LONG), said('Short.')]);
+    const [folded, short] = [...container.querySelectorAll('#chat-log .chat-assistant')];
+    const fold = (): string => folded.querySelector('[data-fold] > summary')!.textContent!;
+    select(folded);
+    assert.equal(await press('Enter'), true);
+    assert.equal(fold(), 'Show less');
+    await press('Enter');
+    assert.match(fold(), /^Show more/);
+    folded.querySelector<HTMLElement>('.chat-more')!.focus();
+    assert.equal(await press('Enter'), false, "the ⋮'s own");
+    assert.match(fold(), /^Show more/);
+    select(short);
+    assert.equal(await press('Enter'), false);
+  });
+
+  it("1…9 answer the Desk's open question as a tap: a multiSelect's ticked, a single choice's going on; Type something and Chat about this never", async () => {
+    await desk(withPilot((p) => { p.headless!.pending!.questions[0].multiSelect = true; asking(SIZE)(p); }));
+    const ticked = (): string[] => opts().filter((b) => b.classList.contains('ask-opt-sent')).map((b) => b.textContent!);
+    assert.equal(await press('2', { repeat: true }), false, "a held key's repeats: never, nor a step after another");
+    assert.deepEqual(ticked(), []);
+    assert.equal(await press('2'), true);
+    await press('1');
+    await press('2');
+    assert.deepEqual([question(), ticked()], ['Which fruit?', ['✓applered']], 'ticked and unticked: not sent, nor on');
+    assert.equal(await press('3'), false, 'Type something');
+    assert.equal(await press('4'), false, 'Chat about this');
+    assert.ok(container.querySelector('#headless-prompt textarea') === null);
+    await fire(() => next().click());
+    assert.equal(question(), 'Size?');
+    await press('2');
+    assert.deepEqual(posts('answer'), [{ id: '1a2b3c4d', answers: { 'Which fruit?': 'apple', 'Size?': 'L' } }]);
+  });
+
+  it('1…9 answer a question put off, opened, the focus in it', async () => {
+    await desk(withPilot((p) => { const q = p.headless!.pending!; idle(p); p.headless!.deferred = [q]; }));
+    await fire(() => $('[data-deferred] [data-action="question-expand"]').click());
+    $('[data-deferred] .ask-opt').focus();
+    assert.equal(await press('2'), true);
+    assert.deepEqual(posts('answer'), [{ id: '1a2b3c4d', answers: { 'Which fruit?': 'cherry' } }]);
+  });
+
+  it('? shows the keys in a dialog, the other keys waiting under it, until Escape closes it', async () => {
+    await desk(withPilot());
+    assert.equal(await press('?', { shiftKey: true }), true);
+    const list = document.querySelector('[role=dialog]')!;
+    assert.match(list.textContent!, /Ctrl\+1…9.*j.*k.*r.*Enter.*1…9.*Esc.*\?.*Ctrl\+W.*Settings/s);
+    assert.equal(await press('1'), false, "the question's under it");
+    list.querySelector<HTMLElement>('button')!.focus(); // where Mantine's focus trap puts it
+    await press('Escape');
+    assert.equal(document.querySelector('[role=dialog]'), null);
+  });
+
+  it('do nothing on a phone, mid-IME, nor typed in a field', async () => {
+    await desk(withPilot());
+    await fire(() => $('#headless-prompt-own').click());
+    own().focus();
+    assert.equal(await press('1'), false, 'typed');
+    own().blur();
+    assert.equal(await press('1', { isComposing: true }), false, "an IME's");
+    assert.equal(await press('?', { keyCode: 229 }), false, "Safari's IME");
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    assert.equal(await press('1'), false, 'a phone');
+    assert.equal(await press('?'), false);
+    assert.ok(posts('answer').length === 0 && document.querySelector('[role=dialog]') === null);
+  });
+});
+
 describe('around a headless orchestrator', () => {
   it('usageParts leaves out what is unknown', () => {
     const now = 1_000_000_000;
