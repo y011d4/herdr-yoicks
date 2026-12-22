@@ -97,10 +97,13 @@ func TestDeskChange(t *testing.T) {
 				return f.Every == 60 && slices.Equal(f.Between, []string{"09:00", "18:00"}) && f.TZ == "UTC" && f.Label == "L"
 			}}},
 		{"add too often", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{Every: 59}}}}, want{err: "add new: every: at least 60 minutes"}},
-		// a command the user approves is shown as it runs, and comes back from the app's editor as it is: no control or
-		// format character (a textarea makes \r \n, JS's trim takes U+FEFF), no space but ASCII's, nothing invisible
-		{"add a script", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "10:00", Command: "#!/bin/sh\n\tgrep -e 'エラー（再試行）、「é」' -e 'ｶﾅ１' log"}}}},
+		// a command the user approves is read as it runs, and comes back from the app's editor as it is: printable ASCII,
+		// tabs and line breaks only (no control, format, invisible, right-to-left or look-alike character)
+		{"add a script", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "10:00", Command: "#!/bin/sh\n\tgrep -e 'retry (#1)' log | tail -n 3 # $HOME/~"}}}},
 			want{ids: []string{"news", "fast", "prs", "wait", "new"}}},
+		{"add Japanese", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "10:00", Command: "grep 'エラー' log"}}}}, want{err: "add new: command: U+30A8"}},
+		{"add a saltillo", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "10:00", Command: "echo \ua78ca; date\ua78c"}}}}, want{err: "add new: command: U+A78C"}},
+		{"add a full width hash", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "10:00", Command: "echo a \uff03; date"}}}}, want{err: "add new: command: U+FF03"}},
 		{"add a CR", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "10:00", Command: "echo a\recho b"}}}},
 			want{err: "add new: command: a command or script"}},
 		{"add a bidi override", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "10:00", Command: "echo \u202ea"}}}},

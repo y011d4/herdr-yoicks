@@ -125,7 +125,7 @@ func deskCheck(f Fields, was string) string {
 	if f.Command != was {
 		for _, r := range f.Command {
 			if !shown(r) {
-				return fmt.Sprintf("command: %U can't be shown as it runs (ASCII, tabs, line breaks, and Latin, Han or kana letters, digits and punctuation only)", r)
+				return fmt.Sprintf("command: %U: yours is printable ASCII, tabs and line breaks only, read by the user as it runs (they can write others in Settings)", r)
 			}
 		}
 	}
@@ -136,20 +136,10 @@ func deskCheck(f Fields, was string) string {
 }
 
 // shown is a rune the user reads as it runs in a command they approve, and that the app's editor sends back as it is (a
-// textarea makes \r \n, JS's trim takes U+FEFF): printable ASCII, a tab or a line break, or a letter, digit or
-// punctuation mark of Latin, Han or kana (and the CJK and full or half width forms' ones), never an ignorable one. An
-// allowlist: another script may be written right to left (what is shown reordered), and a blank letter or symbol draws
-// as a space where sh reads a word (`a<blank>#; rm …` looks like a comment); a mark, a space or a format character none.
-func shown(r rune) bool {
-	if r <= unicode.MaxASCII {
-		return unicode.IsPrint(r) || r == '\n' || r == '\t'
-	}
-	if !unicode.In(r, unicode.L, unicode.N, unicode.P) || unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) {
-		return false
-	}
-	return unicode.In(r, unicode.Latin, unicode.Han, unicode.Hiragana, unicode.Katakana) ||
-		r >= 0x3000 && r <= 0x30ff || r >= 0xff00 && r <= 0xffef
-}
+// textarea makes \r \n, JS's trim takes U+FEFF): printable ASCII, a tab or a line break. Nothing else, as any other
+// script has what fakes sh's syntax (a quote, a # or a \ that sh reads as a letter, a blank where it reads a word: a
+// command that looks commented out runs), or reorders what is shown (one written right to left, a bidi control).
+func shown(r rune) bool { return r >= ' ' && r < unicode.MaxASCII || r == '\n' || r == '\t' }
 
 // asNew is f as add takes it again.
 func asNew(f Fields) NewSchedule {
