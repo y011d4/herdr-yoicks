@@ -22,13 +22,27 @@
   the pane, never closed, has its head's `n updated` for that look (and is it, a Desk's first, as it first shows one never
   looked at), and the topic on show is looked at, on this device alone (`lookAt`, `herdr_topics_looked`: each topic's
   newest event id then, dropped once the Desk's mark passes it).
+- The chat has only its transcript's tail (the bridge's 300 items, 2 MB at most): `store.ts`'s `deskTopics` lists the topics
+  of the whole of it too, the bridge's (`GET …/topics`, internal/app's `topics.go`; `readDeskTopics`, as the Desk's chat log
+  resets: an open, a reconnect, a Clear), each one the tail lacks after those it has, with its summary, time and workers
+  (one it has takes the bridge's summary where its own items give none; its workers stay the tail's, whose latest topic a
+  worker's name opens); so the lists, a to-do item's topic (`openTopic`: one tapped while that read is on its way,
+  `deskTopicsRead`, looked for again once it is in: the last such tap, unless a topic was picked or left, `topicPicks`, or
+  the screen changed meanwhile) and a worker's (`openWorker`) find
+  it. Picking one the bridge has reads its posts (`setTopic`: `GET …/topics/:slug`, through `conversationItems`, once per
+  pick; a reset reads them again under those on show), and the filtered chat draws those older than the tail's first item
+  with a time (`olderPosts`) first, in its run (no chip: `bridgePosts`; a worker's name on one is in that topic), an empty
+  tail too, the chat taken to its end as they first come (a pin following them read again); the bar counts them. Only the
+  Desk's posts: the user's messages and notices of that time are not in it. Only the latest read of each is taken (`lists`,
+  `reads`: a reset drops the posts read before it, a Clear's old transcript's), and not one for another Desk than the one
+  on show.
 - A topic's color (`shared/topic-colors.ts`, one of `theme.ts`'s `TOPIC_COLORS`, ten of Mantine's hues, each 3:1 on white
   and on every dark surface it sits on, `theme.test.ts`): given by this browser as a Desk's chat first shows it
   (`colorTopics`, from `store.ts`'s `deskTopics`, which `setDeskChat` runs before its emit, so it is there before anything
   draws it: the topics in the order they came, each new one the color fewest of them have, a tie the first from its
   hash's on, FNV-1a; the same chat gives the same colors seen at once or topic by topic; keyed by slug alone, so a
   slug another Desk's chat colored first keeps that color) and kept, `herdr_topic_colors`, the
-  latest 300 (the chat on show's never dropped); one never given (a to-do item's, its chat not on show) its hash's meanwhile. `TopicMark`, a small square
+  latest 300 (the chat on show's never dropped); one never given (a to-do item's, its chat not on show; an older one the bridge listed, so they never crowd the kept 300) its hash's meanwhile. `TopicMark`, a small square
   (round is an agent's status, or news), aria-hidden, `data-topic-mark` its color, before its name, never in its place:
   in `Slug` (a run's head, the bar, the pane, Topics ▾), on a post's chip (`chat/Workers.tsx`'s `TopicChip`), on the
   sheet's rows and on a to-do item (`todos/Todos.tsx`). In the chat, each run of items of one topic alone is drawn along a

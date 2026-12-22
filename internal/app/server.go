@@ -44,6 +44,8 @@ type server struct {
 	prStates func(context.Context, []string) (map[string]todo.PRInfo, error)
 	// every Desk's activity log (internal/activity)
 	activity *activity.Log
+	// every Desk's topics from its whole transcript, by its name (topics.go's *topicIndex)
+	topics sync.Map
 	// what each worker is for, as its orchestrator said (purpose.go)
 	purposes *worker.PurposeStore
 	// the Desks' schedules: what each did, and the look in progress (internal/schedule)

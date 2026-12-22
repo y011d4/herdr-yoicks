@@ -217,12 +217,18 @@ var (
 	postPRRe     = regexp.MustCompile(`https://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9._-]+/pull/[1-9][0-9]{0,9}\b`) // internal/todo's prURLRe, in a text
 )
 
-// Reports is what an orchestrator's message says of its work (rules.md): each of its posts whose topic line (or an older
-// bridge's rules' thread line) has a summary, as a report (topic its slug, agent its first worker, detail all of them
-// when several, url the post's first github.com PR).
+// Tag is a post's topic line (rules.md) or an older bridge's rules' thread line, as the web's splitThread reads it.
+type Tag struct {
+	Post    string   // the post, its line first
+	Topic   *string  // a topic line's slug, nil for a thread line
+	Names   []string // its workers
+	Summary string   // "" for none
+}
+
+// Tags is each of an orchestrator's message's posts that begins with a topic or thread line that reads.
 // Posts are split as the web's splitPosts splits them: at a `---` line with a blank line on both sides, outside a code
 // fence; a topic or thread line is the post's first, as splitThread reads it.
-func Reports(text string) []Event {
+func Tags(text string) []Tag {
 	lines := strings.Split(text, "\n")
 	blank := func(i int) bool { return i < 0 || i >= len(lines) || strings.TrimSpace(lines[i]) == "" }
 	var posts [][]string
@@ -242,7 +248,7 @@ func Reports(text string) []Event {
 		}
 		post = append(post, line)
 	}
-	var out []Event
+	var out []Tag
 	for _, p := range append(posts, post) {
 		body := strings.TrimLeft(strings.Join(p, "\n"), " \t\r\n")
 		first, _, _ := strings.Cut(body, "\n")
@@ -266,18 +272,31 @@ func Reports(text string) []Event {
 				names = append(names, n)
 			}
 		}
-		if summary = model.OneLine(summary); !closed || strings.Trim(after, " \t\r") != "" || summary == "" ||
-			slices.ContainsFunc(names, func(n string) bool { return !model.AgentName.MatchString(n) }) {
+		if !closed || strings.Trim(after, " \t\r") != "" || slices.ContainsFunc(names, func(n string) bool { return !model.AgentName.MatchString(n) }) {
 			continue
 		}
-		ev := Event{Kind: "report", Text: summary, Topic: topic}
-		if len(names) > 0 {
-			ev.Agent = &names[0]
+		out = append(out, Tag{Post: strings.TrimRight(body, " \t\r\n"), Topic: topic, Names: names, Summary: model.OneLine(summary)})
+	}
+	return out
+}
+
+// Reports is what an orchestrator's message says of its work (rules.md): each of its posts whose topic or thread line
+// (Tags) has a summary, as a report (topic its slug, agent its first worker, detail all of them when several, url the
+// post's first github.com PR).
+func Reports(text string) []Event {
+	var out []Event
+	for _, t := range Tags(text) {
+		if t.Summary == "" {
+			continue
 		}
-		if len(names) > 1 {
-			ev.Detail = new(strings.Join(names, ", "))
+		ev := Event{Kind: "report", Text: t.Summary, Topic: t.Topic}
+		if len(t.Names) > 0 {
+			ev.Agent = &t.Names[0]
 		}
-		if u := postPRRe.FindString(body); u != "" {
+		if len(t.Names) > 1 {
+			ev.Detail = new(strings.Join(t.Names, ", "))
+		}
+		if u := postPRRe.FindString(t.Post); u != "" {
 			ev.URL = &u
 		}
 		out = append(out, ev)

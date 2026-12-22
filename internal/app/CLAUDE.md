@@ -11,7 +11,10 @@ The detail of a domain's routes is in its package's CLAUDE.md: the question rout
   `httpapi.Security`: `AppPolicy`, the app's CSP, `script-src 'self'`, no object, base or frame ancestor, with styles,
   images, connect and the manifest left open, `nosniff` and `Referrer-Policy: no-referrer`; a review's puts its own CSP
   over it; the tests' `headerCheck` wraps `startBridge`'s handler and fails any answer without them, or with two values), each handler in its domain's file (`panes.go`, `agents.go`,
-  `orchestrators.go`, `todos.go`, `activity.go`, `desks.go`, `scheduler.go`, `crit.go`, `question*.go`); `server.go` —
+  `orchestrators.go`, `todos.go`, `activity.go`, `topics.go`, `desks.go`, `scheduler.go`, `crit.go`, `question*.go`; `topics.go`: a
+  Desk's topics from its whole transcript, `GET …/topics` and `…/topics/:slug`, which the web's chat, a tail only, lacks:
+  an index per Desk, `topicIndex`, read on by byte offset as the file grows, afresh for another file or a shorter one,
+  its lines `activity.Tags`'); `server.go` —
   the server, its wiring and the minute's tick; `alerts.go` — a Desk's alerts, the claude check, a failed deploy; `ws.go`
   — WS (state pushes, per-client pane + transcript watch); `serve.go` — the bridge process (`Version`, which
   `scripts/release.sh` sets, and `ConnectHint`, the CLI's too). A pane's `pane.get` and its live screen's read are

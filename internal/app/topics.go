@@ -1,0 +1,195 @@
+package app
+
+// A Desk's topics from its whole transcript, for the app's topics list, whose chat has only the transcript's tail
+// (ReadTail's TailMaxBytes, transcriptInitialItems): GET /api/orchestrators/:name/topics, each topic's slug, latest
+// summary, last post's time and workers, the first to come first, and GET …/topics/:slug, a topic's posts, the newest
+// topicPostsMax lines' worth, oldest first, each one assistant item as the chat shows the Desk's posts. Each Desk has an
+// index (topicIndex) read on from the byte offset it stopped at, so a request reads only what was appended since the
+// last; afresh once the Desk's transcript is another file (a Clear's new session) or a shorter one.
+
+import (
+	"bufio"
+	"bytes"
+	"io"
+	"net/http"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/y011d4/herdr-yoicks/internal/activity"
+	"github.com/y011d4/herdr-yoicks/internal/httpapi"
+	"github.com/y011d4/herdr-yoicks/internal/model"
+	"github.com/y011d4/herdr-yoicks/internal/transcript"
+)
+
+// topicPostsMax is how many of a topic's lines …/topics/:slug reads, the newest.
+const topicPostsMax = transcriptInitialItems
+
+// deskTopic is a topic of a Desk's transcript, as GET …/topics answers it.
+type deskTopic struct {
+	Slug    string   `json:"slug"`
+	Summary string   `json:"summary"` // its latest that has one, "" for none
+	Last    *int64   `json:"last"`    // its last post's time (ms)
+	Workers []string `json:"workers"` // the first named first
+	lines   []int64  // where the lines of its posts begin in the file
+}
+
+type topicIndex struct {
+	mu     sync.Mutex
+	file   string
+	off    int64        // where the next read begins: past the last complete line read
+	topics []*deskTopic // the first to come first
+}
+
+// postTag is a topic line of a Desk's post (activity.Tags'), at its line's time.
+type postTag struct {
+	activity.Tag
+	ts *int64
+}
+
+// lineTags is the topic lines of a transcript line's posts: the Desk's own (its assistant items, not a subagent's).
+func lineTags(line []byte) []postTag {
+	// Claude Code writes `<` as it is, Go's encoder (fakeclaude's) as \u003c
+	if !bytes.Contains(line, []byte(`"assistant"`)) || !bytes.Contains(line, []byte("<!--")) && !bytes.Contains(line, []byte(`\u003c!--`)) {
+		return nil
+	}
+	var out []postTag
+	for _, it := range transcript.NormalizeLine(string(line)) {
+		if it.Kind != "assistant" || it.Sidechain {
+			continue
+		}
+		for _, t := range activity.Tags(it.Text) {
+			// one the chat shows (web/src/transcript/posts.ts's shows): not a tag alone, without a summary
+			if t.Topic != nil && (strings.Contains(t.Post, "\n") || t.Summary != "" || len(t.Names) > 1) {
+				out = append(out, postTag{t, it.TS})
+			}
+		}
+	}
+	return out
+}
+
+// read reads file on from where it stopped (x.mu held); a line still being written is left for the next read.
+func (x *topicIndex) read(file string) {
+	if file != x.file {
+		x.file, x.off, x.topics = file, 0, nil
+	}
+	f, err := os.Open(file)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return
+	}
+	if st.Size() < x.off {
+		x.off, x.topics = 0, nil
+	}
+	rd := bufio.NewReaderSize(io.NewSectionReader(f, x.off, st.Size()-x.off), 1<<20)
+	for {
+		line, err := rd.ReadBytes('\n')
+		if err != nil {
+			return
+		}
+		at := x.off
+		x.off += int64(len(line))
+		for _, t := range lineTags(line) {
+			x.add(t, at)
+		}
+	}
+}
+
+func (x *topicIndex) add(t postTag, at int64) {
+	i := slices.IndexFunc(x.topics, func(d *deskTopic) bool { return d.Slug == *t.Topic })
+	if i < 0 {
+		i = len(x.topics)
+		x.topics = append(x.topics, &deskTopic{Slug: *t.Topic, Workers: []string{}})
+	}
+	d := x.topics[i]
+	if t.Summary != "" {
+		d.Summary = t.Summary
+	}
+	if t.ts != nil {
+		d.Last = t.ts
+	}
+	for _, n := range t.Names {
+		if !slices.Contains(d.Workers, n) {
+			d.Workers = append(d.Workers, n)
+		}
+	}
+	if len(d.lines) == 0 || d.lines[len(d.lines)-1] != at { // two posts of a message: one line
+		d.lines = append(d.lines, at)
+	}
+}
+
+// list is file's topics, the first to come first.
+func (x *topicIndex) list(file string) []deskTopic {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	x.read(file)
+	out := []deskTopic{}
+	for _, d := range x.topics {
+		out = append(out, deskTopic{Slug: d.Slug, Summary: d.Summary, Last: d.Last, Workers: slices.Clone(d.Workers)})
+	}
+	return out
+}
+
+// posts is topic slug's posts in file, oldest first: those of its newest topicPostsMax lines, each an assistant item.
+func (x *topicIndex) posts(file, slug string) []model.TimelineItem {
+	x.mu.Lock()
+	x.read(file)
+	var lines []int64
+	if i := slices.IndexFunc(x.topics, func(d *deskTopic) bool { return d.Slug == slug }); i >= 0 {
+		l := x.topics[i].lines
+		lines = slices.Clone(l[max(0, len(l)-topicPostsMax):])
+	}
+	x.mu.Unlock()
+	items := []model.TimelineItem{}
+	f, err := os.Open(file)
+	if err != nil {
+		return items
+	}
+	defer f.Close()
+	for _, at := range lines {
+		line, err := bufio.NewReader(io.NewSectionReader(f, at, 1<<62)).ReadBytes('\n')
+		if err != nil {
+			continue
+		}
+		for _, t := range lineTags(line) {
+			if *t.Topic == slug {
+				items = append(items, model.TimelineItem{Kind: "assistant", Text: t.Post, TS: t.ts})
+			}
+		}
+	}
+	return items
+}
+
+// topicsRoute is GET /api/orchestrators/:name/topics and GET …/topics/:slug (m[2]): the file's head.
+func (s *server) topicsRoute(w http.ResponseWriter, _ *http.Request, m []string) {
+	d, ok := s.deskNamed(m[1])
+	if !ok {
+		httpapi.JSONError(w, http.StatusNotFound, "not_found", "no such orchestrator")
+		return
+	}
+	file := ""
+	if h := s.headless[d.Name]; h != nil {
+		file = h.transcriptFile()
+	}
+	v, _ := s.topics.LoadOrStore(d.Name, &topicIndex{})
+	x := v.(*topicIndex)
+	if len(m) < 3 {
+		httpapi.JSONOK(w, struct {
+			Topics []deskTopic `json:"topics"`
+		}{x.list(file)})
+		return
+	}
+	slug, ok := httpapi.DecodePathSegment(m[2])
+	if !ok {
+		httpapi.JSONError(w, http.StatusBadRequest, "invalid_params", "a topic's slug")
+		return
+	}
+	httpapi.JSONOK(w, struct {
+		Items []model.TimelineItem `json:"items"`
+	}{x.posts(file, slug)})
+}

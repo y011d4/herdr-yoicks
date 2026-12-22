@@ -14,7 +14,7 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { paneNamed } from '../app/nav.ts';
 import type { ChatLog, ChatLogOpts } from './pane-view.ts';
-import { deskTopics, setDeskChat, setTopic, store, subscribe } from '../shared/store.ts';
+import { deskTopics, olderPosts, readDeskTopics, setDeskChat, setTopic, store, subscribe } from '../shared/store.ts';
 import { topicCss } from '../shared/topic-colors.ts';
 import { Slug } from '../topics/Topics.tsx';
 import { theme } from '../theme.ts';
@@ -77,7 +77,7 @@ export function createChatLog(el: HTMLElement, { desk = false, reply, todo, unde
     midnight = setTimeout(draw, new Date().setHours(24, 0, 0, 0) - Date.now());
   };
   return {
-    reset(next) { show(next); note(next); drawn++; said = ''; draw(); },
+    reset(next) { show(next); note(next); drawn++; said = ''; draw(); if (deskName) readDeskTopics(deskName); },
     append(more) { show([...items, ...more]); note(more); draw(); },
     outbox(entries) { outbox = entries; draw(); },
     compactions(list) { compacted = new Map(list.map((c) => [c.id, c])); draw(); },
@@ -95,20 +95,25 @@ function Items({ log, items, outbox, had, compacted, desk, undelivered, busy }:
   const picked = useSyncExternalStore(subscribe, () => store.topic);
   const tp = useSyncExternalStore(subscribe, deskTopics);
   const topic = picked && deskName && picked.desk === deskName && tp?.items === items ? picked.slug : null;
+  // its posts older than the chat's items, the bridge's (store.ts's olderPosts): first, in its run
+  const older = useSyncExternalStore(subscribe, () => olderPosts(deskName ?? '', topic ?? ''));
   // filtered or not, the log changes under a chat pinned to its end: the pin follows it, as for an image coming in
-  // (pane-view.ts); a topic picked or left, the chat goes to its end (pinned there again)
+  // (pane-view.ts); a topic picked or left, the chat goes to its end (pinned there again), and so it does as its older
+  // posts first come (read as it was picked: the chat may have had nothing to scroll); read again, the pin follows them
   const mode = topic ?? '';
   const was = useRef(mode);
+  const came = useRef(older);
   useLayoutEffect(() => {
-    if (was.current === mode) return;
-    log.scrollTop = log.scrollHeight;
+    if (was.current !== mode || (!came.current.length && older.length)) log.scrollTop = log.scrollHeight;
+    else if (came.current === older) return;
     was.current = mode;
+    came.current = older;
     log.dispatchEvent(new Event('load'));
-  }, [log, mode]);
+  }, [log, mode, older]);
   // an outbox entry the transcript has (an item with its id) is that item: never drawn twice
   const sent = outbox.filter((o) => !had.has(o.id));
   // nothing to show while its orchestrator works (a tail of hidden tool calls, a wake-up's first turn): its bubble alone
-  if (!items.length && !sent.length) {
+  if (!items.length && !sent.length && !older.length) {
     const ends = desk && deskName ? <EndAsks desk={deskName} noticed={[]} /> : null;
     return busy ? ends : <><Text className="chat-empty" m="auto" fz={13} c="dimmed">No messages yet.</Text>{ends}</>;
   }
@@ -131,7 +136,7 @@ function Items({ log, items, outbox, had, compacted, desk, undelivered, busy }:
   let rows: Row[] = items.map(row);
   if (topic) { // a run of items in other topics: a line; the user's messages no answer has come to yet stay in view, and
     // a worker's notice with its card of what it waits on
-    rows = [];
+    rows = older.map((it, k) => [topic, <ChatItem key={`older${k}`} item={it} desk={desk} today={today} />]);
     let out: Row[] = [], from = 0;
     const gap = (): void => { if (out.length) rows.push([null, <Gap key={`gap${from}`} n={out.length}>{runs(out)}</Gap>]); out = []; };
     items.forEach((it, i) => {

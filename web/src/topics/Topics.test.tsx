@@ -15,7 +15,9 @@ import type { TimelineItem } from '../transcript.ts';
 import type { ChatLog } from '../chat/pane-view.ts';
 import { createChatLog } from '../chat/ChatLog.tsx';
 import { showTodoSource } from '../chat/Message.tsx';
-import type { ActivityEvent, AppState } from '../types.ts';
+import { openTopic } from '../app/nav.ts';
+import { getToasts } from '../shared/notify.ts';
+import type { ActivityEvent, AppState, DeskTopic } from '../types.ts';
 import { setTopicsFolded, showTopicList, TopicBar, TopicMark, TopicsButton, TopicSheet, TopicsMenu, TopicsPane } from './Topics.tsx';
 import { state as recorded } from '../../test/contract.gen.ts';
 import { fakeMedia, fire, render } from '../../test/render.ts';
@@ -42,6 +44,11 @@ const EVENTS = [ev(3, 'worker_status', { text: 'blocked', agent: 'w-review' }), 
   ev(1, 'report', { text: 'found it', agent: 'w-docs', topic: 'w-docs' })];
 let events: ActivityEvent[] = [];
 let seenPosts: unknown[] = [];
+// the Desk's topics from its whole transcript (GET …/topics), and the posts of each (GET …/topics/:slug)
+let whole: DeskTopic[] = [];
+let older: Record<string, TimelineItem[]> = {};
+let held: Promise<void> = Promise.resolve(); // a topic's posts answered once it settles
+let heldList: Promise<void> = Promise.resolve(); // the topics likewise
 /** the recorded State, personal's last look at its activity log `seen`, its newest event `last` */
 function withSeen(seen: number, last = 3): AppState {
   const s = structuredClone(recorded);
@@ -74,9 +81,16 @@ beforeEach(async () => {
   setAppState(withSeen(1));
   events = [];
   seenPosts = [];
+  whole = [];
+  older = {};
+  held = Promise.resolve();
+  heldList = Promise.resolve();
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
     if (url.endsWith('/api/orchestrators/personal/activity')) return Promise.resolve({ ok: true, status: 200, json: async () => ({ events, more: false }) });
     if (url.endsWith('/activity/seen')) seenPosts.push(JSON.parse(String(init?.body)));
+    if (url.endsWith('/api/orchestrators/personal/topics')) return heldList.then(() => ({ ok: true, status: 200, json: async () => ({ topics: whole }) }));
+    const slug = /\/api\/orchestrators\/personal\/topics\/([^/]+)$/.exec(url)?.[1];
+    if (slug) return held.then(() => ({ ok: true, status: 200, json: async () => ({ items: older[slug] ?? [] }) }));
     return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true }) });
   });
   chat = document.body.appendChild(document.createElement('div'));
@@ -504,5 +518,170 @@ describe("a topic's mark", () => {
     const m = $(await draw(<TopicMark slug="img" />), '[data-topic-mark]')!;
     assert.ok(m.getAttribute('style')!.includes(topicCss('img')), m.getAttribute('style')!);
     assert.equal(m.getAttribute('aria-hidden'), 'true');
+  });
+});
+
+// The chat has only its transcript's tail: the bridge reads the topics of the whole of it, and a topic's posts.
+describe('topics older than the part of the chat loaded', () => {
+  const at = (text: string, ts: number): TimelineItem => ({ kind: 'assistant', text, sidechain: false, ts });
+  const TAIL = [{ ...u('Add image paste.'), ts: 4_000 }, at('<!-- topic img: mock, then the API -->\nPlan.', 5_000)];
+  let p: HTMLElement;
+  beforeEach(async () => {
+    whole = [{ slug: 'old-research', summary: 'looked it up', last: 1_000, workers: ['w-old'] }, { slug: 'img', summary: 'mock, then the API', last: 5_000, workers: [] },
+      { slug: 'later', summary: 'w-old again', last: 3_000, workers: ['w-old'] }];
+    older = { 'old-research': [at('<!-- topic old-research (w-old): looked it up -->\nFound.\n\n<!-- suggest\nmore\n-->', 1_000)],
+      img: [at('<!-- topic img: earlier -->\nBefore.', 2_000), at('<!-- topic img: mock, then the API -->\nPlan.', 5_000)] };
+    await act(async () => log!.reset(TAIL));
+    await settle();
+    p = await draw(<><TopicBar desk="personal" /><TopicsPane desk="personal" covered={false} /></>);
+    await settle();
+  });
+  afterEach(async () => { // none left for the tests after
+    whole = [];
+    await act(async () => log!.reset(CHAT));
+    await settle();
+  });
+
+  it('lists them with those of the tail, last updated first, each with its summary and its workers', () => {
+    assert.deepEqual([...p.querySelectorAll<HTMLElement>('#topics-pane [data-pick]')].map((e) => e.dataset.pick), ['', 'img', 'later', 'old-research']);
+    assert.ok(['looked it up', 'w-old'].every((w) => $(p, '[data-pick="old-research"]')!.textContent!.includes(w)));
+    assert.ok(!('old-research' in JSON.parse(localStorage.getItem('herdr_topic_colors') ?? '{}')), "no color given to one the chat never showed: its hash's");
+  });
+
+  it("shows an older topic's posts, read from the bridge, the chat's items in a line", async () => {
+    await fire(() => setTopic('personal', 'old-research'));
+    await settle();
+    assert.deepEqual(shown(), ['Found.', '— 2 messages in other topics —']);
+    assert.equal(chat.querySelector('[data-topic-run]')?.getAttribute('data-topic-run'), 'old-research');
+    assert.deepEqual(texts(chat, '.chat-thread [data-topic]'), [], 'no chip: its run names it');
+    assert.equal($(p, '[data-topic-bar]')!.textContent, 'Showing# old-researchw-old1 of 3Show all ×');
+  });
+
+  it("shows a topic's posts older than the tail before those in it, none twice", async () => {
+    await fire(() => setTopic('personal', 'img'));
+    await settle();
+    assert.deepEqual(shown(), ['Before.', 'Add image paste.', 'Plan.']);
+  });
+
+  it("shows an older topic's posts though the chat's part shows nothing (a tail of hidden tool calls)", async () => {
+    await act(async () => log!.reset([]));
+    await settle();
+    await fire(() => setTopic('personal', 'old-research'));
+    await settle();
+    assert.deepEqual(shown(), ['Found.']);
+  });
+
+  it('keeps the older posts on show as the chat loads again (a reconnect), read again under them', async () => {
+    await fire(() => setTopic('personal', 'old-research'));
+    await settle();
+    older['old-research'] = [...older['old-research'], at('<!-- topic old-research (w-old): one more -->\nMore.', 1_500)];
+    let release = (): void => {};
+    held = new Promise((r) => { release = r; });
+    await act(async () => log!.reset(TAIL));
+    await settle(); // its topics read again, its posts not yet
+    assert.deepEqual(shown(), ['Found.', '— 2 messages in other topics —'], 'not gone while it is read again');
+    release();
+    await settle();
+    assert.deepEqual(shown(), ['Found.', 'More.', '— 2 messages in other topics —']);
+  });
+
+  it("opens the agent at a worker's name on an older post of the topic on show, not the worker's latest topic", async () => {
+    store.view.deskMode = true;
+    store.view.activePaneId = 'hl:personal';
+    await fire(() => setTopic('personal', 'old-research'));
+    await settle();
+    await fire(() => $(chat, '.chat-thread [data-agent="w-old"]')!.click());
+    assert.deepEqual([store.topic?.slug, getToasts().at(-1)?.title], ['old-research', 'Agent not found']);
+  });
+
+  it("leaves a to-do item's topic tapped while the topics are read to one picked meanwhile", async () => {
+    whole = [];
+    await act(async () => log!.reset([...TAIL]));
+    await settle(); // none older now
+    whole = [{ slug: 'old-research', summary: 'looked it up', last: 1_000, workers: ['w-old'] }];
+    let release = (): void => {};
+    heldList = new Promise((r) => { release = r; });
+    await act(async () => log!.reset([...TAIL]));
+    await fire(() => openTopic('personal', 'old-research'));
+    await fire(() => setTopic('personal', 'img'));
+    release();
+    await settle();
+    assert.deepEqual(store.topic, IMG);
+  });
+
+  it('drops posts read for a transcript a Clear left: answered after its new topics', async () => {
+    let release = (): void => {};
+    held = new Promise((r) => { release = r; });
+    await fire(() => setTopic('personal', 'old-research'));
+    await settle(); // its posts on their way
+    whole = [];
+    await act(async () => log!.reset([]));
+    await settle(); // the new session's topics: none
+    release();
+    await settle();
+    assert.deepEqual(shown(), []);
+  });
+
+  it('takes the chat to its end as the older posts of the topic picked come, then a pin follows them', async () => {
+    let release = (): void => {};
+    held = new Promise((r) => { release = r; });
+    await fire(() => setTopic('personal', 'old-research'));
+    await settle();
+    const tops: number[] = [];
+    Object.defineProperty(chat, 'scrollHeight', { configurable: true, get: () => 900 });
+    Object.defineProperty(chat, 'scrollTop', { configurable: true, get: () => 0, set: (v: number) => { tops.push(v); } });
+    let loads = 0;
+    chat.addEventListener('load', () => loads++, { capture: true });
+    release();
+    await settle();
+    assert.deepEqual([shown()[0], tops.includes(900), loads > 0], ['Found.', true, true]);
+  });
+
+  it("opens an older topic from a to-do item tapped while the Desk's topics are still read", async () => {
+    whole = [];
+    await act(async () => log!.reset([...TAIL]));
+    await settle(); // none older now
+    whole = [{ slug: 'old-research', summary: 'looked it up', last: 1_000, workers: ['w-old'] }];
+    let release = (): void => {};
+    heldList = new Promise((r) => { release = r; });
+    await act(async () => log!.reset([...TAIL]));
+    const toasts = getToasts().length;
+    await fire(() => openTopic('personal', 'old-research'));
+    release();
+    await settle();
+    assert.deepEqual([store.topic, getToasts().length], [{ desk: 'personal', slug: 'old-research' }, toasts]);
+  });
+
+  it('takes, of to-do items tapped while the topics are read, the last tap, and none once a topic was picked and left', async () => {
+    whole = [];
+    await act(async () => log!.reset([...TAIL]));
+    await settle(); // none older now
+    whole = [{ slug: 'old-research', summary: 'looked it up', last: 1_000, workers: ['w-old'] }, { slug: 'older', summary: 'x', last: 500, workers: [] }];
+    let release = (): void => {};
+    heldList = new Promise((r) => { release = r; });
+    await act(async () => log!.reset([...TAIL]));
+    await fire(() => openTopic('personal', 'old-research'));
+    await fire(() => openTopic('personal', 'older'));
+    release();
+    await settle();
+    assert.deepEqual(store.topic, { desk: 'personal', slug: 'older' });
+    await fire(() => setTopic('personal', null));
+    heldList = new Promise((r) => { release = r; });
+    await act(async () => log!.reset([...TAIL]));
+    await fire(() => openTopic('personal', 'nope'));
+    await fire(() => setTopic('personal', 'img'));
+    await fire(() => setTopic('personal', null));
+    whole = [...whole, { slug: 'nope', summary: '', last: 1, workers: [] }];
+    release();
+    await settle();
+    assert.equal(store.topic, null);
+  });
+
+  it('opens an older topic from a to-do item', async () => {
+    const toasts = getToasts().length;
+    await fire(() => openTopic('personal', 'old-research'));
+    await settle();
+    assert.deepEqual([store.topic, getToasts().length], [{ desk: 'personal', slug: 'old-research' }, toasts]);
+    assert.deepEqual(shown(), ['Found.', '— 2 messages in other topics —']);
   });
 });
