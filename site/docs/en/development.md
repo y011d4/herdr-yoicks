@@ -1,8 +1,8 @@
 # Development and releasing
 
 
-For local development, clone and **link** a working tree instead of installing from
-GitHub — `herdr plugin link` points herdr at your checkout so your edits take effect:
+For local development, clone and **link** a working tree, as [the install](./guide/install#setup) does until the
+first release — `herdr plugin link` points herdr at your checkout so your edits take effect:
 
 Building from source needs Go (the version in `go.mod`) and Node.js 26.x (`engines` in `package.json`, which CI
 uses too; the web UI's Vite build and Vitest tests), with [pnpm](https://pnpm.io/) at the version

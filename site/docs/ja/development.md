@@ -1,7 +1,7 @@
 # 開発とリリース
 
-ローカルで開発する場合は、GitHub からインストールする代わりに作業ツリーを clone して
-**link** します — `herdr plugin link` は herdr にあなたのチェックアウトを指させるので、編集が
+ローカルで開発する場合は、作業ツリーを clone して **link** します。最初のリリースまでは
+[インストール](./guide/install#setup)も同じ形です — `herdr plugin link` は herdr にあなたのチェックアウトを指させるので、編集が
 そのまま反映されます:
 
 ソースからのビルドには、Go (`go.mod` の版) と、web UI の Vite によるビルドと Vitest のテストのための

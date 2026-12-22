@@ -8,9 +8,10 @@
 - Claude Code (`claude`, from its native installer: see [Known limitations](../reference/troubleshooting#known-limitations)
   for npm's), logged in with a Claude subscription. The Desks run it, never on an API key. The versions it is
   checked on: [Compatibility](#compatibility).
-- Nothing else to install: the plugin is one prebuilt binary, which the install downloads
-  and checks with the usual `sh`, `curl` or `wget`, and `sha256sum` or `shasum`. No Node.js,
-  no Go.
+- To build it: Yoicks is pre-release, so for now you build it from source ([Setup](#setup)). That needs `git` to
+  clone it, Go (the version in `go.mod`) and Node.js 26.x (`engines` in `package.json`). pnpm is optional: without
+  it, the build runs the version `package.json` pins through Node.js's `npx`. Once a version is released, the install
+  will download its prebuilt binary instead, with no Go or Node.js.
 - To use it from your phone, a way to reach the bridge — a reverse proxy, a tunnel, or a VPN
   (see [Exposing the bridge to your phone](./phone)).
   Tailscale is one easy option, not a requirement. On the PC, its browser reaches the bridge as it is.
@@ -38,66 +39,73 @@ Windows isn't supported (herdr doesn't run there). The binaries are statically l
 ## Setup {#setup}
 
 
-Install a release straight from GitHub:
+Yoicks is pre-release: no version has been released yet, so `herdr plugin install y011d4/herdr-yoicks` can't install
+it, with or without `--ref`. Its build step, `scripts/plugin-build.sh release`, downloads the release binary of the
+version `herdr-plugin.toml` names, which isn't published, and herdr then installs nothing.
+
+Until the first release, install from main: clone it, build it, and link the checkout to herdr:
 
 ```bash
-herdr plugin install y011d4/herdr-yoicks --ref v0.1.0
+git clone https://github.com/y011d4/herdr-yoicks
+cd herdr-yoicks
+sh scripts/plugin-build.sh          # the web UI, then bin/yoicks, from this checkout
+herdr plugin link "$(pwd)"
 ```
 
-No clone, no build: `herdr plugin install` runs the manifest `[[build]]` step,
-`scripts/plugin-build.sh release`, which downloads that version's binary for your OS and CPU from the
-[GitHub releases](https://github.com/y011d4/herdr-yoicks/releases) and checks it
-against the SHA-256 in `release/checksums.txt`, committed in the repo at that tag. A binary that
-doesn't match is not installed. (Without `--ref`, herdr installs the default branch, which
-downloads the release its `herdr-plugin.toml` names.) To hack on the plugin from a local
-checkout instead, see [Development](../development).
+herdr runs the plugin from that checkout, so keep it where it is. herdr never runs a build step for a linked plugin:
+`scripts/plugin-build.sh` is what builds it, each time, from the checkout as it is. It is the setup
+[Development](../development) uses too.
 
-The install's preview lists the plugin's startup hook too: from the herdr server's next start on, it starts the bridge
-with herdr ([`autostart`](../reference/config#autostart) turns that off). Until then, start it as in the
+The plugin has a startup hook: from the herdr server's next start on, it starts the bridge with herdr
+([`autostart`](../reference/config#autostart) turns that off). Until then, start it as in the
 [Quick start](./start#starting).
 
 ## Updating {#updating}
 
 
-Stop the bridge, update, start it again — in that order: the update moves the plugin to a new
-directory, and the new `stop` may not find a bridge the old binary started:
+In the checkout, stop the bridge, pull and build, then start it again. `herdr plugin update` skips a linked plugin:
 
 ```bash
 herdr plugin action invoke y011d4.yoicks.stop   # wait until it has finished
-herdr plugin update                               # or: herdr plugin install … --ref v<new>
+git pull
+sh scripts/plugin-build.sh
+herdr plugin link "$(pwd)"                        # only when herdr-plugin.toml changed: herdr keeps the manifest it read
 herdr plugin action invoke y011d4.yoicks.start
 ```
+
+`sh scripts/redeploy.sh main` does all of that with the bridge stopped for less time. It builds before the stop and
+waits for the Desks to be free, and it deploys only a commit whose CI run passed. It needs `jq` and `curl`, and `gh`
+for that CI run ([Development](../development)).
 
 The Desks need nothing: the bridge's restart resumes each that ran, and the resumed session reads the new rules.
 
 ## Rolling back {#rolling-back}
 
 
-To go back to an earlier release, stop the bridge, reinstall that version, start again:
+To go back to an earlier commit, do the same with that commit checked out (`git checkout main` and `git pull` bring it
+up to date again):
 
 ```bash
 herdr plugin action invoke y011d4.yoicks.stop   # wait until it has finished
-herdr plugin uninstall y011d4.yoicks            # keeps the token, config and orchestrator dirs
-herdr plugin install y011d4/herdr-yoicks --ref v<earlier version>
+git checkout <commit>
+sh scripts/plugin-build.sh
 herdr plugin action invoke y011d4.yoicks.start
 ```
 
-A linked checkout (see [Development](../development)) rolls back with
-`sh scripts/redeploy.sh <commit>` instead.
+`sh scripts/redeploy.sh <commit>` does the same, without waiting for CI.
 
 ## Uninstalling {#uninstalling}
 
 
 ```bash
 herdr plugin action invoke y011d4.yoicks.stop
-herdr plugin config-dir y011d4.yoicks            # note the config dir before uninstalling
-herdr plugin uninstall y011d4.yoicks
+herdr plugin config-dir y011d4.yoicks            # note the config dir before unlinking
+herdr plugin unlink y011d4.yoicks
 ```
 
-`herdr plugin uninstall` leaves files behind. Delete what you no longer want:
+`herdr plugin unlink` leaves files behind. Delete what you no longer want:
 
-- the installed checkout: `~/.config/herdr/plugins/github-installations/y011d4.yoicks-*`
-  (older herdr: `~/.config/herdr/plugins/github/y011d4.yoicks-*`)
+- the checkout you cloned
 - the state dir, `~/.local/state/herdr/plugins/y011d4.yoicks` (under `$XDG_STATE_HOME` when
   set): the access token, `bridge.log`, `pane-profiles.json`
 - the config dir printed above (`config.json`)

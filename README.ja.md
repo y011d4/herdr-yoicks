@@ -21,17 +21,23 @@ PR がマージされたあとも先へ進みます。小さなローカルの�
 
 <p align="center">
   <img src="site/static/screens/desk-pc.webp" width="800"
-    alt="PC の Yoicks: 左に Desk の一覧、中央に orchestrator とのチャット、右にあなたを待っているもの、やることリスト、エージェント">
+    alt="PC の Yoicks: 左端に Desk のレール、その右にあなたを待っているもの、やることリスト、エージェントの並ぶ Desk の列、中央に orchestrator とのチャット、右にその話題">
 </p>
 
 ## インストール
 
-Linux (amd64 か arm64。macOS は試験的な対応) の [herdr](https://herdr.dev) 0.9.5 以降と、スマホからブリッジへ届く経路
-(リバースプロキシ、トンネル、VPN のどれか) が必要です。プラグインはビルド済みのバイナリ 1 つで、リリースと一緒にコミットされた
-チェックサムで確かめてから入れます。
+Yoicks はまだリリース前で、リリースされた版はありません。そのため `herdr plugin install` ではインストールできません。
+最初のリリースまでは、main からビルドし、そのチェックアウトを herdr に link します。
+
+Linux (amd64 か arm64。macOS は試験的な対応) の [herdr](https://herdr.dev) 0.9.5 以降、ビルドに使う `git`、Go、Node.js
+(版は[インストール](https://yoicks.y011d4.com/docs/ja/guide/install)を参照)、スマホからブリッジへ届く経路
+(リバースプロキシ、トンネル、VPN のどれか) が必要です。
 
 ```bash
-herdr plugin install y011d4/herdr-yoicks --ref v0.1.0
+git clone https://github.com/y011d4/herdr-yoicks
+cd herdr-yoicks
+sh scripts/plugin-build.sh          # Web UI、次に bin/yoicks
+herdr plugin link "$(pwd)"
 ```
 
 次に、スマホからの経路を用意し、スマホが使うアドレスをプラグインの `config.json` の `public_url` に書きます

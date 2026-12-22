@@ -19,12 +19,13 @@ herdr のプラグインのコマンドの中では、状態のディレクト�
     ├── config/y011d4.yoicks/
     │   └── config.json  あなた: プラグインの設定
     └── github-installations/y011d4.yoicks-…/
-        └── bin/yoicks   herdr (インストールと更新で): バイナリ
+        └── bin/yoicks   herdr (インストールと更新で): バイナリ (版がリリースされてから)
 ```
 
 設定のディレクトリは `herdr plugin config-dir y011d4.yoicks` で表示できます。
 [`config.json`](./config) を編集したらブリッジを再起動します。アプリの Settings が、再起動を待っているキーを知らせ、そこから再起動もできます。定期の確認、public URL、起動プロファイルは (**General** で) そこでも変えられ、このファイルに書かれます。Desk の設定 (**Desks**) は[その Desk のディレクトリ](#desk-dirs)にあります。
-リンクしたプラグインは、代わりに[そのチェックアウト](#checkout)の `bin/yoicks` を動かします。
+リンクしたプラグインは、代わりに[そのチェックアウト](#checkout)の `bin/yoicks` を動かします。最初のリリースまでは、
+どのインストールもこれです ([インストール](../guide/install#setup))。
 
 ## Desk のディレクトリ {#desk-dirs}
 
@@ -32,7 +33,7 @@ herdr のプラグインのコマンドの中では、状態のディレクト�
 ~/.local/share/herdr-yoicks/
 ├── desks/
 │   └── <name>/                  Desk ごとに 1 つ (無ければ default)
-│       ├── desk.json            あなた (とアプリ): 表示名、スケジュール、リポジトリ
+│       ├── desk.json            あなた (とアプリ): 表示名、色、リポジトリ、スケジュール、早めの compact
 │       ├── env.json             あなた (とアプリ): 環境変数。秘密も入ります
 │       ├── state/               yoicks: 編集するものではありません
 │       │   ├── session.json     セッション、モデル、使用量
@@ -145,7 +146,8 @@ Codex のワーカーに `CODEX_HOME` を渡し、ワーカーのプロセスで
 
 ## Yoicks のチェックアウト {#checkout}
 
-チェックアウトをプラグインとしてリンクしたときと、Yoicks で作業するときだけのものです。
+チェックアウトをプラグインとしてリンクしたとき (最初のリリースまでは、インストールの方法はこれだけです。
+[インストール](../guide/install#setup)) と、Yoicks で作業するときのものです。
 
 ```text
 herdr-yoicks/

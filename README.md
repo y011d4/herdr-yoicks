@@ -21,17 +21,23 @@ that watches it, goes on after a PR is merged. A small local bridge serves all o
 
 <p align="center">
   <img src="site/static/screens/desk-pc.webp" width="800"
-    alt="Yoicks on a PC: the Desks on the left, a Desk's chat with its orchestrator in the middle, and on the right what waits on you, the to-do list and the agents">
+    alt="Yoicks on a PC: the Desks on a rail at the far left, beside it the Desk's column with what waits on you, the to-do list and the agents, the Desk's chat with its orchestrator in the middle, and its topics on the right">
 </p>
 
 ## Install
 
-You need [herdr](https://herdr.dev) 0.9.5 or later on Linux (amd64 or arm64; macOS is experimental), and a way for
-your phone to reach the bridge: a reverse proxy, a tunnel or a VPN. The plugin is one prebuilt binary, checked
-against the checksums committed with its release.
+Yoicks is pre-release: no version has been released yet, so `herdr plugin install` can't install it. Until the first
+release, build it from main and link the checkout to herdr.
+
+You need [herdr](https://herdr.dev) 0.9.5 or later on Linux (amd64 or arm64; macOS is experimental), `git`, Go and
+Node.js to build it ([Install](https://yoicks.y011d4.com/docs/en/guide/install) has the versions), and a way for your
+phone to reach the bridge: a reverse proxy, a tunnel or a VPN.
 
 ```bash
-herdr plugin install y011d4/herdr-yoicks --ref v0.1.0
+git clone https://github.com/y011d4/herdr-yoicks
+cd herdr-yoicks
+sh scripts/plugin-build.sh          # the web UI, then bin/yoicks
+herdr plugin link "$(pwd)"
 ```
 
 Then give your phone a way in, and write the address it will use as `public_url` in the plugin's `config.json`
