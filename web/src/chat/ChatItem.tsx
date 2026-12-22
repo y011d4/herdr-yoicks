@@ -311,8 +311,8 @@ function ItemBody({ item, desk = false, today, cut, note, waiting = false, compa
           <Disclosure className="chat-thinking text-[13px] text-(--color-text-dim)" summary={<i>Thinking</i>}>
             <Box
               className="chat-thinking-body mt-1 whitespace-pre-wrap wrap-anywhere"
-              // biome-ignore lint/plugin/inner-html: inlineMarkdown's, and a constant span after it
               dangerouslySetInnerHTML={{
+                // biome-ignore lint/plugin/inner-html: inlineMarkdown's, and a constant span after it
                 __html: inlineMarkdown(item.text) + (item.truncated ? '<span class="chat-more">…</span>' : ''),
               }}
             />

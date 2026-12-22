@@ -77,8 +77,8 @@ export function pinnedAccount(): string {
     Object.entries(process.env).filter(([k]) => k !== 'CLAUDE_CONFIG_DIR' && !k.startsWith('DIRENV_')),
   );
   fs.mkdirSync(path.join(WORK, 'wc-claude'), { recursive: true });
-  // biome-ignore lint/suspicious/noTemplateCurlyInString: sh's ${…}
   const out =
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: sh's ${…}
     spawnSync('direnv', ['exec', path.join(WORK, 'wc-claude'), 'sh', '-c', 'printf "ok:%s" "${CLAUDE_CONFIG_DIR-}"'], {
       encoding: 'utf8',
       env: e,

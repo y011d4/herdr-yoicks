@@ -108,10 +108,10 @@ export function ResizeHandle({ panel: p, className }: { panel: Panel; className:
     };
   }, [p]);
   return (
-    // biome-ignore lint/a11y/useAriaPropsForRole: aria-valuenow is sync()'s (a drag re-renders nothing)
     // biome-ignore lint/a11y/useSemanticElements: a focusable splitter, which an hr (a thematic break) isn't
     <div
       ref={ref}
+      // biome-ignore lint/a11y/useAriaPropsForRole: aria-valuenow is sync()'s (a drag re-renders nothing)
       role="separator"
       aria-orientation="vertical"
       aria-label={p.label}

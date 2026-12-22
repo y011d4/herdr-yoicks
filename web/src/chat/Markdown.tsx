@@ -37,10 +37,10 @@ function Prose({ className = '', text }: { className?: string; text: string }) {
   }, [html]);
   return (
     <>
-      {/* biome-ignore lint/plugin/inner-html: renderMarkdown's (html above) */}
       <Typography
         ref={ref}
         className={`chat-md wrap-anywhere ${className}`}
+        // biome-ignore lint/plugin/inner-html: renderMarkdown's (html above)
         dangerouslySetInnerHTML={{ __html: html }}
       />
       {boxes.map((box, i) => createPortal(<CodeCopy box={box} />, box, String(i)))}

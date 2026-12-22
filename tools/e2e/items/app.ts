@@ -371,8 +371,8 @@ export async function p4t1(c: Ctx) {
     const t0 = Date.now();
     await reportLess(c, 'blocked');
     const n = await pg.until(`${tagged}.then((k) => k === 1)`, 10_000, 200);
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: the page's template literal, run there
     const diag = await pg.ev(
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the page's template literal, run there
       "navigator.serviceWorker.getRegistration().then((r) => `page=${window.__wcPage},sw=${r ? (r.active?.state ?? 'no-active') + (r.installing ? '+installing' : '') + (r.waiting ? '+waiting' : '') : 'none'},hidden=${document.hidden},perm=${Notification.permission},set=${localStorage.getItem('herdr_notifications')}`)",
     );
     const wsNew = pg.wsCreated.filter((t) => t >= t0).length;
