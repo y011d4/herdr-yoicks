@@ -1,8 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { mobile, Page } from '../cdp.ts';
+import { mobile, type Page } from '../cdp.ts';
 import { api, type Ctx, result } from '../fixtures.ts';
-import { herdr } from '../herdr.ts';
 import { deskDir } from '../preview.ts';
 import { BASE, DESKS_BTN } from '../probes.ts';
 import { env, js, ms, previewDir, sleep, waitFn } from '../util.ts';
@@ -147,6 +146,7 @@ export async function s2(c: Ctx) {
   const was = await labelOf();
   const label = `wc-s2-${Date.now() % 100000}`;
   const pid0 = pid();
+  let failed: unknown; // thrown after the file is put back: a throw from a finally would hide it
   try {
     fs.writeFileSync(file, js({ ...JSON.parse(before), label }, null, 1));
     await pg.goto(BASE);
@@ -179,12 +179,16 @@ export async function s2(c: Ctx) {
       `told=${ms(told)},untouched=${untouched},clear=${clear},back=${ms(back)},pid=${same ? 'same' : 'changed'},page=${ms(page)},posts=${pg.posts(t - 1000, '/api/bridge/restart').length}`,
       "wc-o2's desk.json label changed on disk: Settings names the Desks as not taken up within 5s (the State's label as it was), its banner clear of the sheet's header when scrolled back into view; Restart the bridge… > Restart sends one " +
         'POST /api/bridge/restart, the bridge is back within 15s under the same pid with the new label and nothing left to take up, and the page reconnects with the banner gone within 20s');
-  } finally {
-    fs.writeFileSync(file, before);
-    await api(c, 'POST', '/api/bridge/restart').catch(() => {});
-    if ((await applied(was ?? '', 20_000)).timeout) throw env('the preview did not come back on its own files after S2');
-    await pg.until(`document.getElementById('conn-dot').classList.contains('connected')`, 20_000, 300);
+  } catch (e) {
+    failed = e;
   }
+  fs.writeFileSync(file, before);
+  await api(c, 'POST', '/api/bridge/restart').catch(() => {});
+  if ((await applied(was ?? '', 20_000)).timeout) {
+    throw env(`the preview did not come back on its own files after S2${failed ? ` (S2 threw: ${(failed as Error).message})` : ''}`);
+  }
+  await pg.until(`document.getElementById('conn-dot').classList.contains('connected')`, 20_000, 300);
+  if (failed) throw failed;
 }
 
 /** S3: the app saves into the preview's config.json and a Desk's own files. Settings' switch for the periodic check writes

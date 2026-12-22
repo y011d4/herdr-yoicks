@@ -77,6 +77,7 @@ export function Repliable({ className, of, text, copy = text, time, cut, mark, c
   };
   // a Desk's bubble: its flash's outline (QuoteRef) rounded too; a pane's chat's items stay square (a subagent's left rule)
   const msg = (
+    // biome-ignore lint/a11y/noStaticElementInteractions: press() only notes what a press began on, no action
     <div ref={el} className={`group/msg relative ${reply ? 'rounded-[14px]' : ''} pointer-fine:select-text! data-flash:outline-2 data-flash:outline-offset-2 data-flash:outline-(--color-accent) ${className}`}
       data-quote={quote} data-time={time} data-cut={cut} data-mark={mark} onTouchStart={press} onMouseDown={press}>
       <Raw.Provider value={raw}>{children}</Raw.Provider>

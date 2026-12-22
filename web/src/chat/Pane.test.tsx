@@ -442,7 +442,7 @@ describe('pane header', () => {
       const [k, setK] = useState(0); // the screen under it drawn afresh (a Desk): a new chip
       set = setS;
       screen = setK;
-      return <><aside id="sidebar"><button id="side">a</button></aside><main id="screen" key={k}><button data-pane-id="p2">chip</button></main><AgentDrawer sheet={s} actions={noActions} /></>;
+      return <><aside id="sidebar"><button type="button" id="side">a</button></aside><main id="screen" key={k}><button type="button" data-pane-id="p2">chip</button></main><AgentDrawer sheet={s} actions={noActions} /></>;
     }
     const host = async (opener: HTMLElement | null): Promise<void> => { ({ container, unmount } = await render(<Host opener={opener} />)); };
     // closed on p7, opened on p2 (pane to pane in between): the chip is p2's

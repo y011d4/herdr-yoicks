@@ -38,7 +38,8 @@ afterEach(async () => {
 async function chat(items: TimelineItem[], { desk = true, deskName }: { desk?: boolean; deskName?: string } = {}): Promise<HTMLElement> {
   const el = document.body.appendChild(document.createElement('div'));
   el.className = 'chat-log';
-  const log = lastLog = createChatLog(el, { desk, deskName });
+  const log = createChatLog(el, { desk, deskName });
+  lastLog = log;
   logs.push(() => { log.destroy(); el.remove(); });
   await act(async () => log.reset(items));
   await flush();

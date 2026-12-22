@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
-import { Fragment, act, createElement } from 'react';
+import { act, createElement } from 'react';
 import { getToasts } from '../shared/notify.ts';
 import { quoteLine, todoQuote } from '../transcript/quotes.ts';
 import type { TimelineItem } from '../transcript.ts';

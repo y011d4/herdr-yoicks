@@ -65,7 +65,10 @@ export function topicItems(items: TimelineItem[]): Topics {
     const t = tags[i];
     if (t?.topic) for (const w of t.names) now.set(w, t.topic);
     if (t?.topic && !workers.has(t.topic)) workers.set(t.topic, new Set());
-    if (t) return set(it, t.topic ? (t.names.forEach((n) => own(n)), [t.topic]) : t.names.map((n) => own(n)));
+    if (t) {
+      const owned = t.names.map((n) => own(n));
+      return set(it, t.topic ? [t.topic] : owned);
+    }
     if (it.kind !== 'user') return set(it, []);
     const { before, body, after } = splitNotices(it.text);
     const named = [...before, ...after].flatMap((l) => {

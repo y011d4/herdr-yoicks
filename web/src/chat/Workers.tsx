@@ -71,7 +71,7 @@ export function ThreadHead({ names, summary, topic }: { names: string[]; summary
   if (!summary && !slugs && names.length < (desk ? 1 : 2)) return null;
   return (
     <div className="chat-thread mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px]" data-thread={names.join(' ')}>
-      {slugs && slugs.split(' ').map((s) => <TopicChip key={s} desk={desk!} slug={s} />)}
+      {slugs !== '' && slugs.split(' ').map((s) => <TopicChip key={s} desk={desk!} slug={s} />)}
       {names.map((n) => <WorkerName key={n} name={n} />)}
       {summary && <span className="basis-full text-[16px] font-bold text-(--color-text) wrap-anywhere" dangerouslySetInnerHTML={{ __html: inlineMarkdown(summary) }} />}
     </div>

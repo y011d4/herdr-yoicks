@@ -273,7 +273,7 @@ describe('App', () => {
     // the preview closed by hand, its Back still under way, as the pane goes: one Back each, no further.
     // A browser's Back lands a task later (happy-dom's at once).
     const realBack = history.back.bind(history);
-    const later = vi.spyOn(history, 'back').mockImplementation(() => { setTimeout(realBack, 0); });
+    vi.spyOn(history, 'back').mockImplementation(() => { setTimeout(realBack, 0); });
     await overBase('p1');
     await act(async () => previewImage('data:image/png;base64,AA==', 'shot'));
     await act(async () => {

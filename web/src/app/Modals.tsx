@@ -87,7 +87,7 @@ export function previewImage(src: string, alt: string): void {
 }
 
 function showPreview(src: string, alt: string, mark: number): void {
-  const close = showModal((close) => (
+  const close = showModal(() => (
     <>
       <img className="block size-full object-contain" src={src} alt={alt} />
       <CloseButton className="image-preview-close fixed top-[calc(var(--safe-top)+8px)] right-3" size={40} radius="xl" iconSize={22}

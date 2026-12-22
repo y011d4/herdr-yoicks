@@ -14,7 +14,10 @@ const INSTRUCTION_MORE = /^\[yoicks\] \|(?: |$)/;
 
 // the user items conversationItems makes from a tool's result (a notice, an answer): no turn of their own
 export const fromTool = new WeakSet<TimelineItem>();
-export const made = (it: TimelineItem): TimelineItem => (fromTool.add(it), it);
+export const made = (it: TimelineItem): TimelineItem => {
+  fromTool.add(it);
+  return it;
+};
 
 // The user turn Claude Code writes where a turn was interrupted (■, Esc): never the user's words
 const INTERRUPTED = /^\[Request interrupted by user(?: for tool use)?\]$/;
