@@ -31,6 +31,18 @@ A Desk's schedules, its own `Logf`; the `Runner` asks the bridge through func fi
   `POST /api/orchestrators/:name/schedules/:id/run`, Run now (while the Desk runs; it answers with the result). The templates are
   `schedule.Templates` (GET /api/config's `orchestrators[].templates`, so their words stay out of the
   cold open's budget; built in: To-do watch, a `#!/bin/sh` script whose comments say what `"$YOICKS_BIN" todo-status <desk>`, its last line, does, every 60 minutes, waking on new lines). The app's sheet: web/src/schedules/CLAUDE.md.
+- A Desk changes its own schedules with its `schedule` tool (internal/app's `headless_tools.go`, `server.deskSchedules`):
+  `tool.go` is its pure part (`Change.Apply`: add, edit by id, remove, refused whole; `Text`, its answer: a line each,
+  the removed ones as add takes them), saved through the app's save (`saveConfig`: `desk.Save` with `SchedulesEdit.ByDesk`,
+  then the log, the PC's notification as that Desk's, the look). Its rules beside `Check`'s: an enabled schedule it adds or
+  edits runs at most every `DeskEvery` (60) minutes; it removes none whose command is the user's (approved or written in
+  Settings), nor one whose command was theirs while its change waits (`Kept`: desk.json's `approved_before`, beside the mark); a command it sets
+  or changes is saved waiting for the user's approval (`Pending`: desk.json's `pending`, the command's `CommandHash`;
+  `Config.Pending`, any mark holding it), and such a schedule runs nothing (`Config.runs`: no look, no Run now, 409
+  `approval`, its records dropped, so it begins afresh once approved). A command it sets is printable ASCII, tabs and line
+  breaks only (`shown`: any other script has what passes for sh's syntax): read in the app as it runs, and back from its editor unchanged. Only `PATCH /api/config`'s `schedules.approve`
+  approves, naming by id the hash of the command as it is in that schedule (one that names none is a 409); the app's own command,
+  new or changed, never waits.
 
 ## Security
 
@@ -39,3 +51,6 @@ A Desk's schedules, its own `Logf`; the `Runner` asks the bridge through func fi
   killed, its output bounded and marked as data for the Desk (rules.md says so), never logged (nor the command, nor the
   instruction: the log has ids; a failure's last stderr line reaches the State and its alert), 6 wake-ups an hour on
   their own, and each save told on the PC with the schedules that got a new command.
+- A Desk has no shell: a check command would give it one, so one it sets or changes waits for the user's approval in
+  the app (above), bound to its exact text; no MCP tool takes an approval (`TestDeskScheduleTool`), and a Desk's bearer is
+  no API token.

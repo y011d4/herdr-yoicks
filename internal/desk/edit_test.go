@@ -14,6 +14,7 @@ import (
 
 	"github.com/y011d4/herdr-yoicks/internal/fsx"
 	"github.com/y011d4/herdr-yoicks/internal/model"
+	"github.com/y011d4/herdr-yoicks/internal/schedule"
 )
 
 func TestCheck(t *testing.T) {
@@ -413,7 +414,7 @@ func TestSaveSchedules(t *testing.T) {
 	  {"id": "digest", "label": "", "enabled": false, "at": "18:30", "every": 0, "days": ["mon"], "between": null, "tz": "", "command": "", "wakeOn": "", "prompt": "Sum up."},
 	  {"id": "reviews", "label": "Reviews", "enabled": true, "at": "", "every": 5, "days": [], "between": ["09:00", "19:00"], "tz": "UTC",
 	   "command": "  gh search prs  ", "wakeOn": "new_lines", "prompt": "Review."}]}}`)
-	if what != "schedules (personal's schedules: digest, reviews (its command set))" {
+	if what != "schedules (personal's schedules: digest, reviews (its command set); removed old)" {
 		t.Errorf("what: %q", what)
 	}
 	want := `{
@@ -576,5 +577,115 @@ func TestSaveError(t *testing.T) {
 		if !errors.As(saveError("config.json", err), &le) || le.Code != code {
 			t.Errorf("%v: %v", err, le)
 		}
+	}
+}
+
+// A command a Desk sets or changes is saved waiting for the user's approval (desk.json's `pending`): the app's saves
+// keep it waiting, but for the user's approval of that very command, or a command of their own; a Desk's later change
+// makes it wait again. Nothing a request decodes makes a save a Desk's.
+func TestSaveSchedulesApproval(t *testing.T) {
+	f := newFixture(t, "", `personal|{"schedules": [{"id": "prs", "every": 60, "command": "gh pr list", "prompt": "Tell me."}]}|`)
+	desk := func(command string) string {
+		t.Helper()
+		e := ConfigEdit{Schedules: &SchedulesEdit{Desk: "personal", ByDesk: true, List: []schedule.Fields{
+			{ID: "prs", Enabled: true, Every: 60, Days: []string{}, Command: command, Prompt: "Tell me."}}}}
+		what, _, err := Save(f.cfg, e, f.rev(), func(string) (bool, bool) { return true, true })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return what
+	}
+	user := func(command string, approve ...string) (string, string) { // approve: the hash approved for prs
+		t.Helper()
+		var a map[string]string
+		if len(approve) > 0 {
+			a = map[string]string{"prs": approve[0]}
+		}
+		b, _ := json.Marshal(map[string]any{"schedules": map[string]any{"desk": "personal", "approve": a, "list": []schedule.Fields{
+			{ID: "prs", Enabled: true, Every: 60, Days: []string{}, Command: command, Prompt: "Tell me."}}}})
+		return f.at(t, f.rev(), string(b))
+	}
+	kept := func() bool { // desk.json's approved_before: the command was the user's before the Desk changed it
+		t.Helper()
+		var d struct {
+			Schedules []struct {
+				Kept bool `json:"approved_before"`
+			} `json:"schedules"`
+		}
+		json.Unmarshal([]byte(f.file("personal/desk.json")), &d)
+		return d.Schedules[0].Kept
+	}
+	mark := func() string {
+		t.Helper()
+		var d struct {
+			Schedules []struct {
+				Pending string `json:"pending"`
+			} `json:"schedules"`
+		}
+		json.Unmarshal([]byte(f.file("personal/desk.json")), &d)
+		return d.Schedules[0].Pending
+	}
+	h := schedule.CommandHash
+	if desk("gh pr list"); mark() != "" { // left as the user approved it
+		t.Fatalf("%s", f.file("personal/desk.json"))
+	}
+	if what := desk("gh pr list --draft"); what != "schedules (personal's schedules: prs (its command set, waiting for the user's approval))" || mark() != h("gh pr list --draft") || !kept() {
+		t.Fatalf("%q %s", what, f.file("personal/desk.json"))
+	}
+	if user("gh pr list --draft"); mark() != h("gh pr list --draft") || !kept() { // the form saved as it was (another one's switch, say)
+		t.Errorf("approved unasked: %s", f.file("personal/desk.json"))
+	}
+	if what, code := user("gh pr list --draft", h("gh pr list")); code != "not_found" || !strings.Contains(what, "nothing waits for approval") || mark() == "" {
+		t.Errorf("another text approved: %s %s %s", code, what, f.file("personal/desk.json"))
+	}
+	var e ConfigEdit // a request can't make its save a Desk's
+	json.Unmarshal([]byte(`{"schedules": {"desk": "personal", "list": [], "ByDesk": true, "byDesk": true}}`), &e)
+	if e.Schedules.ByDesk {
+		t.Error("ByDesk decoded")
+	}
+	if what, code := user("gh pr list --draft", h("gh pr list --draft")); code != "" || what != "schedules (personal's schedules: prs (its command approved))" || mark() != "" || kept() {
+		t.Errorf("%s %s %s", code, what, f.file("personal/desk.json"))
+	}
+	if desk("gh pr list --state all"); mark() != h("gh pr list --state all") || !kept() { // approved: the user's again
+		t.Errorf("changed again, yet approved: %s", f.file("personal/desk.json"))
+	}
+	if what, code := user("gh pr list --state open"); code != "" || mark() != "" || kept() || !strings.Contains(what, "prs (its command set)") { // the user's own command
+		t.Errorf("%s %s %s", code, what, f.file("personal/desk.json"))
+	}
+	if what, code := user("gh pr list --state open", strings.Repeat("g", 64)); code != "invalid_params" {
+		t.Errorf("a bad approval: %s %s", code, what)
+	}
+}
+
+// An approval names its schedule as well as its command: the same command waiting in another schedule (a Desk's copy of
+// one approved, say) waits on.
+func TestSaveSchedulesApprovalBound(t *testing.T) {
+	f := newFixture(t, "", `personal|{"schedules": [{"id": "a", "every": 60, "command": "date", "pending": "x", "prompt": "p"},
+		{"id": "b", "every": 60, "command": "date", "pending": "x", "prompt": "p"}]}|`)
+	h := schedule.CommandHash("date")
+	save := func(approve map[string]string) (string, string) {
+		t.Helper()
+		b, _ := json.Marshal(map[string]any{"schedules": map[string]any{"desk": "personal", "approve": approve, "list": []schedule.Fields{
+			{ID: "a", Enabled: true, Every: 60, Days: []string{}, Command: "date", Prompt: "p"},
+			{ID: "b", Enabled: true, Every: 60, Days: []string{}, Command: "date", Prompt: "p"}}}})
+		return f.at(t, f.rev(), string(b))
+	}
+	marks := func() string {
+		t.Helper()
+		var d struct {
+			Schedules []struct {
+				Pending *string `json:"pending"`
+			} `json:"schedules"`
+		}
+		json.Unmarshal([]byte(f.file("personal/desk.json")), &d)
+		return fmt.Sprintf("%t %t", d.Schedules[0].Pending != nil, d.Schedules[1].Pending != nil)
+	}
+	for _, bad := range []map[string]string{{"c": h}, {"b": schedule.CommandHash("ls")}} {
+		if what, code := save(bad); code != "not_found" || marks() != "true true" {
+			t.Errorf("%v: %s %s %s", bad, code, what, marks())
+		}
+	}
+	if what, code := save(map[string]string{"a": h}); code != "" || what != "schedules (personal's schedules: a (its command approved), b)" || marks() != "false true" {
+		t.Errorf("%s %s %s", code, what, marks())
 	}
 }

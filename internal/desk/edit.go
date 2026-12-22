@@ -47,6 +47,11 @@ type ConfigEdit struct {
 type SchedulesEdit struct {
 	Desk string            `json:"desk"`
 	List []schedule.Fields `json:"list"`
+	// the user's approval of commands a Desk set, by schedule: its id and its command's CommandHash, as GET /api/config's
+	// `pending` gave it (the same command in another schedule waits on)
+	Approve map[string]string `json:"approve"`
+	// the Desk's own save (its schedule tool), never a request's: a command it sets or changes waits for the user's approval
+	ByDesk bool `json:"-"`
 }
 
 type DeskEdit struct {
@@ -183,6 +188,14 @@ func (e ConfigEdit) check() string {
 		}
 		if len(e.Schedules.List) > schedule.MaxPerDesk {
 			return fmt.Sprintf("schedules.list: at most %d schedules per Desk", schedule.MaxPerDesk)
+		}
+		if len(e.Schedules.Approve) > schedule.MaxPerDesk {
+			return "schedules.approve: by id, the pending commands' hashes"
+		}
+		for _, h := range e.Schedules.Approve {
+			if !hashRE.MatchString(h) {
+				return "schedules.approve: by id, the pending commands' hashes"
+			}
 		}
 		ids := map[string]bool{}
 		for i, f := range e.Schedules.List {
@@ -442,7 +455,7 @@ func (se SchedulesEdit) apply(top *fsx.Object) (note, problem string) {
 		raws = append(raws, nil)
 		at = len(raws) - 1
 	}
-	old := map[string]fsx.Object{}
+	old, was := map[string]fsx.Object{}, []string{}
 	if raw, ok := entry.Get("schedules"); ok {
 		var list []json.RawMessage
 		json.Unmarshal(raw, &list)
@@ -451,16 +464,26 @@ func (se SchedulesEdit) apply(top *fsx.Object) (note, problem string) {
 			var id string
 			if idRaw, ok := obj.Get("id"); err == nil && ok && json.Unmarshal(idRaw, &id) == nil && old[id] == nil {
 				old[id] = obj
+				was = append(was, id)
 			}
 		}
 	}
-	list, ids := []any{}, []string{}
+	list, ids, approved := []any{}, []string{}, map[string]bool{}
 	for _, f := range se.List {
 		obj, known := old[f.ID]
 		var wasCommand string
 		if raw, ok := obj.Get("command"); ok {
 			json.Unmarshal(raw, &wasCommand)
 		}
+		wasCommand = strings.TrimSpace(wasCommand) // as the bridge reads it
+		mark, marked := obj.Get("pending")
+		marked = marked && string(mark) != "null" // any other value holds it, as schedule.Parse reads it
+		// kept: its command was the user's before a Desk changed it, so it stays theirs to remove while that waits
+		var kept bool
+		if raw, ok := obj.Get("approved_before"); ok {
+			json.Unmarshal(raw, &kept)
+		}
+		pending := schedule.Pending(se.ByDesk, f.Command, wasCommand, marked, se.Approve[f.ID])
 		if !known {
 			obj = fsx.Object{}
 			obj.Set("id", f.ID)
@@ -482,11 +505,30 @@ func (se SchedulesEdit) apply(top *fsx.Object) (note, problem string) {
 		put("command", f.Command != "", f.Command)
 		put("wake_on", f.WakeOn != "", f.WakeOn)
 		obj.Set("prompt", f.Prompt)
+		put("pending", pending != "", pending)
+		put("approved_before", schedule.Kept(pending, wasCommand, marked, kept), true)
 		id := f.ID
-		if f.Command != strings.TrimSpace(wasCommand) && f.Command != "" {
+		switch {
+		case f.Command != wasCommand && pending != "":
+			id += " (its command set, waiting for the user's approval)"
+		case f.Command != wasCommand && f.Command != "":
 			id += " (its command set)" // said at the PC: the bridge runs it from the next minute
+		case marked && pending == "" && f.Command != "":
+			id += " (its command approved)"
+			approved[f.ID] = true
 		}
 		list, ids = append(list, obj), append(ids, id)
+	}
+	said := se.Desk + "'s schedules: " + model.FirstNonEmpty(strings.Join(ids, ", "), "none")
+	if gone := slices.DeleteFunc(was, func(id string) bool {
+		return slices.ContainsFunc(se.List, func(f schedule.Fields) bool { return f.ID == id })
+	}); len(gone) > 0 {
+		said += "; removed " + strings.Join(gone, ", ") // said at the PC: a Desk's removal too
+	}
+	for id := range se.Approve { // what the user saw changed meanwhile, or another schedule: never approved in its place
+		if !approved[id] {
+			return "", "nothing waits for approval with that command now: read the schedules again"
+		}
 	}
 	if len(list) == 0 {
 		entry.Del("schedules")
@@ -495,7 +537,7 @@ func (se SchedulesEdit) apply(top *fsx.Object) (note, problem string) {
 	}
 	raws[at] = must(entry.MarshalJSON())
 	top.Set("orchestrators", raws)
-	return se.Desk + "'s schedules: " + model.FirstNonEmpty(strings.Join(ids, ", "), "none"), ""
+	return said, ""
 }
 
 // keys is what the edit changes, as config.json names it.

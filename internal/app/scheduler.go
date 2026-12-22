@@ -3,12 +3,14 @@ package app
 // The server's side of the Desks' schedules (internal/schedule): their files read, the minute's look, and Run now.
 
 import (
+	"errors"
 	"net/http"
 	"time"
 
 	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/httpapi"
 	"github.com/y011d4/herdr-yoicks/internal/model"
+	"github.com/y011d4/herdr-yoicks/internal/schedule"
 )
 
 // lookSchedules is the minute's look at the Desks' schedules, config.json as it is now (one that doesn't parse runs
@@ -79,4 +81,30 @@ func (s *server) runScheduleRoute(w http.ResponseWriter, _ *http.Request, m []st
 		OK     bool                  `json:"ok"`
 		Result *model.ScheduleResult `json:"result"`
 	}{true, result})
+}
+
+// deskSchedules is Desk name's schedule tool: its schedules as their files have them, changed first by ch when it changes
+// something (internal/schedule's rules; saved as the app's saves are, saveConfig, marked as the Desk's: a command it
+// sets waits for the user's approval).
+func (s *server) deskSchedules(name string, ch schedule.Change) (string, error) {
+	file, rev, problem, readable := desk.DiskConfig(s.cfg.File, s.cfg.DataDir)
+	if !readable || problem != "" {
+		return "", errors.New("the schedules can't be read now: " + model.FirstNonEmpty(problem, "config.json doesn't parse"))
+	}
+	var removed []schedule.NewSchedule
+	if !ch.Empty() {
+		list, gone, err := ch.Apply(desk.Schedules(file)[name])
+		if err != nil {
+			return "", err
+		}
+		edit := desk.ConfigEdit{Schedules: &desk.SchedulesEdit{Desk: name, List: list, ByDesk: true}}
+		if _, _, _, err := s.saveConfig(edit, rev, name+"'s schedule tool", "yoicks: "+name+" changed its schedules"); err != nil {
+			return "", err
+		}
+		removed = gone
+		file, _, _, _ = desk.DiskConfig(s.cfg.File, s.cfg.DataDir) // as written
+	}
+	defs := desk.Schedules(file)
+	s.sched.TakeDefs(defs) // the next times as saved, before the look saveConfig started
+	return schedule.Text(defs[name], s.sched.Views(name), removed, time.Local), nil
 }

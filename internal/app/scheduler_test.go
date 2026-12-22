@@ -1,8 +1,10 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -10,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/httpapi"
@@ -211,5 +215,130 @@ func TestScheduleViewsFromTheStart(t *testing.T) {
 	}
 	if got := st.Orchestrators[0].Schedules; len(got) != 2 || !slices.Equal(on, []string{"on"}) { // "1 of 2"
 		t.Errorf("%+v", got)
+	}
+}
+
+// A Desk's schedule tool: it lists and changes its own schedules through the app's save, each change told on the PC
+// as the Desk's; a command it sets or changes waits for the user's approval and runs nothing till then. Only the app's
+// PATCH /api/config approves, for the very command it names: never the tool, nor the Desk's bearer on either listener.
+func TestDeskScheduleTool(t *testing.T) {
+	b := startSchedules(t, `[{"id": "news", "at": "09:00", "prompt": "Sum up."}]`)
+	b.start(t)
+	b.waitStatus(t, "idle")
+	h := b.srv.headless["h1"]
+	cs, err := mcpClient(t, h.mcpURL, bearer(h))
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := func(args map[string]any) (string, bool) {
+		t.Helper()
+		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "schedule", Arguments: args})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Content[0].(*mcp.TextContent).Text, res.IsError
+	}
+	pending := func() string {
+		t.Helper()
+		v, _ := b.configOf(t)
+		for _, c := range v.Orchestrators[0].Schedules {
+			if c.ID == "prs" {
+				return c.Pending
+			}
+		}
+		return "-"
+	}
+	if text, isErr := call(map[string]any{}); isErr || !strings.HasPrefix(text, `- news: on, at 09:00, next `) || !strings.HasSuffix(text, `, not run yet, no check, "Sum up."`) {
+		t.Fatalf("%v %q", isErr, text)
+	}
+	text, isErr := call(map[string]any{"add": []any{map[string]any{"id": "prs", "every": 60, "command": "echo a", "prompt": "Tell me."}}})
+	if isErr || !strings.Contains(text, "- prs: on, every 60 min, not run yet, check waiting for the user's approval") || !strings.Contains(text, "add a to-do item") ||
+		pending() != schedule.CommandHash("echo a") {
+		t.Fatalf("%v %q", isErr, text)
+	}
+	b.srv.bg.Wait()
+	if !slices.ContainsFunc(b.world.Notifications(), func(n map[string]any) bool {
+		return n["title"] == "yoicks: h1 changed its schedules" &&
+			strings.HasPrefix(n["body"].(string), "schedules (h1's schedules: news, prs (its command set, waiting for the user's approval))")
+	}) {
+		t.Errorf("%v", b.world.Notifications())
+	}
+	for _, args := range []map[string]any{
+		{"add": []any{map[string]any{"id": "fast", "every": 30, "prompt": "Look."}}}, // hourly at most
+		{"approve": []any{schedule.CommandHash("echo a")}},                           // no such input
+		{"edit": []any{map[string]any{"id": "prs", "pending": ""}}},
+	} {
+		if text, isErr := call(args); !isErr {
+			t.Errorf("%v: %q", args, text)
+		}
+	}
+	if call(map[string]any{"edit": []any{map[string]any{"id": "prs", "command": "echo a", "enabled": true}}}); pending() == "" {
+		t.Fatal("approved by the Desk")
+	}
+	// the Desk's bearer reaches no config save: the bridge's API refuses it, its MCP listener serves only MCP
+	approve, _ := json.Marshal(map[string]any{"baseRev": "", "schedules": map[string]any{"desk": "h1", "list": []any{}, "approve": map[string]string{"prs": pending()}}})
+	if status, _, _ := b.do(t, "PATCH", "/api/config", bearer(h), approve); status != 401 {
+		t.Errorf("the Desk's bearer on the API: %d", status)
+	}
+	req, _ := http.NewRequest("PATCH", strings.TrimSuffix(h.mcpURL, "/mcp")+"/api/config", strings.NewReader(string(approve)))
+	req.Header.Set("Authorization", "Bearer "+bearer(h))
+	if res, err := http.DefaultClient.Do(req); err == nil {
+		res.Body.Close()
+	}
+	// waiting, it runs nothing: no look, no Run now
+	b.srv.lookSchedules(time.Now().Add(2 * time.Hour))
+	if got := schedResult(b, "prs"); got != "" || pending() == "" {
+		t.Fatalf("%q", got)
+	}
+	if status, body, _ := b.do(t, "POST", "/api/orchestrators/h1/schedules/prs/run", b.token, nil); status != 409 || !strings.Contains(body, "waits for your approval") {
+		t.Errorf("%d %s", status, body)
+	}
+	// the user approves it, as GET /api/config showed it
+	userSave := func(approve map[string]string) (int, string) { // approve: by id, as Approve sends it
+		t.Helper()
+		v, _ := b.configOf(t)
+		var list []schedule.Fields
+		for _, c := range v.Orchestrators[0].Schedules {
+			list = append(list, c.Fields)
+		}
+		body, _ := json.Marshal(map[string]any{"baseRev": v.Rev, "schedules": desk.SchedulesEdit{Desk: "h1", List: list, Approve: approve}})
+		return b.patchConfig(t, string(body))
+	}
+	if status, body := userSave(nil); status != 200 || pending() == "" {
+		t.Fatalf("approved unasked: %d %s", status, body)
+	}
+	if status, body := userSave(map[string]string{"news": pending()}); status != 409 || pending() == "" { // named for another one
+		t.Fatalf("approved for another schedule: %d %s", status, body)
+	}
+	if status, body := userSave(map[string]string{"prs": pending()}); status != 200 || pending() != "" {
+		t.Fatalf("%d %s", status, body)
+	}
+	waitUntil(t, 10*time.Second, "its first run, approved", func() bool { // (the save's own look may run it first)
+		b.srv.lookSchedules(time.Now().Add(3 * time.Hour))
+		return schedResult(b, "prs") != "" // its check ran
+	})
+	// approved: the Desk turns it off but can't remove it; a change of its command waits again
+	if text, isErr := call(map[string]any{"remove": []any{"prs"}}); !isErr || !strings.Contains(text, "turn it off instead") {
+		t.Errorf("%v %q", isErr, text)
+	}
+	if text, isErr := call(map[string]any{"edit": []any{map[string]any{"id": "prs", "enabled": false}}}); isErr || !strings.Contains(text, "- prs: off,") {
+		t.Errorf("%v %q", isErr, text)
+	}
+	if call(map[string]any{"edit": []any{map[string]any{"id": "prs", "command": "echo b"}}}); pending() != schedule.CommandHash("echo b") {
+		t.Errorf("changed, yet %q", pending())
+	}
+	// still the user's to remove, its command having been theirs (approved) before the Desk changed it
+	if text, isErr := call(map[string]any{"remove": []any{"prs"}}); !isErr || !strings.Contains(text, "turn it off instead") {
+		t.Errorf("removed once changed: %v %q", isErr, text)
+	}
+	// a prompt-only one goes, its contents in the answer
+	if text, isErr := call(map[string]any{"remove": []any{"news"}}); isErr || !strings.Contains(text, `removed news, to add again: {"id":"news","prompt":"Sum up.","at":"09:00"}`) {
+		t.Errorf("%v %q", isErr, text)
+	}
+	// through Claude Code (fakeclaude): the call and its answer in the transcript
+	b.send(t, `call schedule {}`)
+	b.waitStatus(t, "done")
+	if _, tr, _ := b.do(t, "GET", "/api/panes/hl:h1/transcript", b.token, nil); !strings.Contains(tr, `tool: - prs: off, every 60 min`) {
+		t.Errorf("transcript %s", tr)
 	}
 }

@@ -1350,7 +1350,8 @@ export const config: ConfigResponse = {
      "command": "gh search prs user-review-requested:@me --state=open --json url --jq '.[].url'",
      "wakeOn": "new_lines",
      "prompt": "Start a reviewer for each new PR.",
-     "problem": ""
+     "problem": "",
+     "pending": "234b1d90e7b5e0dd029bd5c799316925480950b37c492a68112177f75c474a44"
     },
     {
      "id": "old",

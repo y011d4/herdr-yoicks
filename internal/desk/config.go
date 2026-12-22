@@ -277,6 +277,7 @@ func expandHome(v, home string) string {
 var (
 	nameRE    = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 	envNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	hashRE    = regexp.MustCompile(`^[0-9a-f]{64}$`) // a schedule.CommandHash
 )
 
 // parseOrchestrators reads config `orchestrators: [{ name, label?, env?, repos?, auto_compact?, color? }]`, in order: the Desks, as withDesks

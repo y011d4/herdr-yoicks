@@ -17,7 +17,7 @@ const mod = "github.com/y011d4/herdr-yoicks/internal/"
 // the clock; the value is what else one imports (the pure parts of those packages), left to fix.
 var pure = map[string][]string{
 	"internal/question/keys.go": nil, "internal/question/prompt.go": nil, "internal/question/ghost.go": nil,
-	"internal/transcript/normalize.go": nil, "internal/schedule/schedule.go": nil, "internal/review/messages.go": nil,
+	"internal/transcript/normalize.go": nil, "internal/schedule/schedule.go": nil, "internal/schedule/tool.go": nil, "internal/review/messages.go": nil,
 	"internal/app/headless_stream.go": {`"` + mod + `activity"`, `"` + mod + `transcript"`},
 }
 

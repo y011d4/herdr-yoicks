@@ -164,7 +164,7 @@ orchestrator は、ワーカーを yoicks のツールだけで動かします�
 このツールは、その orchestrator 自身の Claude アカウントの外には触れません。
 アカウントとは、エージェントのプロセスの `CLAUDE_CONFIG_DIR` (既定は `~/.claude`) のことです。
 アカウントが違うもの、またはアカウントがわからないものは、隠されるか断られます。
-ツールは [`yoicks` のコマンド](../reference/cli) から `agent wait` を除いたものです (仕事を送ったワーカーが終わるか答えを待つと、`[yoicks]` のメッセージで起こされます)。ほかにやることリストのための `todo` があります。
+ツールは [`yoicks` のコマンド](../reference/cli) から `agent wait` を除いたものです (仕事を送ったワーカーが終わるか答えを待つと、`[yoicks]` のメッセージで起こされます)。ほかにやることリストのための `todo` と、自分の[スケジュール](./schedules#by-the-desk)のための `schedule` があります。
 
 ブリッジはコマンドラインで、これらのツールと AskUserQuestion だけを渡します。
 シェルも、herdr の CLI も、ファイルを扱うツールもありません。
