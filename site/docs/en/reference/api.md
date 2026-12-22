@@ -324,7 +324,8 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   without `problem` and `pending` (one not in the list is taken out; a key of one the app doesn't know stays): a schedule the bridge
   couldn't run is a 400 (`schedules.list[0].at: …`), a Desk not in the file a 409 `not_found` (with no Desk in the file,
   `default` gets its entry). A save is effective from the next minute, no restart; the log and the PC's notification
-  name the schedules by id, and say which got a new command (never the command or the instruction).
+  name the schedules by id, and say which got a new command and which were removed (never the command or the
+  instruction).
   `approve` is the user's approval of commands a Desk set, each its `pending` (a hash that names no command waiting now,
   one changed since it was read say, is a 409 `not_found`, and nothing is saved); a command left as it is keeps waiting,
   and one the app sets anew or changes never waits. Nothing but this approves one: a Desk's `schedule` tool saves a

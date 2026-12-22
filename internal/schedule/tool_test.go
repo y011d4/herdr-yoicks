@@ -97,6 +97,18 @@ func TestDeskChange(t *testing.T) {
 				return f.Every == 60 && slices.Equal(f.Between, []string{"09:00", "18:00"}) && f.TZ == "UTC" && f.Label == "L"
 			}}},
 		{"add too often", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{Every: 59}}}}, want{err: "add new: every: at least 60 minutes"}},
+		// a command the user approves is shown as it runs, and comes back from the app's editor as it is: no control or
+		// format character (a textarea makes \r \n, JS's trim takes U+FEFF), no space but ASCII's, nothing invisible
+		{"add a script", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "10:00", Command: "#!/bin/sh\n\tgrep 'エラー' log"}}}},
+			want{ids: []string{"news", "fast", "prs", "wait", "new"}}},
+		{"add a CR", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "10:00", Command: "echo a\recho b"}}}},
+			want{err: "add new: command: a command or script"}},
+		{"add a bidi override", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "10:00", Command: "echo \u202ea"}}}},
+			want{err: "add new: command: U+202E"}},
+		{"add a BOM", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "10:00", Command: "date\ufeff"}}}}, want{err: "add new: command: U+FEFF"}},
+		{"add a no-break space", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "10:00", Command: "rm\u00a0x"}}}}, want{err: "add new: command: U+00A0"}},
+		{"add a filler", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "10:00", Command: "a\u3164b"}}}}, want{err: "add new: command: U+3164"}},
+		{"edit to a zero width", Change{Edit: []ScheduleEdit{{ID: "prs", Times: Times{Command: "gh pr\u200b list"}}}}, want{err: "edit prs: command: U+200B"}},
 		{"add twice", Change{Add: []NewSchedule{{ID: "news", Prompt: "p", Times: Times{At: "10:00"}}}}, want{err: "add news: there is one with that id"}},
 		{"add bad", Change{Add: []NewSchedule{{ID: "new", Prompt: "p", Times: Times{At: "25:00"}}}}, want{err: "add new: at: a time as HH:MM"}},
 		{"add neither", Change{Add: []NewSchedule{{ID: "new", Prompt: "p"}}}, want{err: "add new: at (HH:MM) or every"}},
@@ -169,6 +181,10 @@ func TestDeskChange(t *testing.T) {
 		!strings.Contains(err.Error(), "x doesn't run (every: a whole number of minutes)") {
 		t.Errorf("%v", err)
 	}
+	// the user's own command, as they wrote it, doesn't stop a Desk's edit of something else
+	if _, _, err := (Change{Edit: []ScheduleEdit{{ID: "x", Prompt: "q"}}}).Apply(parsed(t, `[{"id": "x", "every": 60, "command": "rm\u00a0x", "prompt": "p"}]`)); err != nil {
+		t.Errorf("%v", err)
+	}
 }
 
 // What the tool answers: a line per schedule (on or off, when, next run, last result, its check, its instruction's
@@ -182,7 +198,7 @@ func TestDeskText(t *testing.T) {
 	views := []model.ScheduleView{{ID: "news", Enabled: true, NextAt: new(at), Last: &model.ScheduleResult{At: at - 86_400_000, OK: true, Text: "woke its Desk: its instruction"}},
 		{ID: "prs"}, {ID: "wait", Enabled: true}}
 	got := Text(list, views, []NewSchedule{{ID: "old", Prompt: "p", Times: Times{At: "10:00"}}}, utc)
-	want := `- news: on, at 09:00 on mon,fri (Asia/Tokyo), next 2026-12-21 00:00, last 2026-12-20 00:00 ok: woke its Desk: its instruction, no check, "Summarize the news of the day for me, in three lines at most…"
+	want := `- news: on, at 09:00 on mon,fri (Asia/Tokyo), next 2026-12-21 00:00, last 2026-12-20 00:00 ok: "woke its Desk: its instruction", no check, "Summarize the news of the day for me, in three lines at most…"
 - prs: off, every 60 min 09:00-18:00, check approved, "Tell me."
 - wait: on, every 120 min, not run yet, check waiting for the user's approval, "Tell me more."
 removed old, to add again: {"id":"old","prompt":"p","at":"10:00"}

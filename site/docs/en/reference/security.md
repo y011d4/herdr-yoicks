@@ -89,7 +89,8 @@
   through the app's save (its checks, backups and rev), each change shown on the PC as that Desk's. A Desk has no shell,
   and a check command would be one: a command it sets or changes is saved waiting for your approval, and its schedule
   runs nothing until you approve it in Settings, which shows it in full and names its SHA-256, so a command changed
-  since it was shown isn't approved. No tool of a Desk's takes an approval, and a Desk's MCP bearer reaches neither the
+  since it was shown isn't approved; such a command has printable characters, tabs and line breaks only (no bidi
+  control, zero-width or other invisible character), so what you read is what runs. No tool of a Desk's takes an approval, and a Desk's MCP bearer reaches neither the
   app's API nor a save. A schedule a Desk adds or edits runs at most hourly while on, and it can't remove one whose
   command you approved (it can turn it off).
 

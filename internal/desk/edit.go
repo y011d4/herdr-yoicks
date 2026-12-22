@@ -449,7 +449,7 @@ func (se SchedulesEdit) apply(top *fsx.Object) (note, problem string) {
 		raws = append(raws, nil)
 		at = len(raws) - 1
 	}
-	old := map[string]fsx.Object{}
+	old, was := map[string]fsx.Object{}, []string{}
 	if raw, ok := entry.Get("schedules"); ok {
 		var list []json.RawMessage
 		json.Unmarshal(raw, &list)
@@ -458,6 +458,7 @@ func (se SchedulesEdit) apply(top *fsx.Object) (note, problem string) {
 			var id string
 			if idRaw, ok := obj.Get("id"); err == nil && ok && json.Unmarshal(idRaw, &id) == nil && old[id] == nil {
 				old[id] = obj
+				was = append(was, id)
 			}
 		}
 	}
@@ -506,6 +507,12 @@ func (se SchedulesEdit) apply(top *fsx.Object) (note, problem string) {
 		}
 		list, ids = append(list, obj), append(ids, id)
 	}
+	said := se.Desk + "'s schedules: " + model.FirstNonEmpty(strings.Join(ids, ", "), "none")
+	if gone := slices.DeleteFunc(was, func(id string) bool {
+		return slices.ContainsFunc(se.List, func(f schedule.Fields) bool { return f.ID == id })
+	}); len(gone) > 0 {
+		said += "; removed " + strings.Join(gone, ", ") // said at the PC: a Desk's removal too
+	}
 	for _, h := range se.Approve { // what the user saw changed meanwhile: never approved in its place
 		if !approved[h] {
 			return "", "nothing waits for approval with that command now: read the schedules again"
@@ -518,7 +525,7 @@ func (se SchedulesEdit) apply(top *fsx.Object) (note, problem string) {
 	}
 	raws[at] = must(entry.MarshalJSON())
 	top.Set("orchestrators", raws)
-	return se.Desk + "'s schedules: " + model.FirstNonEmpty(strings.Join(ids, ", "), "none"), ""
+	return said, ""
 }
 
 // keys is what the edit changes, as config.json names it.

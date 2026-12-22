@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/y011d4/herdr-yoicks/internal/model"
 )
@@ -51,13 +52,13 @@ func (c Config) runs() bool { return c.Enabled && c.Problem == "" && c.Pending =
 
 // Times is when a Desk's schedule runs, its name and its check, as its schedule tool takes them ("" or none: unchanged).
 type Times struct {
-	At      string   `json:"at,omitempty" jsonschema:"HH:MM, once a day"`
-	Every   int      `json:"every,omitempty" jsonschema:"or every n minutes, 60 or more"`
-	Days    []string `json:"days,omitempty" jsonschema:"mon…sun; [] every day"`
-	Between []string `json:"between,omitempty" jsonschema:"with every: [from, to] HH:MM; [] all day"`
-	TZ      string   `json:"tz,omitempty" jsonschema:"IANA zone; default the PC's"`
+	At      string   `json:"at,omitempty"`
+	Every   int      `json:"every,omitempty"`
+	Days    []string `json:"days,omitempty"`
+	Between []string `json:"between,omitempty"`
+	TZ      string   `json:"tz,omitempty"`
 	Label   string   `json:"label,omitempty"`
-	Command string   `json:"command,omitempty" jsonschema:"a check sh runs first: you are woken only when its output changed. Waits for the user's approval"`
+	Command string   `json:"command,omitempty"`
 }
 
 // NewSchedule is a schedule a Desk adds.
@@ -115,15 +116,29 @@ func (t Times) onto(f *Fields) {
 	}
 }
 
-// deskCheck is Check, and a Desk's hourly limit on a schedule that is on.
-func deskCheck(f Fields) string {
+// deskCheck is Check, a Desk's hourly limit on a schedule that is on, and a command it sets (was: the one before) readable
+// as it runs.
+func deskCheck(f Fields, was string) string {
 	if why := f.Check(); why != "" {
 		return why
+	}
+	if f.Command != was {
+		for _, r := range f.Command {
+			if hidden(r) {
+				return fmt.Sprintf("command: %U can't be shown as it runs (printable characters, tabs and line breaks only)", r)
+			}
+		}
 	}
 	if f.Enabled && f.Every > 0 && f.Every < DeskEvery {
 		return fmt.Sprintf("every: at least %d minutes (a shorter one only from Settings)", DeskEvery)
 	}
 	return ""
+}
+
+// hidden is a rune the user couldn't read in a command they approve, or that the app's editor would change (a textarea
+// makes \r \n, JS's trim takes U+FEFF): a format character (bidi, zero width), a space but ASCII's, an invisible one.
+func hidden(r rune) bool {
+	return !unicode.IsPrint(r) && r != '\n' && r != '\t' || unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
 }
 
 // asNew is f as add takes it again.
@@ -148,7 +163,7 @@ func (ch Change) Apply(list []Config) ([]Fields, []NewSchedule, error) {
 		if i < 0 {
 			return nil, nil, fmt.Errorf("edit %s: no schedule with that id", e.ID)
 		}
-		f := out[i]
+		f, was := out[i], out[i].Command
 		if e.Enabled != nil {
 			f.Enabled = *e.Enabled
 		}
@@ -156,7 +171,7 @@ func (ch Change) Apply(list []Config) ([]Fields, []NewSchedule, error) {
 			f.Prompt = e.Prompt
 		}
 		e.Times.onto(&f)
-		if why := deskCheck(f); why != "" {
+		if why := deskCheck(f, was); why != "" {
 			return nil, nil, fmt.Errorf("edit %s: %s", e.ID, why)
 		}
 		out[i] = f
@@ -179,7 +194,7 @@ func (ch Change) Apply(list []Config) ([]Fields, []NewSchedule, error) {
 		}
 		f := Fields{ID: n.ID, Enabled: true, Days: []string{}, Prompt: n.Prompt}
 		n.Times.onto(&f)
-		if why := deskCheck(f); why != "" {
+		if why := deskCheck(f, ""); why != "" {
 			return nil, nil, fmt.Errorf("add %s: %s", n.ID, why)
 		}
 		out = append(out, f)
@@ -228,7 +243,7 @@ func Text(list []Config, views []model.ScheduleView, removed []NewSchedule, loc 
 		}
 		switch {
 		case v.Last != nil:
-			parts = append(parts, fmt.Sprintf("last %s %s: %s", stamp(v.Last.At), map[bool]string{true: "ok", false: "failed"}[v.Last.OK], v.Last.Text))
+			parts = append(parts, fmt.Sprintf("last %s %s: %q", stamp(v.Last.At), map[bool]string{true: "ok", false: "failed"}[v.Last.OK], v.Last.Text))
 		case c.Enabled:
 			parts = append(parts, "not run yet")
 		}

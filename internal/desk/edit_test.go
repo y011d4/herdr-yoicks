@@ -414,7 +414,7 @@ func TestSaveSchedules(t *testing.T) {
 	  {"id": "digest", "label": "", "enabled": false, "at": "18:30", "every": 0, "days": ["mon"], "between": null, "tz": "", "command": "", "wakeOn": "", "prompt": "Sum up."},
 	  {"id": "reviews", "label": "Reviews", "enabled": true, "at": "", "every": 5, "days": [], "between": ["09:00", "19:00"], "tz": "UTC",
 	   "command": "  gh search prs  ", "wakeOn": "new_lines", "prompt": "Review."}]}}`)
-	if what != "schedules (personal's schedules: digest, reviews (its command set))" {
+	if what != "schedules (personal's schedules: digest, reviews (its command set); removed old)" {
 		t.Errorf("what: %q", what)
 	}
 	want := `{

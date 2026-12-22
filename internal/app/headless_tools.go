@@ -364,9 +364,11 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 			}
 			return textResult(todo.Text(items, gone, r.todos.Loc), false), nil, nil
 		})
-	mcp.AddTool(s, &mcp.Tool{Name: "schedule", Description: "Your Desk's schedules, each waking you with its prompt at its time (hourly at most); " +
-		"with a command, only when that check's output changed. Nothing lists them; add, edit (by id: only what you give changes; " +
-		"enabled false turns one off) or remove ids. It returns the list."},
+	mcp.AddTool(s, &mcp.Tool{Name: "schedule", Description: "Your Desk's schedules, each waking you with its prompt " +
+		"(in the user's words) at `at` (HH:MM) or `every` n minutes (60 or more), on `days` (mon…sun; [] every day), " +
+		"`between` [from, to] HH:MM ([] all day), in `tz` (IANA; default the PC's); with a `command`, a check sh runs first, " +
+		"only when its output changed, once the user approves it. Nothing lists them; add, edit (by id: only what you give " +
+		"changes; enabled false turns one off) or remove ids. It returns the list."},
 		func(ctx context.Context, req *mcp.CallToolRequest, in schedule.Change) (*mcp.CallToolResult, any, error) {
 			r.log("tool schedule +%d ~%d -%d", len(in.Add), len(in.Edit), len(in.Remove))
 			text, err := r.schedules(in)
