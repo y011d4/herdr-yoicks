@@ -67,11 +67,11 @@ export function Schedules({ name }: { name: string }) {
   const full = locked || list.length >= MAX_SCHEDULES; // nothing more is added: a save on its way, a file it can't edit, ten of them
 
   /** Saves this Desk's whole list (`own`: the place in it of the one saved; `approve`: the user's approval of a command a
-   *  Desk set, its `pending`), then fills the form again from the file as it is now; why it failed, or null. Not while
+   *  Desk set, by id: its `pending`), then fills the form again from the file as it is now; why it failed, or null. Not while
    *  another one (`edited`: the place in `list` of the one saved or taken out) is one the bridge can't run: sent back as
    *  the form reads it, a value of the wrong type would come back as another (`"days": "mon"`, every day), and one the
    *  bridge refuses would stop the save anyway. */
-  const saveList = async (next: ScheduleFields[], own: number, edited: number, approve?: string[]): Promise<Failure | null> => {
+  const saveList = async (next: ScheduleFields[], own: number, edited: number, approve?: Record<string, string>): Promise<Failure | null> => {
     const bad = list.find((c, i) => c.problem && i !== edited);
     if (bad) return { field: 'save', text: `“${title(bad)}” first (fix it in its desk.json, or delete it): ${bad.problem}` };
     const r = await save({ schedules: { desk: name, list: next, approve } }, base.rev);
@@ -95,7 +95,7 @@ export function Schedules({ name }: { name: string }) {
           desk={name} timezone={base.timezone} view={view(editing.id)} now={now} running={!!o?.paneId} locked={locked} saved={saved}
           back={() => { setSaved(false); setEditing(null); }}
           onSave={(f) => (at < 0 ? saveList([...list.map(fieldsOf), f], list.length, -1) : saveList(list.map((c, i) => (i === at ? f : fieldsOf(c))), at, at))}
-          onApprove={(h) => saveList(list.map(fieldsOf), at, -1, [h])}
+          onApprove={(h) => saveList(list.map(fieldsOf), at, -1, { [list[at]!.id]: h })}
           onDelete={async () => {
             const failed = await saveList(list.filter((_, i) => i !== at).map(fieldsOf), -1, at);
             if (!failed) setEditing(null);

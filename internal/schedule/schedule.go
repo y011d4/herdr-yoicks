@@ -113,11 +113,13 @@ func Templates(desk string, list []Config) []Template {
 }
 
 // Config is a schedule as its desk.json has it, why it doesn't run ("" = it does), and the CommandHash of its command
-// when that waits for the user's approval (desk.json's `pending`: a Desk set it; "" = none waits).
+// when that waits for the user's approval (desk.json's `pending`: a Desk set it; "" = none waits), and whether it stays the
+// user's to remove meanwhile (Kept: desk.json's `approved_before`).
 type Config struct {
 	Fields
 	Problem string `json:"problem"`
 	Pending string `json:"pending,omitempty"`
+	Kept    bool   `json:"-"`
 	when    when
 }
 
@@ -260,6 +262,7 @@ func Parse(list []any) []Config {
 		}
 		if m, _ := raw.(map[string]any); m["pending"] != nil && f.Command != "" { // any mark holds it
 			sc.Pending = CommandHash(f.Command)
+			sc.Kept = m["approved_before"] == true
 		}
 		if i >= MaxPerDesk {
 			sc.Problem = fmt.Sprintf("at most %d schedules per Desk", MaxPerDesk)

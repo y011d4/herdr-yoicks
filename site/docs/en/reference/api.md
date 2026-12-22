@@ -320,14 +320,14 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   JSON object (409 `not_editable`). What it replaces is kept under `backups/config.json/` in the state dir and a Desk's own `backups/` (0600), the log gets
   the keys (and the `env` variables and launch profiles by name, never a value), and herdr shows a notification naming
   them on the PC.
-  `"schedules": {"desk": "<name>", "list": [ … ], "approve": [ … ]}` is one Desk's schedules, all of them in order, each as `GET` has it
+  `"schedules": {"desk": "<name>", "list": [ … ], "approve": {"<id>": "<hash>"}}` is one Desk's schedules, all of them in order, each as `GET` has it
   without `problem` and `pending` (one not in the list is taken out; a key of one the app doesn't know stays): a schedule the bridge
   couldn't run is a 400 (`schedules.list[0].at: …`), a Desk not in the file a 409 `not_found` (with no Desk in the file,
   `default` gets its entry). A save is effective from the next minute, no restart; the log and the PC's notification
   name the schedules by id, and say which got a new command and which were removed (never the command or the
   instruction).
-  `approve` is the user's approval of commands a Desk set, each its `pending` (a hash that names no command waiting now,
-  one changed since it was read say, is a 409 `not_found`, and nothing is saved); a command left as it is keeps waiting,
+  `approve` is the user's approval of commands a Desk set, by schedule: its id and its `pending` (one that names no
+  command waiting in that schedule now, one changed since it was read say, is a 409 `not_found`, and nothing is saved; the same command waiting in another schedule waits on); a command left as it is keeps waiting,
   and one the app sets anew or changes never waits. Nothing but this approves one: a Desk's `schedule` tool saves a
   command it sets or changes waiting again.
 - `POST /api/bridge/restart` — the bridge ends as on a stop (its orchestrators stopped, to be resumed) and runs itself

@@ -47,8 +47,9 @@ type ConfigEdit struct {
 type SchedulesEdit struct {
 	Desk string            `json:"desk"`
 	List []schedule.Fields `json:"list"`
-	// the user's approval of commands a Desk set: each one's CommandHash, as GET /api/config's `pending` gave it
-	Approve []string `json:"approve"`
+	// the user's approval of commands a Desk set, by schedule: its id and its command's CommandHash, as GET /api/config's
+	// `pending` gave it (the same command in another schedule waits on)
+	Approve map[string]string `json:"approve"`
 	// the Desk's own save (its schedule tool), never a request's: a command it sets or changes waits for the user's approval
 	ByDesk bool `json:"-"`
 }
@@ -188,8 +189,13 @@ func (e ConfigEdit) check() string {
 		if len(e.Schedules.List) > schedule.MaxPerDesk {
 			return fmt.Sprintf("schedules.list: at most %d schedules per Desk", schedule.MaxPerDesk)
 		}
-		if len(e.Schedules.Approve) > schedule.MaxPerDesk || slices.ContainsFunc(e.Schedules.Approve, func(h string) bool { return !hashRE.MatchString(h) }) {
-			return "schedules.approve: the pending commands' hashes"
+		if len(e.Schedules.Approve) > schedule.MaxPerDesk {
+			return "schedules.approve: by id, the pending commands' hashes"
+		}
+		for _, h := range e.Schedules.Approve {
+			if !hashRE.MatchString(h) {
+				return "schedules.approve: by id, the pending commands' hashes"
+			}
 		}
 		ids := map[string]bool{}
 		for i, f := range e.Schedules.List {
@@ -472,7 +478,12 @@ func (se SchedulesEdit) apply(top *fsx.Object) (note, problem string) {
 		wasCommand = strings.TrimSpace(wasCommand) // as the bridge reads it
 		mark, marked := obj.Get("pending")
 		marked = marked && string(mark) != "null" // any other value holds it, as schedule.Parse reads it
-		pending := schedule.Pending(se.ByDesk, f.Command, wasCommand, marked, se.Approve)
+		// kept: its command was the user's before a Desk changed it, so it stays theirs to remove while that waits
+		var kept bool
+		if raw, ok := obj.Get("approved_before"); ok {
+			json.Unmarshal(raw, &kept)
+		}
+		pending := schedule.Pending(se.ByDesk, f.Command, wasCommand, marked, se.Approve[f.ID])
 		if !known {
 			obj = fsx.Object{}
 			obj.Set("id", f.ID)
@@ -495,6 +506,7 @@ func (se SchedulesEdit) apply(top *fsx.Object) (note, problem string) {
 		put("wake_on", f.WakeOn != "", f.WakeOn)
 		obj.Set("prompt", f.Prompt)
 		put("pending", pending != "", pending)
+		put("approved_before", schedule.Kept(pending, wasCommand, marked, kept), true)
 		id := f.ID
 		switch {
 		case f.Command != wasCommand && pending != "":
@@ -503,7 +515,7 @@ func (se SchedulesEdit) apply(top *fsx.Object) (note, problem string) {
 			id += " (its command set)" // said at the PC: the bridge runs it from the next minute
 		case marked && pending == "" && f.Command != "":
 			id += " (its command approved)"
-			approved[schedule.CommandHash(f.Command)] = true
+			approved[f.ID] = true
 		}
 		list, ids = append(list, obj), append(ids, id)
 	}
@@ -513,8 +525,8 @@ func (se SchedulesEdit) apply(top *fsx.Object) (note, problem string) {
 	}); len(gone) > 0 {
 		said += "; removed " + strings.Join(gone, ", ") // said at the PC: a Desk's removal too
 	}
-	for _, h := range se.Approve { // what the user saw changed meanwhile: never approved in its place
-		if !approved[h] {
+	for id := range se.Approve { // what the user saw changed meanwhile, or another schedule: never approved in its place
+		if !approved[id] {
 			return "", "nothing waits for approval with that command now: read the schedules again"
 		}
 	}

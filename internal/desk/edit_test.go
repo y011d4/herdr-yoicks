@@ -595,11 +595,25 @@ func TestSaveSchedulesApproval(t *testing.T) {
 		}
 		return what
 	}
-	user := func(command string, approve ...string) (string, string) {
+	user := func(command string, approve ...string) (string, string) { // approve: the hash approved for prs
 		t.Helper()
-		b, _ := json.Marshal(map[string]any{"schedules": map[string]any{"desk": "personal", "approve": approve, "list": []schedule.Fields{
+		var a map[string]string
+		if len(approve) > 0 {
+			a = map[string]string{"prs": approve[0]}
+		}
+		b, _ := json.Marshal(map[string]any{"schedules": map[string]any{"desk": "personal", "approve": a, "list": []schedule.Fields{
 			{ID: "prs", Enabled: true, Every: 60, Days: []string{}, Command: command, Prompt: "Tell me."}}}})
 		return f.at(t, f.rev(), string(b))
+	}
+	kept := func() bool { // desk.json's approved_before: the command was the user's before the Desk changed it
+		t.Helper()
+		var d struct {
+			Schedules []struct {
+				Kept bool `json:"approved_before"`
+			} `json:"schedules"`
+		}
+		json.Unmarshal([]byte(f.file("personal/desk.json")), &d)
+		return d.Schedules[0].Kept
 	}
 	mark := func() string {
 		t.Helper()
@@ -615,10 +629,10 @@ func TestSaveSchedulesApproval(t *testing.T) {
 	if desk("gh pr list"); mark() != "" { // left as the user approved it
 		t.Fatalf("%s", f.file("personal/desk.json"))
 	}
-	if what := desk("gh pr list --draft"); what != "schedules (personal's schedules: prs (its command set, waiting for the user's approval))" || mark() != h("gh pr list --draft") {
+	if what := desk("gh pr list --draft"); what != "schedules (personal's schedules: prs (its command set, waiting for the user's approval))" || mark() != h("gh pr list --draft") || !kept() {
 		t.Fatalf("%q %s", what, f.file("personal/desk.json"))
 	}
-	if user("gh pr list --draft"); mark() != h("gh pr list --draft") { // the form saved as it was (another one's switch, say)
+	if user("gh pr list --draft"); mark() != h("gh pr list --draft") || !kept() { // the form saved as it was (another one's switch, say)
 		t.Errorf("approved unasked: %s", f.file("personal/desk.json"))
 	}
 	if what, code := user("gh pr list --draft", h("gh pr list")); code != "not_found" || !strings.Contains(what, "nothing waits for approval") || mark() == "" {
@@ -629,16 +643,49 @@ func TestSaveSchedulesApproval(t *testing.T) {
 	if e.Schedules.ByDesk {
 		t.Error("ByDesk decoded")
 	}
-	if what, code := user("gh pr list --draft", h("gh pr list --draft")); code != "" || what != "schedules (personal's schedules: prs (its command approved))" || mark() != "" {
+	if what, code := user("gh pr list --draft", h("gh pr list --draft")); code != "" || what != "schedules (personal's schedules: prs (its command approved))" || mark() != "" || kept() {
 		t.Errorf("%s %s %s", code, what, f.file("personal/desk.json"))
 	}
-	if desk("gh pr list --state all"); mark() != h("gh pr list --state all") {
+	if desk("gh pr list --state all"); mark() != h("gh pr list --state all") || !kept() { // approved: the user's again
 		t.Errorf("changed again, yet approved: %s", f.file("personal/desk.json"))
 	}
-	if what, code := user("gh pr list --state open"); code != "" || mark() != "" || !strings.Contains(what, "prs (its command set)") { // the user's own command
+	if what, code := user("gh pr list --state open"); code != "" || mark() != "" || kept() || !strings.Contains(what, "prs (its command set)") { // the user's own command
 		t.Errorf("%s %s %s", code, what, f.file("personal/desk.json"))
 	}
 	if what, code := user("gh pr list --state open", strings.Repeat("g", 64)); code != "invalid_params" {
 		t.Errorf("a bad approval: %s %s", code, what)
+	}
+}
+
+// An approval names its schedule as well as its command: the same command waiting in another schedule (a Desk's copy of
+// one approved, say) waits on.
+func TestSaveSchedulesApprovalBound(t *testing.T) {
+	f := newFixture(t, "", `personal|{"schedules": [{"id": "a", "every": 60, "command": "date", "pending": "x", "prompt": "p"},
+		{"id": "b", "every": 60, "command": "date", "pending": "x", "prompt": "p"}]}|`)
+	h := schedule.CommandHash("date")
+	save := func(approve map[string]string) (string, string) {
+		t.Helper()
+		b, _ := json.Marshal(map[string]any{"schedules": map[string]any{"desk": "personal", "approve": approve, "list": []schedule.Fields{
+			{ID: "a", Enabled: true, Every: 60, Days: []string{}, Command: "date", Prompt: "p"},
+			{ID: "b", Enabled: true, Every: 60, Days: []string{}, Command: "date", Prompt: "p"}}}})
+		return f.at(t, f.rev(), string(b))
+	}
+	marks := func() string {
+		t.Helper()
+		var d struct {
+			Schedules []struct {
+				Pending *string `json:"pending"`
+			} `json:"schedules"`
+		}
+		json.Unmarshal([]byte(f.file("personal/desk.json")), &d)
+		return fmt.Sprintf("%t %t", d.Schedules[0].Pending != nil, d.Schedules[1].Pending != nil)
+	}
+	for _, bad := range []map[string]string{{"c": h}, {"b": schedule.CommandHash("ls")}} {
+		if what, code := save(bad); code != "not_found" || marks() != "true true" {
+			t.Errorf("%v: %s %s %s", bad, code, what, marks())
+		}
+	}
+	if what, code := save(map[string]string{"a": h}); code != "" || what != "schedules (personal's schedules: a (its command approved), b)" || marks() != "false true" {
+		t.Errorf("%s %s %s", code, what, marks())
 	}
 }

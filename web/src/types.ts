@@ -139,8 +139,8 @@ export interface ConfigEdit {
   /** where the connect QR points ('' = none) */
   publicUrl?: string;
   /** one Desk's schedules, all of them in order: one not in the list is taken out; approve: the user's approval of
-   *  the commands a Desk set, each its `pending` */
-  schedules?: { desk: string; list: ScheduleFields[]; approve?: string[] };
+   *  the commands a Desk set, by id: each its `pending` (the same command in another schedule waits on) */
+  schedules?: { desk: string; list: ScheduleFields[]; approve?: Record<string, string> };
   orchestrators?: Array<Pick<ConfigDesk, 'name' | 'label' | 'claudeConfigDir' | 'codexHome'> & {
     /** its color ('' none); left out, it stays as it is */
     color?: string;

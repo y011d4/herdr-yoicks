@@ -28,10 +28,10 @@ func CommandHash(command string) string {
 }
 
 // Pending is the mark a saved command gets in its desk.json ("" = none: it runs): the CommandHash of a command a Desk
-// set that the user hasn't approved. was and marked: the command the file has, and whether it is marked; approve: the
-// user's approvals (the app's save; a Desk's never approves). A Desk's new or changed command is marked, one it leaves
-// as it is keeps its mark or none; the user's own (new, or changed in Settings) never is.
-func Pending(byDesk bool, command, was string, marked bool, approve []string) string {
+// set that the user hasn't approved. was and marked: the command the file has, and whether it is marked; approved: the
+// hash the user's approval names for this very schedule (the app's save; a Desk's never approves). A Desk's new or changed
+// command is marked, one it leaves as it is keeps its mark or none; the user's own (new, or changed in Settings) never is.
+func Pending(byDesk bool, command, was string, marked bool, approved string) string {
 	h := CommandHash(command)
 	switch {
 	case command == "":
@@ -41,10 +41,17 @@ func Pending(byDesk bool, command, was string, marked bool, approve []string) st
 			return h
 		}
 		return ""
-	case marked && (byDesk || !slices.Contains(approve, h)):
+	case marked && (byDesk || approved != h):
 		return h
 	}
 	return ""
+}
+
+// Kept is whether a schedule whose command waits for approval (pending: Pending's) stays the user's to remove (desk.json's
+// `approved_before`): its command was theirs (approved, or written in Settings: one without a mark) before a Desk changed
+// it, or it was kept already (kept). Nothing waits: none (its command runs as theirs, or there is none).
+func Kept(pending, was string, marked, kept bool) bool {
+	return pending != "" && (marked && kept || !marked && was != "")
 }
 
 // runs is whether c runs: on, without a problem, and its command not waiting for the user's approval.
@@ -150,12 +157,12 @@ func asNew(f Fields) NewSchedule {
 // removed. Refused whole, saying why, when any part can't be done, or while one of the list doesn't run for a problem
 // (saved back, it wouldn't be what its file says).
 func (ch Change) Apply(list []Config) ([]Fields, []NewSchedule, error) {
-	out, approved := []Fields{}, map[string]bool{}
+	out, users := []Fields{}, map[string]bool{}
 	for _, c := range list {
 		if c.Problem != "" {
 			return nil, nil, fmt.Errorf("%s doesn't run (%s): the user fixes it in Settings first", c.ID, c.Problem)
 		}
-		out, approved[c.ID] = append(out, c.Fields), c.Command != "" && c.Pending == ""
+		out, users[c.ID] = append(out, c.Fields), c.Command != "" && (c.Pending == "" || c.Kept)
 	}
 	find := func(id string) int { return slices.IndexFunc(out, func(f Fields) bool { return f.ID == id }) }
 	for _, e := range ch.Edit {
@@ -182,8 +189,8 @@ func (ch Change) Apply(list []Config) ([]Fields, []NewSchedule, error) {
 		switch {
 		case i < 0:
 			return nil, nil, fmt.Errorf("remove %s: no schedule with that id", id)
-		case approved[id]:
-			return nil, nil, fmt.Errorf("remove %s: the user approved its check command; turn it off instead (enabled: false)", id)
+		case users[id]:
+			return nil, nil, fmt.Errorf("remove %s: its check command is the user's (approved, or written in Settings); turn it off instead (enabled: false)", id)
 		}
 		removed = append(removed, asNew(out[i]))
 		out = slices.Delete(out, i, i+1)

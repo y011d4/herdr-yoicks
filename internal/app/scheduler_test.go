@@ -276,7 +276,7 @@ func TestDeskScheduleTool(t *testing.T) {
 		t.Fatal("approved by the Desk")
 	}
 	// the Desk's bearer reaches no config save: the bridge's API refuses it, its MCP listener serves only MCP
-	approve, _ := json.Marshal(map[string]any{"baseRev": "", "schedules": map[string]any{"desk": "h1", "list": []any{}, "approve": []string{pending()}}})
+	approve, _ := json.Marshal(map[string]any{"baseRev": "", "schedules": map[string]any{"desk": "h1", "list": []any{}, "approve": map[string]string{"prs": pending()}}})
 	if status, _, _ := b.do(t, "PATCH", "/api/config", bearer(h), approve); status != 401 {
 		t.Errorf("the Desk's bearer on the API: %d", status)
 	}
@@ -294,7 +294,7 @@ func TestDeskScheduleTool(t *testing.T) {
 		t.Errorf("%d %s", status, body)
 	}
 	// the user approves it, as GET /api/config showed it
-	userSave := func(approve ...string) (int, string) {
+	userSave := func(approve map[string]string) (int, string) { // approve: by id, as Approve sends it
 		t.Helper()
 		v, _ := b.configOf(t)
 		var list []schedule.Fields
@@ -304,10 +304,13 @@ func TestDeskScheduleTool(t *testing.T) {
 		body, _ := json.Marshal(map[string]any{"baseRev": v.Rev, "schedules": desk.SchedulesEdit{Desk: "h1", List: list, Approve: approve}})
 		return b.patchConfig(t, string(body))
 	}
-	if status, body := userSave(); status != 200 || pending() == "" {
+	if status, body := userSave(nil); status != 200 || pending() == "" {
 		t.Fatalf("approved unasked: %d %s", status, body)
 	}
-	if status, body := userSave(pending()); status != 200 || pending() != "" {
+	if status, body := userSave(map[string]string{"news": pending()}); status != 409 || pending() == "" { // named for another one
+		t.Fatalf("approved for another schedule: %d %s", status, body)
+	}
+	if status, body := userSave(map[string]string{"prs": pending()}); status != 200 || pending() != "" {
 		t.Fatalf("%d %s", status, body)
 	}
 	waitUntil(t, 10*time.Second, "its first run, approved", func() bool { // (the save's own look may run it first)
@@ -323,6 +326,10 @@ func TestDeskScheduleTool(t *testing.T) {
 	}
 	if call(map[string]any{"edit": []any{map[string]any{"id": "prs", "command": "echo b"}}}); pending() != schedule.CommandHash("echo b") {
 		t.Errorf("changed, yet %q", pending())
+	}
+	// still the user's to remove, its command having been theirs (approved) before the Desk changed it
+	if text, isErr := call(map[string]any{"remove": []any{"prs"}}); !isErr || !strings.Contains(text, "turn it off instead") {
+		t.Errorf("removed once changed: %v %q", isErr, text)
 	}
 	// a prompt-only one goes, its contents in the answer
 	if text, isErr := call(map[string]any{"remove": []any{"news"}}); isErr || !strings.Contains(text, `removed news, to add again: {"id":"news","prompt":"Sum up.","at":"09:00"}`) {

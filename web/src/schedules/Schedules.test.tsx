@@ -157,9 +157,9 @@ describe('a check a Desk set', () => {
       assert.ok(ed<HTMLButtonElement>('[data-action=schedule-run]').disabled);
     });
 
-    it('is approved by its Approve alone, which names that command', async () => {
+    it('is approved by its Approve alone, which names that command and that schedule', async () => {
       await tap('[data-action=schedule-approve]');
-      assert.deepEqual(patches(), [{ baseRev: recorded.rev, schedules: { desk: 'personal', list: list().slice(0, 2), approve: [hash] } }]);
+      assert.deepEqual(patches(), [{ baseRev: recorded.rev, schedules: { desk: 'personal', list: list().slice(0, 2), approve: { reviews: hash } } }]);
       await saved(twoOk());
       assert.equal(ed('[data-field=pending]'), null);
     });

@@ -25,12 +25,17 @@ func parsed(t *testing.T, js string) []Config {
 func TestParsePending(t *testing.T) {
 	list := parsed(t, `[{"id": "a", "every": 60, "command": "gh pr list", "pending": "x", "prompt": "p"},
 		{"id": "b", "every": 60, "command": "gh pr list", "prompt": "p"},
-		{"id": "c", "every": 60, "pending": "x", "prompt": "p"}]`)
+		{"id": "c", "every": 60, "pending": "x", "prompt": "p"},
+		{"id": "d", "every": 60, "command": "gh pr list", "pending": "x", "approved_before": true, "prompt": "p"},
+		{"id": "e", "every": 60, "command": "gh pr list", "approved_before": true, "prompt": "p"}]`)
 	if list[0].Pending != CommandHash("gh pr list") || len(list[0].Pending) != 64 || list[0].Problem != "" || list[0].runs() {
 		t.Errorf("%+v", list[0])
 	}
 	if list[1].Pending != "" || !list[1].runs() || list[2].Pending != "" || !list[2].runs() {
 		t.Errorf("%+v %+v", list[1], list[2])
+	}
+	if list[0].Kept || !list[3].Kept || list[4].Kept { // kept only while it waits
+		t.Errorf("%+v %+v %+v", list[0], list[3], list[4])
 	}
 }
 
@@ -44,25 +49,46 @@ func TestPending(t *testing.T) {
 		byDesk       bool
 		command, was string
 		marked       bool
-		approve      []string
+		approved     string
 		want         string
 	}{
-		{"desk: none", true, "", "x", true, nil, ""},
-		{"desk: new", true, "x", "", false, nil, h("x")},
-		{"desk: changed an approved one", true, "y", "x", false, nil, h("y")},
-		{"desk: changed a waiting one", true, "y", "x", true, nil, h("y")},
-		{"desk: left an approved one", true, "x", "x", false, nil, ""},
-		{"desk: left a waiting one", true, "x", "x", true, nil, h("x")},
-		{"desk: never approves", true, "x", "x", true, []string{h("x")}, h("x")},
-		{"user: new", false, "x", "", false, nil, ""},
-		{"user: changed a waiting one", false, "y", "x", true, nil, ""},
-		{"user: left a waiting one", false, "x", "x", true, nil, h("x")},
-		{"user: approved it", false, "x", "x", true, []string{h("x")}, ""},
-		{"user: approved another text", false, "x", "x", true, []string{h("y")}, h("x")},
-		{"user: left an approved one", false, "x", "x", false, nil, ""},
+		{"desk: none", true, "", "x", true, "", ""},
+		{"desk: new", true, "x", "", false, "", h("x")},
+		{"desk: changed an approved one", true, "y", "x", false, "", h("y")},
+		{"desk: changed a waiting one", true, "y", "x", true, "", h("y")},
+		{"desk: left an approved one", true, "x", "x", false, "", ""},
+		{"desk: left a waiting one", true, "x", "x", true, "", h("x")},
+		{"desk: never approves", true, "x", "x", true, h("x"), h("x")},
+		{"user: new", false, "x", "", false, "", ""},
+		{"user: changed a waiting one", false, "y", "x", true, "", ""},
+		{"user: left a waiting one", false, "x", "x", true, "", h("x")},
+		{"user: approved it", false, "x", "x", true, h("x"), ""},
+		{"user: approved another text", false, "x", "x", true, h("y"), h("x")},
+		{"user: left an approved one", false, "x", "x", false, "", ""},
 	} {
-		if got := Pending(c.byDesk, c.command, c.was, c.marked, c.approve); got != c.want {
+		if got := Pending(c.byDesk, c.command, c.was, c.marked, c.approved); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// A schedule stays the user's to remove once its command was theirs (approved, or written in Settings: no mark), while a
+// Desk's change waits for approval; one whose only command was ever a Desk's doesn't.
+func TestKept(t *testing.T) {
+	for _, c := range []struct {
+		name         string
+		pending, was string
+		marked, kept bool
+		want         bool
+	}{
+		{"the user's changed by a Desk", "h", "x", false, false, true},
+		{"kept, changed again", "h", "x", true, true, true},
+		{"a Desk's, changed again", "h", "x", true, false, false},
+		{"none before", "h", "", false, false, false},
+		{"approved or the user's own: nothing waits", "", "x", true, true, false},
+	} {
+		if got := Kept(c.pending, c.was, c.marked, c.kept); got != c.want {
+			t.Errorf("%s: %v", c.name, got)
 		}
 	}
 }
@@ -152,7 +178,7 @@ func TestDeskChange(t *testing.T) {
 			want{ids: []string{"fast", "prs", "wait"}, removed: `{"id":"news","prompt":"Summarize the news.","at":"09:00","days":["mon"],"label":"News"}`}},
 		{"remove one waiting", Change{Remove: []string{"wait"}},
 			want{ids: []string{"news", "fast", "prs"}, removed: `{"id":"wait","prompt":"Tell me.","every":60,"command":"gh run list"}`}},
-		{"remove an approved check", Change{Remove: []string{"prs"}}, want{err: "remove prs: the user approved its check command"}},
+		{"remove an approved check", Change{Remove: []string{"prs"}}, want{err: "remove prs: its check command is the user's"}},
 		{"remove none", Change{Remove: []string{"gone"}}, want{err: "remove gone: no schedule with that id"}},
 		{"refused whole", Change{Edit: []ScheduleEdit{{ID: "news", Prompt: "x"}}, Remove: []string{"prs"}}, want{err: "remove prs"}},
 	} {
@@ -187,6 +213,11 @@ func TestDeskChange(t *testing.T) {
 	// a schedule the bridge can't run stops every change: what the Desk would save back isn't what the file says
 	if _, _, err := (Change{Add: []NewSchedule{{ID: "n", Prompt: "p", Times: Times{At: "10:00"}}}}).Apply(parsed(t, `[{"id": "x", "every": 1.5, "prompt": "p"}]`)); err == nil ||
 		!strings.Contains(err.Error(), "x doesn't run (every: a whole number of minutes)") {
+		t.Errorf("%v", err)
+	}
+	// a command that was the user's stays theirs to remove while a Desk's change of it waits for approval
+	if _, _, err := (Change{Remove: []string{"x"}}).Apply(parsed(t, `[{"id": "x", "every": 60, "command": "date", "pending": "h", "approved_before": true, "prompt": "p"}]`)); err == nil ||
+		!strings.HasPrefix(err.Error(), "remove x: its check command is the user's") {
 		t.Errorf("%v", err)
 	}
 	// the user's own command, as they wrote it, doesn't stop a Desk's edit of something else

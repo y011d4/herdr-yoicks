@@ -92,7 +92,8 @@
   since it was shown isn't approved; such a command is printable ASCII, tabs and line breaks only (no character that could
   pass for a quote, a `#` or a space, or reorder what is shown), so what you read is what runs. No tool of a Desk's takes an approval, and a Desk's MCP bearer reaches neither the
   app's API nor a save. A schedule a Desk adds or edits runs at most hourly while on, and it can't remove one whose
-  command you approved (it can turn it off).
+  command you approved or wrote, even once it changed that command (it can turn it off). An approval names the schedule
+  as well as the command.
 
 ## crit reviews {#crit}
 
