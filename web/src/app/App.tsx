@@ -46,12 +46,16 @@ export function App() {
   const side = wide && kind !== 'token';
   // the sidebar's Desk: the one on show, or under an overlay (a drawer, Settings: `shown` stays the Desk's)
   const desk = hash ? deskName(hash) : null;
-  // its color (Settings): style.css's --desk from the root's data-desk-color, the browser's bar too ('' none: index.html's)
+  // its color (Settings): the root's data-desk-color tints the whole app (style.css); the browser's bar takes its frame's
+  // tone, style.css's dark.9, --desk at 28% over black ('' none: index.html's)
   const color = useSyncExternalStore(subscribe, () => store.appState?.orchestrators.find((o) => o.name === desk)?.color ?? '');
   useEffect(() => {
     const root = document.documentElement;
-    root.dataset.deskColor = color;
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(root).getPropertyValue('--desk') || '#111318');
+    if (color) root.dataset.deskColor = color;
+    else delete root.dataset.deskColor; // none: no attribute (style.css tints on its presence)
+    const d = getComputedStyle(root).getPropertyValue('--desk').trim();
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content',
+      d ? d.replace(/\w\w/g, (h) => (parseInt(h, 16) * 0.28 + 256.5 | 0).toString(16).slice(1)) : '#111318');
   }, [color]);
   // the connection: in the topbar, or at the rail's bottom while there is one (the topbar is the screen's own then);
   // style.css shows it only while the link is down

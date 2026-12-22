@@ -58,11 +58,11 @@ export function Rail({ dot, desk, pick }: { dot: ReactNode; desk: string | null;
 const deskStatus = (o: OrchestratorView): string => orchestratorStatus(o, o.paneId ? findPane(o.paneId)?.pane : undefined, store.seenDone);
 
 /** A Desk's square: its name's first letter, `n` (what waits on the user) on its corner, its dot (`status`) at the other
- *  corner, marked while `on` (on show), dimmed while stopped, a bar of its color (Settings) under it. The rail's, and a
+ *  corner, marked while `on` (on show), dimmed while stopped, in its color (Settings: style.css). The rail's, and a
  *  phone's topbar's. */
 export function DeskSquare({ o, n, on, status }: { o: OrchestratorView; n: number; on: boolean; status?: string }) {
   return (
-    <span className={`${SQUARE} text-[17px] font-bold ${on ? 'bg-[#2c4f8f] shadow-[0_0_0_2px_var(--color-accent)]'
+    <span className={`${SQUARE} text-[17px] font-bold ${on ? 'bg-[var(--on,#2c4f8f)] shadow-[0_0_0_2px_var(--color-accent)]'
       : o.paneId ? 'bg-(--color-surface-2) group-hover:bg-(--color-border)' : 'text-(--color-text-dim) shadow-[inset_0_0_0_1px_var(--color-border)]'}`} data-desk-color={o.color || undefined}>
       {Array.from(orchestratorLabel(o))[0]?.toUpperCase()}
       <span className="absolute -top-1.5 -right-2"><NeedsBadge n={n} /></span>

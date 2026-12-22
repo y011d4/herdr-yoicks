@@ -107,9 +107,13 @@ embeds. This file has the shell (`app/`) and what the features share; `chat`, `d
   breakpoints (xs 36em, sm 40em, md 48em, lg 64em = the PC layout's 1024px, xl 80em), in `theme.ts`
   and app.css's `@theme`; `web/src/theme.test.ts` checks them and the colors against the CSS (and the topics' colors,
   `TOPIC_COLORS`, for contrast, and the Desks' shades). A Desk's color (Settings; state `orchestrators[].color`) is style.css's
-  `--desk`, set by `[data-desk-color=<name>]`: on the root while that Desk is on show (App.tsx, which gives `meta[name=theme-color]`
-  its value too, index.html's `#111318` with none), on its square (`DeskSquare`) and on a swatch; only around the chat (the
-  topbar's lower edge, `#screen`'s composer's upper one, a bar under the square), never in it, where the topics' colors are.
+  `--desk`, set by `[data-desk-color=<name>]`: on the root while that Desk is on show (App.tsx; none: no attribute), on its
+  square (`DeskSquare`: its tones, `--on` on show) and on a swatch. On the root it tints the whole app, as a browser's profile
+  color: Mantine's `dark.4`–`dark.8` (and the `--color-*` over them) in its hue at their own lightness (`oklch(from …)`, so each
+  text keeps its contrast; the dimmed text a little lighter), `dark.9` its dark tone, the frame (the rail; the topbar,
+  `#desk-panel` and a phone's drawer take it as their `--color-surface`), which App.tsx gives `meta[name=theme-color]` too
+  (index.html's `#111318` with none); theme.test.ts computes them as the browser does and checks AA text and the topics' 3:1
+  on each, for every color.
   Mantine's portals go into `#modal-root` (the theme's Portal default). Tests render under
   `render.ts`'s `mantine()` (`env="test"`: no transitions, a portal stays in place).
   What is drawn is Mantine's components (Button, ActionIcon, CloseButton, the inputs, Card, Badge, Text,

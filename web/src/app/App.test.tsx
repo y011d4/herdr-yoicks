@@ -1031,7 +1031,12 @@ describe('App', () => {
     assert.equal(await heard(desk(6, 'q3')), reply);
   });
 
-  it("takes the open Desk's color (Settings): style.css's --desk from the root's data-desk-color, the browser's bar too; none, as it was", async () => {
+  it("takes the open Desk's color (Settings): the root's data-desk-color, the browser's bar its frame's tone; none, as it was", async () => {
+    // the frame's tone: style.css's dark.9, --desk at its share over black
+    const share = +/--mantine-color-dark-9: color-mix\(in srgb, var\(--desk\) (\d+)%, #000\)/
+      .exec(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../style.css'), 'utf8'))![1] / 100;
+    const frame = '#' + [0x10, 0x98, 0xad].map((v) => Math.round(v * share).toString(16).padStart(2, '0')).join('');
+    assert.equal(frame, '#042b30');
     const style = Object.assign(document.createElement('style'), { textContent: '[data-desk-color=cyan] { --desk: #1098ad; }' });
     const bar = Object.assign(document.createElement('meta'), { name: 'theme-color', content: '#111318' });
     document.head.append(style, bar);
@@ -1039,13 +1044,13 @@ describe('App', () => {
     const s = fresh();
     s.orchestrators[0].color = 'cyan';
     await showDesk('personal', s);
-    assert.deepEqual([document.documentElement.dataset.deskColor, bar.content], ['cyan', '#1098ad']);
+    assert.deepEqual([document.documentElement.dataset.deskColor, bar.content], ['cyan', frame]);
     await go(BASE); // work: none
-    assert.deepEqual([document.documentElement.dataset.deskColor, bar.content], ['', '#111318']);
+    assert.deepEqual([document.documentElement.dataset.deskColor, bar.content], [undefined, '#111318']);
     await go('#/desk/personal');
     s.orchestrators[0].color = '';
     await pushSettled(s); // taken out on another device
-    assert.deepEqual([document.documentElement.dataset.deskColor, bar.content], ['', '#111318']);
+    assert.deepEqual([document.documentElement.dataset.deskColor, bar.content], [undefined, '#111318']);
   });
 
   it('a 401 shows the token screen with its message, the token gone (and no PC sidebar)', async () => {

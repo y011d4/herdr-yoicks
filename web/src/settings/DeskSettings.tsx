@@ -94,7 +94,7 @@ function DeskEditor({ desk, taken, locked, place, env, repos = [], autoCompact =
         ? <Text fz={13} c="dimmed" mb={12} data-field="fixed-name">Name <Text span c="var(--color-text)" ff="monospace">{desk.name}</Text>: its directory and its address in the app</Text>
         : <TextInput ref={name} label="Name" description="Its directory and its address in the app: it can't be changed later" placeholder="work" error={errors.name} data-field="name" {...field} />}
       <TextInput ref={label} label="Label" description="Its title in the app (empty: its name)" defaultValue={desk?.label} maxLength={40} data-field="label" {...field} />
-      <Input.Wrapper labelElement="div" label="Color" description="Its topbar, composer and square take it, on every device (no restart)" mb={10}>
+      <Input.Wrapper labelElement="div" label="Color" description="The whole app takes it while this Desk is open, on every device (no restart)" mb={10}>
         <div ref={colors} role="radiogroup" aria-label="Color" className="mt-1.5 flex flex-wrap gap-2.5" data-field="color">
           {['', ...DESK_COLORS].map((c) => <input key={c} type="radio" name="desk-color" value={c} defaultChecked={c === (desk?.color ?? '')} aria-label={c || 'none'}
             title={c || 'none'} className="desk-swatch" data-desk-color={c || undefined} />)}
