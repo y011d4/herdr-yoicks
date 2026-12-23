@@ -44,13 +44,6 @@ func configBridge(t *testing.T, text string, desks ...string) (b *testBridge, fi
 	return startBridge(t, cfg, nil, nil), file
 }
 
-// deskFile is one of a configBridge's Desk's files, as it is now ("" = none).
-func (b *testBridge) deskFile(t *testing.T, name, file string) string {
-	t.Helper()
-	got, _ := os.ReadFile(filepath.Join(b.srv.cfg.DataDir, "desks", name, file))
-	return string(got)
-}
-
 func (b *testBridge) configOf(t *testing.T) (desk.ConfigView, string) {
 	t.Helper()
 	status, body, _ := b.do(t, "GET", "/api/config", b.token, nil)

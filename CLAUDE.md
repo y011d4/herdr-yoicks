@@ -71,6 +71,7 @@ pnpm run check:tests            # the web tests type-checked (Vitest runs them u
 pnpm run check:contract         # the contract fixtures against the web's types
 pnpm exec biome check --write   # before committing: the format, the imports' order, the lint's safe fixes (biome.jsonc)
 go vet ./... && go test ./...   # bridge, CLI, arch test, recordings; no web build needed (CI: go test -race ./...)
+go run honnef.co/go/tools/cmd/staticcheck@VERSION -tags claudelive,critlive ./...   # lint; VERSION: ci.yml's pin
 go test -count=1 -run '^TestWebBuild$' -v .   # the embedded web build and its budgets (after build:web)
 go build -o bin/yoicks ./cmd/yoicks          # after build:web: without a web build the bridge refuses to start
 S=$(mktemp -d) && HERDR_PLUGIN_STATE_DIR=$S XDG_DATA_HOME=$S HERDR_YOICKS_PORT=8392 ./bin/yoicks run   # a dev bridge, its own Desks

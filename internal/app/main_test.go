@@ -67,16 +67,6 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// waitFor polls cond.
-func waitFor(t *testing.T, cond func() bool) {
-	t.Helper()
-	for end := time.Now().Add(5 * time.Second); !cond(); time.Sleep(time.Millisecond) {
-		if time.Now().After(end) {
-			t.Fatal("timed out")
-		}
-	}
-}
-
 // gitT runs git for a test fixture, independent of the machine's git config.
 func gitT(t *testing.T, args ...string) string {
 	t.Helper()
