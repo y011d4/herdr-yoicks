@@ -2,7 +2,9 @@
  * topics/Topics.tsx — a running Desk's chat by topic (store.ts's deskTopics): the bar over the chat while it is filtered
  * to one (TopicBar), and the list to pick one from: a PC's right pane (TopicsPane), or the topbar's Topics ▾ while that is
  * folded (TopicsMenu); a phone's sheet (TopicSheet), from its topbar's Topics (TopicsButton). The list is newest update
- * first, a dot on each topic updated since the user last looked (useNews, over activity.ts). A topic's color, by its slug
+ * first, a topic's branches indented under it (the family where its newest is), a dot on each topic updated since the
+ * user last looked (useNews, over activity.ts); under the bar, the links between a topic and its branches (TopicLinks).
+ * A topic's color, by its slug
  * (shared/topic-colors.ts), is a small square before its name wherever it shows (TopicMark). Closing a list is that look
  * (markSeen), so the dots stay while it is open; the pane is never closed: the topic on show there is looked at on this
  * device (lookAt), and its head's "n updated" is the look at all of them.
@@ -58,8 +60,9 @@ export const Slug = ({ slug }: { slug: string }) => (
     </span>
   </span>
 );
+// (a dot's room kept with no worker, so an indent shows as one)
 const Dots = ({ x }: { x: TopicInfo }) => (
-  <span className="inline-flex shrink-0 gap-1">
+  <span className="inline-flex min-w-2 shrink-0 gap-1">
     {x.workers.map((w) => (
       <StatusDot key={w} status={status(w)} />
     ))}
@@ -111,7 +114,8 @@ function lookAt(desk: string, slug: string, id: number): void {
   emit();
 }
 
-/** Desk `desk`'s topics by their last update, newest first: their newest event in its activity log (activity.ts) or their
+/** Desk `desk`'s topics by their last update, newest first, but a topic's branches right after it, at the place of the
+ *  newest of them all: their newest event in its activity log (activity.ts) or their
  *  latest item in its chat, whichever is later (`last`); `fresh` when that event (`news`, its id) came after the user's
  *  last look (none before a first one), the Desk's or, on this device, at that topic (lookAt). */
 function useNews(desk: string): (TopicInfo & { fresh: boolean; news: number })[] {
@@ -121,7 +125,7 @@ function useNews(desk: string): (TopicInfo & { fresh: boolean; news: number })[]
   return useMemo(() => {
     const list = t?.list ?? [];
     const news = topicNews(events, list);
-    return list
+    const byTime = list
       .map((x) => {
         const ev = news.get(x.slug);
         return {
@@ -132,7 +136,55 @@ function useNews(desk: string): (TopicInfo & { fresh: boolean; news: number })[]
         };
       })
       .sort((a, b) => (b.last ?? 0) - (a.last ?? 0)); // stable: those without a time keep the chat's order
+    const families = new Map<string, typeof byTime>();
+    for (const x of byTime) {
+      const top = x.parent ?? x.slug;
+      const family = families.get(top) ?? [];
+      if (x.parent) family.push(x);
+      else family.unshift(x);
+      families.set(top, family);
+    }
+    return [...families.values()].flat();
   }, [t, events, seen, mine]);
+}
+
+/** Under the bar over Desk `desk`'s chat while it is filtered to a topic: the topic it branched from, or its own branches,
+ *  each with its latest summary and time, a dot on one updated; a tap shows that one. Past three and a half (a phone's;
+ *  fewer on its side, so the chat keeps some room) they scroll. */
+export function TopicLinks({ desk }: { desk: string }) {
+  const slug = useShown(desk);
+  const list = useNews(desk);
+  const parent = list.find((x) => x.slug === slug)?.parent;
+  const links = list.filter((x) => (parent ? x.slug === parent : x.parent === slug));
+  if (!links.length) return null;
+  return (
+    <nav
+      className="max-h-[min(164px,25dvh)] shrink-0 overflow-y-auto border-b border-(--color-border) bg-(--color-surface) py-1"
+      aria-label={parent ? 'Branched from' : 'Branches'}
+    >
+      {links.map((x) => (
+        <UnstyledButton
+          key={x.slug}
+          className="flex min-h-11 w-full flex-wrap items-center gap-x-2 px-3.5 py-1 text-(--color-text-dim) hover:bg-(--color-surface-2) lg:min-h-9 lg:flex-nowrap lg:px-(--wide-gutter)"
+          fz={13}
+          data-pick={x.slug}
+          onClick={() => setTopic(desk, x.slug)}
+        >
+          <span className="w-3.5 shrink-0" aria-hidden>
+            {parent ? '↰' : '↳'}
+          </span>
+          <span className="flex min-w-0 flex-1 items-center gap-2 text-(--color-text) lg:flex-initial">
+            <Slug slug={x.slug} />
+            {x.fresh && <NewDot on />}
+          </span>
+          <span className="order-last min-w-0 basis-full truncate pl-5.5 text-[12.5px] lg:order-none lg:flex-1 lg:basis-0 lg:pl-0">
+            {x.summary}
+          </span>
+          <span className="shrink-0 text-[11px] tabular-nums">{time(x.last)}</span>
+        </UnstyledButton>
+      ))}
+    </nav>
+  );
 }
 
 // a PC's pane folded to a strip (TopicsPane): this device's choice, open by default
@@ -277,6 +329,8 @@ export function TopicsMenu({ desk }: { desk: string }) {
             <Menu.Item
               key={x.slug}
               data-pick={x.slug}
+              data-under={x.parent}
+              className="data-under:pl-8"
               bg={x.slug === slug ? 'dark.5' : undefined}
               onClick={() => setTopic(desk, x.slug)}
               leftSection={<NewDot on={x.fresh} />}
@@ -337,7 +391,7 @@ const Updated = ({ n, children }: { n: number; children: ReactNode }) =>
     </span>
   );
 // a row of the pane: the one picked with a bar at its left edge
-const ROW = `relative block w-full py-2 pr-3.5 pl-4 text-left hover:bg-(--color-surface-2)/55 aria-[current=true]:bg-(--color-surface-2)
+const ROW = `relative block w-full py-2 pr-3.5 pl-4 data-under:pl-10 text-left hover:bg-(--color-surface-2)/55 aria-[current=true]:bg-(--color-surface-2)
   aria-[current=true]:before:absolute aria-[current=true]:before:inset-y-1.5 aria-[current=true]:before:left-0 aria-[current=true]:before:w-[3px]
   aria-[current=true]:before:rounded-r-[3px] aria-[current=true]:before:bg-(--color-accent) aria-[current=true]:before:content-['']`;
 
@@ -451,6 +505,7 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
             className={ROW}
             aria-current={x.slug === slug}
             data-pick={x.slug}
+            data-under={x.parent}
             title={`Show only # ${x.slug} in the chat`}
             onClick={() => setTopic(desk, x.slug === slug ? null : x.slug)}
           >
@@ -517,6 +572,7 @@ export function TopicSheet({ desk }: { desk: string }) {
     action: `topic-${x.slug}`,
     label: `# ${x.slug}`,
     sub: x.summary || undefined,
+    under: x.parent,
     icon: (
       <>
         <NewDot on={x.fresh} />

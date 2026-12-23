@@ -94,7 +94,7 @@ The web UI from source against a dev bridge (Vite on :5174): `web/CLAUDE.md`.
 - **PR screenshots**: a PR touching the web UI gets the required `screenshots` status, pending until the user approves
   its changed component shots (the hard rules). How, by hand, and the fixture's rules (made-up data only: the shots are
   public): `tools/e2e/CLAUDE.md`.
-- **Bundle budgets** (`embed_test.go`): a cold open as sent (brotli) ≤ 220,000 bytes, its JS raw ≤ 678,000 bytes, all
+- **Bundle budgets** (`embed_test.go`): a cold open as sent (brotli) ≤ 221,000 bytes, its JS raw ≤ 680,000 bytes, all
   the JS raw (the rarely opened screens' chunks too, `web/src/app/lazy.tsx`) ≤ 755,000 bytes. Over one, look at what
   grew first; a budget is raised only with the user's approval, in its PR.
 

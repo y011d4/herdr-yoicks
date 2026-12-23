@@ -214,6 +214,7 @@ var (
 	fenceRe      = regexp.MustCompile("^([ \t]*(?:(?:[-*+]|\\d+[.)])[ \t]+)?)(`{3,}|~{3,})(.*)$")                 // the web's FENCE (its lookahead in Reports)
 	threadOpenRe = regexp.MustCompile(`^[ \t]*<!--[ \t]*(thread|topic)\b`)                                        // a post's thread or topic line, up to its first -->
 	topicHeadRe  = regexp.MustCompile(`^([a-z][a-z0-9_-]{0,47})(?:\s*\(([^)]*)\))?$`)                             // a topic line's `<slug>` or `<slug> (<worker>, …)`
+	parentRe     = regexp.MustCompile(`^[ \t]*<!--[ \t]*parent[ \t]+([a-z][a-z0-9_-]{0,47})[ \t]*-->[ \t\r]*$`)   // the line right under a topic line, the web's PARENT_RE
 	postPRRe     = regexp.MustCompile(`https://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9._-]+/pull/[1-9][0-9]{0,9}\b`) // internal/todo's prURLRe, in a text
 )
 
@@ -223,6 +224,8 @@ type Tag struct {
 	Topic   *string  // a topic line's slug, nil for a thread line
 	Names   []string // its workers
 	Summary string   // "" for none
+	Parent  string   // the topic its parent line says it branched from (its own slug: from none), "" for no such line
+	Words   bool     // the post has more than these lines
 }
 
 // Tags is each of an orchestrator's message's posts that begins with a topic or thread line that reads.
@@ -251,7 +254,7 @@ func Tags(text string) []Tag {
 	var out []Tag
 	for _, p := range append(posts, post) {
 		body := strings.TrimLeft(strings.Join(p, "\n"), " \t\r\n")
-		first, _, _ := strings.Cut(body, "\n")
+		first, rest, _ := strings.Cut(body, "\n")
 		loc := threadOpenRe.FindStringSubmatchIndex(first)
 		if loc == nil {
 			continue
@@ -275,7 +278,14 @@ func Tags(text string) []Tag {
 		if !closed || strings.Trim(after, " \t\r") != "" || slices.ContainsFunc(names, func(n string) bool { return !model.AgentName.MatchString(n) }) {
 			continue
 		}
-		out = append(out, Tag{Post: strings.TrimRight(body, " \t\r\n"), Topic: topic, Names: names, Summary: model.OneLine(summary)})
+		parent := ""
+		if second, under, _ := strings.Cut(rest, "\n"); topic != nil {
+			if m := parentRe.FindStringSubmatch(second); m != nil {
+				parent, rest = m[1], under
+			}
+		}
+		out = append(out, Tag{Post: strings.TrimRight(body, " \t\r\n"), Topic: topic, Names: names, Summary: model.OneLine(summary),
+			Parent: parent, Words: strings.Trim(rest, " \t\r\n") != ""})
 	}
 	return out
 }

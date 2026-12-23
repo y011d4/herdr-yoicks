@@ -238,4 +238,55 @@ export const transcripts: Record<string, Item[]> = {
       ),
     ),
   ],
+  // a topic and its branches (shots/topics.tsx's topic-family…): more than its links show at once, one of them named from
+  // another branch, one at its longest, review's updated since the last look (work's activity); then a topic on its own
+  'topic-family': [
+    ago(200, user('Add a dark mode to site.')),
+    ago(
+      199,
+      said('<!-- topic dark-mode (theme-toggle): a toggle in the header -->\nStarted **theme-toggle** in `site`.'),
+    ),
+    ago(170, user('The chart lines are hard to see on the dark background.')),
+    ago(
+      169,
+      said(
+        '<!-- topic chart-colors (chart-fix): the lines get a color per background -->\n<!-- parent dark-mode -->\nThat is a PR of its own. Started **chart-fix** on it.',
+      ),
+    ),
+    ago(
+      150,
+      said(
+        '<!-- topic print-styles-with-every-chart-in-its-light-color (print-stylesheet-for-the-reports): ' +
+          'PR #63 prints every page in the light colors, the charts, the tables and the code blocks too, whatever the page on screen shows -->\n' +
+          '<!-- parent dark-mode -->\nPR #63 is open.',
+      ),
+    ),
+    ago(
+      120,
+      said(
+        '<!-- topic mail-theme: dark mails too, or colors that also read inverted? -->\n<!-- parent dark-mode -->\nMail apps invert the colors on their own. Which one?\n\n- A: colors that read both ways (what I would do)\n- B: a dark version of each mail',
+      ),
+    ),
+    ago(90, user('#57 is merged.')),
+    ago(
+      89,
+      said(
+        '<!-- topic dark-mode (theme-toggle): #57 merged, the rest goes on in its branches -->\nCleaned up **theme-toggle**. The charts go on in `chart-colors`.',
+      ),
+    ),
+    ago(
+      40,
+      said('<!-- topic search-index (indexer): index rebuilt, 412 pages -->\nThe 9 new pages show up in search now.'),
+    ),
+    ago(
+      30,
+      said('<!-- topic chart-colors (chart-fix): PR #62 waits for its merge -->\nPR #62 is open and its CI is green.'),
+    ),
+    ago(
+      4,
+      said(
+        '<!-- topic chart-legend (review): PR #64 is open, CI is running -->\n<!-- parent chart-colors -->\nThe legend had the same problem.',
+      ),
+    ),
+  ],
 };

@@ -1,4 +1,4 @@
-/** transcript/topics.ts — a Desk chat's topics (topicItems). */
+/** transcript/topics.ts — a Desk chat's topics (topicItems), and the topic each shows under (underParents). */
 import type { TimelineItem } from '../transcript.ts';
 import { COMPACTION, fromTool, isInterrupt, STATUS_NOTICE, splitNotices, WORKER_NOTICE } from './notices.ts';
 import { splitThread } from './posts.ts';
@@ -127,4 +127,31 @@ export function topicItems(items: TimelineItem[]): Topics {
   for (let i = items.length - 1; i >= 0 && isTurn(items[i]); i--)
     if (!of.get(items[i])!.length) pending.unshift(items[i]); // unanswered, and no topic of its own
   return { of, workers: new Map([...workers].map(([t, ws]) => [t, [...ws]])), pending };
+}
+
+/**
+ * `list`'s topics, each `parent` (the one its posts last named) made the topic it shows under: one level only, so its
+ * parent's own, and so on up to one with none. One not in `list` is none, and so are its own slug and, for each topic of a
+ * loop, the one it names.
+ */
+export function underParents<T extends { slug: string; parent?: string }>(list: T[]): T[] {
+  const named = new Map(list.map((x) => [x.slug, x.parent]));
+  const tops = new Map<string, string>(); // of each walked over so far, once, however long the chain
+  for (const { slug } of list) {
+    const path: string[] = [];
+    let p: string | undefined = slug;
+    for (; p && named.has(p) && !tops.has(p); p = named.get(p)) {
+      path.push(p);
+      tops.set(p, p); // its own top for now, and for good in a loop
+    }
+    const top = tops.get(p!) ?? path.at(-1)!; // that of the one it came to (a loop's, itself), or the last
+    for (const s of path) {
+      if (s === p) break;
+      tops.set(s, top);
+    }
+  }
+  return list.map((x) => {
+    const top = tops.get(x.slug);
+    return { ...x, parent: top === x.slug ? undefined : top };
+  });
 }

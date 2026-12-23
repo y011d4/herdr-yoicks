@@ -264,11 +264,12 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   - `auto_compact`: the bridge wrote `/compact` to the Desk early ([Compacting early](../guide/desk#auto-compact): the chat's divider says how it went); `text` its
     context then (`<n> tokens`), `detail` the threshold (`past <n>`).
 - `GET /api/orchestrators/:name/topics` — the topics of the Desk's whole transcript, which its topics list shows with
-  those of its chat (the chat has only the transcript's latest part): `{ topics: [{ slug, summary, last, workers }] }`,
-  the first to come first, from the topic lines of the Desk's posts (a subagent's are not its own; a line alone, without a
-  summary, which the chat doesn't show, is not read). `summary` is the
+  those of its chat (the chat has only the transcript's latest part): `{ topics: [{ slug, summary, last, workers, parent }] }`,
+  the first to come first, from the topic lines of the Desk's posts (a subagent's are not its own; its hidden lines alone, without a
+  summary, which the chat doesn't show, are not read). `summary` is the
   latest one given (`""` for none), `last` the time of its last post (ms, `null` for none known), `workers` those its
-  lines name, the first named first. The bridge reads the transcript whole once (after its start, and a Clear's new
+  lines name, the first named first, `parent` the slug its posts last named in a [parent line](../guide/desk#topics) (`""`
+  for none), as written: it may be the topic itself, a branch, or one not listed. The bridge reads the transcript whole once (after its start, and a Clear's new
   transcript), then only what was added since. Empty for a Desk with no transcript yet.
 - `GET /api/orchestrators/:name/topics/:slug` — that topic's posts, `{ items: [{ kind: "assistant", text, sidechain, ts }] }`,
   oldest first: each post as the chat shows the Desk's own (its topic line first), those of the topic's newest 300

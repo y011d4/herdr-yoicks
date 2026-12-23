@@ -284,7 +284,7 @@ import type { TimelineItem } from '../src/transcript.ts';
 		{"activity", "ActivityResponse", contractJSON(t, contractActivity())},
 		{"topics", "TopicsResponse", contractJSON(t, struct {
 			Topics []deskTopic `json:"topics"`
-		}{[]deskTopic{{Slug: "img-paste", Summary: "PR #14 is open", Last: new(int64(1795478400000)), Workers: []string{"w-api", "w-ui"}}, {Slug: "update-deps", Workers: []string{}}}})},
+		}{[]deskTopic{{Slug: "img-paste", Summary: "PR #14 is open", Last: new(int64(1795478400000)), Workers: []string{"w-api", "w-ui"}}, {Slug: "img-resize", Workers: []string{}, Parent: "img-paste"}}})},
 		{"topicPosts", "TopicPostsResponse", contractJSON(t, struct {
 			Items []model.TimelineItem `json:"items"`
 		}{[]model.TimelineItem{{Kind: "assistant", Text: "<!-- topic img-paste (w-api): PR #14 is open -->\nIt waits for CI.", TS: new(int64(1795478400000))}}})},

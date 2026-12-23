@@ -29,7 +29,8 @@ internal/activity's `TestReports` checks the bridge reads its tags.
 - Written by the orchestrator (`transcript/posts.ts`): a post per topic, a line of `---` between them with a blank line
   on both sides (`splitPosts`; a `---` right under text is a heading's underline, and `***` and `___` are never a cut);
   a post's hidden first line, `<!-- topic <slug> [(<name>, …)][: <summary>] -->` or an older rules.md's `<!-- thread
-  … -->` (`splitThread`); the suggestions' hidden block at the reply's end, `<!-- suggest` (`splitSuggestions`).
+  … -->`, and right under a topic's `<!-- parent <slug> -->` (`splitThread`); the suggestions' hidden block at the
+  reply's end, `<!-- suggest` (`splitSuggestions`).
 - Sent by the composer (`transcript/quotes.ts`), after a reply's quote: `> Repository: <path>` (`repoLine`/`parseRepo`)
   and `> Reading: <slug> — <summary>` (`topicLine`; `src/topics/CLAUDE.md`). `> Add to to-do: <excerpt>` is a quote of
   its own, sent alone and at once (`Composer.tsx`'s `addToTodo`).

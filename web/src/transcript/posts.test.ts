@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import { quick, rules } from '../../test/chat.ts';
 import { renderMarkdown } from './markdown.ts';
-import { foldPost, splitPosts, splitSuggestions, splitThread } from './posts.ts';
+import { foldPost, shows, splitPosts, splitSuggestions, splitThread } from './posts.ts';
 
 describe('splitPosts', () => {
   it('cuts at a --- after a closed code block', () =>
@@ -107,13 +107,25 @@ describe("splitThread (a Desk's posts' tags)", () => {
       '<!--topic img (api)-->\nx',
       { names: ['api'], summary: '', body: 'x', topic: 'img' },
     ],
+    [
+      'a parent line under a topic tag',
+      '<!-- topic img-resize (api): PR #2 -->\n<!-- parent img -->\n\nx',
+      { names: ['api'], summary: 'PR #2', body: 'x', topic: 'img-resize', parent: 'img' },
+    ],
+    [
+      'a parent line without spaces, CRLF, its own slug',
+      '<!-- topic img: x -->\r\n<!--parent img-->\r\nx',
+      { names: [], summary: 'x', body: 'x', topic: 'img', parent: 'img' },
+    ],
   ])("reads the tag on a post's first line (%s)", (_, text, want) => assert.deepEqual(splitThread(text), want));
 
   it('reads each tag rules.md shows the orchestrator as meant', () => {
-    const tags = rules()
+    const lines = rules()
       .split('\n')
-      .map((l) => l.trim())
-      .filter((l) => l.startsWith('<!-- topic'));
+      .map((l) => l.trim());
+    const tags = lines.flatMap((l, i) =>
+      l.startsWith('<!-- topic') ? [lines[i + 1].startsWith('<!-- parent') ? `${l}\n${lines[i + 1]}` : l] : [],
+    );
     assert.deepEqual(
       tags.map((t) => splitThread(`${t}\nwords`)),
       [
@@ -122,6 +134,13 @@ describe("splitThread (a Desk's posts' tags)", () => {
         { names: ['login-api'], summary: 'ログを確認、原因は設定漏れ', body: 'words', topic: 'login-redirect' },
         { names: ['login-api', 'login-ui'], summary: '#12 を先にマージ', body: 'words', topic: 'login-redirect' },
         { names: [], summary: 'PR #13 を開いた', body: 'words', topic: 'update-deps' },
+        {
+          names: ['audit-fix'],
+          summary: 'ログの抜けは別の PR で直す',
+          body: 'words',
+          topic: 'login-audit',
+          parent: 'login-redirect',
+        },
       ],
     );
   });
@@ -146,6 +165,25 @@ describe("splitThread (a Desk's posts' tags)", () => {
     assert.equal(splitThread(`${bad}\nbody`).topic, undefined);
     assert.deepEqual(splitThread(`${bad}\nbody`).names, []);
   });
+
+  it.each([
+    ['a blank line over it', '<!-- topic img: x -->\n\n<!-- parent a -->\nbody'],
+    ['words over it', '<!-- topic img: x -->\nbody\n<!-- parent a -->'],
+    ['no slug', '<!-- topic img: x -->\n<!-- parent Dark Mode -->\nbody'],
+  ])('hides a parent line that names none (%s), the post in its topic', (_, text) => {
+    const { topic, parent, body } = splitThread(text);
+    assert.deepEqual([topic, parent, body.trim()], ['img', undefined, 'body']);
+  });
+
+  it('reads no parent under a thread tag', () =>
+    assert.deepEqual(splitThread('<!-- thread w-a: x -->\n<!-- parent a -->\nbody'), {
+      names: ['w-a'],
+      summary: 'x',
+      body: 'body',
+    }));
+
+  it('shows nothing of a post of its two lines alone', () =>
+    assert.equal(shows('<!-- topic img -->\n<!-- parent a -->'), false));
 
   it('reads no topic tag in a code block', () =>
     assert.deepEqual(splitThread('```\n<!-- topic img: x -->\n```').names, []));

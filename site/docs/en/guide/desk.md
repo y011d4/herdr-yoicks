@@ -80,8 +80,8 @@ the composer, to fix and send again); the bubble keeps one width, so ■ stays i
   Its bundled rules have the orchestrator write, in its place,
   a topic line on each message about a piece of work, `<!-- topic <slug>[ (<name>, …)]: <summary> -->`: a short English
   slug that follows the subject, not the worker (kept for that work while its workers change: a mock's worker, then the
-  backend's, then the frontend's; a new one, with a line saying what it branched from, where the work branches into a
-  different subject), the workers
+  backend's, then the frontend's; a new one, [branched](#topics) from it, for work that gets a PR of its own or needs a
+  decision of its own from you), the workers
   it is about by their herdr names (none for its plan), and a summary of one short line in your language, on
   every topic line, a small follow-up's too; a message about no work in particular has no such line. A thread line, as older rules wrote, still reads. A line whose names can't be herdr names (a space or a
   capital in one, a full-width `：` after it) names no worker: its words show on top instead, in full.
@@ -121,6 +121,11 @@ orchestrator, the composer as ever.
 - A message about a piece of work may start with a hidden line naming its topic, a short slug, then the workers on it,
   `<!-- topic <slug> [(<name>, …)][: <summary>] -->`, read as a `thread` line is (its workers and summary on top). A
   `thread` line's workers are topics too: each the topic a `topic` line last put that worker under, else its own name.
+- A topic can branch from another: right under the topic line of one of its messages, a second hidden line names that
+  one, `<!-- parent <slug> -->`. The orchestrator writes it once, as the work branches (a short question and its answer
+  stay in their topic); a later one changes it for the whole topic, and one naming the topic itself takes it out, so to move
+  a topic, ask the Desk. Topics nest one level: a branch of a branch goes under the topic they all came from. One whose
+  parent has no message in the conversation stands on its own, and so do two that name each other.
 - In the chat, the messages of one topic in a row stand together along a bar of its color, its name, `# <slug>`, on top
   of them; where the topic changes, the next topic's bar and name begin. A tap on the name shows only that topic; a tap
   on it again, **Show all ×** over the chat or Escape shows everything. A message in no topic (a question about
@@ -153,8 +158,11 @@ orchestrator, the composer as ever.
   drawer on a phone) and how many of the chat's messages it shows; in the chat a line, **N messages in other
   topics**, stands for each run of the rest, and a tap on it shows them, dimmed. A worker waiting on you keeps its card in view,
   and a jump to a message filtered out (Show in chat, a reply's quote) shows everything first.
+- Under that bar, a topic with branches has a link to each (↳), with its latest summary, its time and a dot if it was
+  updated; their messages stay their own. A branch has one back to the topic it came from (↰).
 - On a PC the chat's topics are a pane at the right of it, **Topics**, and on a phone **Topics** at the right of the top bar
-  or a tap on the topic in the bar lists them: last updated first, each with its workers and its latest summary. In the pane,
+  or a tap on the topic in the bar lists them: last updated first, each with its workers and its latest summary, a topic's
+  branches indented under it (an update of any of them takes them all up). In the pane,
   **Everything** at the top shows the whole chat and a click on a topic shows only it (on it again: everything), the
   one on show marked. Drag its left edge to make it wider or narrower (or focus that edge with Tab and press ← or →; a
   double click puts its width back), and **⇥** at its top folds it to a strip at the window's edge, a click on which
@@ -166,7 +174,8 @@ orchestrator, the composer as ever.
   on a to-do item) shows its messages, read from the bridge, above the chat's. So does a topic whose first messages are
   older than that part: those come first. Of such older messages, only the orchestrator's are there, not yours.
 - A dot marks each topic updated since you last looked at that list, and **Topics ▾** has one while any is (on a phone,
-  **Topics** says how many). Closing the list is that look, so the dots stay while it is open; the bridge keeps it, one for
+  **Topics** says how many). A branch's dot is its own: its topic gets none for it, and opening
+  that topic leaves it. Closing the list is that look, so the dots stay while it is open; the bridge keeps it, one for
   every device. The pane stays open, so its head counts them (**2 updated**), a click on that count is the look at all
   of them, and a click on a topic the look at that one, on this device alone. Folded, the strip shows the count. What
   you did yourself (an answer, a to-do item ticked off or snoozed) is no update.

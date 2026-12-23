@@ -632,7 +632,7 @@ const autoCompactQuiet = time.Minute
 // maxCompactFocus): what the Desk goes on from, in a few lines, as its next wake-up may come any time.
 const autoCompactFocus = "Keep, in brief, only what you need to go on orchestrating: each worker in flight (its name, its task, " +
 	"its worktree and branch) and what you wait on from it; each open PR (number, state) and the to-do items tied to it; " +
-	"the decisions and questions still waiting on the user; the topic slugs in use, a line each; the deploy rules and " +
+	"the decisions and questions still waiting on the user; the topic slugs in use, a line each, with its parent; the deploy rules and " +
 	"anything the user asked you to keep. Drop finished work, tool output and what you can read again (overview, the to-do list)."
 
 // autoLook is what autoCompactDue weighs, read under r.mu.
