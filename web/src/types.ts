@@ -361,6 +361,8 @@ export interface DeskTopic {
   last: number | null;
   /** its posts' workers, the first named first */
   workers: string[];
+  /** the topic its posts last said it branched from, as written (transcript/topics.ts's underParents), '' for none */
+  parent: string;
 }
 
 /** GET /api/orchestrators/:name/topics: the first to come first */

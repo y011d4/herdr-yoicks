@@ -1,9 +1,10 @@
 # web/src/topics
 
 A running Desk's chat by topic: `Topics.tsx` (the bar over a filtered chat `TopicBar`, a PC's right pane `TopicsPane`,
-the topbar's Topics ▾ `TopicsMenu`, a phone's sheet `TopicSheet`, the square `TopicMark`) and `activity.ts` (the Desk's
-activity log, for the dots). What the user sees is the docs' (`guide/desk.md#topics`); the tags the chat reads are
-rules.md's (`src/chat/CLAUDE.md`). Each file's header has its rules.
+the topbar's Topics ▾ `TopicsMenu`, a phone's sheet `TopicSheet`, the links under the bar `TopicLinks`, the square
+`TopicMark`) and `activity.ts` (the Desk's activity log, for the dots). What the user sees is the docs'
+(`guide/desk.md#topics`); the tags the chat reads are rules.md's (`src/chat/CLAUDE.md`). Each file's header has its
+rules.
 
 ## Where the topics come from
 
@@ -19,6 +20,9 @@ rules.md's (`src/chat/CLAUDE.md`). Each file's header has its rules.
   drops the posts read before it, a Clear's old transcript's), and none for another Desk than the one on show. A to-do
   item's topic tapped while that read is on its way (`deskTopicsRead`) is looked for again once it is in, unless the
   user moved on meanwhile (`topicPicks`).
+- A topic's parent is the last one its posts name, the tail's before the bridge's, which has it as written: only
+  `deskTopics` resolves it (`transcript/topics.ts`'s `underParents`), over the whole list, as a parent may be in either
+  part. So `TopicInfo.parent` is a topic of the list with none itself, and `useNews` puts the families together.
 - `> Reading: <slug> — <summary>` (`transcript/quotes.ts`'s `topicLine`/`parseTopic`; an older `> Topic:` reads alike)
   is a hint rules.md has the Desk weigh, never the message's topic: `topicItems` files it by its answer. Nothing shows
   it, not the composer, the sent message, its Reply or its Copy (`withoutTopic`, a `Not sent` one's too).

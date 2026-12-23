@@ -2,7 +2,7 @@ package app
 
 // A Desk's topics from its whole transcript, for the app's topics list, whose chat has only the transcript's tail
 // (ReadTail's TailMaxBytes, transcriptInitialItems): GET /api/orchestrators/:name/topics, each topic's slug, latest
-// summary, last post's time and workers, the first to come first, and GET …/topics/:slug, a topic's posts, the newest
+// summary, last post's time, workers and parent, the first to come first, and GET …/topics/:slug, a topic's posts, the newest
 // topicPostsMax lines' worth, oldest first, each one assistant item as the chat shows the Desk's posts. Each Desk has an
 // index (topicIndex) read on from the byte offset it stopped at, so a request reads only what was appended since the
 // last; afresh once the Desk's transcript is another file (a Clear's new session) or a shorter one.
@@ -14,7 +14,6 @@ import (
 	"net/http"
 	"os"
 	"slices"
-	"strings"
 	"sync"
 
 	"github.com/y011d4/herdr-yoicks/internal/activity"
@@ -32,6 +31,7 @@ type deskTopic struct {
 	Summary string   `json:"summary"` // its latest that has one, "" for none
 	Last    *int64   `json:"last"`    // its last post's time (ms)
 	Workers []string `json:"workers"` // the first named first
+	Parent  string   `json:"parent"`  // the topic its posts last named as its parent (activity.Tag's), "" for none
 	lines   []int64  // where the lines of its posts begin in the file
 }
 
@@ -61,7 +61,7 @@ func lineTags(line []byte) []postTag {
 		}
 		for _, t := range activity.Tags(it.Text) {
 			// one the chat shows (web/src/transcript/posts.ts's shows): not a tag alone, without a summary
-			if t.Topic != nil && (strings.Contains(t.Post, "\n") || t.Summary != "" || len(t.Names) > 1) {
+			if t.Topic != nil && (t.Words || t.Summary != "" || len(t.Names) > 1) {
 				out = append(out, postTag{t, it.TS})
 			}
 		}
@@ -110,6 +110,9 @@ func (x *topicIndex) add(t postTag, at int64) {
 	if t.Summary != "" {
 		d.Summary = t.Summary
 	}
+	if t.Parent != "" {
+		d.Parent = t.Parent
+	}
 	if t.ts != nil {
 		d.Last = t.ts
 	}
@@ -130,7 +133,7 @@ func (x *topicIndex) list(file string) []deskTopic {
 	x.read(file)
 	out := []deskTopic{}
 	for _, d := range x.topics {
-		out = append(out, deskTopic{Slug: d.Slug, Summary: d.Summary, Last: d.Last, Workers: slices.Clone(d.Workers)})
+		out = append(out, deskTopic{Slug: d.Slug, Summary: d.Summary, Last: d.Last, Workers: slices.Clone(d.Workers), Parent: d.Parent})
 	}
 	return out
 }

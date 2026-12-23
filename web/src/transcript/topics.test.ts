@@ -1,9 +1,39 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
-import { said, user } from '../../test/chat.ts';
+import { quick, said, user } from '../../test/chat.ts';
 import type { TimelineItem } from '../transcript.ts';
 import { agentQuote, quoteLine, todoQuote, topicLine } from './quotes.ts';
-import { type Topics, topicItems } from './topics.ts';
+import { type Topics, topicItems, underParents } from './topics.ts';
+
+describe('underParents (the topic each shows under)', () => {
+  it.each([
+    ['its parent', { a: 'b', b: '' }, { a: 'b' }],
+    ["its parent's own, one level", { a: 'b', b: 'c', c: 'd', d: undefined }, { a: 'd', b: 'd', c: 'd' }],
+    ['none for one not there', { a: 'gone', b: 'a' }, { b: 'a' }],
+    ['none for its own slug', { a: 'a', b: 'a' }, { b: 'a' }],
+    ['none for two that name each other', { a: 'b', b: 'a' }, {}],
+    ['none for a loop, but for one that names a topic of it', { x: 'a', c: 'a', a: 'b', b: 'c' }, { x: 'a' }],
+    ['the same, those of the loop listed first', { b: 'c', c: 'a', a: 'b', x: 'a', y: 'x' }, { x: 'a', y: 'a' }],
+  ] as [string, Record<string, string | undefined>, Record<string, string>][])('is %s', (_, named, want) => {
+    const list = Object.entries(named).map(([slug, parent]) => ({ slug, parent, n: 1 }));
+    const under = underParents(list);
+    assert.deepEqual(
+      under.map((x) => x.slug),
+      Object.keys(named),
+      'in its order',
+    );
+    assert.deepEqual(Object.fromEntries(under.flatMap((x) => (x.parent ? [[x.slug, x.parent]] : []))), want);
+  });
+});
+
+it('finds the tops of a long chain at once', () => {
+  const chain = Array.from({ length: 5_000 }, (_, i) => ({ slug: `t${i}`, parent: i ? `t${i - 1}` : '' }));
+  quick(() =>
+    assert.ok(
+      [chain, [...chain].reverse()].every((l) => underParents(l).every((x) => x.parent === 't0' || x.slug === 't0')),
+    ),
+  );
+});
 
 describe("topicItems (a Desk's chat by topic)", () => {
   describe('puts each item in the topics its tags, notices, quotes and answers give it', () => {

@@ -6,7 +6,7 @@
 
 import { conversationItems } from '../transcript/conversation.ts';
 import { splitThread } from '../transcript/posts.ts';
-import { type Topics, topicItems } from '../transcript/topics.ts';
+import { type Topics, topicItems, underParents } from '../transcript/topics.ts';
 import type { TimelineItem } from '../transcript.ts';
 import type {
   AgentStatus,
@@ -181,11 +181,13 @@ export interface TopicInfo {
   summary: string;
   n: number;
   last: number | null;
+  /** the topic of the list it shows under, a topic with none itself (underParents) */
+  parent?: string;
 }
 
 /** The Desk chat on show's topics (topicItems), `list` newest first, `none` the items in no topic; null: no chat on show.
  *  `list` has those of its whole transcript too (`whole`), older than its tail: after the tail's, each with its last
- *  summary, time and workers as the bridge read them. The same object while neither changes. Each of the tail's gets its
+ *  summary, time, workers and parent as the bridge read them (the tail's summary and parent too, where its posts give none). The same object while neither changes. Each of the tail's gets its
  *  color as it first comes (topic-colors.ts's colorTopics); an older one has its hash's meanwhile. */
 interface DeskTopics extends Topics {
   desk: string;
@@ -205,6 +207,7 @@ export function deskTopics(): DeskTopics | null {
     deskChat.items.forEach((it, at) => {
       const ts = t.of.get(it)!;
       if (!ts.length) none++;
+      const tag = it.kind === 'assistant' ? splitThread(it.text) : null;
       for (const slug of ts) {
         const x = by.get(slug) ?? { slug, workers: t.workers.get(slug) ?? [], summary: '', n: 0, last: null, at };
         by.set(slug, {
@@ -212,21 +215,24 @@ export function deskTopics(): DeskTopics | null {
           n: x.n + 1,
           last: it.ts ?? x.last,
           at,
-          summary: (it.kind === 'assistant' && splitThread(it.text).summary) || x.summary,
+          summary: tag?.summary || x.summary,
+          parent: tag?.parent ?? x.parent,
         });
       }
     });
     const read = whole?.desk === deskChat.desk ? whole.topics : [];
     const older = read.filter((x) => !by.has(x.slug));
+    const known = new Map(read.map((x) => [x.slug, x]));
     colorTopics([...by.keys()]); // in the order they came; an older one keeps its hash's, the colors kept being the chats'
     // its workers the tail's alone, whose latest topic of each a worker's name opens (nav.ts's openWorker)
     const tail = [...by.values()]
       .sort((a, b) => b.at - a.at)
-      .map((x) => (x.summary ? x : { ...x, summary: read.find((r) => r.slug === x.slug)?.summary ?? '' }));
-    const rest = older
-      .map(({ slug, summary, last, workers }) => ({ slug, summary, last, workers, n: 0 }))
-      .sort((a, b) => (b.last ?? 0) - (a.last ?? 0));
-    v = { ...t, desk: deskChat.desk, items: deskChat.items, list: [...tail, ...rest], none };
+      .map((x) => {
+        const r = known.get(x.slug);
+        return { ...x, summary: x.summary || (r?.summary ?? ''), parent: x.parent ?? r?.parent };
+      });
+    const rest = older.map((x) => ({ ...x, n: 0 })).sort((a, b) => (b.last ?? 0) - (a.last ?? 0));
+    v = { ...t, desk: deskChat.desk, items: deskChat.items, list: underParents([...tail, ...rest]), none };
   }
   topics = { chat: deskChat, whole, v };
   return v;

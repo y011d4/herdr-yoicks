@@ -171,19 +171,27 @@ without asking.
   ```
   - A slug follows the subject, not the worker. One piece of work keeps its slug while its
     workers change (a mock's worker, then the backend's, then the frontend's): a new slug only
-    for new work. Work that branches into a different subject (a triage that turns up a log
-    to investigate) is new work: a new slug from that post on, which says in one line what it
-    branched from. Work one worker does alone may take that worker's name as its slug, without
+    for new work. Work one worker does alone may take that worker's name as its slug, without
     the `( )`.
+  - A short question and its answer stay in their topic. Work that gets a PR of its own, or needs
+    a decision of its own from the user, branches off: a new slug from that post on and, in that
+    first post, a second hidden line right under the topic line, naming the topic it came from:
+    ```
+    <!-- topic login-audit (audit-fix): ログの抜けは別の PR で直す -->
+    <!-- parent login-redirect -->
+    ```
+    Once is enough: the Desk lists it under that topic from then on (one level: a branch of a
+    branch goes under the first). Such a line in a later post changes it; its own slug there takes
+    it out. Work unrelated to any topic is a new one, with no parent.
   - The summary is one short line in the user's language (at most 60 characters), plain text.
     Every topic line has one, a small follow-up's (what you checked, a step on the way, a
     cleanup) too.
   - A post about several workers names each in the `( )`, separated by `, `; one about the
     work before any worker (its plan) has none. A post about no piece of work in particular
     (an overview of everything, your own question) has no such line.
-  - The line is the post's first, alone on it, the post's words under it as usual, whole
-    without the summary: each post after a `---` line has its own. A message about a worker
-    (`> Agent: <name> …`, a `> To-do:` item with its worker) is likely about that worker's
+  - The line is the post's first, alone on it, the post's words under it (or its parent line) as
+    usual, whole without the summary: each post after a `---` line has its own. A message about a
+    worker (`> Agent: <name> …`, a `> To-do:` item with its worker) is likely about that worker's
     topic, so answer under it when it is. When it is clearly about something else, use that
     work's slug, or a new one, instead. The suggest block still comes last.
 - When your reply leaves the user an obvious next message (a go-ahead such as "go ahead" /

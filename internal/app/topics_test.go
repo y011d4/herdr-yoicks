@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,7 +28,11 @@ func topicsOf(ts []deskTopic) string {
 		if x.Last != nil {
 			last = time.UnixMilli(*x.Last).UTC().Format("15:04")
 		}
-		out = append(out, x.Slug+" "+last+" ["+strings.Join(x.Workers, ",")+"] "+x.Summary)
+		s := x.Slug + " " + last + " [" + strings.Join(x.Workers, ",") + "] " + x.Summary
+		if x.Parent != "" {
+			s += " < " + x.Parent
+		}
+		out = append(out, s)
 	}
 	return strings.Join(out, " | ")
 }
@@ -88,6 +93,71 @@ func TestTopicIndex(t *testing.T) {
 	}
 	if got := x.list(filepath.Join(dir, "none.jsonl")); got == nil || len(got) != 0 {
 		t.Errorf("another file, not there: %#v, want []", got)
+	}
+}
+
+// A topic's parent is the one its posts last named: a post that names none keeps it, a later one names it first or
+// another. It is as written (one not there, its own slug): the web makes a list of it. A post with nothing but the two
+// lines, which the chat doesn't show, names none.
+func TestTopicParent(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "s.jsonl")
+	var x topicIndex
+	for i, c := range []struct{ post, want string }{
+		{"<!-- topic main: m -->\nm\n\n---\n\n<!-- topic a: s -->\n<!-- parent main -->\nx", "main 06:00 [] m | a 06:00 [] s < main"},
+		{"<!-- topic a: t -->\nx", "main 06:00 [] m | a 06:01 [] t < main"},
+		{"<!-- topic a -->\n<!-- parent other -->", "main 06:00 [] m | a 06:01 [] t < main"},
+		{"<!-- topic main: n -->\n<!-- parent later -->\nm", "main 06:03 [] n < later | a 06:01 [] t < main"},
+		{"<!-- topic a: u -->\n<!-- parent a -->", "main 06:03 [] n < later | a 06:04 [] u < a"},
+	} {
+		f, err := os.OpenFile(file, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.WriteString(assistantLine(fmt.Sprintf("2026-12-21T06:%02d:00Z", i), false, c.post))
+		f.Close()
+		if got := topicsOf(x.list(file)); got != c.want {
+			t.Errorf("%d: got %q, want %q", i, got, c.want)
+		}
+	}
+	if p := x.posts(file, "a")[0].Text; p != "<!-- topic a: s -->\n<!-- parent main -->\nx" {
+		t.Errorf("its post: %q", p)
+	}
+}
+
+// A bridge restarted has its Desk's topics again, each under its parent: both come from the transcript.
+func TestTopicsAcrossBridgeRestarts(t *testing.T) {
+	state := t.TempDir()
+	b := startHeadless(t, state, nil, nil)
+	b.start(t)
+	b.waitStatus(t, "idle")
+	b.send(t, "hello")
+	b.waitStatus(t, "done")
+	f, err := os.OpenFile(b.srv.headless[b.name].transcriptFile(), os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.WriteString(assistantLine("2026-12-21T06:11:00Z", false, "<!-- topic main: m -->\nm\n\n---\n\n<!-- topic branch: b -->\n<!-- parent main -->\nx"))
+	f.Close()
+	topics := func(b *hlBridge) string {
+		t.Helper()
+		var list struct{ Topics []deskTopic }
+		status, body, _ := b.do(t, "GET", "/api/orchestrators/"+b.name+"/topics", b.token, nil)
+		if err := json.Unmarshal([]byte(body), &list); status != 200 || err != nil {
+			t.Fatalf("%d %s", status, body)
+		}
+		return topicsOf(list.Topics)
+	}
+	want := "main 06:11 [] m | branch 06:11 [] b < main"
+	if got := topics(b); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	b.srv.shutdownHeadless()
+
+	b2 := startHeadless(t, state, nil, nil)
+	b2.srv.startHeadless()
+	b2.waitStatus(t, "idle")
+	if got := topics(b2); got != want {
+		t.Errorf("after the restart: got %q, want %q", got, want)
 	}
 }
 

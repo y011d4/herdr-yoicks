@@ -67,9 +67,11 @@ export function splitSuggestions(text: string): { text: string; suggestions: str
 // Only the first line: a tag further down is a comment line as any other (COMMENT_LINE), naming nobody.
 // The topic tag, `<!-- topic <slug> [(<name>, …)][: <summary>] -->`, names the work it is about first (a short slug, kept
 // across the workers that take it on), then those workers, if any; the thread tag is read as before (its workers'
-// topics: topicItems).
+// topics: topicItems). Right under a topic tag, `<!-- parent <slug> -->` names the topic it branched from; one that doesn't
+// read, or anywhere else, is a comment line as any other.
 const THREAD_RE = /^[ \t]*<!--[ \t]*(thread|topic)\b((?:(?!-->).)*)-->[ \t\r]*$/; // up to its first `-->`, nothing after it
 const TOPIC_HEAD = /^([a-z][a-z0-9_-]{0,47})(?:[ \t]*\(([^)]*)\))?$/; // `<slug>` or `<slug> (<name>, …)`
+const PARENT_RE = /^[ \t]*<!--[ \t]*parent[ \t]+([a-z][a-z0-9_-]{0,47})[ \t]*-->[ \t\r]*$/;
 const HERDR_NAME = /^[a-z][a-z0-9_-]{0,31}$/;
 // a line that is an HTML comment alone, outside a code block: markdown's, never shown (a tag further down, a stray
 // `<!-- suggest … -->`); one a line shares with text, or over several lines, stays as written (fail open). A blank line
@@ -102,6 +104,8 @@ interface ThreadTag {
   body: string;
   /** a topic tag's slug (a thread tag has none) */
   topic?: string;
+  /** the topic its parent line names, as written (its own slug: it branched from none) */
+  parent?: string;
 }
 
 /** A post's (splitPosts') thread or topic tag, and the post without it. */
@@ -118,11 +122,13 @@ export function splitThread(text: string): ThreadTag {
   const names = listed === undefined ? [] : [...new Set(listed.split(',').map((n) => n.trim()))];
   if ((m[1] === 'topic' && !topic) || !names.every((n) => HERDR_NAME.test(n)))
     return { names: [], summary: oneLine(m[2]), body };
+  const parent = topic && nl >= 0 ? PARENT_RE.exec(post.slice(nl + 1).split('\n', 1)[0])?.[1] : undefined;
   return {
     names,
     summary: colon < 0 ? '' : oneLine(m[2].slice(colon + 1)),
     body,
     ...(topic ? { topic: topic[1] } : {}),
+    ...(parent ? { parent } : {}),
   };
 }
 

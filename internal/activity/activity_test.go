@@ -185,24 +185,56 @@ func TestReports(t *testing.T) {
 		*tags[1].Topic != "img-paste" || tags[1].Summary != "" || !slices.Equal(tags[1].Names, []string{"w-api", "w-ui"}) || tags[2].Topic != nil {
 		t.Errorf("%+v", tags)
 	}
-	// each topic line rules.md shows the orchestrator, as meant: topic, first worker, all of them, summary ("-": no report)
+	// the parent line, right under a topic line and nowhere else: the post keeps it, and its topic with or without it
+	for post, want := range map[string]string{
+		"<!-- topic a (w-a): s -->\n<!-- parent b -->\nx":  "a b words",
+		"<!-- topic a: s -->\r\n \t<!--parent b-->\t\r\nx": "a b words",
+		"<!-- topic a: s -->\n<!-- parent a -->":           "a a", // its own slug, as written: the web takes it out
+		"<!-- topic a -->\n<!-- parent b -->\n\n":          "a b",
+		"<!-- topic a: s -->\n\n<!-- parent b -->\nx":      "a - words",
+		"<!-- topic a: s -->\nx\n<!-- parent b -->":        "a - words",
+		"<!-- topic a: s -->\n<!-- parent Bad Slug -->\nx": "a - words",
+		"<!-- topic a: s -->\n<!-- parent b --> c":         "a - words",
+		"<!-- topic a: s -->\n<!-- parents b -->\nx":       "a - words",
+		"<!-- topic a: s -->":                              "a -",
+		"<!-- thread w-a: s -->\n<!-- parent b -->\nx":     "- - words",
+	} {
+		tags := Tags(post)
+		if len(tags) != 1 || tags[0].Post != strings.TrimRight(post, "\n") {
+			t.Fatalf("%q: %+v", post, tags)
+		}
+		got := *cmp.Or(tags[0].Topic, new("-")) + " " + cmp.Or(tags[0].Parent, "-")
+		if tags[0].Words {
+			got += " words"
+		}
+		if got != want {
+			t.Errorf("%q: %s, want %s", post, got, want)
+		}
+	}
+	// each topic line rules.md shows the orchestrator, as meant: topic, first worker, all of them, summary ("-": no
+	// report), and the parent named right under it
 	rules, err := os.ReadFile("../../orchestrator/rules.md")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var read []string
-	for l := range strings.SplitSeq(string(rules), "\n") {
+	lines := strings.Split(string(rules), "\n")
+	for i, l := range lines {
 		if l = strings.TrimSpace(l); strings.HasPrefix(l, "<!-- topic") {
-			r := "-"
-			if e := Reports(l + "\nwords"); len(e) == 1 {
+			r, post := "-", l+"\n"+strings.TrimSpace(lines[i+1])+"\nwords"
+			if e := Reports(post); len(e) == 1 {
 				r = fmt.Sprintf("%s %s %s %s", *e[0].Topic, *cmp.Or(e[0].Agent, new("")), *cmp.Or(e[0].Detail, new("")), e[0].Text)
+			}
+			if tags := Tags(post); len(tags) == 1 && tags[0].Parent != "" {
+				r += " < " + tags[0].Parent
 			}
 			read = append(read, r)
 		}
 	}
 	want := []string{"login-redirect   mock を作り、API、UI の順に進める", "login-redirect login-api  PR #12 を開いた、CI は緑",
 		"login-redirect login-api  ログを確認、原因は設定漏れ",
-		"login-redirect login-api login-api, login-ui #12 を先にマージ", "update-deps   PR #13 を開いた"}
+		"login-redirect login-api login-api, login-ui #12 を先にマージ", "update-deps   PR #13 を開いた",
+		"login-audit audit-fix  ログの抜けは別の PR で直す < login-redirect"}
 	if !slices.Equal(read, want) {
 		t.Errorf("%q", read)
 	}

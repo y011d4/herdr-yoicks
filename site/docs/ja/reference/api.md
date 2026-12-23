@@ -248,9 +248,10 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   - `auto_compact`: ブリッジが Desk に早めの `/compact` を送りました ([早めの compact](../guide/desk#auto-compact)。結果はチャットの区切り線に出ます)。`text` はそのときの
     コンテキスト (`<n> tokens`)、`detail` はしきい値 (`past <n>`) です。
 - `GET /api/orchestrators/:name/topics` — Desk のトランスクリプト全体にある話題です。話題の一覧は、これをチャットの話題と合わせて出します
-  (チャットはトランスクリプトの新しい部分しか読み込みません)。`{ topics: [{ slug, summary, last, workers }] }` で、最初に出てきた順です。
-  Desk の投稿の話題の行から読みます (サブエージェントのものは Desk 自身のものではありません。要約の無い行だけの投稿は、チャットに出ないので読みません)。`summary` は最後に付いた要約
+  (チャットはトランスクリプトの新しい部分しか読み込みません)。`{ topics: [{ slug, summary, last, workers, parent }] }` で、最初に出てきた順です。
+  Desk の投稿の話題の行から読みます (サブエージェントのものは Desk 自身のものではありません。要約が無く、隠し行だけの投稿は、チャットに出ないので読みません)。`summary` は最後に付いた要約
   (無ければ `""`)、`last` は最後の投稿の時刻 (ms。わからなければ `null`)、`workers` は行に挙がった worker で、最初に挙がった順です。
+  `parent` は [parent の行](../guide/desk#topics)が最後に名指した slug (無ければ `""`) で、書かれたままです。自分自身、枝、一覧に無い話題のこともあります。
   ブリッジはトランスクリプトを一度だけ全部読み (起動の後と、Clear で新しいトランスクリプトになった後)、その後は増えた分だけを読みます。
   まだトランスクリプトの無い Desk では空です。
 - `GET /api/orchestrators/:name/topics/:slug` — その話題の投稿です。`{ items: [{ kind: "assistant", text, sidechain, ts }] }` で、古い順です。

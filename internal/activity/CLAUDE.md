@@ -7,6 +7,6 @@ their kinds and fields, the State's `activity` and the routes: `reference/api.md
 
 - Each event is noted where it happens (`Log.Add`; grep it for the list). Its lock is taken last (nothing is called
   under it), so a note may come from under any other lock, and the State it changes goes out on its own (`OnChange`).
-- `Tags` reads each post's topic line (or an older thread line) as the web splits posts and reads that line, and
-  `Reports` the posts whose line has a summary (read off the Desk's stream); internal/app's `topics.go` reads the whole
-  transcript with `Tags`.
+- `Tags` reads each post's topic line and its parent line (or an older thread line) as the web splits posts and reads
+  those lines, and `Reports` the posts whose line has a summary (read off the Desk's stream); internal/app's
+  `topics.go` reads the whole transcript with `Tags`.

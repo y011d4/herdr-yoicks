@@ -1,13 +1,37 @@
 /** A Desk's topics: the chat filtered to one, the PC's pane and menu, a phone's sheet. */
 import { setDeskChat, setTopic } from '../shared/store.ts';
-import { setTopicsFolded, showTopicList, TopicBar, TopicSheet, TopicsMenu, TopicsPane } from '../topics/Topics.tsx';
+import {
+  setTopicsFolded,
+  showTopicList,
+  TopicBar,
+  TopicLinks,
+  TopicSheet,
+  TopicsMenu,
+  TopicsPane,
+} from '../topics/Topics.tsx';
 import { conversationItems } from '../transcript/conversation.ts';
 import { $, Chat, type Shot, shown, tap, transcript } from './kit.tsx';
 
-/** work's chat on show with topics at their longest (the fixture's long-topics), LONG_TOPIC its first */
-const longTopics = async (): Promise<void> =>
-  setDeskChat({}, { desk: 'work', items: conversationItems(await transcript('long-topics')) });
+/** work's chat on show, the fixture's chat `id` */
+const onShow = async (id: string): Promise<void> =>
+  setDeskChat({}, { desk: 'work', items: conversationItems(await transcript(id)) });
+/** the same with topics at their longest, LONG_TOPIC its first */
+const longTopics = (): Promise<void> => onShow('long-topics');
 const LONG_TOPIC = 'config-loader-rewrite-with-every-old-format-test';
+/** work's chat filtered to `slug` of the fixture's topic-family, under its bar and its links */
+const familyShot = (name: string, slug: string, sizes: Shot['sizes']): Shot => ({
+  name,
+  sizes,
+  before: () => setTopic('work', slug),
+  act: () => shown('[data-topic-bar] ~ nav'),
+  draw: async () => (
+    <>
+      <TopicBar desk="work" />
+      <TopicLinks desk="work" />
+      <Chat desk deskName="work" items={conversationItems(await transcript('topic-family'))} />
+    </>
+  ),
+});
 
 export const topicsShots: Shot[] = [
   // a Desk's chat of five topics interleaved (the fixture's topics-interleaved): each run of one topic along its color's
@@ -134,4 +158,41 @@ export const topicsShots: Shot[] = [
     act: () => shown('[data-topic-sheet]'),
     clip: () => $('.row-sheet-content'),
   },
+  // a topic and its branches (the fixture's topic-family): in the pane, the menu and the sheet the branches indented under
+  // it, a dot on the one updated alone; its own view with a link to each, a branch's with the one back
+  {
+    name: 'topics-pane-family',
+    sizes: ['pc'],
+    pc: 360,
+    height: 640,
+    before: () => setTopic('work', 'dark-mode'),
+    act: () => shown('#topics-pane [data-under] [data-topic-new]'),
+    draw: async () => {
+      await onShow('topic-family');
+      return <TopicsPane desk="work" covered={false} />;
+    },
+  },
+  {
+    name: 'topics-menu-family',
+    sizes: ['pc'],
+    pc: 420,
+    before: () => setTopicsFolded(true),
+    act: () => tap('[data-action=topics]', '[data-topics] [data-under] [data-topic-new]'),
+    draw: async () => {
+      await onShow('topic-family');
+      return <TopicsMenu desk="work" />;
+    },
+  },
+  {
+    name: 'topics-sheet-family',
+    before: () => showTopicList(true),
+    draw: async () => {
+      await onShow('topic-family');
+      return <TopicSheet desk="work" />;
+    },
+    act: () => shown('[data-topic-sheet] [data-under] [data-topic-new]'),
+    clip: () => $('.row-sheet-content'),
+  },
+  familyShot('topic-branches', 'dark-mode', ['narrow-phone', 'phone', 'pc']),
+  familyShot('topic-branch', 'chart-colors', ['phone', 'pc']),
 ];

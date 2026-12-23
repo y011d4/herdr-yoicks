@@ -1565,13 +1565,15 @@ export const topics: TopicsResponse = {
    "workers": [
     "w-api",
     "w-ui"
-   ]
+   ],
+   "parent": ""
   },
   {
-   "slug": "update-deps",
+   "slug": "img-resize",
    "summary": "",
    "last": null,
-   "workers": []
+   "workers": [],
+   "parent": "img-paste"
   }
  ]
 };
