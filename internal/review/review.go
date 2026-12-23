@@ -727,7 +727,7 @@ func (c *Reviews) finished(rv *Review) string {
 	out := &model.CappedBuffer{Max: 4 << 20}
 	cmd.Stdout = out
 	var comments []critComment
-	if err := cmd.Run(); err != nil || json.Unmarshal([]byte(out.String()), &comments) != nil {
+	if err := cmd.Run(); err != nil || json.Unmarshal(out.Bytes(), &comments) != nil {
 		// the review is crit's still (its review file): say there is one
 		return critHead(rv.Of) + ": its comments couldn't be read here; `crit comments --session " + rv.session + "` has them."
 	}
