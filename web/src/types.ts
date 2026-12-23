@@ -340,7 +340,7 @@ export interface ActivityEvent {
   notice: string | null;
   /** the tool_use id of the Desk's call it came from: its chat's post after that call */
   toolUse: string | null;
-  /** report: its post's topic (rules.md's topic line), null for a thread line */
+  /** its topic: a report's post's, a to-do item's own, else the one its worker was under then (a topic line's slug) */
   topic: string | null;
 }
 

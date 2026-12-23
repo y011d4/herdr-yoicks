@@ -9,7 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/y011d4/herdr-yoicks/internal/activity"
 	"github.com/y011d4/herdr-yoicks/internal/model"
+	"github.com/y011d4/herdr-yoicks/internal/todo"
 )
 
 // assistantLine is a Desk's reply as its transcript has it, at ts (RFC 3339), a subagent's if side.
@@ -199,5 +201,60 @@ func TestTopicsRoute(t *testing.T) {
 	}
 	if st := get("/api/orchestrators/nope/topics/old-research", b.token, &posts); st != 404 {
 		t.Errorf("no such Desk: %d", st)
+	}
+}
+
+// An event about a worker says the topic a topic line last put its worker under by then, whatever its topics' order in the
+// app's list: here a parent and its branch share w, and the parent has the latest post. From a start on it is its next
+// one's (a name used again for other work); a worker's before any, its first; one under none, none; a to-do item's own
+// comes first.
+func TestActivityTopics(t *testing.T) {
+	b := runningHeadless(t)
+	b.send(t, "hello")
+	b.waitStatus(t, "done")
+	f, err := os.OpenFile(b.srv.headless[b.name].transcriptFile(), os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := time.Now().Add(-time.Hour).Truncate(time.Second).UTC()
+	at := func(min int) time.Time { return base.Add(time.Duration(min) * time.Minute) }
+	for _, p := range []struct {
+		min  int
+		post string
+	}{{10, "<!-- topic main (w): m -->\nx"}, {20, "<!-- topic branch (w, v): b -->\n<!-- parent main -->\nx"}, {30, "<!-- topic main: n -->\nx"}} {
+		f.WriteString(assistantLine(at(p.min).Format(time.RFC3339), false, p.post))
+	}
+	f.Close()
+	for _, c := range []struct {
+		min   int
+		ev    activity.Event
+		topic string
+	}{
+		{5, activity.Event{Kind: "worker_status", Agent: new("w")}, "main"},
+		{15, activity.Event{Kind: "worker_status", Agent: new("w")}, "main"},
+		{16, activity.Event{Kind: "worker_started", Agent: new("w")}, "branch"},
+		{17, activity.Event{Kind: "worker_ended", Agent: new("w")}, "branch"}, // before the post that names its new work
+		{25, activity.Event{Kind: "worker_status", Agent: new("w")}, "branch"},
+		{35, activity.Event{Kind: "worker_ended", Agent: new("w")}, "branch"},
+		{36, activity.Event{Kind: "worker_started", Agent: new("w")}, "branch"},
+		{37, activity.Event{Kind: "report", Agent: new("v")}, "branch"}, // an older thread line's
+		{38, activity.Event{Kind: "worker_status", Agent: new("x")}, ""},
+		{39, todo.Event("pr_merged", model.TodoItem{Agent: new("w"), Topic: new("main")}, ""), "main"},
+		{40, activity.Event{Kind: "schedule_woke"}, ""},
+	} {
+		c.ev.At = at(c.min).UnixMilli()
+		b.srv.activity.Add(b.name, c.ev)
+		status, body, _ := b.do(t, "GET", "/api/orchestrators/"+b.name+"/activity", b.token, nil)
+		var p activity.Page
+		if status != 200 || json.Unmarshal([]byte(body), &p) != nil {
+			t.Fatalf("%d %s", status, body)
+		}
+		got := ""
+		if p.Events[0].Topic != nil {
+			got = *p.Events[0].Topic
+		}
+		if got != c.topic {
+			t.Errorf("%s at %d: topic %q, want %q", c.ev.Kind, c.min, got, c.topic)
+		}
 	}
 }

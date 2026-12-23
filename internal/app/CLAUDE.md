@@ -16,7 +16,8 @@ activity (`activity.go`) internal/activity.
   any answer without them, or with two values.
 - The handlers, by domain: `panes.go`, `agents.go`, `orchestrators.go`, `todos.go`, `activity.go`, `desks.go`,
   `scheduler.go`, `crit.go`, `question*.go`, `topics.go` (a Desk's topics from its whole transcript, as the web's chat
-  has a tail only: `topicIndex`, read on by byte offset as the file grows, afresh for another file or a shorter one).
+  has a tail only, and the topic of each activity event about a worker: `topicIndex`, read on by byte offset as the file
+  grows, afresh for another file or a shorter one).
 - `server.go` — the wiring and the minute's tick; `alerts.go` — a Desk's alerts, the claude check, a failed deploy;
   `ws.go` — WS (state pushes, per-client pane + transcript watch); `serve.go` — the bridge process (`Version`, set by
   `scripts/release.sh`; `ConnectHint`, the CLI's too). A pane's `pane.get` and screen read: internal/herdr's `pane.go`.

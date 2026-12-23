@@ -45,3 +45,5 @@ rules.
   device alone (`lookAt`, `herdr_topics_looked`, dropped once the Desk's mark passes it). `activity.ts` reads the newest
   page of events, one read at a time, again whenever the State's `activity.last` changes; `topicNews` leaves out the
   user's own answers and to-do ticks.
+- **A worker may be in several topics** (a parent and its branch), so the first that has it is a last resort, not its topic:
+  an event's is the bridge's to say (its `topic`, as of the event), a worker's latest is `Topics.now` (`openWorker`).
