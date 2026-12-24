@@ -199,6 +199,9 @@ func TestHeadlessQuestionTold(t *testing.T) {
 	waitUntil(t, 5*time.Second, "both show on the PC", func() bool { return len(b.world.Notifications()) >= 2 })
 	got = nil
 	for _, n := range b.world.Notifications() {
+		if strings.Contains(fmt.Sprint(n), "fruit") {
+			t.Errorf("the PC got the question's words: %v", n)
+		}
 		got = append(got, fmt.Sprint(n["title"], " | ", n["body"]))
 	}
 	slices.Sort(got)

@@ -178,21 +178,21 @@ describe('notify', () => {
       tabLabel: null,
     };
     const long = '👍'.repeat(200);
-    it.each<[string, AskQuestion[] | null, string]>([
-      ['its question', [ask('Which fruit?')], 'Personal: Which fruit?'],
-      ['several', [ask('Which fruit?'), ask('What size?')], 'Personal: Which fruit? / What size?'],
+    const asked = (...questions: AskQuestion[]) => ({ id: 'q1', questions });
+    it.each<[string, ReturnType<typeof asked> | null, string]>([
+      ['its question', asked(ask('Which fruit?')), 'Personal: Which fruit?'],
+      ['several', asked(ask('Which fruit?'), ask('What size?')), 'Personal: Which fruit? / What size?'],
       [
         'one of several lines, on one',
-        [ask('Which fruit?\n\n- apple\n\tor cherry')],
+        asked(ask('Which fruit?\n\n- apple\n\tor cherry')),
         'Personal: Which fruit? - apple or cherry',
       ],
-      ['a long one, cut between characters', [ask(long)], `Personal: ${'👍'.repeat(160)}…`],
+      ['a long one, cut between characters', asked(ask(long)), `Personal: ${'👍'.repeat(160)}…`],
       ['none any more: its name alone', null, 'Personal'],
-      ['one with no question the bridge could read (null)', null as never, 'Personal'],
-    ])('%s', async (what, questions, body) => {
+      ['one the bridge read no question in: its name alone', { id: 'q1', questions: null as never }, 'Personal'],
+    ])('%s', async (_, pending, body) => {
       const s = structuredClone(state);
-      s.orchestrators[0].headless.pending =
-        questions || what.endsWith('(null)') ? { id: 'q1', questions: questions! } : null;
+      s.orchestrators[0].headless.pending = pending;
       store.appState = s;
       notifyAgentStatus(deskBlocked);
       await settle();
@@ -204,7 +204,7 @@ describe('notify', () => {
 
     it('but not in its done, nor in a worker’s blocked', async () => {
       const s = structuredClone(state);
-      s.orchestrators[0].headless.pending = { id: 'q1', questions: [ask('Which fruit?')] };
+      s.orchestrators[0].headless.pending = asked(ask('Which fruit?'));
       store.appState = s;
       notifyAgentStatus({ ...deskBlocked, to: 'done' });
       notifyAgentStatus({ ...done, to: 'blocked' });
