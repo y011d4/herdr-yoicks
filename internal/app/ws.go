@@ -389,7 +389,7 @@ func (c *wsClient) pollTranscript(gen int, paneID string, tw *transcriptWatch) b
 	back := false
 	if name, isDesk := strings.CutPrefix(paneID, "hl:"); isDesk && c.srv.headless[name] != nil {
 		_, removed := c.srv.headless[name].chat()
-		back = len(removed) != len(tw.removed)
+		back = !slices.Equal(removed, tw.removed)
 	}
 	if now := c.srv.clock.Now(); back || now.Sub(tw.resolveAt) >= transcriptResolveInterval {
 		tw.resolveAt = now

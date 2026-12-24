@@ -235,9 +235,9 @@ const asked = new Set<string>(); // the messages being taken back: a second tap 
 export async function interrupt(
   name: string,
   one?: { message: string; unanswered?: true },
+  from = document.activeElement,
 ): Promise<boolean | undefined> {
-  const id = one?.message ?? '',
-    from = document.activeElement;
+  const id = one?.message ?? '';
   if (asked.has(id)) return;
   if (id) asked.add(id);
   try {
@@ -490,7 +490,7 @@ export function Composer({
     const message = await it.id;
     let back: boolean | undefined = false;
     const empty = !t.value && !shownQuote.current && !shownRepo.current && !shown.current.length && !preparing;
-    if (message && empty && last.current === it) back = await interrupt(name, { message, unanswered: true });
+    if (message && empty && last.current === it) back = await interrupt(name, { message, unanswered: true }, t);
     if (last.current !== it) return; // typed on meanwhile
     last.current = null;
     if (back === false) t.blur();

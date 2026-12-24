@@ -1488,6 +1488,20 @@ describe("a headless orchestrator's Desk", () => {
       assert.deepEqual([input().value, getRepo(key)], ['merge it', '/r']);
     });
 
+    it('one still on its way leaves the focus where it went meanwhile', async () => {
+      input().focus();
+      await type(input(), 'merge it');
+      await enter();
+      await esc();
+      const other = document.body.appendChild(document.createElement('textarea'));
+      onTestFinished(() => other.remove());
+      other.focus();
+      await answer(SEND, { ok: true, id: 'm1' });
+      await answer(STOP, { ok: true, restore: { text: 'merge it' } });
+      assert.equal(input().value, 'merge it');
+      assert.ok(document.activeElement === other);
+    });
+
     it('one still on its way stays once something is typed after it', async () => {
       input().focus();
       await type(input(), 'merge it');

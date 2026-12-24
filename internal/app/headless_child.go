@@ -616,7 +616,7 @@ func (r *headlessRunner) onLine(c *hlChild, line []byte) {
 	}
 	if step.Over {
 		r.model.answered = false
-		if r.rewound != nil { // the session has gone on without it
+		if r.rewound != nil && r.model.inited { // the session has gone on without it (none, for one that couldn't start)
 			r.rewound = nil
 			r.persist()
 		}

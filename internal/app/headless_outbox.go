@@ -199,6 +199,7 @@ type hlOutgoing struct {
 	said           string
 	answered, over bool
 	followed       bool // a message of yoicks's own was written after it (rewind)
+	asked          bool // a rewind of it had no answer in time: one may still come
 }
 
 // outgoing is a message of the user's about to be written.

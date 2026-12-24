@@ -265,7 +265,7 @@ func (r *headlessRunner) session() string {
 	return r.sessionID
 }
 
-// chat is its session as its chat reads it: an id, another once more of it was taken back, so that every client
+// chat is its session as its chat reads it: an id, a new one with each message taken back, so that every client
 // reading it starts over; and the uuids of the lines taken back.
 func (r *headlessRunner) chat() (id string, removed []string) {
 	r.mu.Lock()
@@ -273,7 +273,7 @@ func (r *headlessRunner) chat() (id string, removed []string) {
 	if len(r.removed) == 0 {
 		return r.sessionID, nil
 	}
-	return fmt.Sprintf("%s~%d", r.sessionID, len(r.removed)), r.removed
+	return r.sessionID + "~" + r.removed[len(r.removed)-1], r.removed
 }
 
 // account is the Claude account its child runs under (its env's, never direnv's).

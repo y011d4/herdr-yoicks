@@ -450,6 +450,7 @@ func TestTakenBackWhileTheNextChildIsSlow(t *testing.T) {
 			if got := b.escape(t, id); got != "think" || strings.Contains(b.chat(t), id) {
 				t.Fatalf("gave back %q, the chat: %s", got, b.chat(t))
 			}
+			hidden := b.chat(t)
 			c, h := b.child(), b.srv.headless[b.name]
 			h.mu.Lock()
 			killed = true
@@ -468,6 +469,15 @@ func TestTakenBackWhileTheNextChildIsSlow(t *testing.T) {
 			}
 			if strings.Contains(b.chat(t), id) != (name == "never") {
 				t.Errorf("the chat: %s", b.chat(t))
+			}
+			if name == "never" { // a client away since reads the chat afresh: no id comes twice
+				was, _, _ := strings.Cut(hidden, `","items"`)
+				again := b.sendID(t, map[string]any{"text": "think"})
+				b.begun(t, again)
+				b.escape(t, again)
+				if strings.Contains(b.chat(t), was) {
+					t.Errorf("%s again", was)
+				}
 			}
 		})
 	}
@@ -519,6 +529,34 @@ func TestTakeBackToNobody(t *testing.T) {
 		close(answer)
 		<-gone
 		if got := outbox(b.view(t)); got != "hang:taken second:undelivered" {
+			t.Errorf("the outbox: %s", got)
+		}
+	})
+	t.Run("the device gone, and the rewind answered late", func(t *testing.T) {
+		held, answer := make(chan struct{}), make(chan struct{})
+		b := startHeadless(t, t.TempDir(), nil, func(h *headlessRunner) {
+			h.lineHook = func(line []byte) {
+				if strings.Contains(string(line), "yoicks-rewind_conversation") {
+					close(held)
+					<-answer
+				}
+			}
+		})
+		b.start(t)
+		b.waitStatus(t, "idle")
+		id := b.sendID(t, map[string]any{"text": "think"})
+		b.begun(t, id)
+		ctx, leave := context.WithCancel(t.Context())
+		gone := make(chan struct{})
+		h := b.srv.headless[b.name]
+		go func() { h.Interrupt(ctx, id, stopUnanswered); close(gone) }()
+		<-held
+		leave()
+		b.pass(t, "the rewind's answer", 2*time.Second)
+		<-gone
+		close(answer)
+		waitUntil(t, 5*time.Second, "it leaves the chat", func() bool { return !strings.Contains(b.chat(t), id) })
+		if got := outbox(b.view(t)); got != "think:undelivered" {
 			t.Errorf("the outbox: %s", got)
 		}
 	})
@@ -607,6 +645,22 @@ func TestTakeBackBehindTheBridgesOwn(t *testing.T) {
 	}
 	b.release(t)
 	b.waitStatus(t, "idle")
+}
+
+// A resumed child that can't open its session ends no turn: the next one is still asked.
+func TestTakenBackThenASessionThatDoesNotStart(t *testing.T) {
+	b := runningHeadless(t)
+	h := b.srv.headless[b.name]
+	c := b.child()
+	h.mu.Lock()
+	h.model.inited, h.rewound = false, []string{"a"}
+	h.mu.Unlock()
+	h.onLine(c, []byte(`{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["no session"]}`))
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.rewound == nil {
+		t.Error("not to be asked again")
+	}
 }
 
 // An answer whole before the interrupt came is nothing to give back.
@@ -716,7 +770,7 @@ func TestWatchedChatLosesATakenBackMessage(t *testing.T) {
 	}
 	set("m")
 	pass(t, clock, "the watch", transcriptWatchInterval)
-	if m := readUntil(t, c, "transcript_items"); m["reset"] != true || m["sessionId"] != "s1~1" || items(m) != "kept" {
+	if m := readUntil(t, c, "transcript_items"); m["reset"] != true || m["sessionId"] != "s1~m" || items(m) != "kept" {
 		t.Errorf("once taken back: %v", m)
 	}
 }

@@ -89,12 +89,13 @@ func (r *headlessRunner) Interrupt(ctx context.Context, id string, when stopWhen
 	return back, r.start(true)
 }
 
-// keep puts o, given back to nobody, in the outbox again as not sent, unless the chat shows it still, interrupted.
+// keep puts o, given back to nobody, in the outbox again as not sent, unless the chat shows it still, interrupted, and
+// goes on to.
 func (r *headlessRunner) keep(o *hlOutgoing) {
 	inChat := r.inTranscript(o.ID)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if inChat && !slices.Contains(r.removed, o.ID) {
+	if inChat && !o.asked && !slices.Contains(r.removed, o.ID) {
 		return
 	}
 	again := outgoing(o.msg)
@@ -213,7 +214,11 @@ func (r *headlessRunner) rewind(c *hlChild, o *hlOutgoing) string {
 	if !try || !r.alone(o) {
 		return said
 	}
-	if a, _ := r.request(c, rewindAsk(o.ID)); a.Answer["rewound"] != true {
+	a, answered := r.request(c, rewindAsk(o.ID))
+	r.mu.Lock()
+	o.asked = !answered
+	r.mu.Unlock()
+	if a.Answer["rewound"] != true {
 		r.log("message %s not taken out of the session: %v", o.ID, model.FirstNonEmpty(a.Error, fmt.Sprint(a.Answer["reason"])))
 	}
 	return said

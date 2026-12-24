@@ -55,7 +55,7 @@ follows is what crosses files, or bites.
 - **A message taken back** (`headless_takeback.go`'s header and comments: the requests, the order, the doubts). Trap:
   `rewind_conversation` cuts answered turns on a version that doesn't announce `rewindCapability`, so only one that
   does is asked, and only for a turn that is that message's alone. What is removed stays in the transcript's file: the readers
-  leave those lines out (`chat`, saved as `removed`), and the chat's `sessionId` changes with their number, so each
+  leave those lines out (`chat`, saved as `removed`), and the chat's `sessionId` carries the last one's uuid, so each
   client reads it afresh. `answered` is known from the stream's parts (`--include-partial-messages`), which the model
   otherwise ignores.
 - **The outbox** (`headless_outbox.go`): a message is written with a uuid and followed by Claude Code's
