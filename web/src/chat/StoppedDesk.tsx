@@ -7,8 +7,8 @@ import type { Topbar } from '../app/shell.ts';
 import { orchestratorLabel, SettingsButton } from '../desk/AgentRow.tsx';
 import { orchestratorPost } from '../shared/api.ts';
 import { showToast } from '../shared/notify.ts';
+import { deskNamed, useAppState } from '../shared/store.ts';
 import { DeskStatus } from './DeskBar.tsx';
-import { useAppState } from './pane-state.ts';
 
 /** What a Desk is, in a line: for someone who has none yet, or one that has never run. */
 const DESK_IS =
@@ -61,8 +61,8 @@ export function StoppedDesk({ name, clear }: { name: string; clear?: () => void 
       >
         <DeskStatus name={name} state={state} clear={clear} />
         <Stack flex={1} align="center" justify="center" gap={12} px={16} py={24}>
-          <Text c="dimmed">{`${orchestratorLabel(state?.orchestrators?.find((o) => o.name === name))} is not running.`}</Text>
-          {state?.orchestrators?.find((o) => o.name === name)?.headless.completionSeq === 0 && (
+          <Text c="dimmed">{`${orchestratorLabel(deskNamed(name, state))} is not running.`}</Text>
+          {deskNamed(name, state)?.headless.completionSeq === 0 && (
             <Text id="desk-what" c="dimmed" fz={13} ta="center" maw={440}>
               {DESK_IS}
             </Text>

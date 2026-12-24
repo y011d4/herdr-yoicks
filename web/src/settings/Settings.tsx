@@ -13,7 +13,7 @@ import {
   TextInput,
   UnstyledButton,
 } from '@mantine/core';
-import { Fragment, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import { confirmModal } from '../app/Modals.tsx';
 import { NEW_DESK, type SettingsField, settingsDesk, settingsFieldAsked, settingsOpened } from '../app/nav.ts';
 import { defaultDesk } from '../app/routes.ts';
@@ -26,7 +26,7 @@ import { orchestratorStatus } from '../shared/dashboard-group.ts';
 import { STORAGE_NOTIF, showToast } from '../shared/notify.ts';
 import { StatusDot } from '../shared/Status.tsx';
 import { setSounds, soundsOn } from '../shared/sound.ts';
-import { findPane, lastDesk, setAppState, store, subscribe } from '../shared/store.ts';
+import { deskNamed, findPane, lastDesk, setAppState, store, useAppState } from '../shared/store.ts';
 import { wsSignOut } from '../shared/ws.ts';
 import { useWide } from '../theme.ts';
 import type { AppState, ClaudeCheck, ConfigEdit, ConfigResponse, OrchestratorView } from '../types.ts';
@@ -444,7 +444,7 @@ function Config({ state }: { state: AppState | null }) {
 
 /** Settings' General: what is no Desk's. */
 function General({ onSignedOut }: { onSignedOut: () => void }) {
-  const state = useSyncExternalStore(subscribe, () => store.appState);
+  const state = useAppState();
   const [notif, setNotif] = useState(() => localStorage.getItem(STORAGE_NOTIF) === 'true');
   const [sound, setSound] = useState(soundsOn);
   const [termKeys, setTermKeys] = useState(terminalKeysOn);
@@ -654,7 +654,7 @@ const PARTS = [
  *  ('+': the form for one more Desk). What config.json has that the bridge hasn't taken up (and its restart) is over
  *  both. */
 export function Settings({ onSignedOut }: { onSignedOut: () => void }) {
-  const state = useSyncExternalStore(subscribe, () => store.appState);
+  const state = useAppState();
   const wide = useWide();
   const [part, setPart] = useState<Part>('desks');
   // the Desk on show, and how many picks led to it: a pick shows that Desk afresh, one just added from its form goes on there
@@ -772,7 +772,7 @@ export function Settings({ onSignedOut }: { onSignedOut: () => void }) {
 /** A Desk to pick in Settings: a chip on a phone, a row of the list on a PC; its status as the rail has it
  *  (none for a Desk the bridge hasn't taken up yet). */
 function DeskPick({ name, on, pick }: { name: string; on: boolean; pick: (name: string) => void }) {
-  const o = useSyncExternalStore(subscribe, () => store.appState)?.orchestrators?.find((x) => x.name === name);
+  const o = deskNamed(name, useAppState());
   const dot = o && (
     <StatusDot status={orchestratorStatus(o, o.paneId ? findPane(o.paneId)?.pane : undefined, store.seenDone)} />
   );
@@ -823,7 +823,7 @@ function DeskPart({
   takeField: () => SettingsField | null;
   onAdded: (name: string) => void;
 }) {
-  const o = useSyncExternalStore(subscribe, () => store.appState)?.orchestrators?.find((x) => x.name === name);
+  const o = deskNamed(name, useAppState());
   const count = countText(o?.schedules ?? []);
   return (
     <>

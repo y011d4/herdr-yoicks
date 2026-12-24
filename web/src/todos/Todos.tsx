@@ -43,7 +43,7 @@ import {
   RowMenuItems,
   useRowMenu,
 } from '../shared/rows.tsx';
-import { deskChatItems, deskTopics, findPane, store, subscribe as subscribeState } from '../shared/store.ts';
+import { deskChatItems, deskTopics, findPane, store, subscribe as subscribeState, useStore } from '../shared/store.ts';
 import { TopicMark } from '../topics/Topics.tsx';
 import { todoSource } from '../transcript/conversation.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../types.ts';
@@ -321,21 +321,11 @@ function act(desk: string, id: string, action: TodoAction, from: number | null):
 }
 
 // the menu's Snooze…: a clock
-const SNOOZE_ICON = (
-  <svg
-    width="16"
-    height="16"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
+const SNOOZE_ICON = icon(
+  <>
     <circle cx="12" cy="12" r="9" />
     <path d="M12 7v5l3 2" />
-  </svg>
+  </>,
 );
 
 const REVIEW_ICON = (
@@ -415,10 +405,10 @@ function Todo({
   const review = item.url ? runningReview(store.appState, { desk, url: item.url }) : null;
   const due = item.due != null ? todoDue(item.due, now) : null;
   // the post it came from, where the Desk's chat on show has it (transcript/conversation.ts's todoSource): its Show in chat
-  const chat = useSyncExternalStore(subscribeState, () => (item.source ? deskChatItems(desk) : null));
+  const chat = useStore(() => (item.source ? deskChatItems(desk) : null));
   const from = useMemo(() => (chat && item.source ? todoSource(chat, item.source) : null), [chat, item.source]);
   // its topic's latest summary, where the Desk's chat on show has it (store.ts's deskTopics): its topic's title, after its slug
-  const summary = useSyncExternalStore(subscribeState, () => {
+  const summary = useStore(() => {
     const t = item.topic ? deskTopics() : null;
     return (t?.desk === desk && t.list.find((x) => x.slug === item.topic)?.summary) || '';
   });

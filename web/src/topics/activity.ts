@@ -6,7 +6,7 @@
  */
 import { useEffect, useSyncExternalStore } from 'react';
 import { apiGet, apiPost } from '../shared/api.ts';
-import { store, subscribe as subscribeStore } from '../shared/store.ts';
+import { deskNamed, store, useStore } from '../shared/store.ts';
 import type { ActivityEvent, ActivityResponse } from '../types.ts';
 
 let log: { desk: string; events: ActivityEvent[] } | null = null;
@@ -21,7 +21,7 @@ const subscribeLog = (fn: () => void): (() => void) => {
   };
 };
 
-const markOf = (desk: string) => store.appState?.orchestrators.find((o) => o.name === desk)?.activity;
+const markOf = (desk: string) => deskNamed(desk)?.activity;
 const url = (desk: string): string => `/api/orchestrators/${encodeURIComponent(desk)}/activity`;
 
 /** Reads Desk `desk`'s newest events; a read that fails keeps what there was (the next change of `last` or the link back
@@ -49,9 +49,9 @@ const NONE: ActivityEvent[] = [];
 /** Desk `desk`'s events (newest first) and the user's last look at them (`seen`: an event's id, 0 for none yet). Read as
  *  it mounts, whenever its `last` changes and as the link comes back. */
 export function useActivity(desk: string): { events: ActivityEvent[]; seen: number } {
-  const last = useSyncExternalStore(subscribeStore, () => markOf(desk)?.last ?? 0);
-  const seen = useSyncExternalStore(subscribeStore, () => markOf(desk)?.seen ?? 0);
-  const up = useSyncExternalStore(subscribeStore, () => store.wsConnected);
+  const last = useStore(() => markOf(desk)?.last ?? 0);
+  const seen = useStore(() => markOf(desk)?.seen ?? 0);
+  const up = useStore(() => store.wsConnected);
   useEffect(() => {
     void readActivity(desk);
   }, [desk, last, up]);

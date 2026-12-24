@@ -13,11 +13,11 @@
  * holds the Desk through the gap).
  */
 import { Button, Group, SegmentedControl, Tabs, Text, Textarea, Typography } from '@mantine/core';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { apiGet, apiPut } from '../shared/api.ts';
 import { getDraft, rulesDraftKey, setDraft } from '../shared/drafts.ts';
 
-import { store, subscribe as subscribeStore } from '../shared/store.ts';
+import { deskNamed, useStore } from '../shared/store.ts';
 import { renderMarkdown } from '../transcript/markdown.ts';
 import type { RulesConflict, RulesResponse, RulesSaved } from '../types.ts';
 import { closeRules, reloadRules } from './RulesSheet.tsx';
@@ -79,7 +79,7 @@ export function Rules({ name }: { name: string }) {
   }, []);
   const key = rulesDraftKey(name);
   // its orchestrator: its child on rules from before the file changed (stale), and mid-turn (no Reload then)
-  const o = useSyncExternalStore(subscribeStore, () => store.appState?.orchestrators?.find((x) => x.name === name));
+  const o = useStore(() => deskNamed(name));
   const stale = !!o?.paneId && o.headless.rulesStale;
   const working = o?.headless.status === 'working' || o?.headless.status === 'blocked' || !!o?.headless.pending;
 

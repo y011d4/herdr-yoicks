@@ -9,17 +9,28 @@
  * tests and e2e read (chat-item, chat-user, chat-assistant, chat-result…) stay on their elements.
  */
 import { ActionIcon, Button, Divider, Group, MantineProvider, Paper, Text, UnstyledButton } from '@mantine/core';
-import { type ReactNode, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type ReactElement, type ReactNode, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { paneNamed } from '../app/nav.ts';
-import { deskTopics, olderPosts, readDeskTopics, setDeskChat, setTopic, store, subscribe } from '../shared/store.ts';
+import {
+  bridgePosts,
+  deskTopics,
+  olderPosts,
+  readDeskTopics,
+  setDeskChat,
+  setTopic,
+  store,
+  UNREAD,
+  useStore,
+} from '../shared/store.ts';
 import { topicCss } from '../shared/topic-colors.ts';
 import { theme } from '../theme.ts';
 import { Slug } from '../topics/Topics.tsx';
 import { oneLine } from '../transcript/markdown.ts';
 import { cuts, lastBlocked, splitNotices, WORKER_NOTICE } from '../transcript/notices.ts';
 import { withoutTopic } from '../transcript/quotes.ts';
+import { topicFamily } from '../transcript/topics.ts';
 import type { TimelineItem } from '../transcript.ts';
 import type { HeadlessCompaction, HeadlessOutgoing } from '../types.ts';
 import { ChatItem } from './ChatItem.tsx';
@@ -170,12 +181,14 @@ function Items({
   busy: boolean;
 }) {
   const deskName = useContext(DeskOf);
-  // filtered to a topic (store.topic): its items, the rest a line per run (Gap), the whole chat's otherwise
-  const picked = useSyncExternalStore(subscribe, () => store.topic);
-  const tp = useSyncExternalStore(subscribe, deskTopics);
+  // filtered to a topic (store.topic): its items and its branches', each run under its own topic's name, the rest a line per
+  // run (Gap); the whole chat's otherwise
+  const picked = useStore(() => store.topic);
+  const tp = useStore(deskTopics);
   const topic = picked && deskName && picked.desk === deskName && tp?.items === items ? picked.slug : null;
-  // its posts older than the chat's items, the bridge's (store.ts's olderPosts): first, in its run
-  const older = useSyncExternalStore(subscribe, () => olderPosts(deskName ?? '', topic ?? ''));
+  const family = topic ? topicFamily(topic, tp!.list) : [];
+  // their posts older than the chat's items, the bridge's (store.ts's olderPosts): first, in runs too
+  const older = useStore(() => olderPosts(deskName ?? '', topic ?? ''));
   // filtered or not, the log changes under a chat pinned to its end: the pin follows it, as for an image coming in
   // (pane-view.ts); a topic picked or left, the chat goes to its end (pinned there again), and so it does as its older
   // posts first come (read as it was picked: the chat may have had nothing to scroll); read again, the pin follows them
@@ -183,7 +196,7 @@ function Items({
   const was = useRef(mode);
   const came = useRef(older);
   useLayoutEffect(() => {
-    if (was.current !== mode || (!came.current.length && older.length)) log.scrollTop = log.scrollHeight;
+    if (was.current !== mode || (came.current === UNREAD && older.length)) log.scrollTop = log.scrollHeight;
     else if (came.current === older) return;
     was.current = mode;
     came.current = older;
@@ -238,7 +251,11 @@ function Items({
   if (topic) {
     // a run of items in other topics: a line; the user's messages no answer has come to yet stay in view, and
     // a worker's notice with its card of what it waits on
-    rows = older.map((it, k) => [topic, <ChatItem key={`older${k}`} item={it} desk={desk} today={today} />]);
+    // (keyed by what each is: a branch coming or going puts posts between them)
+    rows = older.map((it) => [
+      bridgePosts.get(it)!,
+      <ChatItem key={JSON.stringify(it)} item={it} desk={desk} today={today} />,
+    ]);
     let out: Row[] = [],
       from = 0;
     const gap = (): void => {
@@ -253,7 +270,7 @@ function Items({
     };
     items.forEach((it, i) => {
       const waits = tp!.pending.includes(it);
-      if (!waits && !asks?.get(i)?.length && !tp!.of.get(it)!.includes(topic)) {
+      if (!waits && !asks?.get(i)?.length && !tp!.of.get(it)!.some((s) => family.includes(s))) {
         if (!out.length) from = i;
         out.push(row(it, i));
         return;
@@ -284,7 +301,7 @@ function Items({
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** A row of a chat: its topic when an item of only one (else null), and what it draws. */
-type Row = [string | null, ReactNode];
+type Row = [string | null, ReactElement];
 
 /** A chat's rows, each run of one topic's items under that topic's bar (TopicRun), the rest (an item in no topic, or in
  *  several: a chip for each on top, ThreadHead's; a line) as they are. */
@@ -295,7 +312,7 @@ function runs(rows: Row[]): ReactNode[] {
     while (slug && rows[e]?.[0] === slug) e++;
     out.push(
       slug ? (
-        <TopicRun key={`run${k}`} slug={slug}>
+        <TopicRun key={`run ${rows[k][1].key}`} slug={slug}>
           {rows.slice(k, e).map((r) => r[1])}
         </TopicRun>
       ) : (
@@ -310,7 +327,7 @@ function runs(rows: Row[]): ReactNode[] {
  *  only that topic (again: the whole chat), as its posts' chips did. */
 function TopicRun({ slug, children }: { slug: string; children: ReactNode }) {
   const desk = useContext(DeskOf)!;
-  const on = useSyncExternalStore(subscribe, () => store.topic?.desk === desk && store.topic.slug === slug);
+  const on = useStore(() => store.topic?.desk === desk && store.topic.slug === slug);
   return (
     <div
       className="-ml-1 flex flex-col gap-2.5 self-stretch border-l-4 pl-2.5"

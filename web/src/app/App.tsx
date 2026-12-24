@@ -12,7 +12,7 @@ import { createPortal } from 'react-dom';
 import { DeskDrawer } from '../desk/DeskDrawer.tsx';
 import { apiGet, getToken, hashToken, loadToken, onUnauthorized } from '../shared/api.ts';
 import { dismissNotificationsForPane } from '../shared/notify.ts';
-import { setAppState, store, subscribe } from '../shared/store.ts';
+import { deskNamed, setAppState, store, subscribe, useStore } from '../shared/store.ts';
 import { onWsMessage, wsConnect, wsSendWatch } from '../shared/ws.ts';
 import { WIDE_QUERY } from '../theme.ts';
 import type { AppState } from '../types.ts';
@@ -57,10 +57,7 @@ export function App() {
   const desk = hash ? deskName(hash) : null;
   // its color (Settings): the root's data-desk-color tints the whole app (style.css); the browser's bar takes its frame's
   // tone, style.css's dark.9, --desk at 28% over black ('' none: index.html's)
-  const color = useSyncExternalStore(
-    subscribe,
-    () => store.appState?.orchestrators.find((o) => o.name === desk)?.color ?? '',
-  );
+  const color = useStore(() => deskNamed(desk)?.color ?? '');
   useEffect(() => {
     const root = document.documentElement;
     if (color) root.dataset.deskColor = color;

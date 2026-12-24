@@ -19,18 +19,17 @@ import {
 import { type Gesture, gesture, LONG_PRESS, type Point, swipeEnd } from './swipe.ts';
 
 /** One of a row's actions, as its menu and its sheet show them: `away`, it takes the focus elsewhere (Ask: the composer);
- *  `color`, its words' (Stop's); `under`, the row it is indented under (a topic's parent). With `panel` (a to-do item's Snooze…: its choices), picking it opens that right under it,
+ *  `color`, its words' (Stop's). With `panel` (a to-do item's Snooze…: its choices), picking it opens that right under it,
  *  in the menu or the sheet as it is (`menu` true in the menu: its items are Menu.Items), and picking it again closes it,
  *  in place of `run`. */
 export interface RowAction {
   action: string;
-  label: string;
+  label: ReactNode;
   icon?: ReactNode;
   sub?: string;
   disabled?: boolean;
   away?: boolean;
   color?: string;
-  under?: string;
   run?: () => void;
   panel?: (menu: boolean) => ReactNode;
 }
@@ -273,12 +272,11 @@ export function RowSheet({
               <Fragment key={a.action}>
                 <UnstyledButton
                   data-action={a.action}
-                  data-under={a.under}
                   disabled={a.disabled}
                   onClick={() => pick(a, () => close(!a.away))}
                   c={a.color}
                   aria-expanded={a.panel ? out === a.action : undefined}
-                  className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-[16px] hover:bg-(--color-border) active:bg-(--color-border) disabled:cursor-not-allowed disabled:opacity-50 data-under:pl-11"
+                  className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-[16px] hover:bg-(--color-border) active:bg-(--color-border) disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {a.icon}
                   <span className="min-w-0 flex-1">

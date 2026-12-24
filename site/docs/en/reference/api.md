@@ -275,9 +275,10 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   lines name, the first named first, `parent` the slug its posts last named in a [parent line](../guide/desk#topics) (`""`
   for none), as written: it may be the topic itself, a branch, or one not listed. The bridge reads the transcript whole once (after its start, and a Clear's new
   transcript), then only what was added since. Empty for a Desk with no transcript yet.
-- `GET /api/orchestrators/:name/topics/:slug` — that topic's posts, `{ items: [{ kind: "assistant", text, sidechain, ts }] }`,
-  oldest first: each post as the chat shows the Desk's own (its topic line first), those of the topic's newest 300
-  messages. `[]` for a topic it doesn't have.
+- `GET /api/orchestrators/:name/topics/:slug[,:slug…]` — the posts of that topic, or of all those named (a topic and its
+  branches), `{ items: [{ kind: "assistant", text, sidechain, ts }] }`, in the order they were posted: each post as the
+  chat shows the Desk's own (its topic line first), those of their newest 300 messages together. A topic it doesn't have
+  adds none.
 - `POST /api/orchestrators/:name/activity/seen` `{"id": 12}` — the user has seen the Desk's events up to that one: the
   State's `activity.seen` becomes it (never an earlier one, never past `last`) and `seenAt` now. 400 for an `id` that
   isn't a whole number from 1.

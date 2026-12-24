@@ -1,4 +1,5 @@
-/** transcript/topics.ts — a Desk chat's topics (topicItems), and the topic each shows under (underParents). */
+/** transcript/topics.ts — a Desk chat's topics (topicItems), the topic each shows under (underParents), and those shown with
+ *  one picked (topicFamily). */
 import type { TimelineItem } from '../transcript.ts';
 import { COMPACTION, fromTool, isInterrupt, STATUS_NOTICE, splitNotices, WORKER_NOTICE } from './notices.ts';
 import { splitThread } from './posts.ts';
@@ -157,3 +158,9 @@ export function underParents<T extends { slug: string; parent?: string }>(list: 
     return { ...x, parent: top === x.slug ? undefined : top };
   });
 }
+
+/** The topics a chat shows with `slug` of `list` (underParents') picked: it and those under it (a branch has none). */
+export const topicFamily = (slug: string, list: { slug: string; parent?: string }[]): string[] => [
+  slug,
+  ...list.filter((x) => x.parent === slug).map((x) => x.slug),
+];

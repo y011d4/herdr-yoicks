@@ -6,7 +6,7 @@
 import { go } from '../app/nav.ts';
 import { deskHash, paneRoute } from '../app/routes.ts';
 import type { WsAgentStatusMessage, WsOrchestratorAlertMessage } from '../types.ts';
-import { store } from './store.ts';
+import { deskNamed, store } from './store.ts';
 
 export const STORAGE_NOTIF = 'herdr_notifications'; // 'true': OS notifications on (Settings)
 
@@ -77,7 +77,7 @@ export function notifyAgentStatus({ paneId, agent, to, workspaceLabel, tabLabel 
  *  notification whose tap opens its Desk (the check's: Settings). A to-do reminder has a tag of its own: it often comes
  *  as the Desk's turn that checked the item ends, whose done would replace it under the Desk's pane tag. */
 export function notifyOrchestratorAlert({ name, kind, message }: WsOrchestratorAlertMessage): void {
-  const o = store.appState?.orchestrators?.find((x) => x.name === name);
+  const o = deskNamed(name);
   const title = name ? `${o?.label || name}: ${kind}` : 'Claude Code check failed';
   // a tag that is a hash opens there (sw.ts)
   const tag = !name ? '#/settings' : kind === 'todo' ? deskHash(name) : `hl:${name}`;

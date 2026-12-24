@@ -7,7 +7,7 @@ import { useSyncExternalStore } from 'react';
 import { lazyScreen } from '../app/lazy.tsx';
 import { historySheet, useSheetEscape } from '../app/sheet.ts';
 import { orchestratorLabel } from '../desk/AgentRow.tsx';
-import { store } from '../shared/store.ts';
+import { deskNamed } from '../shared/store.ts';
 import { useWide } from '../theme.ts';
 
 const Rules = lazyScreen(() => import('./Rules.tsx').then((m) => m.Rules));
@@ -34,7 +34,7 @@ export function RulesSheet() {
       opened
       onClose={closeRules}
       closeOnEscape={false}
-      title={`Rules · ${orchestratorLabel(store.appState?.orchestrators?.find((o) => o.name === open.name)) || open.name}`}
+      title={`Rules · ${orchestratorLabel(deskNamed(open.name)) || open.name}`}
       fullScreen={!wide}
       centered
       size={760}

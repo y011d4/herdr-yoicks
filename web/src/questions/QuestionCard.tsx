@@ -23,13 +23,13 @@
  * because the screen changed (409), it says so and reads the question again, open at the one it stopped at.
  */
 import { ActionIcon, Anchor, Button, SegmentedControl, Text } from '@mantine/core';
-import { type RefObject, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { type RefObject, useLayoutEffect, useRef } from 'react';
 import { focusInHerdr, showAgent } from '../app/nav.ts';
 import { apiPost } from '../shared/api.ts';
 import { DESKTOP_QUERY } from '../shared/composer-keys.ts';
 import { showToast } from '../shared/notify.ts';
 import { StatusDot } from '../shared/Status.tsx';
-import { findPane, subscribe } from '../shared/store.ts';
+import { findPane, useStore } from '../shared/store.ts';
 import { useWide } from '../theme.ts';
 import type { AskQuestion } from '../transcript.ts';
 import type { QuestionResponse } from '../types.ts';
@@ -39,7 +39,7 @@ import { atChatEnd, readQuestion, useCard, useQuestion } from './questions.ts';
 
 /** Pane `paneId`'s card (`name`: its worker's), drawn `at` its notice or the chat's end; nothing while nothing is read. */
 export function QuestionCard({ paneId, name, at }: { paneId: string; name: string; at: 'notice' | 'end' }) {
-  const blocked = useSyncExternalStore(subscribe, () => findPane(paneId)?.pane?.agent?.status === 'blocked');
+  const blocked = useStore(() => findPane(paneId)?.pane?.agent?.status === 'blocked');
   const q = useQuestion(paneId, blocked);
   const screen = usePrompt(paneId, blocked && q?.id === '');
   const box = useRef<HTMLDivElement>(null);

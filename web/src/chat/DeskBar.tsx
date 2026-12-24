@@ -21,6 +21,7 @@ import { stopReview, undelivered } from '../review/Review.tsx';
 import { openSchedules } from '../schedules/SchedulesSheet.tsx';
 import { orchestratorPost } from '../shared/api.ts';
 import { showToast } from '../shared/notify.ts';
+import { deskNamed, useAppState } from '../shared/store.ts';
 import { useWide } from '../theme.ts';
 import { useMinute } from '../todos/Todos.tsx';
 import { dueLabel, linkLabel } from '../todos/todos.ts';
@@ -28,7 +29,6 @@ import { TopicsButton, TopicsMenu } from '../topics/Topics.tsx';
 import type { AppState, CritReview, HeadlessModel, HeadlessUsage, OrchestratorView, ScheduleView } from '../types.ts';
 import { interrupt } from './Composer.tsx';
 import { DeskState, PaneTitle } from './PaneHeader.tsx';
-import { useAppState } from './pane-state.ts';
 
 /** A running Desk's Clear and Stop (app/routing.tsx's confirm flows) and its Reload, in its status bar's ⋮ (DeskMenu). */
 export type DeskActions = { clear: () => void; stop: () => void; reload: () => void };
@@ -36,7 +36,7 @@ export type DeskActions = { clear: () => void; stop: () => void; reload: () => v
 // A Desk's topbar title: on a PC the Desk's own state (the sidebar beside it lists the Desks, and its column has the
 // Desk's name); on a phone its name, then that state (the Desks are in its drawer: desk/DeskDrawer.tsx)
 function DeskTopTitle({ name, own }: { name: string; own: ReactNode }) {
-  const o = useAppState()?.orchestrators?.find((x) => x.name === name);
+  const o = deskNamed(name, useAppState());
   if (useWide()) return own;
   return (
     <span className="flex min-w-0 items-center gap-2.5">
@@ -67,7 +67,7 @@ function DeskTopRight({ name, actions }: { name: string; actions?: DeskActions }
 // A Desk's own tools: its usage, its model and, while it runs, its ⋮ (DeskMenu)
 function DeskTools({ name, actions, className }: { name: string; actions?: DeskActions; className?: string }) {
   const now = useMinute();
-  const self = useAppState()?.orchestrators?.find((o) => o.name === name);
+  const self = deskNamed(name, useAppState());
   const usage = self?.headless.usage ? <Usage usage={self.headless.usage} now={now} /> : null;
   return (
     <Group className={`desk-tools ${className ?? ''}`} gap={10}>
@@ -93,7 +93,7 @@ export function DeskStatus({
   clear?: () => void;
 }) {
   const wide = useWide(); // as the sidebar's (App.tsx)
-  const self = state?.orchestrators?.find((o) => o.name === name);
+  const self = deskNamed(name, state);
   if (!self) return null;
   const tools = !wide && !!(actions || self.headless.usage || self.headless.models.length);
   const warned = self.headless.warnings.length || failingSchedules(self).length || undelivered(state, name).length;

@@ -32,7 +32,6 @@ import {
   useReducer,
   useRef,
   useState,
-  useSyncExternalStore,
 } from 'react';
 import { confirmModal } from '../app/Modals.tsx';
 import { back as historyBack } from '../app/nav.ts';
@@ -40,7 +39,8 @@ import { useSheetEscape } from '../app/sheet.ts';
 import { useConfig } from '../settings/Config.tsx';
 import { Section } from '../settings/Settings.tsx';
 import { apiPost } from '../shared/api.ts';
-import { store, subscribe } from '../shared/store.ts';
+import { icon } from '../shared/rows.tsx';
+import { deskNamed, useAppState } from '../shared/store.ts';
 import { useWide } from '../theme.ts';
 import { useMinute } from '../todos/Todos.tsx';
 import type { ConfigResponse, ScheduleFields, ScheduleResult, ScheduleTemplate, ScheduleView } from '../types.ts';
@@ -95,7 +95,7 @@ function failure(failed: string, sent: ScheduleFields[], own: number): Failure {
 }
 
 export function Schedules({ name }: { name: string }) {
-  const state = useSyncExternalStore(subscribe, () => store.appState);
+  const state = useAppState();
   const { config, error, busy, save } = useConfig(state);
   const now = useMinute();
   // the file as the form was filled from (its saves go over that one), and whether a save's file is still to be read in
@@ -128,7 +128,7 @@ export function Schedules({ name }: { name: string }) {
     );
   const entry = base.orchestrators.find((h) => h.name === name);
   const list = entry?.schedules ?? [];
-  const o = state?.orchestrators?.find((x) => x.name === name);
+  const o = deskNamed(name, state);
   const view = (id: string): ScheduleView | undefined => o?.schedules?.find((v) => v.id === id);
   const locked = busy || !!config.problem;
   const full = locked || list.length >= MAX_SCHEDULES; // nothing more is added: a save on its way, a file it can't edit, ten of them
@@ -881,23 +881,13 @@ function ScheduleEditor({
 }
 
 // two arrows out to the corners: open larger
-const EXPAND_ICON = (
-  <svg
-    width="16"
-    height="16"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
+const EXPAND_ICON = icon(
+  <>
     <path d="M15 3h6v6" />
     <path d="M9 21H3v-6" />
     <path d="M21 3l-7 7" />
     <path d="M3 21l7-7" />
-  </svg>
+  </>,
 );
 
 /** Tab types four spaces in a script (Shift+Tab still leaves the field), through the browser's own insert where it has one,

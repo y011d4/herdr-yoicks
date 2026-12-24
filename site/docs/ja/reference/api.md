@@ -257,9 +257,9 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   `parent` は [parent の行](../guide/desk#topics)が最後に名指した slug (無ければ `""`) で、書かれたままです。自分自身、枝、一覧に無い話題のこともあります。
   ブリッジはトランスクリプトを一度だけ全部読み (起動の後と、Clear で新しいトランスクリプトになった後)、その後は増えた分だけを読みます。
   まだトランスクリプトの無い Desk では空です。
-- `GET /api/orchestrators/:name/topics/:slug` — その話題の投稿です。`{ items: [{ kind: "assistant", text, sidechain, ts }] }` で、古い順です。
-  チャットが Desk 自身の投稿を出すときと同じく 1 投稿ずつ (話題の行から) で、その話題の新しいメッセージ 300 件分です。
-  その話題が無ければ `[]` です。
+- `GET /api/orchestrators/:name/topics/:slug[,:slug…]` — その話題の投稿です。複数を挙げると (話題とその枝)、合わせて返します。
+  `{ items: [{ kind: "assistant", text, sidechain, ts }] }` で、投稿された順です。チャットが Desk 自身の投稿を出すときと同じく
+  1 投稿ずつ (話題の行から) で、合わせて新しいメッセージ 300 件分です。無い話題のものは入りません。
 - `POST /api/orchestrators/:name/activity/seen` `{"id": 12}` — 利用者がその Desk の出来事をそこまで見たことにします。State の
   `activity.seen` をそれにし (前より古くはせず、`last` は越えません)、`seenAt` を今にします。`id` が 1 以上の整数でなければ 400 です。
 

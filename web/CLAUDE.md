@@ -18,7 +18,8 @@ PR screenshots' components (`shots/`) tools/e2e's.
   sheet on a history entry of its own at the same URL: Rules, Schedules, a phone's drawer of Desks), `AgentDrawer.tsx`
   (`#/pane/<id>`), `Modals.tsx` (the dialogs, in `#modal-root`), `Toasts.tsx`, `Token.tsx`, `lazy.tsx`.
 - `shared/`: `api.ts` (token, REST, a 401 → the token screen), `store.ts` (State, the link, `view`, seen done, the Desk
-  chat on show and its topics), `ws.ts` and `watch.ts` (the socket, its polling while down, the server-side watches),
+  chat on show and its topics; a component reads them by `useStore` or `useAppState`, a Desk by `deskNamed`), `ws.ts` and
+  `watch.ts` (the socket, its polling while down, the server-side watches),
   `drafts.ts` (a composer's unsent text, quote and repository per Desk or pane), `notify.ts` (toasts, OS
   notifications), `sound.ts` with `desk-news.ts` (a Desk's news, by sound), `rows.tsx` and `RowTouch.tsx` (a row's
   menu and gestures: `src/desk/CLAUDE.md`), `swipe.ts` (a finger on a row, read: `src/todos/CLAUDE.md`),

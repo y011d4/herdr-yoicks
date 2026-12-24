@@ -11,7 +11,7 @@ import { type ReactNode, useSyncExternalStore } from 'react';
 import { byUrgency, type DashboardCard, deskGroups, deskSummary } from '../shared/dashboard-group.ts';
 import { draftKey, setQuote } from '../shared/drafts.ts';
 import { StatusCounts } from '../shared/Status.tsx';
-import { store } from '../shared/store.ts';
+import { deskNamed, store } from '../shared/store.ts';
 import { NeedsList, needsYou, useActed, useMinute } from '../todos/Todos.tsx';
 import { todoQuote } from '../transcript/quotes.ts';
 import type { TodoItem } from '../types.ts';
@@ -35,7 +35,7 @@ export function DeskPanel({ name, close }: { name: string | null; close?: (focus
   const [state, hold] = useHeldState();
   const now = useMinute();
   useActed(); // its counts leave out the items acted on
-  const o = state?.orchestrators.find((x) => x.name === name);
+  const o = deskNamed(name, state);
   const cards = byUrgency(agentCards(state, o), store.seenDone);
   const s = deskSummary(cards, store.seenDone);
   const n = o && state ? needsYou(o, state, now) : 0;

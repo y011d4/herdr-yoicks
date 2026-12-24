@@ -196,11 +196,57 @@ func TestTopicsRoute(t *testing.T) {
 		posts.Items[0].Text != "<!-- topic old-research (w-a): looked it up -->\nFound." || *posts.Items[0].TS != ms("2026-12-21T06:11:00Z") {
 		t.Errorf("%d %+v", st, posts)
 	}
+	f, _ = os.OpenFile(file, os.O_APPEND|os.O_WRONLY, 0o600)
+	f.WriteString(assistantLine("2026-12-21T06:12:00Z", false, "<!-- topic its-branch: b -->\n<!-- parent old-research -->\nMore."))
+	f.Close()
+	for _, sep := range []string{",", "%2C"} {
+		if st := get("/api/orchestrators/"+b.name+"/topics/its-branch"+sep+"old-research", b.token, &posts); st != 200 || len(posts.Items) != 2 {
+			t.Errorf("two topics (%s): %d %+v", sep, st, posts)
+		}
+	}
 	if st := get("/api/orchestrators/"+b.name+"/topics", "wrong", &list); st != 401 {
 		t.Errorf("a wrong token: %d", st)
 	}
 	if st := get("/api/orchestrators/nope/topics/old-research", b.token, &posts); st != 404 {
 		t.Errorf("no such Desk: %d", st)
+	}
+}
+
+// A topic's posts and its branches' come together, in the order they were posted (a message's own too), the newest
+// topicPostsMax messages of them all; a slug it doesn't have adds none.
+func TestTopicFamilyPosts(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "s.jsonl")
+	all := assistantLine("2026-12-21T06:00:00Z", false, "<!-- topic main: m -->\n1") +
+		assistantLine("2026-12-21T06:01:00Z", false, "<!-- topic other: o -->\nno") +
+		assistantLine("2026-12-21T06:02:00Z", false, "<!-- topic branch: b -->\n<!-- parent main -->\n2\n\n---\n\n<!-- topic other: o -->\nno\n\n---\n\n<!-- topic main: m -->\n3") +
+		assistantLine("2026-12-21T06:03:00Z", false, "<!-- topic branch: b -->\n4")
+	if err := os.WriteFile(file, []byte(all), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var x topicIndex
+	words := func(slugs ...string) string {
+		var out []string
+		for _, it := range x.posts(file, slugs...) {
+			out = append(out, it.Text[strings.LastIndex(it.Text, "\n")+1:])
+		}
+		return strings.Join(out, " ")
+	}
+	if got := words("main", "branch", "nope"); got != "1 2 3 4" {
+		t.Errorf("got %q", got)
+	}
+	if got := words("branch"); got != "2 4" {
+		t.Errorf("the branch alone: %q", got)
+	}
+	f, err := os.OpenFile(file, os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range topicPostsMax - 1 {
+		f.WriteString(assistantLine("2026-12-21T07:00:00Z", false, "<!-- topic branch: b -->\nx"))
+	}
+	f.Close()
+	if got := words("branch", "main"); !strings.HasPrefix(got, "4 x") || strings.Count(got, "x") != topicPostsMax-1 {
+		t.Errorf("past the most: %.20q…", got)
 	}
 }
 

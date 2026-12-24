@@ -6,13 +6,15 @@
 
 import assert from 'node:assert/strict';
 import { act, type ReactNode } from 'react';
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, onTestFinished, vi } from 'vitest';
 import { state as recorded } from '../../test/contract.gen.ts';
 import { fakeMedia, fire, render } from '../../test/render.ts';
 import { openTopic, openWorker } from '../app/nav.ts';
 import { createChatLog } from '../chat/ChatLog.tsx';
 import { showTodoSource } from '../chat/Message.tsx';
 import type { ChatLog } from '../chat/pane-view.ts';
+import '../chat/post-keys.ts';
+import { DESKTOP_QUERY } from '../shared/composer-keys.ts';
 import { getToasts } from '../shared/notify.ts';
 import { setAppState, setTopic, store } from '../shared/store.ts';
 import { topicColor, topicCss } from '../shared/topic-colors.ts';
@@ -22,10 +24,10 @@ import type { TimelineItem } from '../transcript.ts';
 import type { ActivityEvent, AppState, DeskTopic } from '../types.ts';
 import { readActivity } from './activity.ts';
 import {
+  BranchedFrom,
   setTopicsFolded,
   showTopicList,
   TopicBar,
-  TopicLinks,
   TopicMark,
   TopicSheet,
   TopicsButton,
@@ -75,9 +77,11 @@ const EVENTS = [
 ];
 let events: ActivityEvent[] = [];
 let seenPosts: unknown[] = [];
-// the Desk's topics from its whole transcript (GET …/topics), and the posts of each (GET …/topics/:slug)
+// the Desk's topics from its whole transcript (GET …/topics), the posts of each (GET …/topics/:slug[,:slug…], several's in
+// their times' order), and the slugs asked for
 let whole: DeskTopic[] = [];
 let older: Record<string, TimelineItem[]> = {};
+let reads: string[] = [];
 let held: Promise<void> = Promise.resolve(); // a topic's posts answered once it settles
 let heldList: Promise<void> = Promise.resolve(); // the topics likewise
 /** the recorded State, personal's last look at its activity log `seen`, its newest event `last` */
@@ -125,6 +129,7 @@ beforeEach(async () => {
   seenPosts = [];
   whole = [];
   older = {};
+  reads = [];
   held = Promise.resolve();
   heldList = Promise.resolve();
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
@@ -133,8 +138,13 @@ beforeEach(async () => {
     if (url.endsWith('/activity/seen')) seenPosts.push(JSON.parse(String(init?.body)));
     if (url.endsWith('/api/orchestrators/personal/topics'))
       return heldList.then(() => ({ ok: true, status: 200, json: async () => ({ topics: whole }) }));
-    const slug = /\/api\/orchestrators\/personal\/topics\/([^/]+)$/.exec(url)?.[1];
-    if (slug) return held.then(() => ({ ok: true, status: 200, json: async () => ({ items: older[slug] ?? [] }) }));
+    const slugs = /\/api\/orchestrators\/personal\/topics\/([^/]+)$/.exec(url)?.[1];
+    if (slugs) {
+      reads.push(slugs);
+      const items = slugs.split(',').flatMap((s) => older[s] ?? []);
+      items.sort((x, y) => x.ts! - y.ts!);
+      return held.then(() => ({ ok: true, status: 200, json: async () => ({ items }) }));
+    }
     return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true }) });
   });
   chat = document.body.appendChild(document.createElement('div'));
@@ -912,10 +922,21 @@ describe('a topic branched from another', () => {
     at('<!-- topic theme-menu: A or B? -->\n<!-- parent chart -->\nPick one.', 2_500),
     at('<!-- topic chart: CI is green -->\nGreen.', 2_600),
   ];
-  // each topic of the list on show, the one it is indented under
+  // each topic of the list on show, the one it is under (its bar says so: `<`, in that one's color), + for one with branches
   const under = (sel: string, slug: (e: HTMLElement) => string | undefined): string[] =>
-    [...document.querySelectorAll<HTMLElement>(sel)].map(
-      (e) => slug(e)! + (e.dataset.under ? ` < ${e.dataset.under}` : ''),
+    [...document.querySelectorAll<HTMLElement>(sel)].map((e) => {
+      const up = $(e, '[data-under]')?.dataset.under;
+      const tie = $(e, '[data-topic-tie]');
+      assert.equal(tie?.getAttribute('aria-label') ?? undefined, up && `Branch of ${up}`);
+      if (tie) assert.ok(tie.getAttribute('style')!.includes(topicCss(up ?? slug(e)!)), tie.outerHTML);
+      return slug(e)! + (up ? ` < ${up}` : tie ? ' +' : '');
+    });
+  // the names over the chat's runs of one topic's messages
+  const runs = (): string[] =>
+    [...chat.querySelectorAll<HTMLElement>('[data-topic-run]')].map((e) => e.dataset.topicRun!);
+  const dotted = (): string[] =>
+    [...document.querySelectorAll<HTMLElement>('#topics-pane [data-topic-new]')].map(
+      (e) => e.closest<HTMLElement>('[data-pick]')!.dataset.pick!,
     );
   const paneRows = (): string[] => under('#topics-pane [data-pick]:not([data-pick=""])', (e) => e.dataset.pick);
   const links = (): HTMLElement | null => document.querySelector('nav');
@@ -928,7 +949,7 @@ describe('a topic branched from another', () => {
   const PANE = (
     <>
       <TopicBar desk="personal" />
-      <TopicLinks desk="personal" />
+      <BranchedFrom desk="personal" />
       <TopicsPane desk="personal" covered={false} />
     </>
   );
@@ -938,29 +959,29 @@ describe('a topic branched from another', () => {
     await settle();
   });
 
-  it('is indented under its parent in the pane, the branches newest first, its line never in the chat', async () => {
+  it('is tied to its parent by a bar in the pane, the branches newest first, its line never in the chat', async () => {
     await show(FAMILY, PANE);
-    assert.deepEqual(paneRows(), ['deps', 'theme', 'chart < theme', 'theme-menu < theme']);
+    assert.deepEqual(paneRows(), ['deps', 'theme +', 'chart < theme', 'theme-menu < theme']);
     assert.ok(!chat.textContent!.includes('parent') && !chat.innerHTML.includes('<!--'), chat.textContent!);
   });
 
-  it('is indented under its parent in Topics ▾', async () => {
+  it('is tied to its parent by a bar in Topics ▾', async () => {
     setTopicsFolded(true);
     await show(FAMILY, <TopicsMenu desk="personal" />);
     await fire(() => document.querySelector<HTMLElement>('[data-action="topics"]')!.click());
     assert.deepEqual(
       under('[data-topics] [data-pick]', (e) => e.dataset.pick),
-      ['deps', 'theme', 'chart < theme', 'theme-menu < theme'],
+      ['deps', 'theme +', 'chart < theme', 'theme-menu < theme'],
     );
   });
 
-  it("is indented under its parent in a phone's sheet", async () => {
+  it("is tied to its parent by a bar in a phone's sheet", async () => {
     fakeMedia(WIDE_QUERY, false);
     await show(FAMILY, <TopicSheet desk="personal" />);
     await fire(() => showTopicList(true));
     assert.deepEqual(
       under('[data-topic-sheet] [data-action^="topic-"]', (e) => e.dataset.action!.slice(6)),
-      ['deps', 'theme', 'chart < theme', 'theme-menu < theme'],
+      ['deps', 'theme +', 'chart < theme', 'theme-menu < theme'],
     );
     await fire(() => showTopicList(false));
   });
@@ -968,15 +989,8 @@ describe('a topic branched from another', () => {
   it('takes its family up with its news, the dot on it alone', async () => {
     events = [ev(3, 'worker_status', { text: 'done', agent: 'w-chart' })];
     await show(FAMILY, PANE);
-    assert.deepEqual(paneRows(), ['theme', 'chart < theme', 'theme-menu < theme', 'deps']);
-    const dotted = [...document.querySelectorAll<HTMLElement>('#topics-pane [data-topic-new]')];
-    assert.deepEqual(
-      dotted.map((e) => e.closest<HTMLElement>('[data-pick]')!.dataset.pick),
-      ['chart'],
-    );
-    await fire(() => setTopic('personal', 'theme'));
-    await settle();
-    assert.equal(links()!.querySelectorAll('[data-pick="chart"] [data-topic-new]').length, 1, 'still, its parent open');
+    assert.deepEqual(paneRows(), ['theme +', 'chart < theme', 'theme-menu < theme', 'deps']);
+    assert.deepEqual(dotted(), ['chart']);
   });
 
   it("dots, of topics that share a worker, the one an event names; a tap on the worker's name opens its latest", async () => {
@@ -987,55 +1001,109 @@ describe('a topic branched from another', () => {
     ];
     events = [ev(3, 'worker_status', { text: 'done', agent: 'w-chart', topic: 'chart' })];
     await show(shared, PANE);
-    const dotted = [...document.querySelectorAll<HTMLElement>('#topics-pane [data-topic-new]')];
-    assert.deepEqual(
-      dotted.map((e) => e.closest<HTMLElement>('[data-pick]')!.dataset.pick),
-      ['chart'],
-    );
+    assert.deepEqual(dotted(), ['chart']);
     store.view.deskMode = true;
     store.view.activePaneId = 'hl:personal';
     await fire(() => openWorker('w-chart', 'personal'));
     assert.equal(store.topic?.slug, 'chart');
   });
 
-  it("is a link on its parent's view with its latest summary, not its posts; its own has one back", async () => {
+  it("has its posts in its parent's view, each run under its name, in the order they came; its own view is it alone", async () => {
     await show(FAMILY, PANE);
     assert.equal(links(), null, 'none over the whole chat');
-    await fire(() => setTopic('personal', 'theme'));
-    const text = (): string[] => [...links()!.querySelectorAll('button')].map((e) => e.textContent!);
-    assert.equal(links()!.getAttribute('aria-label'), 'Branches');
-    assert.ok(
-      text().length === 2 &&
-        text()[0].startsWith('↳# chartCI is green') &&
-        text()[1].startsWith('↳# theme-menuA or B?'),
-      text().join(),
-    );
-    assert.deepEqual(shown(), ['Merged.', '— 4 messages in other topics —']);
+    await fire(() => openTopic('personal', 'theme')); // (as a to-do item's topic does)
+    assert.deepEqual(shown(), ['Merged.', 'Its own PR.', '— 1 message in other topics —', 'Pick one.', 'Green.']);
+    assert.deepEqual(runs(), ['theme', 'chart', 'theme-menu', 'chart']);
+    assert.equal($(document, '[data-topic-bar]')!.textContent, 'Showing# theme+ 2 branchesw-theme4 of 5Show all ×');
+    assert.equal(links(), null, 'no link to what is on show');
 
-    await fire(() => links()!.querySelector<HTMLElement>('[data-pick="chart"]')!.click());
-    assert.deepEqual(store.topic, { desk: 'personal', slug: 'chart' });
+    await fire(() => $(chat, '[data-topic-run] > [data-topic="theme-menu"]')!.click());
+    assert.deepEqual(store.topic, { desk: 'personal', slug: 'theme-menu' });
+    assert.deepEqual(shown(), ['— 3 messages in other topics —', 'Pick one.', '— 1 message in other topics —']);
     assert.equal(links()!.getAttribute('aria-label'), 'Branched from');
-    assert.ok(text().length === 1 && text()[0].startsWith('↰# theme#57 merged'), text().join());
+    assert.ok(links()!.textContent!.startsWith('↰# theme#57 merged'), links()!.textContent!);
 
-    await fire(() => links()!.querySelector<HTMLElement>('[data-pick="theme"]')!.click());
+    await fire(() => $(links()!, '[data-pick="theme"]')!.click());
     assert.equal(store.topic!.slug, 'theme');
     await fire(() => setTopic('personal', 'deps'));
     assert.equal(links(), null, 'none for a topic on its own');
+    assert.equal($(document, '[data-topic-bar]')!.textContent, 'Showing# deps1 of 5Show all ×');
+  });
+
+  it('is looked at with its parent, on this device alone; opening it looks at neither its parent nor its sibling', async () => {
+    setAppState(withSeen(1, 5));
+    events = [
+      ev(5, 'worker_status', { text: 'done', topic: 'deps' }),
+      ev(4, 'worker_status', { text: 'done', topic: 'theme-menu' }),
+      ev(3, 'worker_status', { text: 'done', topic: 'chart' }),
+      ev(2, 'worker_status', { text: 'done', topic: 'theme' }),
+    ];
+    await show(FAMILY, PANE);
+    assert.deepEqual(dotted(), ['deps', 'theme', 'theme-menu', 'chart']);
+    await fire(() => setTopic('personal', 'chart'));
+    await settle();
+    assert.deepEqual(dotted(), ['deps', 'theme', 'theme-menu']);
+    await fire(() => setTopic('personal', 'theme'));
+    await settle();
+    assert.deepEqual(dotted(), ['deps']);
+    assert.deepEqual(seenPosts, [], "the Desk's own mark stays");
+  });
+
+  it("goes by j and k in its parent's view, past the other topics' posts", async () => {
+    fakeMedia(DESKTOP_QUERY, true);
+    location.hash = '#/desk/personal';
+    const screen = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'screen' }));
+    screen.append(chat);
+    chat.id = 'chat-log';
+    onTestFinished(() => screen.remove());
+    await show(FAMILY, PANE);
+    await fire(() => setTopic('personal', 'theme'));
+    const at: string[] = [];
+    for (const key of ['j', 'k', 'k', 'k', 'k', 'j']) {
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      at.push(document.activeElement!.querySelector('.chat-md')!.textContent!);
+    }
+    assert.deepEqual(at, ['Green.', 'Pick one.', 'Its own PR.', 'Merged.', 'Merged.', 'Its own PR.']);
   });
 
   it('moves, its earlier posts too, to the parent a later post names, and out at its own slug', async () => {
     await show(FAMILY, PANE);
     await act(async () => log!.append([at('<!-- topic chart: moved -->\n<!-- parent deps -->\nx', 4_000)]));
-    assert.deepEqual(paneRows(), ['deps', 'chart < deps', 'theme-menu < deps', 'theme']);
+    assert.deepEqual(paneRows(), ['deps +', 'chart < deps', 'theme-menu < deps', 'theme']);
     await act(async () => log!.append([at('<!-- topic chart: alone -->\n<!-- parent chart -->\nx', 5_000)]));
-    assert.deepEqual(paneRows(), ['chart', 'theme-menu < chart', 'deps', 'theme']);
+    assert.deepEqual(paneRows(), ['chart +', 'theme-menu < chart', 'deps', 'theme']);
+  });
+
+  it("comes into its parent's open view and leaves it as a post moves it; open itself, it stays on show, its link its parent", async () => {
+    await show(FAMILY, PANE);
+    await fire(() => setTopic('personal', 'theme'));
+    await act(async () => log!.append([at('<!-- topic deps: moved -->\n<!-- parent theme -->\nIn.', 4_000)]));
+    assert.deepEqual(shown(), ['Merged.', 'Its own PR.', 'Done.', 'Pick one.', 'Green.', 'In.']);
+    await act(async () => log!.append([at('<!-- topic chart: alone -->\n<!-- parent chart -->\nOut.', 5_000)]));
+    // (theme-menu names chart: under it now)
+    assert.deepEqual(shown(), [
+      'Merged.',
+      '— 1 message in other topics —',
+      'Done.',
+      '— 2 messages in other topics —',
+      'In.',
+      '— 1 message in other topics —',
+    ]);
+
+    await fire(() => setTopic('personal', 'chart'));
+    assert.equal(links(), null);
+    assert.deepEqual(runs(), ['chart', 'theme-menu', 'chart', 'chart']);
+    await act(async () => log!.append([at('<!-- topic chart: back -->\n<!-- parent deps -->\nBack.', 6_000)]));
+    assert.equal(store.topic!.slug, 'chart');
+    assert.deepEqual([...new Set(runs())], ['chart'], 'a branch now, its own one beside it');
+    assert.ok(links()!.textContent!.startsWith('↰# theme'), links()!.textContent!);
   });
 
   it("stands on its own until its parent's first post comes", async () => {
     await show(FAMILY.slice(1, 3), PANE);
     assert.deepEqual(paneRows(), ['deps', 'chart']);
     await act(async () => log!.append([at('<!-- topic theme: back -->\nx', 1_500)]));
-    assert.deepEqual(paneRows(), ['deps', 'theme', 'chart < theme']);
+    assert.deepEqual(paneRows(), ['deps', 'theme +', 'chart < theme']);
   });
 
   it('keeps a parent, and a link to one, older than the part of the chat loaded', async () => {
@@ -1047,8 +1115,167 @@ describe('a topic branched from another', () => {
     ];
     // the tail: chart's post names no parent, deps' takes it out of the family since
     await show([FAMILY[4], at('<!-- topic deps: up to date -->\n<!-- parent deps -->\nDone.', 3_000)], PANE);
-    assert.deepEqual(paneRows(), ['deps', 'theme', 'chart < theme', 'legend < theme']);
+    assert.deepEqual(paneRows(), ['deps', 'theme +', 'chart < theme', 'legend < theme']);
     await fire(() => setTopic('personal', 'chart'));
     assert.ok(links()!.textContent!.startsWith('↰# theme#57 merged'));
+  });
+
+  describe('older than the part of the chat loaded, its parent open', () => {
+    const TAIL = [
+      at('<!-- topic chart (w-chart): CI is green -->\nGreen.', 4_000),
+      at('<!-- topic deps: x -->\nDone.', 5_000),
+    ];
+    beforeEach(async () => {
+      whole = [
+        { slug: 'theme', summary: '#57 merged', last: 3_000, workers: [], parent: '' },
+        { slug: 'chart', summary: 'CI is green', last: 4_000, workers: ['w-chart'], parent: 'theme' },
+        { slug: 'deps', summary: 'x', last: 5_000, workers: [], parent: '' },
+      ];
+      older = {
+        theme: [
+          at('<!-- topic theme: a toggle -->\nOld.', 1_000),
+          at('<!-- topic theme: #57 merged -->\nMerged.', 3_000),
+        ],
+        chart: [at('<!-- topic chart (w-chart): on it -->\n<!-- parent theme -->\nIts own PR.', 2_000), TAIL[0]],
+        deps: [at('<!-- topic deps: y -->\nBefore.', 2_500), TAIL[1]],
+      };
+      await show(TAIL, PANE);
+      await fire(() => setTopic('personal', 'theme'));
+      await settle();
+    });
+
+    it('has its posts among its own, in one read, each run under its name', async () => {
+      assert.deepEqual(shown(), ['Old.', 'Its own PR.', 'Merged.', 'Green.', '— 1 message in other topics —']);
+      assert.deepEqual(runs(), ['theme', 'chart', 'theme', 'chart']);
+      assert.deepEqual(reads, ['chart,theme']);
+      assert.deepEqual(texts(chat, '.chat-thread [data-topic]'), [], 'no chip: its run names it');
+      store.view.deskMode = true;
+      store.view.activePaneId = 'hl:personal';
+      await fire(() => $(chat, '.chat-thread [data-agent="w-chart"]')!.click()); // the worker's name on it: its topic
+      await settle();
+      assert.deepEqual(
+        [store.topic!.slug, shown(), reads.at(-1)],
+        ['chart', ['Its own PR.', 'Green.', '— 1 message in other topics —'], 'chart'],
+      );
+    });
+
+    it('comes with its older posts as a post puts it there, the chat not taken to its end, and goes with them', async () => {
+      const tops: number[] = [];
+      Object.defineProperty(chat, 'scrollTop', { configurable: true, get: () => 0, set: (v: number) => tops.push(v) });
+      await act(async () => log!.append([at('<!-- topic deps: moved -->\n<!-- parent theme -->\nIn.', 6_000)]));
+      await settle();
+      assert.deepEqual(shown(), ['Old.', 'Its own PR.', 'Before.', 'Merged.', 'Green.', 'Done.', 'In.']);
+      let release = (): void => {};
+      held = new Promise((r) => {
+        release = r;
+      });
+      await act(async () => log!.append([at('<!-- topic chart: alone -->\n<!-- parent chart -->\nOut.', 7_000)]));
+      const without = [
+        'Old.',
+        'Before.',
+        'Merged.',
+        '— 1 message in other topics —',
+        'Done.',
+        'In.',
+        '— 1 message in other topics —',
+      ];
+      assert.deepEqual(shown(), without, 'at once, before they are read again');
+      release();
+      await settle();
+      assert.deepEqual(shown(), without);
+      assert.deepEqual([reads, tops], [['chart,theme', 'chart,deps,theme', 'deps,theme'], []]);
+    });
+
+    it("doesn't take the chat to its end as its older posts are the first above the chat's own", async () => {
+      older.theme = [];
+      older.chart = [TAIL[0]];
+      await show(TAIL, PANE);
+      assert.deepEqual(shown(), ['Green.', '— 1 message in other topics —'], 'none older read');
+      const tops: number[] = [];
+      Object.defineProperty(chat, 'scrollTop', { configurable: true, get: () => 0, set: (v: number) => tops.push(v) });
+      await act(async () => log!.append([at('<!-- topic deps: moved -->\n<!-- parent theme -->\nIn.', 6_000)]));
+      await settle();
+      assert.deepEqual([shown(), tops], [['Before.', 'Green.', 'Done.', 'In.'], []]);
+    });
+
+    it('is read once with its siblings, however their order in the list changes', async () => {
+      const post = (slug: string, ts: number, parent = ''): Promise<void> =>
+        act(async () => log!.append([at(`<!-- topic ${slug}: x -->\n${parent}More.`, ts)]));
+      await post('deps', 6_000, '<!-- parent theme -->\n');
+      await settle();
+      const orders: string[] = [];
+      for (const [slug, ts] of [
+        ['chart', 7_000],
+        ['deps', 8_000],
+        ['chart', 9_000],
+      ] as const) {
+        await post(slug, ts);
+        await settle();
+        orders.push(paneRows().join());
+      }
+      assert.equal(new Set(orders).size, 2, 'the two change places');
+      assert.deepEqual(reads, ['chart,theme', 'chart,deps,theme']);
+    });
+
+    it('is not read as the chat goes', async () => {
+      await act(async () => log!.destroy());
+      await settle();
+      assert.deepEqual(reads, ['chart,theme']);
+      await act(async () => {
+        log = createChatLog(chat, { desk: true, deskName: 'personal' });
+        log.reset(TAIL);
+      });
+      await settle();
+      assert.deepEqual([shown()[1], reads.at(-1)], ['Its own PR.', 'chart,theme'], 'read again as it is back');
+    });
+
+    it('is read for itself, its parent open before it with nothing of its own to read', async () => {
+      whole = [{ slug: 'chart', summary: 'CI is green', last: 4_000, workers: ['w-chart'], parent: 'theme' }];
+      await show([...TAIL, at('<!-- topic theme: only now -->\nNew.', 6_000)], PANE);
+      assert.deepEqual(shown(), ['Its own PR.', 'Green.', '— 1 message in other topics —', 'New.']);
+      await fire(() => setTopic('personal', 'chart'));
+      await settle();
+      assert.deepEqual(shown(), ['Its own PR.', 'Green.', '— 2 messages in other topics —']);
+    });
+
+    it("goes with a Clear, its parent's posts too, though the new session has a topic of its name", async () => {
+      whole = [{ slug: 'chart', summary: 'anew', last: 9_000, workers: [], parent: '' }];
+      older = {};
+      await show([at('<!-- topic chart: anew -->\nAnew.', 9_000)], PANE);
+      assert.deepEqual(shown(), ['— 1 message in other topics —']);
+    });
+
+    it('takes no chat to its end coming under a topic the bridge had nothing of', async () => {
+      await act(async () => log!.append([at('<!-- topic fresh: x -->\nFresh.', 6_000)]));
+      await fire(() => setTopic('personal', 'fresh'));
+      await settle();
+      const tops: number[] = [];
+      Object.defineProperty(chat, 'scrollTop', { configurable: true, get: () => 0, set: (v: number) => tops.push(v) });
+      await act(async () => log!.append([at('<!-- topic deps: moved -->\n<!-- parent fresh -->\nIn.', 7_000)]));
+      await settle();
+      assert.deepEqual([shown(), tops], [['Before.', '— 1 message in other topics —', 'Done.', 'Fresh.', 'In.'], []]);
+    });
+
+    it("keeps each older post's own element as a branch's come between them", async () => {
+      const post = (words: string): HTMLElement =>
+        [...chat.querySelectorAll<HTMLElement>('.chat-assistant')].find((e) => e.textContent!.includes(words))!;
+      const merged = post('Merged.');
+      await act(async () => log!.append([at('<!-- topic deps: moved -->\n<!-- parent theme -->\nIn.', 6_000)]));
+      await settle();
+      assert.ok(shown().includes('Before.'));
+      assert.ok(post('Merged.') === merged, 'the same element, what is open on it staying');
+    });
+
+    it('is read again at the next message where a read failed', async () => {
+      held = Promise.reject(new Error('offline'));
+      held.catch(() => {});
+      await act(async () => log!.append([at('<!-- topic deps: moved -->\n<!-- parent theme -->\nIn.', 6_000)]));
+      await settle();
+      assert.deepEqual(shown(), ['Old.', 'Its own PR.', 'Merged.', 'Green.', 'Done.', 'In.'], 'what was read stays');
+      held = Promise.resolve();
+      await act(async () => log!.append([at('<!-- topic deps: moved -->\nMore.', 7_000)]));
+      await settle();
+      assert.deepEqual(shown(), ['Old.', 'Its own PR.', 'Before.', 'Merged.', 'Green.', 'Done.', 'In.', 'More.']);
+    });
   });
 });

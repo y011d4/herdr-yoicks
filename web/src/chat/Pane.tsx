@@ -16,12 +16,12 @@ import { HeadlessQuestions, PromptPanel } from '../questions/PromptPanel.tsx';
 import { apiPost, headlessName } from '../shared/api.ts';
 import { draftKey, setQuote } from '../shared/drafts.ts';
 import { showToast } from '../shared/notify.ts';
-import { findPane, store } from '../shared/store.ts';
-import { TopicBar, TopicLinks, TopicSheet } from '../topics/Topics.tsx';
+import { deskNamed, findPane, store, useAppState } from '../shared/store.ts';
+import { BranchedFrom, TopicBar, TopicSheet } from '../topics/Topics.tsx';
 import { createChatLog } from './ChatLog.tsx';
 import { addToDraft, addToTodo, Composer, inputUrl, interrupt } from './Composer.tsx';
 import { type DeskActions, DeskStatus } from './DeskBar.tsx';
-import { mountView, paneView, setSuggestions, setToggle, useAppState, useToggle } from './pane-state.ts';
+import { mountView, paneView, setSuggestions, setToggle, useToggle } from './pane-state.ts';
 import { createPaneView, type PanelPrompt, type PaneView } from './pane-view.ts';
 import './post-keys.ts'; // j and k, Escape in a Desk's composer: a PC's keys for the chat on show
 
@@ -76,7 +76,7 @@ export function Pane({
       // a Desk's: beside its draft, but not while its question is open (the composer is locked then)
       reply: (quote) => {
         const hl = headlessName(paneId);
-        if (hl && store.appState?.orchestrators?.find((o) => o.name === hl)?.headless?.pending) {
+        if (hl && deskNamed(hl)?.headless?.pending) {
           showToast('Answer the question first', 'Replies wait while its question is open.');
           return;
         }
@@ -107,7 +107,7 @@ export function Pane({
   // (hiding one grows the chat).
   const readOnly = !desk && mode === 'chat';
   const hl = headlessName(paneId);
-  const headless = hl ? state?.orchestrators?.find((o) => o.name === hl)?.headless : null;
+  const headless = hl ? deskNamed(hl, state)?.headless : null;
   const pending = headless?.pending;
   // a compaction running: the typing bubble says "compacting…"; where it cut, or failed, is a divider in the chat (ChatItem.tsx)
   const compacting = headless?.compact?.state === 'running';
@@ -120,7 +120,7 @@ export function Pane({
       >
         {desk && <DeskStatus name={name} state={state} actions={actions} />}
         {desk && <TopicBar desk={name} />}
-        {desk && <TopicLinks desk={name} />}
+        {desk && <BranchedFrom desk={name} />}
         {/* the engine's (pane-view.ts): the terminal and the chat (its images and workers' names: chat/ChatItem.tsx, chat/Workers.tsx) */}
         <div id="pane-view" ref={body} style={{ display: 'contents' }}></div>
         {/* over the chat's bottom-right corner, above whatever is under it; with nothing under it (a pane's chat
