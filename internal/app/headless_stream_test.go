@@ -401,28 +401,28 @@ func TestHeadlessStream(t *testing.T) {
 
 // The results of turns that failed, as 2.1.357 sent them (its real binary on a loopback fake API; scrubbed, each cut to
 // what tells it): a failed API request's subtype is success.
-// What a failed turn's words lose before they are shown, logged and sent out: whatever may be a credential, and with one
-// that has a name, all that follows.
+// What a failed turn's words lose before they are shown, logged and sent out: each word that may hold a credential, and
+// all from a secret's name on.
 func TestHideSecrets(t *testing.T) {
 	for in, want := range map[string]string{
-		"401 bad token sk-ant-oat01-Ab_c-9 given":                        "401 bad token [hidden] given",
-		"bad sk-abcdefghijkl given":                                      "bad [hidden] given",
-		"bad eyJhbGciOiJI.eyJzdWIiOiJt.c2ln given":                       "bad [hidden] given",
-		"refused AbCdEfGhIjKlMnOp/qRsTuVwXyZ0123456789+/abc= given":      "refused [hidden] given",
-		"401 for Authorization: Bearer 0123456789abcdef":                 "401 for Authorization: [hidden]",
-		`401 for {"authorization": "Digest a, b=\"c\""} given`:           `401 for {"authorization": [hidden]`,
-		`Cookie: session="secret"; b=c`:                                  "Cookie: [hidden]",
-		`password="correct horse battery staple"`:                        "password= [hidden]",
-		"GET /cb?access_token=abc&n=1 refused":                           "GET /cb?access_token= [hidden]",
-		"refused Bearer abcdefghijkl, then bearer ab.c1":                 "refused [hidden] then [hidden]",
-		"refused Basic djpw":                                             "refused [hidden]",
-		"your proxy http://me:pw@proxy.example:8080":                     "your proxy [hidden]@proxy.example:8080",
-		"proxy http://me:p@s's/w@proxy.example, or me:pw@proxy.example;": "proxy [hidden]@proxy.example, or [hidden]@proxy.example;",
-		"proxy http://me:monkey=1@proxy.example refused":                 "proxy [hidden]",
-		`refused {"password":"p@ssword"} given`:                          "refused [hidden]",
-		"refused password=a:b@c given":                                   "refused [hidden]",
-		`refused {"cookie":"a=b@c; sid=x"}`:                              "refused [hidden]",
-		"credential=sk-abcdefghijklmnopqrstuvwxyzabcdef given":           "credential=[hidden] given",
+		"401 bad token sk-ant-oat01-Ab_c-9 given":                             "401 bad token [hidden] given",
+		"bad credential=sk-abcdefghijklmnopqrstuvwxyzabcdef given":            "bad [hidden] given",
+		"bad eyJhbGciOiJI.eyJzdWIiOiJt.c2ln given":                            "bad [hidden] given",
+		"refused AbCdEfGhIjKlMnOp/qRsTuVwXyZ0123456789+/abc= given":           "refused [hidden] given",
+		"refused 0123456789abcdef/eyJhbGciOiJI+abcdefghijk given":             "refused [hidden] given",
+		"401 for Authorization: Bearer 0123456789abcdef":                      "401 for [hidden]",
+		`401 for {"authorization": "Digest a, b=\"c\""} given`:                "401 for [hidden]",
+		`bad {"error":"config {\"password\":\"hunter2\"}"}`:                   `bad {"error":"config [hidden]`,
+		`Cookie: session="secret"; b=c`:                                       "[hidden]",
+		`refused {"cookie":"a=b@c; sid=x"}`:                                   "refused [hidden]",
+		`its "password" : "correct horse battery staple"`:                     "its [hidden]",
+		"refused password=a:b@c given":                                        "refused [hidden]",
+		"GET /cb?access_token=abc&n=1 refused":                                "GET [hidden]",
+		"refused Bearer abcdefghijkl, then bearer ab.c1":                      "refused Bearer [hidden] then bearer [hidden]",
+		"its proxy_authentication_scheme=Bearer abcdefghijkl given":           "its proxy_authentication_scheme=Bearer [hidden] given",
+		"refused Basic djpw":                                                  "refused Basic [hidden]",
+		"your proxy http://me:p@s's/w@proxy.example, or me:pw@proxy.example;": "your proxy [hidden] or [hidden]",
+		"your proxy http://me:monkey=1@proxy.example refused":                 "your proxy [hidden]",
 		// what is no secret stays
 		"Failed to authenticate: OAuth token revoked. Log in again.":            "",
 		"Invalid bearer token; Bearer authentication, your Basic plan":          "",
@@ -460,9 +460,9 @@ func TestHeadlessTurnFailed(t *testing.T) {
 		{"several lines", `"subtype":"success","is_error":true,"result":"API Error: it can't help with this.\n\nLearn more: https://www.anthropic.com/legal/aup"`,
 			"API Error: it can't help with this. Learn more: https://www.anthropic.com/legal/aup"},
 		{"long words", `"subtype":"success","is_error":true,"result":"` + long + `"`, long[:199] + "…"},
-		{"a secret on the next line", `"subtype":"success","is_error":true,"result":"password:\n  hunter2"`, "password: [hidden]"},
-		{"one after another", `"subtype":"success","is_error":true,"result":"bad Bearer\u0085abcdefghijkl"`, "bad [hidden]"},
-		{"one after an odd space", `"subtype":"success","is_error":true,"result":"bad Bearer\u00a0abcdefghijkl\u00a0expired"`, "bad [hidden] expired"},
+		{"a secret on the next line", `"subtype":"success","is_error":true,"result":"password:\n  hunter2"`, "[hidden]"},
+		{"one after another", `"subtype":"success","is_error":true,"result":"bad Bearer\u0085abcdefghijkl"`, "bad Bearer [hidden]"},
+		{"one after an odd space", `"subtype":"success","is_error":true,"result":"bad Bearer\u00a0abcdefghijkl\u00a0expired"`, "bad Bearer [hidden] expired"},
 		{"a secret in the reason", `"subtype":"success","is_error":true,"terminal_reason":"bad sk-ant-oat01-Ab_c-9","result":""`, "bad [hidden]"},
 	} {
 		m := hlModel{}

@@ -459,37 +459,37 @@ func failure(ev map[string]any) string {
 	return "no reason given"
 }
 
-// What may be a credential in a line (model.OneLine's), for hideSecrets. loginRe: a user and password before a host, with
-// the URL's scheme. secretNameRe: a secret's name (a header's, a variable's, a query parameter's) given a value: all that
-// follows goes, as where the value ends can't be told. keyRe: an API key or OAuth token, a JWT. looseRe: the word after
-// bearer or basic, and a long unbroken run; proseRe is what of these is none (a run with no digit in it, as a variable's
-// name).
+// What may be a credential in a line, for hideSecrets, which hides whole words, so what overlaps in one can't leave a part.
+// secretNameRe: a secret's name (a header's, a variable's, a query parameter's) given a value: all from its word on goes, as
+// where the value ends can't be told. schemeRe: a word whose next is one, but for proseRe's. secretRe: a user and password
+// before a host, an API key or OAuth token, a JWT. longRe: an unbroken run, taken for one with a digit in its word (not a
+// variable's name).
 var (
-	loginRe      = regexp.MustCompile(`\S*(?::|//)\S*@`)
-	secretNameRe = regexp.MustCompile(`(?i)\b(?:authorization|cookie|[\w-]*(?:key|token|secret|password))["']? ?[:=]`)
-	keyRe        = regexp.MustCompile(`\b(?:sk-|eyJ)[\w.-]{8,}`)
-	looseRe      = regexp.MustCompile(`\b(?i:bearer|basic) \S+|[\w+/=~-]{32,}`)
-	proseRe      = regexp.MustCompile(`^(?:[^\d ]+|(?i:(?:bearer|basic) (?:tokens?|auth|authentication|authorization|plan))[.,;:]*)$`)
+	secretNameRe = regexp.MustCompile(`(?i)(?:authorization|cookie|key|token|secret|password)[\\"']* ?[:=]`)
+	schemeRe     = regexp.MustCompile(`(?i)\b(?:bearer|basic)$`)
+	proseRe      = regexp.MustCompile(`(?i)^(?:tokens?|auth|authentication|authorization|plan)[.,;:]*$`)
+	secretRe     = regexp.MustCompile(`(?::|//).*@|\b(?:sk-|eyJ)[\w.-]{8,}`)
+	longRe       = regexp.MustCompile(`[\w+/=~-]{32,}`)
 )
 
+// hideSecrets is a line (model.OneLine's) with [hidden] for each word that may be a credential.
 func hideSecrets(line string) string {
-	rest := ""
-	if name := secretNameRe.FindStringIndex(line); name != nil {
-		cut := name[1]
-		for _, login := range loginRe.FindAllStringIndex(line, -1) { // a "name" within a password: all of that login goes
-			if login[0] < cut && cut < login[1] {
-				cut = login[0]
-			}
-		}
-		line, rest = strings.TrimRight(line[:cut], " "), " [hidden]"
+	name := secretNameRe.FindStringIndex(line)
+	if name != nil {
+		line = line[:strings.LastIndexByte(line[:name[0]], ' ')+1]
 	}
-	line = keyRe.ReplaceAllString(loginRe.ReplaceAllString(line, "[hidden]@"), "[hidden]")
-	return looseRe.ReplaceAllStringFunc(line, func(m string) string {
-		if proseRe.MatchString(m) {
-			return m
+	words, before := strings.Fields(line), ""
+	for i, w := range words {
+		if schemeRe.MatchString(before) && !proseRe.MatchString(w) || secretRe.MatchString(w) ||
+			longRe.MatchString(w) && strings.ContainsAny(w, "0123456789") {
+			words[i] = "[hidden]"
 		}
-		return "[hidden]"
-	}) + rest
+		before = w
+	}
+	if name != nil {
+		words = append(words, "[hidden]")
+	}
+	return strings.Join(words, " ")
 }
 
 // checkInit checks a child's first init: never billed by an API key, and exactly the tools
