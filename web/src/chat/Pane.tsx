@@ -16,12 +16,12 @@ import { HeadlessQuestions, PromptPanel } from '../questions/PromptPanel.tsx';
 import { apiPost, headlessName } from '../shared/api.ts';
 import { draftKey, setQuote } from '../shared/drafts.ts';
 import { showToast } from '../shared/notify.ts';
-import { findPane, store } from '../shared/store.ts';
+import { findPane, store, useAppState } from '../shared/store.ts';
 import { TopicBar, TopicLinks, TopicSheet } from '../topics/Topics.tsx';
 import { createChatLog } from './ChatLog.tsx';
 import { addToDraft, addToTodo, Composer, inputUrl, interrupt } from './Composer.tsx';
 import { type DeskActions, DeskStatus } from './DeskBar.tsx';
-import { mountView, paneView, setSuggestions, setToggle, useAppState, useToggle } from './pane-state.ts';
+import { mountView, paneView, setSuggestions, setToggle, useToggle } from './pane-state.ts';
 import { createPaneView, type PanelPrompt, type PaneView } from './pane-view.ts';
 import './post-keys.ts'; // j and k, Escape in a Desk's composer: a PC's keys for the chat on show
 

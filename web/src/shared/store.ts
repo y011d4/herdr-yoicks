@@ -4,6 +4,7 @@
  * replaced); emit() tells subscribers something changed.
  */
 
+import { useSyncExternalStore } from 'react';
 import { conversationItems } from '../transcript/conversation.ts';
 import { splitThread } from '../transcript/posts.ts';
 import { type Topics, topicItems, underParents } from '../transcript/topics.ts';
@@ -86,6 +87,10 @@ export function subscribe(fn: () => void): () => void {
 export function emit(): void {
   for (const fn of listeners) fn();
 }
+
+/** What `get` reads of this state (or of a module's that calls emit()), in a component, drawn again as that changes. */
+export const useStore = <T>(get: () => T): T => useSyncExternalStore(subscribe, get);
+export const useAppState = (): AppState | null => useStore(() => store.appState);
 
 /** A new State (null: signed out), with an emit(); the shell's onStateUpdate (app/routing.tsx) stays its caller's job. */
 export function setAppState(state: AppState | null): void {

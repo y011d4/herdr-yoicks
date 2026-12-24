@@ -7,8 +7,8 @@ import type { Topbar } from '../app/shell.ts';
 import { orchestratorLabel, SettingsButton } from '../desk/AgentRow.tsx';
 import { orchestratorPost } from '../shared/api.ts';
 import { showToast } from '../shared/notify.ts';
+import { useAppState } from '../shared/store.ts';
 import { DeskStatus } from './DeskBar.tsx';
-import { useAppState } from './pane-state.ts';
 
 /** What a Desk is, in a line: for someone who has none yet, or one that has never run. */
 const DESK_IS =

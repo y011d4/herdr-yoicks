@@ -3,12 +3,12 @@
  * (useConfig), and what the bridge hasn't taken up yet, with its restart (ConfigStale).
  */
 import { Button, Paper, Text } from '@mantine/core';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { confirmModal } from '../app/Modals.tsx';
 import { orchestratorLabel } from '../desk/AgentRow.tsx';
 import { apiGet, apiPatch, apiPost } from '../shared/api.ts';
 import { showToast } from '../shared/notify.ts';
-import { store, subscribe } from '../shared/store.ts';
+import { store, useStore } from '../shared/store.ts';
 import type { AppState, ConfigEdit, ConfigResponse, ConfigSaved } from '../types.ts';
 
 // config.json's keys as the app names what they set
@@ -49,7 +49,7 @@ async function restartBridge(state: AppState | null): Promise<boolean> {
 }
 
 /** The app's own link to the bridge (the State's `connected` is the bridge's to herdr). */
-const useLink = (): boolean => useSyncExternalStore(subscribe, () => store.wsConnected);
+const useLink = (): boolean => useStore(() => store.wsConnected);
 
 /** What config.json has that the running bridge hasn't taken up (the State's configStale), and its restart; a
  *  changed host or port is the PC's to restart: the phone's way in goes through the old one. */

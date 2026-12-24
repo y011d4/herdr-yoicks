@@ -1,12 +1,12 @@
 /** chat/Workers.tsx — the workers a Desk's chat names: a notice's name (Notice), a post's heading of its topics and
  *  workers (ThreadHead), and the cards of what a blocked one waits on (WorkerAsks, EndAsks). */
 import { Anchor, UnstyledButton } from '@mantine/core';
-import { useContext, useSyncExternalStore } from 'react';
+import { useContext } from 'react';
 import { openWorker, paneNamed } from '../app/nav.ts';
 import { QuestionCard } from '../questions/QuestionCard.tsx';
 import { atChatEnd } from '../questions/questions.ts';
 import { StatusDot } from '../shared/Status.tsx';
-import { bridgePosts, deskTopics, findPane, setTopic, store, subscribe } from '../shared/store.ts';
+import { bridgePosts, deskTopics, findPane, setTopic, store, useStore } from '../shared/store.ts';
 import { TopicMark } from '../topics/Topics.tsx';
 import { inlineMarkdown } from '../transcript/markdown.ts';
 import { WORKER_NOTICE } from '../transcript/notices.ts';
@@ -15,7 +15,7 @@ import { DeskOf, ItemOf } from './chat-context.ts';
 /** A topic of Desk `desk`'s chat, its color (TopicMark) and `# slug`: a tap filters the chat to it (store.ts's setTopic),
  *  or, filtered to it already, shows the whole chat again. */
 function TopicChip({ desk, slug }: { desk: string; slug: string }) {
-  const on = useSyncExternalStore(subscribe, () => store.topic?.desk === desk && store.topic.slug === slug);
+  const on = useStore(() => store.topic?.desk === desk && store.topic.slug === slug);
   return (
     <UnstyledButton
       className={`inline-flex h-5 max-w-full shrink-0 items-center gap-1 rounded-md border px-1.5 text-[12px] leading-none font-semibold whitespace-nowrap ${
@@ -42,7 +42,7 @@ function TopicChip({ desk, slug }: { desk: string; slug: string }) {
 function useWorker(name: string): { status: string; open: () => void } {
   const desk = useContext(DeskOf);
   const item = useContext(ItemOf);
-  const status = useSyncExternalStore(subscribe, () => paneNamed(name)?.agent?.status ?? 'stopped');
+  const status = useStore(() => paneNamed(name)?.agent?.status ?? 'stopped');
   const open = (): void => {
     const t = deskTopics();
     // an older post the bridge read is in its own topic, the one on show
@@ -97,7 +97,7 @@ export function ThreadHead({ names, summary, topic }: { names: string[]; summary
   const item = useContext(ItemOf);
   // its topics in the Desk's chat on show (a worker's is known there) where it is in several (one: its run's head names it,
   // ChatLog.tsx's TopicRun, as it does an older post the bridge read), else its tag's
-  const slugs = useSyncExternalStore(subscribe, () => {
+  const slugs = useStore(() => {
     const ts = deskTopics()?.of.get(item!) ?? (bridgePosts.has(item!) ? [] : undefined);
     return desk && (names.length || topic) ? (ts ? (ts.length > 1 ? ts : []) : topic ? [topic] : names).join(' ') : '';
   });
@@ -142,7 +142,7 @@ function WorkerName({ name }: { name: string }) {
  *  the State has it blocked still: what it waits on, as a card answered there (QuestionCard.tsx). Nothing read, or the
  *  worker moved on: nothing, the notice alone. */
 export function WorkerAsks({ name }: { name: string }) {
-  const paneId = useSyncExternalStore(subscribe, () => {
+  const paneId = useStore(() => {
     const p = paneNamed(name);
     return p?.agent?.status === 'blocked' ? p.paneId : '';
   });
@@ -153,7 +153,7 @@ export function WorkerAsks({ name }: { name: string }) {
  *  started by hand, one whose watch ended, one whose notice waits behind the Desk's question, every one after a Clear or in a fresh session), and of those whose
  *  card was drawn here (a notice coming in later leaves it: questions.ts's atChatEnd). `noticed`: the panes the notices carry. */
 export function EndAsks({ desk, noticed }: { desk: string; noticed: string[] }) {
-  const ids = useSyncExternalStore(subscribe, () =>
+  const ids = useStore(() =>
     (store.appState?.orchestrators.find((o) => o.name === desk)?.agents ?? [])
       .filter((id) => findPane(id)?.pane?.agent?.status === 'blocked' && (!noticed.includes(id) || atChatEnd(id)))
       .join(' '),

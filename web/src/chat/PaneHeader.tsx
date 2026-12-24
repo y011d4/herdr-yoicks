@@ -6,8 +6,8 @@ import { TopbarIcon } from '../desk/AgentRow.tsx';
 import { canReview, openReview, runningReview, stopReview } from '../review/Review.tsx';
 import { modelLabel } from '../shared/dashboard-group.ts';
 import { StatusDot } from '../shared/Status.tsx';
-import { findPane } from '../shared/store.ts';
-import { type Mode, paneView, useAppState, useToggle } from './pane-state.ts';
+import { findPane, useAppState } from '../shared/store.ts';
+import { type Mode, paneView, useToggle } from './pane-state.ts';
 
 // The title: the pane's agent and where it is, or for a Desk (a PC's header: DeskTopTitle) what it's up to.
 // A pane gone from the State keeps its last title (a Desk holds through its orchestrator's replacement).

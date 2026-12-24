@@ -21,6 +21,7 @@ import { stopReview, undelivered } from '../review/Review.tsx';
 import { openSchedules } from '../schedules/SchedulesSheet.tsx';
 import { orchestratorPost } from '../shared/api.ts';
 import { showToast } from '../shared/notify.ts';
+import { useAppState } from '../shared/store.ts';
 import { useWide } from '../theme.ts';
 import { useMinute } from '../todos/Todos.tsx';
 import { dueLabel, linkLabel } from '../todos/todos.ts';
@@ -28,7 +29,6 @@ import { TopicsButton, TopicsMenu } from '../topics/Topics.tsx';
 import type { AppState, CritReview, HeadlessModel, HeadlessUsage, OrchestratorView, ScheduleView } from '../types.ts';
 import { interrupt } from './Composer.tsx';
 import { DeskState, PaneTitle } from './PaneHeader.tsx';
-import { useAppState } from './pane-state.ts';
 
 /** A running Desk's Clear and Stop (app/routing.tsx's confirm flows) and its Reload, in its status bar's ⋮ (DeskMenu). */
 export type DeskActions = { clear: () => void; stop: () => void; reload: () => void };

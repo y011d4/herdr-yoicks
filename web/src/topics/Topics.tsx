@@ -10,7 +10,7 @@
  * device (lookAt), and its head's "n updated" is the look at all of them.
  */
 import { ActionIcon, Box, Button, Indicator, Menu, Text, UnstyledButton } from '@mantine/core';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { openAgentNamed, paneNamed } from '../app/nav.ts';
 import { isOverlay } from '../app/routes.ts';
@@ -20,18 +20,17 @@ import { RowSheet } from '../shared/RowTouch.tsx';
 import { icon } from '../shared/rows.tsx';
 import { StatusDot } from '../shared/Status.tsx';
 import { stored } from '../shared/storage.ts';
-import { deskTopics, emit, olderPosts, setTopic, store, subscribe, type TopicInfo } from '../shared/store.ts';
+import { deskTopics, emit, olderPosts, setTopic, store, type TopicInfo, useStore } from '../shared/store.ts';
 import { topicColor } from '../shared/topic-colors.ts';
 import { useWide } from '../theme.ts';
 import { dueLabel } from '../todos/todos.ts';
 import { markSeen, topicNews, useActivity } from './activity.ts';
 
 const useTopics = (desk: string) => {
-  const t = useSyncExternalStore(subscribe, deskTopics);
+  const t = useStore(deskTopics);
   return t?.desk === desk ? t : null;
 };
-const useShown = (desk: string): string =>
-  useSyncExternalStore(subscribe, () => (store.topic?.desk === desk ? store.topic.slug : ''));
+const useShown = (desk: string): string => useStore(() => (store.topic?.desk === desk ? store.topic.slug : ''));
 const status = (name: string): string => paneNamed(name)?.agent?.status ?? 'stopped';
 const time = (ts: number | null): string => (ts === null ? '' : dueLabel(ts, Date.now()).text.replace(/^today /, ''));
 /** Topic `slug`'s mark, a small square of its color before its name, never in its place (two topics shown together share
@@ -121,7 +120,7 @@ function lookAt(desk: string, slug: string, id: number): void {
 function useNews(desk: string): (TopicInfo & { fresh: boolean; news: number })[] {
   const t = useTopics(desk);
   const { events, seen } = useActivity(desk);
-  const mine = useSyncExternalStore(subscribe, () => lookedNow()[desk]);
+  const mine = useStore(() => lookedNow()[desk]);
   return useMemo(() => {
     const list = t?.list ?? [];
     const news = topicNews(events, list);
@@ -196,7 +195,7 @@ let folded = (() => {
     return false;
   }
 })();
-const useFolded = (): boolean => useSyncExternalStore(subscribe, () => folded);
+const useFolded = (): boolean => useStore(() => folded);
 /** Folds a PC's pane of topics to its strip (`on`), Topics ▾ back in the topbar, or opens it again. */
 export function setTopicsFolded(on: boolean): void {
   folded = on;
@@ -234,7 +233,7 @@ export function TopicBar({ desk }: { desk: string }) {
     setTopic(desk, null);
   }, [desk]);
   useSheetEscape(slug ? all : null);
-  const older = useSyncExternalStore(subscribe, () => olderPosts(desk, slug)).length; // its posts the chat's items don't reach
+  const older = useStore(() => olderPosts(desk, slug)).length; // its posts the chat's items don't reach
   if (!slug || !t) return null;
   const x = t.list.find((i) => i.slug === slug);
   const shown = older + t.items.filter((it) => t.of.get(it)!.includes(slug) || t.pending.includes(it)).length;
@@ -412,10 +411,7 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
   const list = useNews(desk);
   const fold = useFolded();
   const { events, seen } = useActivity(desk);
-  const running = useSyncExternalStore(
-    subscribe,
-    () => !!store.appState?.orchestrators.find((o) => o.name === desk)?.paneId,
-  );
+  const running = useStore(() => !!store.appState?.orchestrators.find((o) => o.name === desk)?.paneId);
   const first = useRef(''); // the Desk it made the first look at: once, not again as each read comes before the State
   useEffect(() => {
     if (running && !fold && !seen && events.length && first.current !== desk) {
@@ -554,7 +550,7 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
 
 /** A phone's list of Desk `desk`'s topics (showTopicList), a sheet from the bottom: a pick filters the chat to it. */
 export function TopicSheet({ desk }: { desk: string }) {
-  const open = useSyncExternalStore(subscribe, () => listShown);
+  const open = useStore(() => listShown);
   useEffect(
     () => () => {
       listShown = false;
@@ -604,7 +600,7 @@ export function TopicSheet({ desk }: { desk: string }) {
 export function TopicsButton({ desk }: { desk: string }) {
   const t = useTopics(desk);
   const list = useNews(desk);
-  const open = useSyncExternalStore(subscribe, () => listShown);
+  const open = useStore(() => listShown);
   const wide = useWide();
   if (wide || !t) return null;
   const fresh = list.filter((x) => x.fresh).length;

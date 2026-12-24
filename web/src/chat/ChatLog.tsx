@@ -9,11 +9,11 @@
  * tests and e2e read (chat-item, chat-user, chat-assistant, chat-result…) stay on their elements.
  */
 import { ActionIcon, Button, Divider, Group, MantineProvider, Paper, Text, UnstyledButton } from '@mantine/core';
-import { type ReactNode, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { paneNamed } from '../app/nav.ts';
-import { deskTopics, olderPosts, readDeskTopics, setDeskChat, setTopic, store, subscribe } from '../shared/store.ts';
+import { deskTopics, olderPosts, readDeskTopics, setDeskChat, setTopic, store, useStore } from '../shared/store.ts';
 import { topicCss } from '../shared/topic-colors.ts';
 import { theme } from '../theme.ts';
 import { Slug } from '../topics/Topics.tsx';
@@ -171,11 +171,11 @@ function Items({
 }) {
   const deskName = useContext(DeskOf);
   // filtered to a topic (store.topic): its items, the rest a line per run (Gap), the whole chat's otherwise
-  const picked = useSyncExternalStore(subscribe, () => store.topic);
-  const tp = useSyncExternalStore(subscribe, deskTopics);
+  const picked = useStore(() => store.topic);
+  const tp = useStore(deskTopics);
   const topic = picked && deskName && picked.desk === deskName && tp?.items === items ? picked.slug : null;
   // its posts older than the chat's items, the bridge's (store.ts's olderPosts): first, in its run
-  const older = useSyncExternalStore(subscribe, () => olderPosts(deskName ?? '', topic ?? ''));
+  const older = useStore(() => olderPosts(deskName ?? '', topic ?? ''));
   // filtered or not, the log changes under a chat pinned to its end: the pin follows it, as for an image coming in
   // (pane-view.ts); a topic picked or left, the chat goes to its end (pinned there again), and so it does as its older
   // posts first come (read as it was picked: the chat may have had nothing to scroll); read again, the pin follows them
@@ -310,7 +310,7 @@ function runs(rows: Row[]): ReactNode[] {
  *  only that topic (again: the whole chat), as its posts' chips did. */
 function TopicRun({ slug, children }: { slug: string; children: ReactNode }) {
   const desk = useContext(DeskOf)!;
-  const on = useSyncExternalStore(subscribe, () => store.topic?.desk === desk && store.topic.slug === slug);
+  const on = useStore(() => store.topic?.desk === desk && store.topic.slug === slug);
   return (
     <div
       className="-ml-1 flex flex-col gap-2.5 self-stretch border-l-4 pl-2.5"

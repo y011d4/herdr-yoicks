@@ -1,8 +1,6 @@
 /** chat/pane-state.ts — what an opened pane's (or Desk's) parts share: the view on show (pane-view.ts's), what it last
  *  reported for its header (useToggle), a Desk's view waiting under a drawer, and each Desk's suggestions (setSuggestions). */
-import { useSyncExternalStore } from 'react';
-import { emit, store, subscribe } from '../shared/store.ts';
-import type { AppState } from '../types.ts';
+import { emit, useStore } from '../shared/store.ts';
 import type { PaneView } from './pane-view.ts';
 
 export type Mode = 'terminal' | 'chat';
@@ -22,9 +20,7 @@ export const setToggle = (paneId: string, t: Partial<Toggle>): void => {
   emit();
 };
 /** What `paneId`'s view last reported (nothing once it is gone). */
-export const useToggle = (paneId: string): Toggle =>
-  useSyncExternalStore(subscribe, () => toggles.get(paneId) ?? NO_TOGGLE);
-export const useAppState = (): AppState | null => useSyncExternalStore(subscribe, () => store.appState);
+export const useToggle = (paneId: string): Toggle => useStore(() => toggles.get(paneId) ?? NO_TOGGLE);
 // What each Desk's latest reply suggests the user send next (pane-view's opts.suggest), by its pane: offered over its
 // composer (SuggestionBar) until anything is sent from it.
 const suggested = new Map<string, string[]>();
@@ -35,8 +31,7 @@ export function setSuggestions(paneId: string, list: string[]): void {
   else if (!suggested.delete(paneId)) return;
   emit();
 }
-export const useSuggestions = (paneId: string): string[] =>
-  useSyncExternalStore(subscribe, () => suggested.get(paneId) ?? NO_SUGGESTIONS);
+export const useSuggestions = (paneId: string): string[] => useStore(() => suggested.get(paneId) ?? NO_SUGGESTIONS);
 
 /** A new State: the answer panel follows the open pane's status. */
 export function paneViewOnState(): void {

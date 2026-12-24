@@ -32,7 +32,6 @@ import {
   useReducer,
   useRef,
   useState,
-  useSyncExternalStore,
 } from 'react';
 import { confirmModal } from '../app/Modals.tsx';
 import { back as historyBack } from '../app/nav.ts';
@@ -41,7 +40,7 @@ import { useConfig } from '../settings/Config.tsx';
 import { Section } from '../settings/Settings.tsx';
 import { apiPost } from '../shared/api.ts';
 import { icon } from '../shared/rows.tsx';
-import { store, subscribe } from '../shared/store.ts';
+import { useAppState } from '../shared/store.ts';
 import { useWide } from '../theme.ts';
 import { useMinute } from '../todos/Todos.tsx';
 import type { ConfigResponse, ScheduleFields, ScheduleResult, ScheduleTemplate, ScheduleView } from '../types.ts';
@@ -96,7 +95,7 @@ function failure(failed: string, sent: ScheduleFields[], own: number): Failure {
 }
 
 export function Schedules({ name }: { name: string }) {
-  const state = useSyncExternalStore(subscribe, () => store.appState);
+  const state = useAppState();
   const { config, error, busy, save } = useConfig(state);
   const now = useMinute();
   // the file as the form was filled from (its saves go over that one), and whether a save's file is still to be read in

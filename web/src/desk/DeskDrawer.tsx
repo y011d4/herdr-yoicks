@@ -11,7 +11,7 @@ import { type ReactNode, useSyncExternalStore } from 'react';
 import { deskHash } from '../app/routes.ts';
 import { historySheet, useSheetEscape } from '../app/sheet.ts';
 import { deskSummary } from '../shared/dashboard-group.ts';
-import { store, subscribe } from '../shared/store.ts';
+import { store, useAppState } from '../shared/store.ts';
 import { useWide } from '../theme.ts';
 import { needsYou, openTodos, useActed, useMinute } from '../todos/Todos.tsx';
 import { agentCards } from './AgentRow.tsx';
@@ -35,8 +35,6 @@ export function closeDeskDrawer(focus = true): void {
 const close = (): void => closeDeskDrawer();
 // a Desk picked on its rail: shown under the drawer, which stays
 const pick = (name: string): void => sheet.move(deskHash(name));
-
-const useAppState = () => useSyncExternalStore(subscribe, () => store.appState);
 
 /** The drawer, over Desk `desk` (the one on show, app/App.tsx's), `dot` the connection's at its rail's bottom. */
 export function DeskDrawer({ desk, dot }: { desk: string | null; dot: ReactNode }) {

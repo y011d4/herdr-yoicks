@@ -8,11 +8,11 @@
  * so each save here waits for a restart (Settings' ConfigStale banner).
  */
 import { Button, Group, Input, PasswordInput, Switch, Text, Textarea, TextInput } from '@mantine/core';
-import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { confirmModal } from '../app/Modals.tsx';
 import { NEW_DESK, type SettingsField } from '../app/nav.ts';
 import { showToast } from '../shared/notify.ts';
-import { store, subscribe } from '../shared/store.ts';
+import { useAppState } from '../shared/store.ts';
 import type { ConfigDesk, ConfigEdit, ConfigResponse } from '../types.ts';
 import { type SaveResult, useConfig } from './Config.tsx';
 import { Section } from './Settings.tsx';
@@ -462,7 +462,7 @@ export function DeskSettings({
   takeField?: () => SettingsField | null;
   onAdded: (name: string) => void;
 }) {
-  const state = useSyncExternalStore(subscribe, () => store.appState);
+  const state = useAppState();
   const { config, error, busy, save } = useConfig(state);
   // the file as the form's fields were filled from: its saves go over that one, so a read that brings another in
   // under it (an edit at the PC, another device's) makes them a conflict, not a loss

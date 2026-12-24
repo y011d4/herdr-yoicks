@@ -24,7 +24,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  useSyncExternalStore,
 } from 'react';
 import { previewImage } from '../app/Modals.tsx';
 import { orchestratorOfPane } from '../app/routes.ts';
@@ -46,7 +45,7 @@ import {
 import { fitImages, type ImageAttachment, MAX_IMAGES, toAttachment } from '../shared/image.ts';
 import { showToast } from '../shared/notify.ts';
 import { askedToAdd } from '../shared/sound.ts';
-import { deskTopics, findPane, store, subscribe } from '../shared/store.ts';
+import { deskTopics, findPane, store, useStore } from '../shared/store.ts';
 import {
   isTopicSlug,
   parseQuote,
@@ -332,7 +331,7 @@ export function Composer({
   shownRepo.current = repo;
   // the topic its chat is filtered to (store.topic), a slug: what is sent says it was written reading it, its line after
   // the quote (a hint for the Desk: its answer files the message); nothing over the composer shows it
-  const topic = useSyncExternalStore(subscribe, () =>
+  const topic = useStore(() =>
     hl && store.topic?.desk === hl && isTopicSlug(store.topic.slug) ? store.topic.slug : '',
   );
   const topicText = (): string =>
