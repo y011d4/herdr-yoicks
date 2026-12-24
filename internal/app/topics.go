@@ -3,9 +3,10 @@ package app
 // A Desk's topics from its whole transcript, for the app's topics list, whose chat has only the transcript's tail
 // (ReadTail's TailMaxBytes, transcriptInitialItems): GET /api/orchestrators/:name/topics, each topic's slug, latest
 // summary, last post's time, workers and parent, the first to come first, and GET …/topics/:slug, a topic's posts, the newest
-// topicPostsMax lines' worth, oldest first, each one assistant item as the chat shows the Desk's posts. Each Desk has an
-// index (topicIndex) read on from the byte offset it stopped at, so a request reads only what was appended since the
-// last; afresh once the Desk's transcript is another file (a Clear's new session) or a shorter one.
+// topicPostsMax lines' worth, oldest first, each one assistant item as the chat shows the Desk's posts. Also the topic each
+// event of GET …/activity about a worker belongs to (nameTopics). Each Desk has an index (topicIndex) read on from the byte
+// offset it stopped at, so a request reads only what was appended since the last; afresh once the Desk's transcript is
+// another file (a Clear's new session) or a shorter one.
 
 import (
 	"bufio"
@@ -40,6 +41,13 @@ type topicIndex struct {
 	file   string
 	off    int64        // where the next read begins: past the last complete line read
 	topics []*deskTopic // the first to come first
+	puts   []topicPut   // in the file's order
+}
+
+// topicPut is a topic line putting a worker under its topic, at its post's time (ms).
+type topicPut struct {
+	worker, topic string
+	at            int64
 }
 
 // postTag is a topic line of a Desk's post (activity.Tags'), at its line's time.
@@ -72,7 +80,7 @@ func lineTags(line []byte) []postTag {
 // read reads file on from where it stopped (x.mu held); a line still being written is left for the next read.
 func (x *topicIndex) read(file string) {
 	if file != x.file {
-		x.file, x.off, x.topics = file, 0, nil
+		x.file, x.off, x.topics, x.puts = file, 0, nil, nil
 	}
 	f, err := os.Open(file)
 	if err != nil {
@@ -84,7 +92,7 @@ func (x *topicIndex) read(file string) {
 		return
 	}
 	if st.Size() < x.off {
-		x.off, x.topics = 0, nil
+		x.off, x.topics, x.puts = 0, nil, nil
 	}
 	rd := bufio.NewReaderSize(io.NewSectionReader(f, x.off, st.Size()-x.off), 1<<20)
 	for {
@@ -120,6 +128,9 @@ func (x *topicIndex) add(t postTag, at int64) {
 		if !slices.Contains(d.Workers, n) {
 			d.Workers = append(d.Workers, n)
 		}
+		if t.ts != nil {
+			x.puts = append(x.puts, topicPut{n, d.Slug, *t.ts})
+		}
 	}
 	if len(d.lines) == 0 || d.lines[len(d.lines)-1] != at { // two posts of a message: one line
 		d.lines = append(d.lines, at)
@@ -136,6 +147,41 @@ func (x *topicIndex) list(file string) []deskTopic {
 		out = append(out, deskTopic{Slug: d.Slug, Summary: d.Summary, Last: d.Last, Workers: slices.Clone(d.Workers), Parent: d.Parent})
 	}
 	return out
+}
+
+// nameTopics gives each of evs about a worker, with no topic of its own, the topic a topic line of file last put that
+// worker under by then (none yet: the first one after), as the web's topicItems files a notice: a worker may have been
+// under several (a parent and its branch), so which topics name it doesn't say. From its start on (evs are newest first) it
+// is the next line's: the post that names the work comes after it, and the name may have been used before, for other work.
+// ponytail: a running worker given other work is under its last topic until the Desk's post names the new one, seconds later
+func (x *topicIndex) nameTopics(file string, evs []activity.Event) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	x.read(file)
+	started := map[string]int64{} // by worker: its last start by then
+	for i := len(evs) - 1; i >= 0; i-- {
+		ev := &evs[i]
+		if ev.Topic != nil || ev.Agent == nil {
+			continue
+		}
+		if ev.Kind == "worker_started" {
+			started[*ev.Agent] = ev.At
+		}
+		var last topicPut
+		for _, p := range x.puts {
+			if p.worker != *ev.Agent {
+				continue
+			}
+			after := p.at > ev.At
+			if after && last.at > started[*ev.Agent] {
+				break
+			}
+			if last = p; after {
+				break
+			}
+		}
+		ev.Topic = model.Strp(last.topic)
+	}
 }
 
 // posts is topic slug's posts in file, oldest first: those of its newest topicPostsMax lines, each an assistant item.
@@ -168,6 +214,16 @@ func (x *topicIndex) posts(file, slug string) []model.TimelineItem {
 	return items
 }
 
+// topicsOf is Desk name's topicIndex, and the transcript to read with it ("" for none yet).
+func (s *server) topicsOf(name string) (*topicIndex, string) {
+	file := ""
+	if h := s.headless[name]; h != nil {
+		file = h.transcriptFile()
+	}
+	v, _ := s.topics.LoadOrStore(name, &topicIndex{})
+	return v.(*topicIndex), file
+}
+
 // topicsRoute is GET /api/orchestrators/:name/topics and GET …/topics/:slug (m[2]): the file's head.
 func (s *server) topicsRoute(w http.ResponseWriter, _ *http.Request, m []string) {
 	d, ok := s.deskNamed(m[1])
@@ -175,12 +231,7 @@ func (s *server) topicsRoute(w http.ResponseWriter, _ *http.Request, m []string)
 		httpapi.JSONError(w, http.StatusNotFound, "not_found", "no such orchestrator")
 		return
 	}
-	file := ""
-	if h := s.headless[d.Name]; h != nil {
-		file = h.transcriptFile()
-	}
-	v, _ := s.topics.LoadOrStore(d.Name, &topicIndex{})
-	x := v.(*topicIndex)
+	x, file := s.topicsOf(d.Name)
 	if len(m) < 3 {
 		httpapi.JSONOK(w, struct {
 			Topics []deskTopic `json:"topics"`

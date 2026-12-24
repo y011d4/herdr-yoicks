@@ -9,7 +9,7 @@ import { act, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import { state as recorded } from '../../test/contract.gen.ts';
 import { fakeMedia, fire, render } from '../../test/render.ts';
-import { openTopic } from '../app/nav.ts';
+import { openTopic, openWorker } from '../app/nav.ts';
 import { createChatLog } from '../chat/ChatLog.tsx';
 import { showTodoSource } from '../chat/Message.tsx';
 import type { ChatLog } from '../chat/pane-view.ts';
@@ -977,6 +977,25 @@ describe('a topic branched from another', () => {
     await fire(() => setTopic('personal', 'theme'));
     await settle();
     assert.equal(links()!.querySelectorAll('[data-pick="chart"] [data-topic-new]').length, 1, 'still, its parent open');
+  });
+
+  it("dots, of topics that share a worker, the one an event names; a tap on the worker's name opens its latest", async () => {
+    const shared = [
+      at('<!-- topic theme (w-chart): #57 merged -->\nMerged.', 1_000),
+      at('<!-- topic chart (w-chart): PR #62 is open -->\n<!-- parent theme -->\nIts own PR.', 2_000),
+      at('<!-- topic theme: and the docs -->\nDone.', 3_000), // the parent the newer again, not w-chart's
+    ];
+    events = [ev(3, 'worker_status', { text: 'done', agent: 'w-chart', topic: 'chart' })];
+    await show(shared, PANE);
+    const dotted = [...document.querySelectorAll<HTMLElement>('#topics-pane [data-topic-new]')];
+    assert.deepEqual(
+      dotted.map((e) => e.closest<HTMLElement>('[data-pick]')!.dataset.pick),
+      ['chart'],
+    );
+    store.view.deskMode = true;
+    store.view.activePaneId = 'hl:personal';
+    await fire(() => openWorker('w-chart', 'personal'));
+    assert.equal(store.topic?.slug, 'chart');
   });
 
   it("is a link on its parent's view with its latest summary, not its posts; its own has one back", async () => {

@@ -224,7 +224,7 @@ export function deskTopics(): DeskTopics | null {
     const older = read.filter((x) => !by.has(x.slug));
     const known = new Map(read.map((x) => [x.slug, x]));
     colorTopics([...by.keys()]); // in the order they came; an older one keeps its hash's, the colors kept being the chats'
-    // its workers the tail's alone, whose latest topic of each a worker's name opens (nav.ts's openWorker)
+    // its workers the tail's alone: one the tail puts under no topic opens the latest of the older ones (nav.ts's openWorker)
     const tail = [...by.values()]
       .sort((a, b) => b.at - a.at)
       .map((x) => {

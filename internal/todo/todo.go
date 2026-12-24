@@ -518,7 +518,7 @@ func Line(it model.TodoItem, id bool) string {
 
 // Event is an item as an activity event of kind; source, the Desk's `todo` call it came from ("": none).
 func Event(kind string, it model.TodoItem, source string) activity.Event {
-	ev := activity.Event{Kind: kind, Text: it.Text, Agent: it.Agent, URL: it.URL}
+	ev := activity.Event{Kind: kind, Text: it.Text, Agent: it.Agent, URL: it.URL, Topic: it.Topic}
 	if source != "" {
 		ev.ToolUse = &source
 	}

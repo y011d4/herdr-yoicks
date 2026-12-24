@@ -42,10 +42,12 @@ const quotesOf = (it: TimelineItem): string[] => {
 };
 
 /** A Desk chat's topics (topicItems): each item's ([]: none, the whole chat's only), the workers each topic has (its tags',
- *  its notices'), and the user's messages no answer has come to yet (`pending`: a filtered chat shows them at its end). */
+ *  its notices'), the one a topic tag last put each worker under (`now`), and the user's messages no answer has come to yet
+ *  (`pending`: a filtered chat shows them at its end). */
 export interface Topics {
   of: Map<TimelineItem, string[]>;
   workers: Map<string, string[]>;
+  now: Map<string, string>;
   pending: TimelineItem[];
 }
 
@@ -126,7 +128,7 @@ export function topicItems(items: TimelineItem[]): Topics {
   const pending: TimelineItem[] = [];
   for (let i = items.length - 1; i >= 0 && isTurn(items[i]); i--)
     if (!of.get(items[i])!.length) pending.unshift(items[i]); // unanswered, and no topic of its own
-  return { of, workers: new Map([...workers].map(([t, ws]) => [t, [...ws]])), pending };
+  return { of, workers: new Map([...workers].map(([t, ws]) => [t, [...ws]])), now, pending };
 }
 
 /**

@@ -77,7 +77,10 @@ func (s *server) activityRoute(w http.ResponseWriter, r *http.Request, m []strin
 			httpapi.JSONError(w, http.StatusBadRequest, "invalid_params", "before: an event's id")
 			return
 		}
-		httpapi.JSONOK(w, s.activity.Page(d.Name, before))
+		p := s.activity.Page(d.Name, before)
+		x, file := s.topicsOf(d.Name)
+		x.nameTopics(file, p.Events)
+		httpapi.JSONOK(w, p)
 		return
 	}
 	body := httpapi.ReadBody(w, r)

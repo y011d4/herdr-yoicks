@@ -241,8 +241,10 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   happens, much of it nothing the chat shows, and keeps them in its Desk's `state/activity.json`, the last 500 within 7
   days. `id` is the Desk's own count (a later event has a higher one), `at` ms; `agent` is the worker it is about (its
   herdr name), `url` its link, `notice` the `[yoicks]` line the Desk was woken with for it (its chat shows it), `toolUse`
-  the tool_use id of the Desk's call it came from (its chat's post after that call), each `null` where it has none, as
-  `detail`, `due` and `since`; `count` is 1 but for `schedule_quiet`. By `kind`:
+  the tool_use id of the Desk's call it came from (its chat's post after that call), `topic` the slug of the topic it
+  belongs to, each `null` where it has none, as `detail`, `due` and `since`; `count` is 1 but for `schedule_quiet`. An
+  event about a worker with no topic of its own has the one a topic line of the Desk's posts last put that worker under
+  by then, as several may name it (none by then: the first after; from its `worker_started` on, the next line's). By `kind`:
   - `deployed`, `restarted`: the bridge started, on another build than the last start or on the same one; `text` the web's
     BUILD (Settings → App version's, `dev` for none), `detail` the bridge's version and, for a source build, its commit.
   - `worker_started` (its `agent_start`; `text` its purpose, else its task's first line), `worker_status` (`text` `done`,
@@ -251,10 +253,10 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
     or pane went), `worker_answered` (the user answered its question or prompt from the app: `text` the question, `detail`
     the answer), `worktree_removed` (`text` its path, `agent` a worker the Desk watched in it), `report` (a post of the Desk's
     whose topic line has a summary: `text` the summary, `topic` its topic, `agent` its first worker (none for a plan),
-    `detail` the workers it names when several, `url` the post's first github.com PR; an older thread line gives no `topic`).
+    `detail` the workers it names when several, `url` the post's first github.com PR; an older thread line has its worker's `topic`).
   - `todo_added`, `todo_cleared` (the Desk added an item, or marked it done; `toolUse`), `todo_done`, `todo_dismissed` (the
     user did, with `notice` once the Desk was told), `todo_snoozed` (`due` its new due), `pr_merged`, `pr_closed` (an item
-    come due taken off as its PR was merged or closed); `text`, `agent` and `url` the item's.
+    come due taken off as its PR was merged or closed); `text`, `agent`, `url` and `topic` the item's.
   - `schedule_woke` (`detail` what it found, `notice` its wake-up's first line), `schedule_quiet` (a run that found
     nothing: such runs of one schedule with only such runs between them are one event, `count` of them since `since`,
     counted on it in place, its `id` kept and `last` left as it is),

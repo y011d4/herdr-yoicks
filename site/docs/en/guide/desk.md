@@ -175,7 +175,8 @@ orchestrator, the composer as ever.
   older than that part: those come first. Of such older messages, only the orchestrator's are there, not yours.
 - A dot marks each topic updated since you last looked at that list, and **Topics ▾** has one while any is (on a phone,
   **Topics** says how many). A branch's dot is its own: its topic gets none for it, and opening
-  that topic leaves it. Closing the list is that look, so the dots stay while it is open; the bridge keeps it, one for
+  that topic leaves it. What a worker does is news of the topic it was on then: of several whose messages name it (a
+  topic and its branch), the one that named it last. Closing the list is that look, so the dots stay while it is open; the bridge keeps it, one for
   every device. The pane stays open, so its head counts them (**2 updated**), a click on that count is the look at all
   of them, and a click on a topic the look at that one, on this device alone. Folded, the strip shows the count. What
   you did yourself (an answer, a to-do item ticked off or snoozed) is no update.

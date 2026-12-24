@@ -225,8 +225,10 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   あることを示します。それは `?before=<最後のものの id>` で読めます。`before` が数でなければ 400 です)。ブリッジが、それぞれ起きたところで
   書き留めます (多くはチャットに出ないものです)。Desk の `state/activity.json` に、7 日以内の新しい 500 件まで残します。`id` はその Desk の中の
   通し番号 (後の出来事ほど大きい)、`at` は ms です。`agent` はそれが関わる worker (herdr の名前)、`url` はそのリンク、`notice` はそのことで
-  Desk を起こした `[yoicks]` の行 (チャットに出ます)、`toolUse` はそのもとになった Desk の呼び出しの tool_use id (チャットではその呼び出しの後の投稿)
-  で、無いものは `detail`、`due`、`since` と同じく `null` です。`count` は `schedule_quiet` 以外では 1 です。`kind` ごとに:
+  Desk を起こした `[yoicks]` の行 (チャットに出ます)、`toolUse` はそのもとになった Desk の呼び出しの tool_use id (チャットではその呼び出しの後の投稿)、
+  `topic` はそれが入る話題の slug で、無いものは `detail`、`due`、`since` と同じく `null` です。`count` は `schedule_quiet` 以外では 1 です。
+  worker についての出来事に自分の話題が無ければ、その時点までに Desk の投稿の話題の行がその worker を最後に挙げた話題になります
+  (同じ worker を挙げる話題は複数ありえます。それまでに無ければその後の最初の行、`worker_started` からは次の行の話題です)。`kind` ごとに:
   - `deployed`、`restarted`: ブリッジが起動しました。前の起動と違うビルドなら `deployed`、同じなら `restarted` です。`text` は web の BUILD
     (Settings → App version に出るもの。無ければ `dev`)、`detail` はブリッジの版と、ソースからのビルドならそのコミットです。
   - `worker_started` (`agent_start`。`text` はその目的、無ければタスクの 1 行目)、`worker_status` (`text` は `done`、`idle`、`blocked`。
@@ -235,10 +237,10 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
     ペインが無くなったもの)、`worker_answered` (利用者がアプリからその質問かプロンプトに答えました。`text` は質問、`detail` は答え)、
     `worktree_removed` (`text` はそのパス、`agent` はそこで Desk が見張っていた worker)、`report` (Desk の投稿のうち、
     話題の行に要約があるもの。`text` は要約、`topic` はその話題、`agent` は最初の worker (計画なら無し)、`detail` は複数の worker を
-    挙げていればその全部、`url` は投稿の最初の github.com の PR。古いスレッドの行なら `topic` は無し)。
+    挙げていればその全部、`url` は投稿の最初の github.com の PR。古いスレッドの行なら `topic` はその worker の話題)。
   - `todo_added`、`todo_cleared` (Desk が項目を足した、または済みにした。`toolUse` 付き)、`todo_done`、`todo_dismissed` (利用者がした。
     Desk に伝えたときは `notice` 付き)、`todo_snoozed` (`due` は新しい期日)、`pr_merged`、`pr_closed` (期日が来た項目の PR が merge か close
-    されていて外したもの)。`text`、`agent`、`url` は項目のものです。
+    されていて外したもの)。`text`、`agent`、`url`、`topic` は項目のものです。
   - `schedule_woke` (`detail` は見つけたもの、`notice` はそのメッセージの 1 行目)、`schedule_quiet` (何も見つけなかった回。同じスケジュールの
     そういう回は、間にそういう回しか無ければ 1 つにまとめ、`since` からの回数を `count` にします。まとめるときはその出来事を
     そのまま数え直すので、`id` は変わらず、`last` も動きません)、`schedule_failed` (`detail` はその理由。

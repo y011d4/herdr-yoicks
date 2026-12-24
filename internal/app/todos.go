@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/y011d4/herdr-yoicks/internal/activity"
 	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/httpapi"
 	"github.com/y011d4/herdr-yoicks/internal/model"
@@ -43,7 +42,9 @@ func (s *server) todoRoute(w http.ResponseWriter, r *http.Request, m []string) {
 		} else if item == nil {
 			httpapi.JSONError(w, http.StatusNotFound, "not_found", "no item "+id+" on "+name+"'s list")
 		} else {
-			s.activity.Add(name, activity.Event{Kind: "todo_snoozed", Text: item.Text, Agent: item.Agent, URL: item.URL, Due: item.Due})
+			ev := todo.Event("todo_snoozed", *item, "")
+			ev.Due = item.Due
+			s.activity.Add(name, ev)
 			httpapi.JSONOK(w, httpapi.OKWith(struct{}{}))
 		}
 		return
@@ -116,7 +117,7 @@ func (s *server) checkDue(name string, items []model.TodoItem) {
 			if gone, err := s.todos.Done(name, it.ID); err == nil && gone != nil {
 				how := map[string]string{"MERGED": "merged", "CLOSED": "closed unmerged"}[state]
 				line := "[yoicks] to-do taken off, its PR was " + how + ": " + todo.Line(*gone, false)
-				ev := activity.Event{Kind: "pr_" + strings.ToLower(state), Text: gone.Text, Agent: gone.Agent, URL: gone.URL}
+				ev := todo.Event("pr_"+strings.ToLower(state), *gone, "")
 				if h.queueSchedule(line) {
 					ev.Notice = &line
 				}

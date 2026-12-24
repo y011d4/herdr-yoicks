@@ -48,7 +48,7 @@ type Event struct {
 	Notice *string `json:"notice"`
 	// the tool_use id of the Desk's call it came from: its chat's post after that call
 	ToolUse *string `json:"toolUse"`
-	Topic   *string `json:"topic"` // report: its post's topic (rules.md's topic line), null for a thread line
+	Topic   *string `json:"topic"` // its topic: a report's post's, a to-do item's; the worker's then is added as it is read (internal/app's nameTopics)
 }
 
 // Page is GET /api/orchestrators/:name/activity's answer.

@@ -68,8 +68,9 @@ export function markSeen(desk: string): void {
 // what the user did themselves (an answer, a to-do item ticked off, dismissed or snoozed): nothing that moved while away
 const OWN = new Set<string>(['worker_answered', 'todo_done', 'todo_dismissed', 'todo_snoozed']);
 
-/** Each of `topics`' newest event among `events` (newest first), by slug: an event's own topic (a report's), else, for one
- *  without (a worker's status, an older bridge's report), its worker's (the first topic of `topics` that has it). */
+/** Each of `topics`' newest event among `events` (newest first), by slug: the event's topic, which the bridge gives (its
+ *  worker's then: a worker may be in several of `topics`), else, its worker in no topic line the bridge read, the first of
+ *  `topics` that has it. */
 export function topicNews(
   events: ActivityEvent[],
   topics: { slug: string; workers: string[] }[],

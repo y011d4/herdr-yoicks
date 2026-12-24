@@ -10,3 +10,5 @@ their kinds and fields, the State's `activity` and the routes: `reference/api.md
 - `Tags` reads each post's topic line and its parent line (or an older thread line) as the web splits posts and reads
   those lines, and `Reports` the posts whose line has a summary (read off the Desk's stream); internal/app's
   `topics.go` reads the whole transcript with `Tags`.
+- An event about a worker is kept without a topic: which one the worker was under then is the transcript's to say, so
+  `GET …/activity` adds it as it answers (`nameTopics`, `topics.go`). A to-do item's has the item's own (`todo.Event`).
