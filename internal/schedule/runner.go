@@ -91,13 +91,10 @@ func (r *run) note(now time.Time, ok bool, text string, hold bool) {
 func (r *run) ended(id string, ok bool) (any bool) {
 	out := &seenLine{Told: true, Turn: r.Turn} // change: its output, as a line
 	for _, l := range append(slices.Collect(maps.Values(r.Seen)), out) {
-		if l == nil || l.Turn == "" || id != "" && l.Turn != id {
-			continue
-		}
-		if any = true; ok {
-			l.Turn = ""
-		} else {
-			l.Told = false
+		if l != nil && l.Turn != "" && (id == "" || l.Turn == id) {
+			if any, l.Told = true, ok; ok {
+				l.Turn = ""
+			}
 		}
 	}
 	if r.Turn = out.Turn; !out.Told {
@@ -325,7 +322,7 @@ func (r *Runner) Ended(desk, id string, ok bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, rec := range r.desks[desk].Runs {
-		if rec.ended(id, ok) && !ok {
+		if rec.ended(id, ok) && !ok && rec.Fails == 0 { // (a check that fails since then has its own retries, and shows)
 			rec.Retry = r.now().Add(retellTurn).UnixMilli()
 			rec.note(r.now(), true, "its Desk's turn failed or was cut short: told again at a later check", false)
 		}

@@ -135,25 +135,22 @@ func (r *headlessRunner) write(content any, sent *model.SentMessage) error {
 	if err != nil {
 		return err
 	}
-	return r.writeTo(c, content, sent, "")
+	return r.writeTo(c, content, sent, nil)
 }
 
 // writeTo writes a user message to child c (never to a later one); it works on it from then. The user's
 // own (sent; nil: yoicks's) is in the outbox in the same step as the status: the turn's end, however
-// soon, finds it. Not written, it began no turn: the status it had is put back. id: the uuid it is written with ("" none, or
-// the outbox's).
-func (r *headlessRunner) writeTo(c *hlChild, content any, sent *model.SentMessage, id string) error {
+// soon, finds it. Not written, it began no turn: the status it had is put back. given (nil:
+// none) is the wake-ups it has.
+func (r *headlessRunner) writeTo(c *hlChild, content any, sent *model.SentMessage, given *hlGiven) error {
 	r.gate.RLock()
 	defer r.gate.RUnlock()
-	return r.writeGated(c, content, sent, id)
+	return r.writeGated(c, content, sent, given)
 }
 
 // writeGated is writeTo with r.gate held (Compact holds it whole).
-func (r *headlessRunner) writeGated(c *hlChild, content any, sent *model.SentMessage, id string) error {
+func (r *headlessRunner) writeGated(c *hlChild, content any, sent *model.SentMessage, given *hlGiven) error {
 	line := map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": content}}
-	if id != "" {
-		line["uuid"] = id
-	}
 	var out *hlOutgoing
 	r.mu.Lock()
 	was := r.model.Status
@@ -167,6 +164,11 @@ func (r *headlessRunner) writeGated(c *hlChild, content any, sent *model.SentMes
 		r.outbox = append(r.outbox, out)
 		line["uuid"] = out.ID
 	}
+	if given != nil { // before it is written, as the outbox's
+		given.child, given.taken = c, !c.lifecycle
+		r.given = append(r.given, given)
+		line["uuid"] = given.id
+	}
 	r.mu.Unlock()
 	if err := c.write(line); err != nil {
 		r.mu.Lock()
@@ -175,6 +177,7 @@ func (r *headlessRunner) writeGated(c *hlChild, content any, sent *model.SentMes
 		}
 		// the composer still has it, and the chat shows none (its child may have ended meanwhile: undelivered, saved)
 		r.outbox = slices.DeleteFunc(r.outbox, func(o *hlOutgoing) bool { return o == out })
+		r.given = slices.DeleteFunc(r.given, func(g *hlGiven) bool { return g == given })
 		r.persist()
 		r.mu.Unlock()
 		r.onChange()

@@ -655,6 +655,11 @@ func TestToldAgain(t *testing.T) {
 	d.set(strings.ReplaceAll(toldTwice, `"ls"`, `"ls -a"`)) // another check: its first look at once
 	look("11:31:30", "c\nd\ne", 0, "")
 	d.want("list", "took its check's output as told (3 lines): only what comes after wakes its Desk", "")
+	look("11:32:30", "f", 0, "f f")
+	d.fail = checkError{"it exited with 1", ""}
+	d.look("2026-11-30 11:33:30")
+	d.Ended("h1", fmt.Sprint("m", d.msg), false) // its check fails since: that stands, and its own retries
+	d.want("list", "its check failed: it exited with 1", "")
 }
 
 // A Desk whose every turn fails is woken again 15 minutes on, within the hour's limit.

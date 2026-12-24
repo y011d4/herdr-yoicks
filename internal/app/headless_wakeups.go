@@ -646,24 +646,17 @@ func (r *headlessRunner) scheduleWakes() {
 			defer r.onChange()
 		}
 		lines, c := slices.Clone(r.wakes), r.child
-		text, g := wakeText(lines), &hlGiven{id: newUUID(), lines: lines, child: c}
-		if c != nil && text != "" { // before the write, as its turn may begin at once
-			g.taken = !c.lifecycle
-			r.given = append(r.given, g)
-		}
 		r.mu.Unlock()
 		err := errors.New("no child")
+		text, g := wakeText(lines), &hlGiven{id: newUUID(), lines: lines}
 		switch {
 		case c != nil && text != "":
-			err = r.writeTo(c, text, nil, g.id)
+			err = r.writeTo(c, text, nil, g)
 		case len(lines) > 0 && text == "":
 			err = nil // all of them taken back: nothing to write
 		}
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		if err != nil {
-			r.given = slices.DeleteFunc(r.given, func(o *hlGiven) bool { return o == g })
-		}
 		if r.gen != gen { // stopped or cleared meanwhile: that queue is gone
 			return
 		}

@@ -628,7 +628,7 @@ func (r *headlessRunner) compact(focus string, auto bool) error {
 	}
 	r.mu.Unlock()
 	if err == nil {
-		err = r.writeGated(c, strings.TrimSpace("/compact "+focus), nil, "")
+		err = r.writeGated(c, strings.TrimSpace("/compact "+focus), nil, nil)
 		if err != nil {
 			r.mu.Lock()
 			r.model.autoNext = false
