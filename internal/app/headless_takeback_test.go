@@ -522,6 +522,23 @@ func TestTakeBackToNobody(t *testing.T) {
 			t.Errorf("the outbox: %s", got)
 		}
 	})
+	t.Run("the device gone during the restart", func(t *testing.T) {
+		b := runningHeadless(t)
+		b.send(t, "deaf")
+		b.waitStdin(t, `"content":"deaf"`)
+		b.send(t, "second")
+		ctx, leave := context.WithCancel(t.Context())
+		gone := make(chan struct{})
+		c, h := b.child(), b.srv.headless[b.name]
+		go func() { h.Interrupt(ctx, "", stopAlways); close(gone) }()
+		b.pass(t, "the answer", 2*time.Second)
+		<-c.done
+		leave()
+		<-gone
+		if got := outbox(b.view(t)); got != "deaf:undelivered second:undelivered" {
+			t.Errorf("the outbox: %s", got)
+		}
+	})
 	t.Run("the restart refused", func(t *testing.T) {
 		b := runningHeadless(t)
 		b.send(t, "deaf")

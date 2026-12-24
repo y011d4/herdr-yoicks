@@ -37,7 +37,7 @@ const (
 // One that reaches no composer, as whoever asked is gone (ctx) or the restart failed, is kept as not sent.
 //
 // The stop is unanswered within r.interruptWait: the child is restarted with --resume.
-func (r *headlessRunner) Interrupt(ctx context.Context, id string, when stopWhen) (*model.SentMessage, error) {
+func (r *headlessRunner) Interrupt(ctx context.Context, id string, when stopWhen) (back *model.SentMessage, err error) {
 	r.mu.Lock()
 	c, err := r.running()
 	mine := err == nil && r.target(c, id, when) != nil
@@ -59,13 +59,15 @@ func (r *headlessRunner) Interrupt(ctx context.Context, id string, when stopWhen
 	if mine {
 		r.gate.Unlock() // before op, which SetModel takes first
 	}
-	var back *model.SentMessage
 	if o != nil {
 		back = &o.msg
-		if ctx.Err() != nil {
-			r.keep(o)
-		}
 		r.onChange()
+		defer func() { // known only now: a restart takes seconds
+			if err != nil || ctx.Err() != nil {
+				r.keep(o)
+				r.onChange()
+			}
+		}()
 	}
 	if !deaf {
 		return back, nil
@@ -84,13 +86,7 @@ func (r *headlessRunner) Interrupt(ctx context.Context, id string, when stopWhen
 	r.mu.Unlock()
 	alert()
 	r.stopChild(c)
-	if err := r.start(true); err != nil {
-		if o != nil && ctx.Err() == nil {
-			r.keep(o)
-		}
-		return nil, err
-	}
-	return back, nil
+	return back, r.start(true)
 }
 
 // keep puts o, given back to nobody, in the outbox again as not sent, unless the chat shows it still, interrupted.
