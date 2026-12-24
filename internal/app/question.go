@@ -25,7 +25,7 @@ type PaneQuestion struct {
 // The transcript is the pane's own session's (herdr's agent_session, under its account's config dir:
 // resolvePaneTranscript), never one guessed.
 func (s *server) openQuestion(paneID string) (*PaneQuestion, error) {
-	_, file, err := s.resolvePaneTranscript(paneID)
+	_, file, _, err := s.resolvePaneTranscript(paneID)
 	if err != nil || file == "" {
 		return nil, err
 	}

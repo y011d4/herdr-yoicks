@@ -103,7 +103,8 @@ type headlessRunner struct {
 	alerted      map[string]bool // kinds notified this session
 	crashes      []time.Time
 	restartTimer interface{ Stop() bool }
-	acks         map[string]chan string // control requests awaiting their answer, by request_id: its error ("" = none); closed at the child's end
+	acks         map[string]chan hlAck // control requests awaiting their answer, by request_id; closed at the child's end
+	nextLine     chan struct{}         // closed at its child's next line (await; nil: none waits)
 	nRequest     int
 	switches     map[string]string // set_model requests awaiting their answer: request_id → the model
 	modelChoice  string            // chosen here, --model at each start; "" = none: --resume keeps the session's own
@@ -136,6 +137,10 @@ type headlessRunner struct {
 	// the user's messages from their write until Claude Code is done with them, and those it never took in, in
 	// the order sent: the chat shows them before the transcript does (HeadlessView.Outbox)
 	outbox []*hlOutgoing
+	// what the user took back of its session (rewind): the uuids of the transcript lines removed, which stay in the file
+	// and no reader shows, and the last message so removed, until something is written after it (rewindAgain)
+	removed []string
+	rewound string
 }
 
 // headlessState is the persisted part (its Desk's state/session.json).
@@ -158,6 +163,9 @@ type headlessState struct {
 	Undelivered []hlUndelivered `json:"undelivered,omitempty"`
 	// what its session's compactions did to its context: the chat's dividers say it again from a bridge's start
 	Compactions []model.HeadlessCompaction `json:"compactions,omitempty"`
+	// what was taken back of its session (headlessRunner's removed, rewound)
+	Removed []string `json:"removed,omitempty"`
+	Rewound string   `json:"rewound,omitempty"`
 }
 
 func newUUID() string {
@@ -179,7 +187,7 @@ func newHeadlessRunner(def desk.OrchestratorDef, rules string) *headlessRunner {
 		clock:         realClock{},
 		restartDelays: []time.Duration{2 * time.Second, 10 * time.Second, 30 * time.Second},
 		crashWindow:   10 * time.Minute, interruptWait: 2 * time.Second, silence: 3 * time.Minute,
-		alerted: map[string]bool{}, acks: map[string]chan string{}, switches: map[string]string{}, asks: map[string]bool{}, served: map[string]bool{}, answering: map[string]bool{},
+		alerted: map[string]bool{}, acks: map[string]chan hlAck{}, switches: map[string]string{}, asks: map[string]bool{}, served: map[string]bool{}, answering: map[string]bool{},
 		watches: map[string]*hlWatch{}, autoCompactAt: def.AutoCompact, autoTried: -1}
 	r.model.Status = "stopped"
 	var saved headlessState
@@ -188,6 +196,7 @@ func newHeadlessRunner(def desk.OrchestratorDef, rules string) *headlessRunner {
 		r.deferred = saved.Deferred
 		r.model.CompletionSeq, r.model.Usage, r.model.Compactions = saved.CompletionSeq, saved.Usage, saved.Compactions
 		r.outbox = outboxFrom(saved.Undelivered)
+		r.removed, r.rewound = saved.Removed, saved.Rewound
 		if modelRe.MatchString(saved.Model) {
 			r.modelChoice = saved.Model
 		}
@@ -257,6 +266,17 @@ func (r *headlessRunner) session() string {
 	return r.sessionID
 }
 
+// chat is its session as its chat reads it: an id, another once more of it was taken back, so that every client
+// reading it starts over; and the uuids of the lines taken back.
+func (r *headlessRunner) chat() (id string, removed []string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.removed) == 0 {
+		return r.sessionID, nil
+	}
+	return fmt.Sprintf("%s~%d", r.sessionID, len(r.removed)), r.removed
+}
+
 // account is the Claude account its child runs under (its env's, never direnv's).
 func (r *headlessRunner) account() string {
 	return account.ForConfigDir(r.def.Env["CLAUDE_CONFIG_DIR"], "")
@@ -290,7 +310,7 @@ func (r *headlessRunner) persist() {
 		}
 	}
 	slices.SortFunc(watches, func(a, b hlWatch) int { return strings.Compare(a.Pane, b.Pane) })
-	b, _ := json.Marshal(headlessState{r.sessionID, r.wanted, r.interrupted, watches, r.wakes, r.deferred, r.model.CompletionSeq, r.modelChoice, r.model.Usage, savedOutbox(r.outbox), r.model.Compactions})
+	b, _ := json.Marshal(headlessState{r.sessionID, r.wanted, r.interrupted, watches, r.wakes, r.deferred, r.model.CompletionSeq, r.modelChoice, r.model.Usage, savedOutbox(r.outbox), r.model.Compactions, r.removed, r.rewound})
 	fsx.WriteIn(r.def.StateFile("session.json"), b)
 }
 
@@ -449,58 +469,6 @@ func (r *headlessRunner) resetLocked() {
 	}
 }
 
-// Interrupt stops the turn (the Agent SDK's interrupt). Unanswered within r.interruptWait,
-// the child is restarted with --resume. It gives back the user's last message when no turn has ended
-// since it was sent (nil otherwise): the one that began the turn it stops, or one written into it (a
-// question's Chat about this), for the composer of whoever interrupted, who most often has just sent it
-// by mistake or with a typo. Once: Claude Code keeps the message in the session either way.
-// ponytail: a message written mid-turn that Claude Code runs as the next turn isn't given back once the
-// turn it was written in has ended (the stream doesn't say which turn took it in); interrupted before
-// that, it is given back and still runs next (an interrupt leaves the queue).
-func (r *headlessRunner) Interrupt() (*model.SentMessage, error) {
-	r.mu.Lock()
-	c, err := r.running()
-	r.nRequest++
-	id := fmt.Sprintf("yoicks-interrupt-%d", r.nRequest)
-	acked := make(chan string, 1)
-	var back *model.SentMessage
-	if err == nil {
-		r.acks[id] = acked
-		r.denyPending("interrupted") // an approve call ends with its cancellation; a stdio request with this
-		// its questions on their way never come either: none is warned of, nor holds a message, and the warning goes
-		clear(r.asks)
-		r.warnings = slices.DeleteFunc(r.warnings, func(w model.HeadlessWarning) bool { return w.Kind == "question_route" })
-		back, c.sent = c.sent, nil
-		for _, o := range r.outbox {
-			o.given = o.given || back != nil && o.sent == back // in the composer again: not undelivered, whatever comes of it
-		}
-	}
-	r.mu.Unlock()
-	if err != nil {
-		return nil, err
-	}
-	c.write(map[string]any{"type": "control_request", "request_id": id, "request": map[string]any{"subtype": "interrupt"}})
-	select {
-	case <-acked:
-		r.log("interrupt answered")
-		return back, nil
-	case <-r.clock.After(r.interruptWait):
-	}
-	r.op.Lock()
-	defer r.op.Unlock()
-	r.mu.Lock()
-	delete(r.acks, id)
-	alert := r.warn("interrupt", fmt.Sprintf("the interrupt got no answer within %s; restarted with --resume", r.interruptWait))
-	same := r.child == c
-	r.mu.Unlock()
-	alert()
-	if !same {
-		return back, nil
-	}
-	r.stopChild(c)
-	return back, r.start(true)
-}
-
 // SetModel sets the model it runs on: one of the models its child listed. A running child switches in place (Claude Code's set_model, which applies from the
 // next turn), never mid-turn: refused while one runs; the choice is kept once Claude Code says yes,
 // however late (onLine). A stopped one starts on it. Kept across restarts and Clear (--model at
@@ -540,7 +508,7 @@ func (r *headlessRunner) SetModel(value string) error {
 	}
 	r.nRequest++
 	id := fmt.Sprintf("yoicks-model-%d", r.nRequest)
-	acked := make(chan string, 1)
+	acked := make(chan hlAck, 1)
 	r.acks[id], r.switches[id] = acked, value
 	r.mu.Unlock()
 	req := map[string]any{"subtype": "set_model", "model": value}
@@ -557,11 +525,11 @@ func (r *headlessRunner) SetModel(value string) error {
 	r.op.Unlock() // Stop, Clear, ■ needn't wait for the answer: the child's end ends the wait
 	opHeld = false
 	select {
-	case e, ok := <-acked:
+	case a, ok := <-acked:
 		if !ok {
 			return failed("it ended before Claude Code answered")
-		} else if e != "" {
-			return failed("Claude Code refused it: " + e)
+		} else if a.Error != "" {
+			return failed("Claude Code refused it: " + a.Error)
 		}
 		return nil
 	case <-r.clock.After(10 * time.Second):
@@ -775,7 +743,8 @@ func (r *headlessRunner) Clear() error {
 	r.mu.Lock()
 	r.resetLocked()
 	r.sessionID, r.interrupted = "", false // saved now: a refused start leaves a fresh session to come
-	r.deferred = nil                       // the questions the old session put off: the fresh one never asked them
+	r.removed, r.rewound = nil, ""
+	r.deferred = nil // the questions the old session put off: the fresh one never asked them
 	r.alerted = map[string]bool{}
 	// the account's limits stay (its next rate_limit_event may be a while); the old session's context goes
 	var limits *model.HeadlessUsage

@@ -102,10 +102,10 @@ func blocks(content json.RawMessage) []block {
 	return bs
 }
 
-// texts is a user message's own text blocks (system reminders left out).
+// texts is a user message's own text blocks (system reminders left out, and where Claude Code says it keeps an image).
 func texts(m message) (out []string) {
 	for _, b := range blocks(m.Content) {
-		if b.Type == "text" && !strings.HasPrefix(strings.TrimSpace(b.Text), "<system-reminder>") {
+		if b.Type == "text" && !strings.HasPrefix(strings.TrimSpace(b.Text), "<system-reminder>") && !strings.HasPrefix(b.Text, "[Image: source: ") {
 			out = append(out, b.Text)
 		}
 	}
@@ -113,10 +113,11 @@ func texts(m message) (out []string) {
 }
 
 // part is a content block of an answer: a text, or a tool_use (tool set); or in its place the request refused, a 400 (fail
-// its message), which Claude Code doesn't try again.
+// its message), which Claude Code doesn't try again; or (hold) nothing more, until Claude Code gives the request up.
 type part struct {
-	text, tool, fail string
-	input            any
+	text, thinking, tool, fail string
+	input                      any
+	hold                       bool
 }
 
 var (
@@ -128,10 +129,11 @@ var (
 func decide(msgs []message) ([]part, bool) {
 	var said []string // every user text of the conversation
 	prompt := ""      // the last one: the turn's
+	last := ""        // its last block: what was sent last (what an interrupt left unanswered comes with it, before it)
 	for _, m := range msgs {
 		if m.Role == "user" {
 			if t := texts(m); len(t) > 0 {
-				said, prompt = append(said, t...), strings.Join(t, " ")
+				said, prompt, last = append(said, t...), strings.Join(t, " "), t[len(t)-1]
 			}
 		}
 	}
@@ -150,6 +152,10 @@ func decide(msgs []message) ([]part, bool) {
 	}
 	text := func(s string) []part { return []part{{text: s}} }
 	switch {
+	case strings.Contains(last, "Hold this request"):
+		return []part{{hold: true}}, false
+	case strings.Contains(last, "Think, then hold"):
+		return []part{{thinking: "let me think about it"}, {hold: true}}, false
 	case got && strings.Contains(prompt, "AskUserQuestion"):
 		return text("Answers received: " + result), false
 	case got && strings.Contains(prompt, "FINISHED"):
@@ -225,6 +231,8 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request) {
 		if p.tool != "" {
 			stop = "tool_use"
 			reply = append(reply, p.tool)
+		} else if p.hold {
+			reply = append(reply, "(held)")
 		} else {
 			reply = append(reply, p.text[:min(len(p.text), 60)])
 		}
@@ -271,7 +279,16 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			break
 		}
-		if p.tool != "" {
+		if p.hold {
+			<-r.Context().Done()
+			ok = false
+			break
+		}
+		if p.thinking != "" {
+			ok = event("content_block_start", map[string]any{"index": i, "content_block": map[string]any{"type": "thinking", "thinking": "", "signature": ""}}) &&
+				event("content_block_delta", map[string]any{"index": i, "delta": map[string]any{"type": "thinking_delta", "thinking": p.thinking}}) &&
+				event("content_block_delta", map[string]any{"index": i, "delta": map[string]any{"type": "signature_delta", "signature": "c2ln"}})
+		} else if p.tool != "" {
 			input, _ := json.Marshal(p.input)
 			ok = event("content_block_start", map[string]any{"index": i, "content_block": map[string]any{"type": "tool_use", "id": s.id("toolu"), "name": p.tool, "input": map[string]any{}}}) &&
 				event("content_block_delta", map[string]any{"index": i, "delta": map[string]any{"type": "input_json_delta", "partial_json": string(input)}})

@@ -56,7 +56,8 @@ func (s *server) deliverReview(ctx context.Context, j review.Job, text string, t
 	}
 	if h := s.headless[j.Desk]; h != nil {
 		if _, running := h.view(); running {
-			return h.Send(text, nil, nil, "") == nil
+			_, err := h.Send(text, nil, nil, "")
+			return err == nil
 		}
 	}
 	return false

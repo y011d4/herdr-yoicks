@@ -35,6 +35,11 @@
 //	          a summary, one without
 //	fail [WORDS]  a turn whose API request fails, as 2.1.357 ends one: a synthetic message of WORDS (default failWords),
 //	          then a result that is a success but for is_error, its message's lifecycle cancelled; the session goes on
+//	wait      nothing until a SIGUSR1 (then the reply) or an interrupt; think: a thinking block first
+//	half      half a sentence, its block still open (a stream_event tells it began), until a SIGUSR1 (then the reply) or an
+//	          interrupt, which brings the half as a message before the turn's result, as Claude Code does
+//	late      nothing until an interrupt, which half a sentence crosses
+//	context   the reply: the user's messages the model sees, " | " between them
 //	other     the reply "echo: <text>"
 //	/compact [focus]  a compaction, as 2.1.322 runs one (no turn, no init first): status compacting,
 //	          then status null with compact_result, init, compact_boundary (written to the transcript
@@ -48,8 +53,15 @@
 // A control_request interrupt ends the turn running, or with none running the one message it
 // overtook, whose turn hasn't begun (result error_during_execution, terminal_reason aborted_*),
 // then is answered, the transcript getting Claude Code's `[Request interrupted by user]` user line; messages queued
-// behind it stay and run next. A message written with a uuid gets command_lifecycle events (queued as
-// read, started as its turn begins, completed or cancelled after its result) and its transcript line that uuid. An initialize
+// behind it stay and run next (its answer's still_queued). A message written with a uuid gets command_lifecycle events (queued as
+// read, started as its turn begins, completed or cancelled after its result) and its transcript line that uuid.
+//
+// cancel_async_message takes a waiting message out (as 2.1.357: cancelled, then the answer true; for one whose turn is
+// about to begin, hold's, the answer false, then cancelled all the same), and rewind_conversation an unanswered turn's:
+// the session goes on from the line before it (each line's parentUuid), its lines stay in the transcript, and a kill
+// before the next line forgets it. FAKECLAUDE_REWIND: unset, as 2.1.357 (rewind_if_unanswered_v1 announced, and an
+// answered turn refused); none, as 2.1.352 (not announced, if_unanswered ignored: it cuts any turn); broken, announced
+// but ignored. An initialize
 // control_request is answered with fakeModels (as Claude Code lists its /model choices), a
 // set_model one switches to one of them (no model: the default; another: an error; fake-held: its
 // answer waits for a SIGUSR1), a get_settings one says it (applied.model), a get_usage one FAKECLAUDE_USAGE as its rate_limits; the init and the
@@ -167,8 +179,13 @@ type fake struct {
 
 	outMu sync.Mutex
 
+	recMu sync.Mutex
+	last  string // the uuid of the session's last line: the next one's parentUuid
+
 	mu      sync.Mutex
 	cancel  context.CancelFunc // the turn running (nil: none)
+	waiting []queued           // messages read whose turn hasn't begun, the oldest first
+	gone    map[int]bool       // those of them cancel_async_message took out
 	read    int                // messages read
 	begun   int                // messages whose turn has begun (or was skipped)
 	skip    map[int]bool       // messages an interrupt overtook before their turn began
@@ -189,7 +206,7 @@ func session(args []string) {
 	} else if m := os.Getenv("FAKECLAUDE_MODEL"); m != "" { // what a resumed session last ran on
 		current.Store(&m)
 	}
-	f := &fake{id: firstNonEmpty(argAfter(args, "--session-id"), argAfter(args, "--resume")), answers: map[string]chan map[string]any{}, skip: map[int]bool{}}
+	f := &fake{id: firstNonEmpty(argAfter(args, "--session-id"), argAfter(args, "--resume")), answers: map[string]chan map[string]any{}, skip: map[int]bool{}, gone: map[int]bool{}}
 	if t := argAfter(args, "--tools"); t != "" {
 		f.tools = strings.Split(t, ",")
 	}
@@ -227,6 +244,9 @@ func session(args []string) {
 			fmt.Fprintln(os.Stderr, "No conversation found with session ID: "+id)
 			os.Exit(1)
 		}
+		if lines := f.lines(); len(lines) > 0 {
+			f.last, _ = lines[len(lines)-1]["uuid"].(string)
+		}
 	}
 
 	switch os.Getenv("FAKECLAUDE_START") {
@@ -261,13 +281,14 @@ func session(args []string) {
 				if text == "deaf" {
 					time.Sleep(time.Hour) // stop reading stdin: the bridge's writes back up
 				}
+				uuid, _ := m["uuid"].(string)
 				f.mu.Lock()
 				f.read++
-				n := f.read
-				f.mu.Unlock()
-				uuid, _ := m["uuid"].(string)
+				q := queued{text, msg["content"], f.read, uuid}
+				f.waiting = append(f.waiting, q)
 				f.lifecycle(uuid, "queued")
-				msgs <- queued{text, msg["content"], n, uuid}
+				f.mu.Unlock()
+				msgs <- q
 			case "control_request":
 				req, _ := m["request"].(map[string]any)
 				if reply := control(req); reply != nil {
@@ -279,6 +300,17 @@ func session(args []string) {
 						answer()
 					}
 				}
+				id := m["request_id"]
+				success := func(response map[string]any) {
+					f.emit(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": id, "response": response}})
+				}
+				switch uuid, _ := req["message_uuid"].(string); req["subtype"] {
+				case "cancel_async_message":
+					f.cancelQueued(uuid, success)
+				case "rewind_conversation":
+					target, _ := req["target_message_uuid"].(string)
+					success(f.rewind(target, req["if_unanswered"] == true))
+				}
 				if req["subtype"] == "interrupt" {
 					// registered before the answer: the turn running ends, or with none running
 					// the next message, which it overtook, never begins
@@ -288,9 +320,14 @@ func session(args []string) {
 					} else if f.begun < f.read {
 						f.skip[f.begun+1] = true
 					}
+					still := []any{}
+					for _, q := range f.waiting {
+						if q.uuid != "" && !f.skip[q.n] {
+							still = append(still, q.uuid)
+						}
+					}
 					f.mu.Unlock()
-					f.emit(map[string]any{"type": "control_response", "response": map[string]any{
-						"subtype": "success", "request_id": m["request_id"], "response": map[string]any{"still_queued": []any{}}}})
+					success(map[string]any{"still_queued": still})
 				}
 			case "control_response":
 				resp, _ := m["response"].(map[string]any)
@@ -312,7 +349,117 @@ func session(args []string) {
 func (f *fake) init() map[string]any {
 	return map[string]any{"type": "system", "subtype": "init", "session_id": f.id, "cwd": f.cwd, "tools": f.tools,
 		"mcp_servers": f.mcpServers, "model": model(), "permissionMode": "default",
-		"apiKeySource": env("FAKECLAUDE_APIKEYSOURCE", "none"), "claude_code_version": env("FAKECLAUDE_VERSION", defaultVersion)}
+		"apiKeySource": env("FAKECLAUDE_APIKEYSOURCE", "none"), "claude_code_version": env("FAKECLAUDE_VERSION", defaultVersion),
+		"capabilities": capabilities()}
+}
+
+// capabilities is what it announces, in its initialize answer and each init (those yoicks reads).
+func capabilities() []string {
+	if os.Getenv("FAKECLAUDE_REWIND") == "none" {
+		return []string{"interrupt_receipt_v1"}
+	}
+	return []string{"interrupt_receipt_v1", "rewind_if_unanswered_v1"}
+}
+
+// cancelQueued is cancel_async_message (the header): answer sends its answer.
+func (f *fake) cancelQueued(uuid string, answer func(map[string]any)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	i := slices.IndexFunc(f.waiting, func(q queued) bool { return q.uuid == uuid })
+	if i < 0 {
+		answer(map[string]any{"cancelled": false})
+		return
+	}
+	q := f.waiting[i]
+	f.waiting = slices.Delete(f.waiting, i, i+1)
+	f.gone[q.n] = true
+	if q.text == "hold" { // its turn about to begin
+		answer(map[string]any{"cancelled": false})
+		f.lifecycle(uuid, "cancelled")
+		return
+	}
+	f.lifecycle(uuid, "cancelled")
+	answer(map[string]any{"cancelled": true, "message_uuid": uuid})
+}
+
+// lines is its transcript's lines.
+func (f *fake) lines() (out []map[string]any) {
+	b, _ := os.ReadFile(f.transcript)
+	for l := range strings.Lines(string(b)) {
+		var v map[string]any
+		if json.Unmarshal([]byte(l), &v) == nil {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// context is the lines the model sees, the oldest first: from the session's last one back by parentUuid.
+func (f *fake) context() (out []map[string]any) {
+	byID := map[string]map[string]any{}
+	for _, l := range f.lines() {
+		id, _ := l["uuid"].(string)
+		byID[id] = l
+	}
+	f.recMu.Lock()
+	at := f.last
+	f.recMu.Unlock()
+	for byID[at] != nil {
+		out = append(out, byID[at])
+		at, _ = byID[at]["parentUuid"].(string)
+	}
+	slices.Reverse(out)
+	return out
+}
+
+// words is a line's text blocks, or its string.
+func words(line map[string]any) string {
+	msg, _ := line["message"].(map[string]any)
+	s, _ := msg["content"].(string)
+	blocks, _ := msg["content"].([]any)
+	for _, b := range blocks {
+		b, _ := b.(map[string]any)
+		t, _ := b["text"].(string)
+		s += t
+	}
+	return s
+}
+
+const interruptedMark = "[Request interrupted by user]"
+
+// rewind is rewind_conversation's answer (the header).
+func (f *fake) rewind(target string, ifUnanswered bool) map[string]any {
+	refused := func(reason string) map[string]any {
+		return map[string]any{"rewound": false, "reason": reason, "error": reason}
+	}
+	f.mu.Lock()
+	running := f.cancel != nil || len(f.waiting) > 0
+	f.mu.Unlock()
+	if running {
+		return refused("turn_running")
+	}
+	lines := f.context()
+	i := slices.IndexFunc(lines, func(l map[string]any) bool { return l["uuid"] == target })
+	if i < 0 {
+		return refused("target_not_found")
+	}
+	var removed []any
+	for _, l := range lines[i:] {
+		msg, _ := l["message"].(map[string]any)
+		content, _ := msg["content"].([]any)
+		for _, b := range content {
+			b, _ := b.(map[string]any)
+			answered := l["type"] == "assistant" && b["type"] != "thinking" || l["type"] == "user" && l["uuid"] != target && words(l) != interruptedMark
+			if answered && ifUnanswered && os.Getenv("FAKECLAUDE_REWIND") == "" {
+				return refused("would_cut_more")
+			}
+		}
+		removed = append(removed, l["uuid"])
+	}
+	f.recMu.Lock()
+	f.last, _ = lines[i]["parentUuid"].(string)
+	f.recMu.Unlock()
+	return map[string]any{"rewound": true, "targetMessageUuid": target, "firstRemovedUuids": removed, "removedUserMessageUuids": []any{target}}
 }
 
 func firstNonEmpty(a, b string) string {
@@ -337,6 +484,15 @@ func (f *fake) emitRaw(line string) {
 
 func (f *fake) record(v map[string]any) {
 	v["sessionId"], v["cwd"], v["timestamp"] = f.id, f.cwd, time.Now().UTC().Format(time.RFC3339Nano)
+	f.recMu.Lock()
+	defer f.recMu.Unlock()
+	if v["uuid"] == nil {
+		v["uuid"] = lineID()
+	}
+	if f.last != "" {
+		v["parentUuid"] = f.last
+	}
+	f.last, _ = v["uuid"].(string)
 	os.MkdirAll(filepath.Dir(f.transcript), 0o700)
 	b, _ := json.Marshal(v)
 	if file, err := os.OpenFile(f.transcript, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
@@ -354,6 +510,11 @@ func (f *fake) turn(q queued) {
 	defer cancel()
 	f.mu.Lock()
 	f.begun = q.n
+	if f.gone[q.n] {
+		f.mu.Unlock()
+		return
+	}
+	f.waiting = slices.DeleteFunc(f.waiting, func(w queued) bool { return w.n == q.n })
 	f.current = q.uuid
 	skipped := f.skip[q.n]
 	delete(f.skip, q.n)
@@ -412,6 +573,36 @@ func (f *fake) turn(q queued) {
 		}
 		f.toolResult("toolu_call", res, isError)
 		f.reply(ctx, "tool: "+res)
+		return
+	case "wait", "think", "half", "late":
+		thinking := []any{map[string]any{"type": "thinking", "thinking": "let me see", "signature": "c2ln"}}
+		half := []any{map[string]any{"type": "text", "text": "half a sentence"}}
+		say := func(content []any) {
+			f.emit(assistant(content))
+			f.record(map[string]any{"type": "assistant", "message": map[string]any{"role": "assistant", "model": "fake", "content": content}})
+		}
+		switch word {
+		case "think":
+			say(thinking)
+		case "half":
+			f.emit(map[string]any{"type": "stream_event", "session_id": f.id, "event": map[string]any{"type": "content_block_start", "index": 0,
+				"content_block": map[string]any{"type": "text", "text": ""}}})
+		}
+		select {
+		case <-ctx.Done():
+			if word == "half" || word == "late" {
+				say(half)
+			}
+		case <-release:
+		}
+	case "context":
+		var seen []string
+		for _, l := range f.context() {
+			if l["type"] == "user" {
+				seen = append(seen, words(l))
+			}
+		}
+		f.reply(ctx, "context: "+strings.Join(seen, " | "))
 		return
 	case "suggest":
 		f.reply(ctx, "echo: suggest\n\n<!-- suggest\nmerge it\nnot yet\n-->")
@@ -473,7 +664,7 @@ func (f *fake) finish(ctx context.Context, result map[string]any) {
 	}
 	result["session_id"] = f.id
 	if reason, _ := result["terminal_reason"].(string); strings.HasPrefix(reason, "aborted") { // Claude Code's mark in the transcript
-		f.record(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": []any{map[string]any{"type": "text", "text": "[Request interrupted by user]"}}}})
+		f.record(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": []any{map[string]any{"type": "text", "text": interruptedMark}}}})
 	}
 	f.emit(result)
 	if f.current != "" { // its message: done, or cancelled by an interrupt or a failed API request
@@ -574,9 +765,11 @@ func (f *fake) compact(ctx context.Context, focus string) {
 	f.finish(ctx, result)
 }
 
+var lineN atomic.Int64 // two lines of one clock tick: ids of their own
+
 // lineID is a transcript line's uuid, one of its own: a resumed session's next child makes others.
 func lineID() string {
-	return fmt.Sprintf("%08x-0000-4000-8000-%012x", os.Getpid(), time.Now().UnixNano()&0xffffffffffff)
+	return fmt.Sprintf("%08x-0000-4000-8000-%012x", os.Getpid(), (time.Now().UnixNano()+lineN.Add(1))&0xffffffffffff)
 }
 
 func aborted(reason string) map[string]any {
@@ -640,7 +833,7 @@ func setModel(value string) bool {
 func control(req map[string]any) map[string]any {
 	switch req["subtype"] {
 	case "initialize":
-		return map[string]any{"subtype": "success", "response": map[string]any{"models": fakeModels,
+		return map[string]any{"subtype": "success", "response": map[string]any{"models": fakeModels, "capabilities": capabilities(),
 			"account": map[string]any{"email": "someone@example.com"}}}
 	case "get_context_usage": // only what yoicks reads
 		total := 2000

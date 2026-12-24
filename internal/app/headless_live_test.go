@@ -24,6 +24,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"image/png"
 	"maps"
 	"net/http/httptest"
 	"os"
@@ -455,6 +456,92 @@ func TestClaudeLive(t *testing.T) {
 	kept := ""
 	poll(60*time.Second, func() bool { kept = b.view(t).Headless.ActiveModel; return kept != "" })
 	item("resume_model", code == 200 && kept == haiku, "resumed without --model: in effect %q, the session ran on %q", kept, haiku)
+
+	if late("take_back") {
+		return
+	}
+	// messages taken back (headless_takeback.go; fake only, as its API holds an answer as long as asked): what rewinding
+	// and cancelling do is this version's, not in Claude Code's docs, so what an answered turn's safety rests on is pinned
+	if api != nil {
+		h.mu.Lock()
+		guarded, c := h.model.rewinds, h.child
+		h.mu.Unlock()
+		sent := func() string { // the main loop's last request
+			mains := api.Mains()
+			return string(mains[len(mains)-1])
+		}
+		held := func(body map[string]any) string { // sends body, whose answer the API holds
+			n := len(api.Mains())
+			id := b.sendID(t, body)
+			poll(30*time.Second, func() bool { return len(api.Mains()) > n })
+			return id
+		}
+		next := func(word string) bool {
+			return turn("Reply with just the word "+word+".", 60*time.Second) && resultWith(word)
+		}
+		msg := func(text string) map[string]any { return map[string]any{"text": text} }
+
+		// unanswered: stopped and given back; out of the session and the chat only on a version with the guard
+		image := []any{map[string]any{"mediaType": "image/png", "data": b64Image(t, png.Encode, 8, 8)}}
+		first := "> Replying to your message: The PR is ready\n\nHold this request (NOTHING-YET)."
+		back := []string{b.escape(t, held(map[string]any{"text": first, "images": image}))}
+		thought := count(func(ev map[string]any) bool { return ev["type"] == "assistant" })
+		id := held(msg("Think, then hold this request (THOUGHT)."))
+		poll(30*time.Second, func() bool {
+			return count(func(ev map[string]any) bool { return ev["type"] == "assistant" }) > thought
+		})
+		back = append(back, b.escape(t, id))
+		answered := next("HERON")
+		in := func(s string) bool { return strings.Contains(s, "NOTHING-YET") || strings.Contains(s, "THOUGHT") }
+		item("take_back", back[0] == first && back[1] == "Think, then hold this request (THOUGHT)." && answered &&
+			guarded == slices.Contains(caps, any(rewindCapability)) && in(sent()) != guarded && in(b.chat(t)) != guarded,
+			"%s announced: %v (in the init: %v); given back %q; the next message answered: %v, still in what the model sees: %v, in the chat: %v",
+			rewindCapability, guarded, slices.Contains(caps, any(rewindCapability)), back, answered, in(sent()), in(b.chat(t)))
+
+		// answered: never. The bridge stops nothing once a word is out (the parts, --include-partial-messages); and asked
+		// all the same, Claude Code refuses, for half an answer as for a whole one
+		half := b.sendID(t, msg("Write the numbers from 1 to 2000 in English words (HALF), one per line, and nothing else."))
+		began := poll(30*time.Second, func() bool { h.mu.Lock(); defer h.mu.Unlock(); return h.model.answered })
+		left := b.escape(t, half) == "" && status() == "working"
+		stopped := b.back(t, "{}") != "" && poll(30*time.Second, func() bool { return status() == "idle" })
+		reasons := []any{}
+		refused := func(id string) bool {
+			a, ok := h.request(c, rewindAsk(id))
+			reasons = append(reasons, a.Answer["reason"])
+			return ok && a.Answer["rewound"] == false
+		}
+		safe := !guarded || refused(half)
+		whole := b.sendID(t, msg("Reply with just the word IBIS."))
+		safe = poll(60*time.Second, func() bool { return resultWith("IBIS") && status() == "done" }) && (!guarded || refused(whole)) && safe
+		safe = next("STORK") && strings.Contains(sent(), "HALF") && strings.Contains(sent(), "IBIS") && safe
+		item("take_back_answered", began && left && stopped && safe, "its first word seen: %v, left alone: %v, ■: %v; the rewinds refused (%v) and both still there: %v",
+			began, left, stopped, reasons, safe)
+
+		// waiting: out of the queue, the turn going on; and one that waited beside a wake-up runs with it as one turn, one
+		// line with its uuid, which the bridge leaves alone (the guard wouldn't: the wake-up's news would go)
+		held(msg("Hold this request (RUNNING)."))
+		id = b.sendID(t, msg("Reply with just the word WAITING."))
+		waited := b.escape(t, id) == "Reply with just the word WAITING." && status() == "working"
+		n := len(api.Mains())
+		id = b.sendID(t, msg("Hold this request too (BESIDE)."))
+		h.write("[yoicks] w-live: working → done (NEWS)", nil)
+		time.Sleep(200 * time.Millisecond) // both read
+		h.request(c, map[string]any{"subtype": "interrupt"})
+		merged := poll(30*time.Second, func() bool { return len(api.Mains()) > n }) && strings.Contains(sent(), "BESIDE") && strings.Contains(sent(), "NEWS")
+		beside := b.escape(t, id)
+		kept := next("CRANE") && strings.Contains(sent(), "NEWS") && !strings.Contains(sent(), "WAITING")
+		item("take_back_waiting", waited && merged && beside == "Hold this request too (BESIDE)." && kept,
+			"given back, the turn going on: %v; the next ones in one turn: %v, stopped, %q given back; the wake-up kept, the first never seen: %v", waited, merged, beside, kept)
+
+		// killed right after: a resumed session has the message again, until it is taken out once more
+		if guarded {
+			gave := b.escape(t, held(msg("Hold this request (KILLED).")))
+			c.cmd.Process.Kill()
+			up := poll(60*time.Second, func() bool { h.mu.Lock(); defer h.mu.Unlock(); return h.child != nil && h.child != c })
+			out := next("EGRET") && !strings.Contains(sent(), "KILLED")
+			item("take_back_killed", gave != "" && up && out, "given back %q, started again: %v, out of what the model sees: %v", gave, up, out)
+		}
+	}
 
 	if late("compact") {
 		return

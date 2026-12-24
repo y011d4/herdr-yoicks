@@ -365,12 +365,14 @@ type transcriptWatch struct {
 	file      string
 	cursor    int64
 	resolveAt time.Time // last session-id resolution
+	removed   []string  // the lines of it not shown (resolvePaneTranscript)
 }
 
 // watchTranscript tails the pane's JSONL transcript while the client views it in chat
 // mode and pushes new TimelineItems. The session id is re-resolved (pane.get + a
 // projects-dir scan) only every 5 s, to catch a mid-session reset (/clear: a new
-// session file); the resolved file is tailed cheaply on every tick.
+// session file), but for a Desk whose message was taken back, which goes from every chat at
+// the next tick; the resolved file is tailed cheaply on every tick.
 func (c *wsClient) watchTranscript(paneID string) {
 	c.mu.Lock()
 	c.stopTranscriptWatch()
@@ -384,9 +386,14 @@ func (c *wsClient) watchTranscript(paneID string) {
 
 func (c *wsClient) pollTranscript(gen int, paneID string, tw *transcriptWatch) bool {
 	current := func() bool { return c.transcriptGen == gen } // c.mu held
-	if now := c.srv.clock.Now(); now.Sub(tw.resolveAt) >= transcriptResolveInterval {
+	back := false
+	if name, isDesk := strings.CutPrefix(paneID, "hl:"); isDesk && c.srv.headless[name] != nil {
+		_, removed := c.srv.headless[name].chat()
+		back = len(removed) != len(tw.removed)
+	}
+	if now := c.srv.clock.Now(); back || now.Sub(tw.resolveAt) >= transcriptResolveInterval {
 		tw.resolveAt = now
-		sessionID, file, err := c.srv.resolvePaneTranscript(paneID)
+		sessionID, file, removed, err := c.srv.resolvePaneTranscript(paneID)
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		if !current() {
@@ -395,6 +402,7 @@ func (c *wsClient) pollTranscript(gen int, paneID string, tw *transcriptWatch) b
 		if err != nil {
 			return true // transient: retried at the next resolve
 		}
+		tw.removed = removed
 		if sessionID == "" || file == "" {
 			// not a claude pane, or its transcript isn't on this host: tell the client
 			// once so it falls back to the terminal
@@ -407,7 +415,7 @@ func (c *wsClient) pollTranscript(gen int, paneID string, tw *transcriptWatch) b
 		if tw.sessionID == nil || *tw.sessionID != sessionID || tw.file != file {
 			// the first resolve for this session (or a mid-session switch): the tail
 			tw.sessionID, tw.file = &sessionID, file
-			t := transcript.ReadTail(file, transcriptInitialItems)
+			t := transcript.ReadTail(file, transcriptInitialItems, removed...)
 			tw.cursor = t.Cursor
 			c.send(model.WsTranscriptItemsMessage{Type: "transcript_items", PaneID: paneID, Available: true,
 				SessionID: &sessionID, Items: t.Items, Cursor: t.Cursor, Reset: true})
@@ -428,7 +436,7 @@ func (c *wsClient) tailTranscript(paneID string, tw *transcriptWatch) bool {
 	if tw.file == "" || tw.sessionID == nil || *tw.sessionID == "" {
 		return true
 	}
-	ch := transcript.ReadFrom(tw.file, tw.cursor, transcriptInitialItems)
+	ch := transcript.ReadFrom(tw.file, tw.cursor, transcriptInitialItems, tw.removed...)
 	tw.cursor = ch.Cursor
 	if ch.Reset || len(ch.Items) > 0 {
 		c.send(model.WsTranscriptItemsMessage{Type: "transcript_items", PaneID: paneID, Available: true,

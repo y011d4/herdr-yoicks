@@ -95,7 +95,7 @@ func TestHeadlessAskAndAnswer(t *testing.T) {
 			t.Errorf("%s: %d %s", body, status, out)
 		}
 	}
-	if status, out := b.post(t, "send", `{"text":"what is cherry?","question":"`+v.Headless.Pending.ID+`","answers":{"Which fruit?":"cherry"}}`); status != 200 || out != `{"ok":true}` { // the panel's so far
+	if status, out := b.post(t, "send", `{"text":"what is cherry?","question":"`+v.Headless.Pending.ID+`","answers":{"Which fruit?":"cherry"}}`); status != 200 || !strings.HasPrefix(out, `{"ok":true,"id":"`) { // the panel's so far
 		t.Fatalf("send: %d %s", status, out)
 	}
 	b.waitStdin(t, `"content":"what is cherry?"`)

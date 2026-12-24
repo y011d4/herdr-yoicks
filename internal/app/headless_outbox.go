@@ -29,19 +29,18 @@ import (
 // (question: its id, the web's Chat about this) is taken, not an answer (a question's own answer is
 // the panel's "Type something."): once it is written, the question is refused as Claude Code's "Chat
 // about this" refuses it, with the answers the panel had so far, so the model reads the two together
-// at the boundary the refusal makes. Any other is refused unwritten (409 question_pending): Claude
+// at the boundary the refusal makes. id is the message's, its outbox entry's. Any other is refused unwritten (409 question_pending): Claude
 // Code would hold it, unseen, until the question is answered.
-func (r *headlessRunner) Send(text string, images []any, answers map[string]any, question string) error {
+func (r *headlessRunner) Send(text string, images []any, answers map[string]any, question string) (id string, err error) {
 	r.mu.Lock()
 	waits := asking(r.pending, r.asks, question)
 	r.mu.Unlock()
 	if waits {
-		return errQuestionPending
+		return "", errQuestionPending
 	}
 	// ponytail: a question the model asks after this check (its API call still running) holds the
 	// message unseen, until it is answered. Telling needs a mark from Claude Code it doesn't give.
-	var err error
-	sent := &model.SentMessage{Text: text, Images: sentImages(images)}
+	sent := outgoing(model.SentMessage{Text: text, Images: sentImages(images)})
 	if len(images) == 0 {
 		err = r.write(text, sent)
 	} else {
@@ -53,7 +52,7 @@ func (r *headlessRunner) Send(text string, images []any, answers map[string]any,
 	if err == nil && question != "" {
 		r.Chat(question, answers) // answered meanwhile (a 409): the message stands on its own
 	}
-	return err
+	return sent.ID, err
 }
 
 // The images a message may carry: JPEG, PNG or GIF that decode whole (a broken one in the
@@ -126,9 +125,9 @@ func sentImages(blocks []any) []model.SentImage {
 	return out
 }
 
-// write writes a user message (the user's: sent, what an interrupt gives back; or yoicks's own: nil): its
-// content, a string or blocks.
-func (r *headlessRunner) write(content any, sent *model.SentMessage) error {
+// write writes a user message (the user's: sent, its outbox entry; or yoicks's own: nil): its content, a string or
+// blocks.
+func (r *headlessRunner) write(content any, sent *hlOutgoing) error {
 	r.mu.Lock()
 	c, err := r.running()
 	r.mu.Unlock()
@@ -139,18 +138,17 @@ func (r *headlessRunner) write(content any, sent *model.SentMessage) error {
 }
 
 // writeTo writes a user message to child c (never to a later one); it works on it from then. The user's
-// own (sent; nil: yoicks's) is kept as c's last, in the same step as the status: the turn's end, however
-// soon, finds it. Not written, it began no turn: the status it had is put back.
-func (r *headlessRunner) writeTo(c *hlChild, content any, sent *model.SentMessage) error {
+// own (sent; nil: yoicks's) is in the outbox in the same step as the status: the turn's end, however soon, finds
+// it. Not written, it began no turn: the status it had is put back.
+func (r *headlessRunner) writeTo(c *hlChild, content any, sent *hlOutgoing) error {
 	r.gate.RLock()
 	defer r.gate.RUnlock()
 	return r.writeGated(c, content, sent)
 }
 
 // writeGated is writeTo with r.gate held (Compact holds it whole).
-func (r *headlessRunner) writeGated(c *hlChild, content any, sent *model.SentMessage) error {
+func (r *headlessRunner) writeGated(c *hlChild, content any, sent *hlOutgoing) error {
 	line := map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": content}}
-	var out *hlOutgoing
 	r.mu.Lock()
 	was := r.model.Status
 	marked := r.child == c && was != "working" && was != "blocked"
@@ -158,23 +156,23 @@ func (r *headlessRunner) writeGated(c *hlChild, content any, sent *model.SentMes
 		r.model.Status, r.lastEvent = "working", r.clock.Now()
 	}
 	if sent != nil {
-		c.sent = sent
 		// in the outbox before it is written: Claude Code says it queued it, and may start it, at once
-		out = &hlOutgoing{HeadlessOutgoing: model.HeadlessOutgoing{ID: newUUID(), Text: sent.Text, Images: len(sent.Images), At: model.NowMs(), State: "queued"}, msg: *sent, sent: sent, child: c}
-		r.outbox = append(r.outbox, out)
-		line["uuid"] = out.ID
+		sent.child = c
+		r.outbox = append(r.outbox, sent)
+		line["uuid"] = sent.ID
+	}
+	if r.rewound != "" { // the session goes on without it from here
+		r.rewound = ""
+		r.persist()
 	}
 	r.mu.Unlock()
 	if err := c.write(line); err != nil {
 		r.mu.Lock()
-		if sent != nil && c.sent == sent {
-			c.sent = nil // never written: the composer still has it
-		}
 		if marked && r.child == c && r.model.Status == "working" {
 			r.model.Status = was
 		}
-		// and the chat shows none (its child may have ended meanwhile: undelivered, saved)
-		r.outbox = slices.DeleteFunc(r.outbox, func(o *hlOutgoing) bool { return o == out })
+		// the composer still has it, and the chat shows none (its child may have ended meanwhile: undelivered, saved)
+		r.outbox = slices.DeleteFunc(r.outbox, func(o *hlOutgoing) bool { return o == sent })
 		r.persist()
 		r.mu.Unlock()
 		r.onChange()
@@ -184,14 +182,22 @@ func (r *headlessRunner) writeGated(c *hlChild, content any, sent *model.SentMes
 	return nil
 }
 
-// hlOutgoing is a message in the outbox (r.mu): as the view has it, what it was (a resend's), the send it was (its
-// hlChild.sent), the child it was written to (nil: an earlier bridge's), and whether an interrupt gave it back.
+// hlOutgoing is a message in the outbox (r.mu): as the view has it, what it was (a resend's, a taken back one's), the
+// child it was written to (nil: an earlier bridge's), and whether it was given back to the composer (Interrupt).
 type hlOutgoing struct {
 	model.HeadlessOutgoing
 	msg   model.SentMessage
-	sent  *model.SentMessage
 	child *hlChild
 	given bool
+	// Claude Code's last word on it (command_lifecycle); whether the turn it is in has begun its answer
+	// (hlModel.answered), and is over: no interrupt gives it back any more
+	said           string
+	answered, over bool
+}
+
+// outgoing is a message of the user's about to be written.
+func outgoing(m model.SentMessage) *hlOutgoing {
+	return &hlOutgoing{HeadlessOutgoing: model.HeadlessOutgoing{ID: newUUID(), Text: m.Text, Images: len(m.Images), At: model.NowMs(), State: "queued"}, msg: m}
 }
 
 // hlUndelivered is an undelivered message as saved.
@@ -235,19 +241,22 @@ const (
 	outboxDone                  // Claude Code is done with it: it lingers, then goes
 	outboxCut                   // cancelled once taken in: its transcript tells whether it ever was
 	outboxLost                  // cancelled before it began: undelivered
+	outboxBack                  // cancelled before it began, as it was taken back: it goes at once
 )
 
 // outboxStep is a message of the outbox in state after command_lifecycle's event (checked live on 2.1.332): queued as
 // Claude Code reads it, started as it takes it in (its turn's, or mid-turn at a tool boundary: the transcript has its
 // line from then), then completed (a local command's too: its hidden line has the uuid). Cancelled after started is where
 // an interrupt cut its turn short (its line is there) or overtook it before its turn began (no line); unstarted, it never
-// will be. One the interrupt gave back (given) is done with either way.
+// will be. One given back (given) is done with either way.
 func outboxStep(state, event string, given bool) (string, outboxAct) {
 	switch {
 	case event == "queued":
 		return state, outboxKept
 	case event == "started":
 		return "taken", outboxKept
+	case given && state == "queued" && event == "cancelled":
+		return state, outboxBack
 	case event == "completed" || given:
 		if state == "undelivered" { // (taken in after all)
 			state = "taken"
@@ -270,11 +279,15 @@ func (r *headlessRunner) lifecycle(cmd *hlCommand) (cancelled *hlOutgoing) {
 	was := o.State
 	var act outboxAct
 	o.State, act = outboxStep(was, cmd.State, o.given)
+	o.said = cmd.State
+	o.over = o.over || cmd.State == "completed" || cmd.State == "cancelled"
 	switch act {
 	case outboxDone:
 		r.linger(o)
 	case outboxCut:
 		return o
+	case outboxBack:
+		r.outbox = slices.Delete(r.outbox, i, i+1)
 	case outboxLost:
 		r.log("message %s %s before it began", o.ID, cmd.State)
 	}
@@ -382,7 +395,7 @@ func (r *headlessRunner) Undelivered(id string, resend bool) error {
 		for _, im := range o.msg.Images {
 			images = append(images, map[string]any{"type": "image", "source": map[string]any{"type": "base64", "media_type": im.MediaType, "data": im.Data}})
 		}
-		err = r.Send(o.msg.Text, images, nil, "")
+		_, err = r.Send(o.msg.Text, images, nil, "")
 	}
 	r.mu.Lock()
 	if err != nil {

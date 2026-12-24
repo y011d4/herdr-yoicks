@@ -9,9 +9,14 @@ import (
 	"github.com/y011d4/herdr-yoicks/internal/model"
 )
 
-// interrupted is POST …/interrupt's answer: the user's last message, back for the composer (Interrupt), when there is one.
+// interrupted is POST …/interrupt's answer: the user's message taken back, for the composer (Interrupt), when there is one.
 type interrupted struct {
 	Restore *model.SentMessage `json:"restore,omitempty"`
+}
+
+// sent is POST …/send's answer: the message's id, its outbox entry's.
+type sent struct {
+	ID string `json:"id"`
 }
 
 // stringMap is a body's answers: an object of strings, or nil when absent; false for anything else.
@@ -68,7 +73,11 @@ func (s *server) headlessRoute(w http.ResponseWriter, r *http.Request, m []strin
 			httpapi.JSONError(w, http.StatusBadRequest, "invalid_params", "text must be a non-empty string, or images given; question, if any, an id; answers, if any, question → label")
 			return
 		}
-		err = h.Send(text, images, answers, question)
+		var id string
+		if id, err = h.Send(text, images, answers, question); err == nil {
+			httpapi.JSONOK(w, httpapi.OKWith(sent{id}))
+			return
+		}
 	case "answer":
 		// {id, answers: {question: label(s)}} answers the pending question; {id, deny: message} refuses
 		// it; {id, chat: true, answers?: those given so far} is Claude Code's "Chat about this"; {id,
@@ -101,9 +110,27 @@ func (s *server) headlessRoute(w http.ResponseWriter, r *http.Request, m []strin
 		default:
 			err = h.Answer(id, answers, deny)
 		}
-	case "interrupt": // its answer: {restore?: the user's last message, back for the composer (Interrupt)}
+	case "interrupt":
+		// {} stops the turn and takes back the user's last message; {message: its id} takes back that one only while it
+		// waits its turn, and with unanswered: true also, stopping it, while its turn has no answer yet
+		body := httpapi.ReadBody(w, r)
+		if body == nil {
+			return
+		}
+		id, isText := body["message"].(string)
+		unanswered, isBool := body["unanswered"].(bool)
+		if body["message"] != nil && id == "" || body["unanswered"] != nil && !isBool || unanswered && !isText {
+			httpapi.JSONError(w, http.StatusBadRequest, "invalid_params", "message, if any, must be a message's id; unanswered, if any, a boolean beside it")
+			return
+		}
+		when := stopAlways
+		if unanswered {
+			when = stopUnanswered
+		} else if isText {
+			when = stopNever
+		}
 		var back *model.SentMessage
-		if back, err = h.Interrupt(); err == nil {
+		if back, err = h.Interrupt(id, when); err == nil {
 			httpapi.JSONOK(w, httpapi.OKWith(interrupted{back}))
 			return
 		}

@@ -22,9 +22,9 @@ activity (`activity.go`) internal/activity.
   `ws.go` — WS (state pushes, per-client pane + transcript watch); `serve.go` — the bridge process (`Version`, set by
   `scripts/release.sh`; `ConnectHint`, the CLI's too). A pane's `pane.get` and screen read: internal/herdr's `pane.go`.
 - `headless.go` — a Desk's runner; its parts beside it, each part's rules pure in its file: `headless_child.go` (the
-  process), `headless_outbox.go` (the user's messages), `headless_questions.go`, `headless_wakeups.go` (its workers'
-  wake-ups, `deskText`), `headless_stream.go` (pure: a stdout line → status, completionSeq, usage, warnings),
-  `headless_tools.go` (its MCP server), `claude_versions.go` (the supported list).
+  process), `headless_outbox.go` (the user's messages), `headless_takeback.go` (■, a message taken back),
+  `headless_questions.go`, `headless_wakeups.go` (its workers' wake-ups, `deskText`), `headless_stream.go` (pure: a
+  stdout line → status, completionSeq, usage, warnings), `headless_tools.go` (its MCP server), `claude_versions.go` (the supported list).
 - `tools/fakeclaude` (built as `claude`; `YOICKS_CLAUDE_BIN` points the bridge at it) stands in for Claude Code in tests
   and checks, MCP calls included.
 
@@ -51,7 +51,13 @@ follows is what crosses files, or bites.
   relies on Claude Code reading CLAUDE.md and its imports at each start, a resumed session's too, and loading no `@`
   import from outside the directory in `-p` (checked live on 2.1.322).
 - **Interrupt** is a `control_request`, no answer in 2 s → kill + `--resume`. It gives back the user's last message
-  (`restore`) only when no turn has ended since it was sent (`hlChild.sent`).
+  (`restore`) only when no turn has ended since it was sent.
+- **A message taken back** (`headless_takeback.go`'s header and comments: the requests, the order, the doubts). Trap:
+  `rewind_conversation` cuts answered turns on a version that doesn't announce `rewindCapability`, so only one that
+  does is asked, and only for a turn that is that message's alone. What is removed stays in the transcript's file: the readers
+  leave those lines out (`chat`, saved as `removed`), and the chat's `sessionId` changes with their number, so each
+  client reads it afresh. `answered` is known from the stream's parts (`--include-partial-messages`), which the model
+  otherwise ignores.
 - **The outbox** (`headless_outbox.go`): a message is written with a uuid and followed by Claude Code's
   `command_lifecycle` (from `lifecycleSince`, decided at the child's start from `--version`); one never taken in is
   `undelivered` (`outboxEnd`), saved until `POST …/undelivered`. The chat draws them (`ChatLog.tsx`'s `Outgoing`).

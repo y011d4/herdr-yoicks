@@ -87,6 +87,11 @@ type hlModel struct {
 	askedID                     string // the boundary that asked it: its uuid, the transcript line's
 	// the next compaction is its own (headlessRunner.autoCompact): its record says so; and the one that asked its context was
 	autoNext, askedAuto bool
+	// a turn runs: from its message's start, or its init, to its result; and it has begun its answer: a word of it, a
+	// tool, a compaction (its thinking is none), until its messages know (headlessRunner.onLine)
+	inTurn, answered bool
+	// this child's answer to initRequest came, and says it has rewindCapability
+	announced, rewinds bool
 }
 
 // initRequest is the request_id of the initialize control request each child gets at its start:
@@ -121,19 +126,23 @@ type hlWarning struct{ Kind, Message string }
 // hlStep is what one line asks of the supervisor.
 type hlStep struct {
 	Warnings []hlWarning
-	Fatal    string // the init check failed: stop the child (status error)
-	Init     string // the first init's log line
-	Reply    any    // a control_response to write back
-	Acked    string // the request_id a control_response answered
-	AckError string // its error, when it is one
-	Log      string // a line for bridge.log (keys and kinds only, never content)
-	Ask      string // the tool_use id of an AskUserQuestion it asked
+	Fatal    string         // the init check failed: stop the child (status error)
+	Init     string         // the first init's log line
+	Reply    any            // a control_response to write back
+	Acked    string         // the request_id a control_response answered
+	AckError string         // its error, when it is one
+	Answer   map[string]any // what it answers
+	Removed  []string       // the transcript lines (uuids) a rewind_conversation it answers took out, the message's first
+	Partial  bool           // a part of a message as it is written (--include-partial-messages)
+	Log      string         // a line for bridge.log (keys and kinds only, never content)
+	Ask      string         // the tool_use id of an AskUserQuestion it asked
 	CanUse   *hlCanUse
 	Results  []hlToolResult // the yoicks tools' results it carries
 	Ended    []string       // the tool_use ids of every tool_result it carries
 	Command  *hlCommand     // a command_lifecycle: what Claude Code did with a message written with a uuid
 	Persist  bool           // the model's saved part changed (Compactions): save it
 	TurnEnd  bool           // a turn ended, well or not (no local command, as /compact)
+	Over     bool           // a turn or a local command ended
 	// what its message says of its workers (activity.Reports), for its Desk's activity log
 	Reports []activity.Event
 }
@@ -193,7 +202,7 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 			if model, _ := ev["model"].(string); model != "" {
 				m.active = model
 			}
-			m.Status = "working" // init opens every turn
+			m.Status, m.inTurn = "working", true // init opens every turn
 			if !m.inited {
 				m.inited = true
 				return m.checkInit(ev)
@@ -202,6 +211,7 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 		// failed with compact_error); on success compact_boundary, whose context Claude Code is asked for
 		case sub == "status" && ev["status"] == "compacting":
 			m.compact = &model.HeadlessCompact{State: "running", From: m.contextPct()}
+			m.answered = true
 		case sub == "status" && res != "":
 			if m.compact == nil {
 				m.compact = &model.HeadlessCompact{From: m.contextPct()}
@@ -223,6 +233,12 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 			m.askedAuto, m.autoNext = m.autoNext, false
 			st.Reply = map[string]any{"type": "control_request", "request_id": m.contextAsk, "request": map[string]any{"subtype": "get_context_usage"}}
 		}
+	case "stream_event":
+		st.Partial = true
+		part, _ := ev["event"].(map[string]any)
+		if b, ok := part["content_block"].(map[string]any); ok && !thinking(b) {
+			m.answered = true
+		}
 	case "assistant":
 		msg := ev["message"].(map[string]any)
 		m.model, _ = msg["model"].(string)
@@ -234,12 +250,14 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 			b, _ := b.(map[string]any)
 			name, _ := b["name"].(string)
 			id, _ := b["id"].(string)
+			m.answered = m.answered || !thinking(b)
 			switch {
 			case b["type"] == "text":
 				text, _ := b["text"].(string)
 				st.Reports = append(st.Reports, activity.Reports(text)...)
 			case b["type"] == "thinking":
 				if sig, _ := b["signature"].(string); transcript.Narration(sig) { // said to the user: the chat shows it as its posts
+					m.answered = true
 					text, _ := b["thinking"].(string)
 					st.Reports = append(st.Reports, activity.Reports(text)...)
 				}
@@ -279,6 +297,7 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 		reason, _ := ev["terminal_reason"].(string)
 		cmd, _ := ev["local_command"].(string)
 		why := failure(ev)
+		m.inTurn, st.Over = false, true
 		switch {
 		case cmd != "":
 			m.Status = "idle"  // a local command (/compact): no turn, no completion to report
@@ -310,6 +329,7 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 		}
 	case "command_lifecycle":
 		st.Command = &hlCommand{ev["command_uuid"].(string), ev["state"].(string)}
+		m.inTurn = m.inTurn || st.Command.State == "started"
 	case "rate_limit_event":
 		windows, _ := ev["rate_limit_info"].(map[string]any)["unifiedWindows"].(map[string]any)
 		read := func(name string) *model.UsageWindow {
@@ -345,6 +365,19 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 			st.AckError = model.FirstNonEmpty(st.AckError, "an error")
 		}
 		inner, _ := resp["response"].(map[string]any)
+		st.Answer = inner
+		if inner["rewound"] == true {
+			ids, _ := inner["firstRemovedUuids"].([]any)
+			for _, id := range ids {
+				if id, _ := id.(string); id != "" {
+					st.Removed = append(st.Removed, id)
+				}
+			}
+		}
+		if st.Acked == initRequest {
+			can, _ := inner["capabilities"].([]any)
+			m.announced, m.rewinds = true, slices.Contains(can, any(rewindCapability))
+		}
 		applied, _ := inner["applied"].(map[string]any)
 		for _, model := range []any{inner["model"], applied["model"]} { // set_model's answer, get_settings'
 			if model, _ := model.(string); model != "" && st.AckError == "" {
@@ -490,6 +523,11 @@ func hideSecrets(line string) string {
 		words = append(words, "[hidden]")
 	}
 	return strings.Join(words, " ")
+}
+
+// thinking is whether a content block of the answer is the model's thinking.
+func thinking(b map[string]any) bool {
+	return b["type"] == "thinking" || b["type"] == "redacted_thinking"
 }
 
 // checkInit checks a child's first init: never billed by an API key, and exactly the tools

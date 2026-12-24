@@ -50,6 +50,7 @@ func headlessArgv(sessionID string, resume bool, mcpConfig string, tools bool) [
 	}
 	argv := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
 		session, sessionID, "--mcp-config", mcpConfig, "--strict-mcp-config",
+		"--include-partial-messages", // a turn's answer is known to have begun at its first word, not its first whole block
 		"--permission-prompt-tool", "mcp__yoicks__approve", "--permission-mode", "manual", "--tools", "AskUserQuestion"}
 	if tools {
 		argv = append(argv, "--allowedTools", strings.Join(headlessTools(true)[1:], ","))
@@ -188,8 +189,6 @@ type hlChild struct {
 	expected bool          // its exit was asked for (r.mu)
 	failed   bool          // it is being killed for an error: what it still says is ignored (r.mu)
 	epoch    int           // the runner's epoch it began in: what it asks carries this, not a later Stop/Clear's
-	// the user's last message, until a turn (or a local command) ends after it (r.mu): what an interrupt gives back (Interrupt)
-	sent *model.SentMessage
 	// its Claude Code says what it does with a message written with a uuid (command_lifecycle: lifecycleSince on, as
 	// --version said at its start): one that doesn't leaves the outbox to its turns' ends, and never tells one undelivered
 	lifecycle bool
@@ -342,7 +341,14 @@ func (r *headlessRunner) start(resume bool) error {
 	if r.modelChoice != "" {
 		argv = append(argv, "--model", r.modelChoice)
 	}
+	rewound := r.rewound
 	r.mu.Unlock()
+	open := func() {}
+	if resume && rewound != "" { // nothing is written to it before it has taken that out again
+		r.gate.Lock()
+		open = sync.OnceFunc(r.gate.Unlock)
+	}
+	defer open()
 	if err := r.spawn(append(argv, r.extraArgs...), env); err != nil {
 		return r.fail("start", &model.LifecycleError{Status: 500, Code: "claude_failed", Message: "could not start claude: " + err.Error()})
 	}
@@ -353,7 +359,11 @@ func (r *headlessRunner) start(resume bool) error {
 		c.write(map[string]any{"type": "control_request", "request_id": initRequest, "request": map[string]any{"subtype": "initialize"}})
 		c.write(map[string]any{"type": "control_request", "request_id": settingsRequest, "request": map[string]any{"subtype": "get_settings"}})
 		c.write(usageAsk)
+		if resume && rewound != "" {
+			r.rewindAgain(c, rewound)
+		}
 	}
+	open()
 	r.rearm()
 	r.mu.Lock()
 	r.scheduleWakes() // the ones it missed while down
@@ -473,6 +483,7 @@ func (r *headlessRunner) spawn(argv, env []string) error {
 		c.lifecycle = atLeast(r.model.version, lifecycleSince)
 		r.model.inited, r.model.unreadableRun, r.model.yoicksUses, r.served = false, 0, nil, map[string]bool{}
 		r.model.compact = nil // one the child before was in the middle of ended with it
+		r.model.inTurn, r.model.answered, r.model.announced, r.model.rewinds = false, false, false, false
 		r.model.expectTools, r.model.expectMCP = headlessTools(r.tools), true
 		r.model.Status = "idle"
 		r.idleSince = r.clock.Now() // (autoCompact's quiet: not the time it was stopped)
@@ -552,6 +563,7 @@ func (r *headlessRunner) onLine(c *hlChild, line []byte) {
 	}
 	epoch := c.epoch // its own: a Stop or Clear may already have begun the next epoch while it still talks
 	r.lastEvent = r.clock.Now()
+	warned := len(r.warnings)
 	r.warnings = slices.DeleteFunc(r.warnings, func(w model.HeadlessWarning) bool { return w.Kind == "silent" })
 	from, seq := r.model.Status, r.model.CompletionSeq
 	step := r.model.apply(line, model.NowMs())
@@ -587,7 +599,6 @@ func (r *headlessRunner) onLine(c *hlChild, line []byte) {
 	}
 	if to != from && (to == "done" || to == "idle" || to == "failed") {
 		r.idleSince = r.clock.Now() // (autoCompact's quiet)
-		c.sent = nil                // a turn ended, or a local command typed as a message (/compact): no longer an interrupt's to give back
 		// one that says nothing of its messages has taken them in by now, or takes them next
 		if !c.lifecycle {
 			r.outbox = slices.DeleteFunc(r.outbox, func(o *hlOutgoing) bool { return o.child == c })
@@ -596,6 +607,32 @@ func (r *headlessRunner) onLine(c *hlChild, line []byte) {
 	var cancelled *hlOutgoing // taken in, then cancelled: in its transcript, or never (an interrupt overtook it)
 	if cmd := step.Command; cmd != nil {
 		cancelled = r.lifecycle(cmd)
+	}
+	for _, o := range r.outbox { // each message its turn has taken in, as long as it runs (a local command's, /compact, too)
+		if o.child == c && o.State == "taken" && !o.over {
+			o.answered, o.over = o.answered || r.model.answered, step.Over
+		}
+	}
+	if step.Over {
+		r.model.answered = false
+	}
+	if step.Partial && len(r.warnings) == warned { // a line per few words: nothing else, and no State for each
+		r.mu.Unlock()
+		return
+	}
+	if len(step.Removed) > 0 { // taken back (rewind), however late it says so
+		r.rewound = step.Removed[0]
+		for _, id := range step.Removed {
+			if !slices.Contains(r.removed, id) {
+				r.removed = append(slices.Clip(r.removed), id) // (a reader may hold the slice)
+			}
+		}
+		r.outbox = slices.DeleteFunc(r.outbox, func(o *hlOutgoing) bool { return slices.Contains(r.removed, o.ID) })
+		r.persist()
+	}
+	if r.nextLine != nil { // (await looks again, once r.mu is free)
+		close(r.nextLine)
+		r.nextLine = nil
 	}
 	for _, w := range step.Warnings {
 		alerts = append(alerts, r.warn(w.Kind, w.Message))
@@ -607,7 +644,7 @@ func (r *headlessRunner) onLine(c *hlChild, line []byte) {
 		}
 	}
 	if ch := r.acks[step.Acked]; ch != nil {
-		ch <- step.AckError
+		ch <- hlAck{step.AckError, step.Answer}
 		delete(r.acks, step.Acked)
 	}
 	for _, res := range step.Results {

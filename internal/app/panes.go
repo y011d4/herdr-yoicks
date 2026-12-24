@@ -268,26 +268,29 @@ const transcriptInitialItems = 300 // last-N items sent on an initial chat load
 // isn't a claude session or its transcript isn't on this host (chat unavailable); a
 // herdr RPC failure is an error instead, so callers retry and keep their view rather
 // than mistake a flaky pane.get for "no transcript".
-func (s *server) resolvePaneTranscript(paneID string) (sessionID, file string, err error) {
+//
+// removed is the lines of it no reader shows (a Desk's, taken back: headlessRunner.chat, whose id is not the session's own).
+func (s *server) resolvePaneTranscript(paneID string) (sessionID, file string, removed []string, err error) {
 	// a headless orchestrator's: its session, in its account's projects, from its dir
 	if name, ok := strings.CutPrefix(paneID, "hl:"); ok {
 		h := s.headless[name]
 		if h == nil || h.session() == "" {
-			return "", "", nil
+			return "", "", nil, nil
 		}
-		return h.session(), h.transcriptFile(), nil
+		sessionID, removed = h.chat()
+		return sessionID, h.transcriptFile(), removed, nil
 	}
 	p, err := herdr.GetPane(s.rpc, paneID)
 	if err != nil {
-		return "", "", err
+		return "", "", nil, err
 	}
 	if p == nil || p.AgentSession == nil {
-		return "", "", nil
+		return "", "", nil, nil
 	}
 	source, _ := p.AgentSession.Source.(string)
 	sessionID, _ = p.AgentSession.Value.(string)
 	if !strings.HasPrefix(source, "herdr:claude") || sessionID == "" {
-		return "", "", nil
+		return "", "", nil, nil
 	}
 	cwd := model.FirstNonEmpty(p.ForegroundCwd, p.Cwd)
 	// the safe filesystem roots first (default + ~/.config/claude/*; the web UI is no account's): no process
@@ -297,13 +300,13 @@ func (s *server) resolvePaneTranscript(paneID string) (sessionID, file string, e
 	if file == "" {
 		roots, err := s.claudeConfigRoots(paneID)
 		if err != nil {
-			return "", "", err
+			return "", "", nil, err
 		}
 		if len(roots) > 0 {
 			file = transcript.Resolve(sessionID, cwd, roots)
 		}
 	}
-	return sessionID, file, nil
+	return sessionID, file, nil, nil
 }
 
 // claudeConfigRoots finds the pane's local claude processes and derives their
@@ -345,7 +348,7 @@ func (s *server) claudeConfigRoots(paneID string) ([]string, error) {
 // cursor of the same session (HTTP-fallback polling); otherwise the recent tail, with
 // reset. available=false: not a claude pane, or its transcript isn't on this host.
 func (s *server) paneTranscript(w http.ResponseWriter, r *http.Request, paneID string) {
-	sessionID, file, err := s.resolvePaneTranscript(paneID)
+	sessionID, file, removed, err := s.resolvePaneTranscript(paneID)
 	if err != nil {
 		// transient: an error, NOT available:false, so the client retries and keeps its view
 		httpapi.HerdrFailure(w, err)
@@ -364,7 +367,7 @@ func (s *server) paneTranscript(w http.ResponseWriter, r *http.Request, paneID s
 	}
 	if httpapi.QueryParam(q, "session") == sessionID && after >= 0 {
 		// reset when `after` is too far behind: a rebuilt tail the client replaces
-		c := transcript.ReadFrom(file, after, transcriptInitialItems)
+		c := transcript.ReadFrom(file, after, transcriptInitialItems, removed...)
 		httpapi.JSONOK(w, struct {
 			Available bool                 `json:"available"`
 			SessionID string               `json:"sessionId"`
@@ -374,7 +377,7 @@ func (s *server) paneTranscript(w http.ResponseWriter, r *http.Request, paneID s
 		}{true, sessionID, c.Items, c.Cursor, c.Reset})
 		return
 	}
-	t := transcript.ReadTail(file, transcriptInitialItems)
+	t := transcript.ReadTail(file, transcriptInitialItems, removed...)
 	httpapi.JSONOK(w, struct {
 		Available bool                 `json:"available"`
 		SessionID string               `json:"sessionId"`

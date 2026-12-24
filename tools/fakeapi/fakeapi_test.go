@@ -2,6 +2,7 @@ package fakeapi
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -39,6 +40,25 @@ func TestFakeAPI(t *testing.T) {
 	if !strings.Contains(out, `"text":"DONE KUMQUAT"`) {
 		t.Fatalf("after the tool's result: %s", out)
 	}
+	// an answer held after its thinking, until the client gives it up: the last message's, whatever came before it
+	ctx, giveUp := context.WithCancel(t.Context())
+	req, _ := http.NewRequestWithContext(ctx, "POST", srv.URL+"/v1/messages", strings.NewReader(`{"model":"m","stream":true,`+tools+
+		`,"messages":[{"role":"user","content":[{"type":"text","text":"Reply with just the word NO."},{"type":"text","text":"Think, then hold this request."}]}]}`))
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out = ""
+	for buf := make([]byte, 4096); !strings.Contains(out, "content_block_stop"); {
+		n, err := res.Body.Read(buf)
+		if out += string(buf[:n]); err != nil {
+			t.Fatalf("held: %v after %s", err, out)
+		}
+	}
+	giveUp()
+	if rest, err := io.ReadAll(res.Body); err == nil || !strings.Contains(out, `"thinking":"let me think about it"`) || strings.Contains(out+string(rest), `"text"`) {
+		t.Fatalf("held: %v, %s%s", err, out, rest)
+	}
 	// a side call (no tools), unstreamed; the probe; an unknown path
 	if _, out = call("POST", "/v1/messages", `{"model":"m","messages":[{"role":"user","content":"quota"}]}`); !strings.Contains(out, `"text":"Fake title"`) {
 		t.Fatalf("side call: %s", out)
@@ -49,7 +69,7 @@ func TestFakeAPI(t *testing.T) {
 	if res, _ = call("GET", "/v1/models", ""); res.StatusCode != 404 {
 		t.Fatalf("unknown path: %d", res.StatusCode)
 	}
-	if len(api.Mains()) != 2 || !strings.Contains(log.String(), `"path":"/v1/models","status":404`) || strings.Contains(log.String(), "secret") {
+	if len(api.Mains()) != 3 || !strings.Contains(log.String(), `"path":"/v1/models","status":404`) || strings.Contains(log.String(), "secret") {
 		t.Fatalf("%d main calls; log:\n%s", len(api.Mains()), log.String())
 	}
 }

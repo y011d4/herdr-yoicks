@@ -25,7 +25,7 @@ import (
 func TestHeadlessArgv(t *testing.T) {
 	got := headlessArgv("s-1", false, "/st/headless/h.mcp.json", true)
 	want := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-		"--session-id", "s-1", "--mcp-config", "/st/headless/h.mcp.json", "--strict-mcp-config",
+		"--session-id", "s-1", "--mcp-config", "/st/headless/h.mcp.json", "--strict-mcp-config", "--include-partial-messages",
 		"--permission-prompt-tool", "mcp__yoicks__approve", "--permission-mode", "manual", "--tools", "AskUserQuestion",
 		"--allowedTools", "mcp__yoicks__overview,mcp__yoicks__agent_get,mcp__yoicks__agent_read,mcp__yoicks__agent_prompt,mcp__yoicks__agent_start,mcp__yoicks__worktree_remove,mcp__yoicks__todo,mcp__yoicks__schedule"}
 	if !slices.Equal(got, want) {
@@ -621,7 +621,7 @@ func TestHeadlessChildOutlivingItsStop(t *testing.T) {
 	b.ok(t, "stop", "")
 	// still there, its model change unanswered
 	old := &hlChild{cmd: &exec.Cmd{Process: &os.Process{Pid: 1}}, stderr: &model.TailWriter{}, expected: true}
-	ack := make(chan string, 1)
+	ack := make(chan hlAck, 1)
 	h.mu.Lock()
 	h.child, h.acks["yoicks-model-1"], h.switches["yoicks-model-1"] = old, ack, "fake"
 	h.mu.Unlock()
@@ -646,7 +646,7 @@ func TestHeadlessChildOutlivingItsStop(t *testing.T) {
 		t.Errorf("%d model changes pending", switches)
 	}
 	h.mu.Lock()
-	h.acks["yoicks-model-2"] = make(chan string, 1) // the next child's own
+	h.acks["yoicks-model-2"] = make(chan hlAck, 1) // the next child's own
 	h.mu.Unlock()
 	h.exited(old, nil) // its end, at last
 	h.mu.Lock()

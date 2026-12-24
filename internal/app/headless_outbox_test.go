@@ -124,13 +124,6 @@ func TestInTranscript(t *testing.T) {
 // The user's messages are in the state from their write (the outbox), so the chat shows a second one sent mid-turn at
 // once, not only once Claude Code takes it in; one a child never took in is undelivered, kept until resent or dismissed.
 func TestHeadlessOutbox(t *testing.T) {
-	outbox := func(v model.OrchestratorView) string {
-		var s []string
-		for _, o := range v.Headless.Outbox {
-			s = append(s, o.Text+":"+o.State)
-		}
-		return strings.Join(s, " ")
-	}
 	transcript := func(b *hlBridge) string {
 		_, body, _ := b.do(t, "GET", "/api/panes/hl:"+b.name+"/transcript", b.token, nil)
 		return body
@@ -164,26 +157,20 @@ func TestHeadlessOutbox(t *testing.T) {
 			t.Fatalf("interrupt: %d %s", status, body)
 		}
 		b.release(t)
-		// "after" is in the composer again (and runs: the interrupt left the queue); "hold" is nowhere but here
+		// "after" is in the composer again, out of the queue; "hold" is nowhere but here
 		v := b.waitFor(t, "hold undelivered", func(v model.OrchestratorView) bool {
-			return strings.HasPrefix(outbox(v), "hold:undelivered") && v.Headless.CompletionSeq == 1
+			return outbox(v) == "hold:undelivered" && v.Headless.Status == "idle" && v.Headless.CompletionSeq == 0
 		})
 		if tr := transcript(b); strings.Contains(tr, v.Headless.Outbox[0].ID) {
 			t.Fatalf("the transcript has it: %s", tr)
 		}
-		b.waitFor(t, "after gone", func(v model.OrchestratorView) bool {
-			b.clock.Advance(outboxLinger)
-			return outbox(v) == "hold:undelivered"
-		})
-		b.send(t, "hold") // one given back: in the composer again, never undelivered
+		b.send(t, "hold") // one given back before its turn began: in the composer again, never undelivered
 		if status, body := b.post(t, "interrupt", ""); status != 200 || !strings.Contains(body, `"restore":{"text":"hold"}`) {
 			t.Fatalf("interrupt: %d %s", status, body)
 		}
-		b.release(t)
-		b.waitFor(t, "its turn ended", func(v model.OrchestratorView) bool {
-			b.clock.Advance(outboxLinger)
-			return v.Headless.Status == "idle" && outbox(v) == "hold:undelivered"
-		})
+		if v := b.view(t); v.Headless.Status != "idle" || outbox(v) != "hold:undelivered" { // (no result comes of it)
+			t.Fatalf("given back: %s, %s", v.Headless.Status, outbox(v))
+		}
 	})
 	t.Run("a message a crash lost is resent or dismissed", func(t *testing.T) {
 		state := t.TempDir()
@@ -240,7 +227,7 @@ func TestHeadlessOutbox(t *testing.T) {
 func TestHeadlessFailedWriteBeginsNoTurn(t *testing.T) {
 	for name, write := range map[string]func(r *headlessRunner, c *hlChild) error{
 		"a message": func(r *headlessRunner, c *hlChild) error {
-			return r.writeTo(c, "hello", &model.SentMessage{Text: "hello"})
+			return r.writeTo(c, "hello", outgoing(model.SentMessage{Text: "hello"}))
 		},
 		"compact": func(r *headlessRunner, c *hlChild) error { return r.Compact("") },
 	} {
@@ -275,6 +262,7 @@ func TestOutboxStep(t *testing.T) {
 		{"taken", "cancelled", true, "taken", outboxDone},        // the interrupt gave it back
 		{"taken", "cancelled", false, "taken", outboxCut},
 		{"queued", "cancelled", false, "undelivered", outboxLost},
+		{"queued", "cancelled", true, "queued", outboxBack}, // taken back before it began
 	} {
 		if got, act := outboxStep(c.state, c.event, c.given); got != c.want || act != c.act {
 			t.Errorf("%s, %s (given %v): %s %d, want %s %d", c.state, c.event, c.given, got, act, c.want, c.act)

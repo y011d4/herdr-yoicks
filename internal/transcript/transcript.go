@@ -15,6 +15,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/y011d4/herdr-yoicks/internal/model"
@@ -165,15 +166,25 @@ type Chunk struct {
 	Reset bool
 }
 
-// normalizeLines normalizes the newline-separated lines of text (never nil).
-func normalizeLines(text string) []model.TimelineItem {
+// normalizeLines normalizes the newline-separated lines of text (never nil), but those whose uuid is in removed: what
+// Claude Code took out of the session (rewind_conversation) stays in its file, nothing there marking it.
+func normalizeLines(text string, removed ...string) []model.TimelineItem {
 	items := []model.TimelineItem{}
 	for _, l := range strings.Split(text, "\n") {
-		if l != "" {
+		if l != "" && (len(removed) == 0 || !slices.Contains(removed, lineUUID(l))) {
 			items = append(items, NormalizeLine(l)...)
 		}
 	}
 	return items
+}
+
+// lineUUID is a line's own uuid ("" for one without).
+func lineUUID(line string) string {
+	var l struct {
+		UUID string `json:"uuid"`
+	}
+	json.Unmarshal([]byte(line), &l)
+	return l.UUID
 }
 
 // readAt reads len(buf) bytes at off: a short read at EOF is not an error.
@@ -200,8 +211,8 @@ func atLineStart(f *os.File, off int64) bool {
 // character.
 //
 // A gap past TailMaxBytes (a stale or caller-supplied `after`, or a huge burst) gives a bounded tail with Reset
-// instead, so the read stays bounded and the caller rebuilds rather than streaming megabytes.
-func ReadFrom(file string, byteOffset int64, resetMaxItems int) Chunk {
+// instead, so the read stays bounded and the caller rebuilds rather than streaming megabytes. removed: normalizeLines'.
+func ReadFrom(file string, byteOffset int64, resetMaxItems int, removed ...string) Chunk {
 	noUpdate := Chunk{Items: []model.TimelineItem{}, Cursor: byteOffset}
 	st, err := os.Stat(file)
 	if err != nil {
@@ -214,7 +225,7 @@ func ReadFrom(file string, byteOffset int64, resetMaxItems int) Chunk {
 	if size-byteOffset > TailMaxBytes {
 		// tailUnsafe, not ReadTail: a failed tail read is no update, never an empty reset that would clear the
 		// client's log and rewind the cursor.
-		tail, err := tailUnsafe(file, resetMaxItems)
+		tail, err := tailUnsafe(file, resetMaxItems, removed)
 		// No complete line in the window (a single unterminated line past the cap), or no progress (a truncate or
 		// recreate race): the next read makes progress once a complete line lands.
 		if err != nil || !tail.hadCompleteLine || tail.cursor <= byteOffset {
@@ -241,7 +252,7 @@ func ReadFrom(file string, byteOffset int64, resetMaxItems int) Chunk {
 	if lastNl == -1 {
 		return noUpdate
 	}
-	return Chunk{Items: normalizeLines(string(data[:lastNl+1])), Cursor: byteOffset + int64(lastNl) + 1}
+	return Chunk{Items: normalizeLines(string(data[:lastNl+1]), removed...), Cursor: byteOffset + int64(lastNl) + 1}
 }
 
 type Tail struct {
@@ -261,7 +272,7 @@ type tailResult struct {
 }
 
 // tailUnsafe is the tail read, failing on fs errors: ReadTail makes a failure an empty tail, ReadFrom no update.
-func tailUnsafe(file string, maxItems int) (tailResult, error) {
+func tailUnsafe(file string, maxItems int, removed []string) (tailResult, error) {
 	f, err := os.Open(file)
 	if err != nil {
 		return tailResult{}, err
@@ -313,7 +324,7 @@ func tailUnsafe(file string, maxItems int) (tailResult, error) {
 	if hadCompleteLine && bodyStart <= lastNl {
 		usable = string(data[bodyStart : lastNl+1])
 	}
-	all := normalizeLines(usable)
+	all := normalizeLines(usable, removed...)
 	truncated := start > 0 || len(all) > maxItems
 	if len(all) > maxItems {
 		all = all[len(all)-maxItems:]
@@ -429,9 +440,9 @@ func scanLinesBack(file string, maxBytes int64, hit func(line string) bool) {
 
 // ReadTail is the initial load: the last maxItems items of the complete lines in the file's last TailMaxBytes, with
 // the cursor at the end of the last complete line. Truncated says older items exist above. An empty tail if the file
-// can't be read.
-func ReadTail(file string, maxItems int) Tail {
-	t, err := tailUnsafe(file, maxItems)
+// can't be read. removed: normalizeLines'.
+func ReadTail(file string, maxItems int, removed ...string) Tail {
+	t, err := tailUnsafe(file, maxItems, removed)
 	if err != nil {
 		return Tail{Items: []model.TimelineItem{}}
 	}

@@ -501,8 +501,14 @@ interface HeadlessWarning {
   actions: Array<'interrupt' | 'clear'>;
 }
 
-/** POST /api/orchestrators/:name/interrupt: `restore` is the user's last message, as sent (its quote line first),
- *  when no turn had ended since it was sent: back for the composer. */
+/** POST /api/orchestrators/:name/send: the message's id, its outbox entry's and its transcript item's. */
+export interface SendResponse {
+  ok: true;
+  id: string;
+}
+
+/** POST /api/orchestrators/:name/interrupt: `restore` is the message it took back (the user's last one, or the one
+ *  named), as sent (its quote line first): back for the composer. */
 export interface InterruptResponse {
   ok: true;
   restore?: { text: string; images?: ImageAttachment[] };

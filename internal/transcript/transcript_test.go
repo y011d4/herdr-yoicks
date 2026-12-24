@@ -185,6 +185,23 @@ func TestReadFrom(t *testing.T) {
 	}
 }
 
+// The lines Claude Code took out of a session stay in its file: they are left out by their own uuid (not another's that
+// names it, a child's parentUuid or a queued_command's), and still move the cursor.
+func TestRemovedLines(t *testing.T) {
+	line := func(uuid, text string) string {
+		return jsonLine(obj{"type": "user", "uuid": uuid, "parentUuid": "m", "message": obj{"role": "user", "content": text}}) + "\n"
+	}
+	first := line("a", "first")
+	body := first + line("m", "taken back") + line("i", "[Request interrupted by user]") + line("b", `next, about "uuid":"m"`)
+	file := write(t, filepath.Join(t.TempDir(), "s"), body)
+	if tail := ReadTail(file, 300, "m", "i"); texts(tail.Items) != `first|next, about "uuid":"m"` || tail.Cursor != int64(len(body)) {
+		t.Errorf("the tail: %s, cursor %d", texts(tail.Items), tail.Cursor)
+	}
+	if ch := ReadFrom(file, int64(len(first)), 300, "m", "i"); texts(ch.Items) != `next, about "uuid":"m"` || ch.Cursor != int64(len(body)) || ch.Reset {
+		t.Errorf("read on: %+v", ch)
+	}
+}
+
 func TestFindLastItem(t *testing.T) {
 	dir := t.TempDir()
 	filler := func(n int) string {

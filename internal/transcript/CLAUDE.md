@@ -19,6 +19,8 @@ Claude Code's JSONL session transcripts, for the chat, over model alone: `normal
 - **The cursor** always sits on a newline (a trailing partial line waits for the next read; multi-byte safe); a gap past
   `TailMaxBytes` gives a bounded tail with `Reset`. The WS watch re-resolves the session id every 5 s, so `/clear`'s new
   file is a `reset`.
+- **Lines taken out of a session** (a Desk's message taken back) stay in its file: the readers skip those they are given
+  by uuid (`removed`), the cursor moving past them.
 - Traps `NormalizeLine` handles (verified live; its comments have the detail):
   - a message sent while the agent works is queued (`queue-operation` `enqueue`). Taken in mid-turn at a tool boundary
     (`remove`, `reason: "absorbed_mid_turn"`), it never becomes a `user` line: only an `attachment` `queued_command`
