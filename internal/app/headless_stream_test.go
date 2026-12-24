@@ -423,11 +423,13 @@ func TestHideSecrets(t *testing.T) {
 		"refused Basic djpw":                                                  "refused Basic [hidden]",
 		"your proxy http://me:p@s's/w@proxy.example, or me:pw@proxy.example;": "your proxy [hidden] or [hidden]",
 		"your proxy http://me:monkey=1@proxy.example refused":                 "your proxy [hidden]",
+		`{"error":"refused\nBasic djpw"} given`:                               `{"error":"refused\nBasic [hidden] given`,
+		`{"error":"refused\tsk-abcdefghijkl"} given`:                          "[hidden] given",
 		// what is no secret stays
-		"Failed to authenticate: OAuth token revoked. Log in again.":            "",
-		"Invalid bearer token; Bearer authentication, your Basic plan":          "",
-		"max_tokens: 64000 is over; raise CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS":  "",
-		"404 from https://gateway.example.com/anthropic/v1/messages for haiku5": "",
+		"Failed to authenticate: OAuth token revoked. Log in again.":                              "",
+		"Invalid bearer token; Bearer authentication, your Basic plan":                            "",
+		"max_tokens: 64000 is over; raise CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS, task-notification": "",
+		"404 from https://gateway.example.com/anthropic/v1/messages for haiku5":                   "",
 		"ask me@example.com": "",
 	} {
 		if want == "" {
@@ -461,6 +463,7 @@ func TestHeadlessTurnFailed(t *testing.T) {
 			"API Error: it can't help with this. Learn more: https://www.anthropic.com/legal/aup"},
 		{"long words", `"subtype":"success","is_error":true,"result":"` + long + `"`, long[:199] + "…"},
 		{"a secret on the next line", `"subtype":"success","is_error":true,"result":"password:\n  hunter2"`, "[hidden]"},
+		{"one whose name is in bold", `"subtype":"success","is_error":true,"result":"\u001b[1mpassword\u001b[0m: hunter2"`, "[hidden]"},
 		{"one after another", `"subtype":"success","is_error":true,"result":"bad Bearer\u0085abcdefghijkl"`, "bad Bearer [hidden]"},
 		{"one after an odd space", `"subtype":"success","is_error":true,"result":"bad Bearer\u00a0abcdefghijkl\u00a0expired"`, "bad Bearer [hidden] expired"},
 		{"a secret in the reason", `"subtype":"success","is_error":true,"terminal_reason":"bad sk-ant-oat01-Ab_c-9","result":""`, "bad [hidden]"},

@@ -452,7 +452,7 @@ func failure(ev map[string]any) string {
 	}
 	reason, _ := ev["terminal_reason"].(string)
 	for _, w := range []string{words, reason, strings.TrimPrefix(sub, "success")} {
-		if w = model.Clip(hideSecrets(model.OneLine(w)), 200); w != "" {
+		if w = model.Clip(hideSecrets(model.OneLine(model.StripANSI(w))), 200); w != "" {
 			return w
 		}
 	}
@@ -463,12 +463,12 @@ func failure(ev map[string]any) string {
 // secretNameRe: a secret's name (a header's, a variable's, a query parameter's) given a value: all from its word on goes, as
 // where the value ends can't be told. schemeRe: a word whose next is one, but for proseRe's. secretRe: a user and password
 // before a host, an API key or OAuth token, a JWT. longRe: an unbroken run, taken for one with a digit in its word (not a
-// variable's name).
+// variable's name). \[nrt]: a line break or a tab still escaped, in JSON within the words.
 var (
 	secretNameRe = regexp.MustCompile(`(?i)(?:authorization|cookie|key|token|secret|password)[\\"']* ?[:=]`)
-	schemeRe     = regexp.MustCompile(`(?i)\b(?:bearer|basic)$`)
+	schemeRe     = regexp.MustCompile(`(?i)(?:\b|\\[nrt])(?:bearer|basic)$`)
 	proseRe      = regexp.MustCompile(`(?i)^(?:tokens?|auth|authentication|authorization|plan)[.,;:]*$`)
-	secretRe     = regexp.MustCompile(`(?::|//).*@|\b(?:sk-|eyJ)[\w.-]{8,}`)
+	secretRe     = regexp.MustCompile(`(?::|//).*@|(?:\b|\\[nrt])(?:sk-|eyJ)[\w.-]{8,}`)
 	longRe       = regexp.MustCompile(`[\w+/=~-]{32,}`)
 )
 
