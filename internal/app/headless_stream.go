@@ -452,37 +452,31 @@ func failure(ev map[string]any) string {
 	}
 	reason, _ := ev["terminal_reason"].(string)
 	for _, w := range []string{words, reason, strings.TrimPrefix(sub, "success")} {
-		if w = model.Clip(hideSecrets(w), 200); w != "" {
+		if w = model.Clip(hideSecrets(model.Clip(w, len(w)+1)), 200); w != "" { // on one line first: no space but " " in it
 			return w
 		}
 	}
 	return "no reason given"
 }
 
-// What may be a credential in a text, for hideSecrets. namedSecretRe: what a secret's name (a header's, a variable's, a
-// query parameter's) gives a value to, with the rest of its line, as how the value ends can't be told. secretRe: a user and
-// password before a host (with the URL's scheme), an API key or OAuth token, a JWT, the word after bearer or basic but for
-// proseRe's, and a long unbroken run, taken for one only with a digit in it (not a variable's name).
+// What may be a credential in a line, for hideSecrets. loginRe: a user and password before a host, with the URL's scheme.
+// namedSecretRe: what a secret's name (a header's, a variable's, a query parameter's) gives a value to, and all that
+// follows, as where the value ends can't be told. secretRe: an API key or OAuth token, a JWT, the word after bearer or
+// basic, and a long unbroken run; proseRe is what of these is none (a run with no digit in it, as a variable's name).
 var (
-	namedSecretRe = regexp.MustCompile(`(?i)(\b(?:authorization|cookie|[\w-]*(?:key|token|secret|password))["']?\s*[:=]).*`)
-	secretRe      = regexp.MustCompile(`\S*(?::|//)\S*@|\b(?:sk-|eyJ)[\w.-]{8,}|\b(?i:bearer|basic)\s+\S+|[\w+/=~-]{32,}`)
-	proseRe       = regexp.MustCompile(`^(?:(?i:bearer\s+(?:tokens?|auth|authentication|authorization))|(?i:basic)\s+[a-z]+)[.,;:]*$`)
+	loginRe       = regexp.MustCompile(`\S*(?::|//)\S*@`)
+	namedSecretRe = regexp.MustCompile(`(?i)(\b(?:authorization|cookie|[\w-]*(?:key|token|secret|password))["']? ?[:=]).*`)
+	secretRe      = regexp.MustCompile(`\b(?:sk-|eyJ)[\w.-]{8,}|\b(?i:bearer|basic) \S+|[\w+/=~-]{32,}`)
+	proseRe       = regexp.MustCompile(`^(?:[^\d ]+|(?i:(?:bearer|basic) (?:tokens?|auth|authentication|authorization|plan))[.,;:]*)$`)
 )
 
-func hideSecrets(s string) string {
-	return secretRe.ReplaceAllStringFunc(namedSecretRe.ReplaceAllString(s, "$1 [hidden]"), func(m string) string {
-		words := strings.Fields(m)
-		switch {
-		case strings.HasSuffix(m, "@"):
-			return "[hidden]@"
-		case proseRe.MatchString(m):
+func hideSecrets(line string) string {
+	line = namedSecretRe.ReplaceAllString(loginRe.ReplaceAllString(line, "[hidden]@"), "$1 [hidden]")
+	return secretRe.ReplaceAllStringFunc(line, func(m string) string {
+		if proseRe.MatchString(m) && !strings.HasPrefix(m, "sk-") && !strings.HasPrefix(m, "eyJ") {
 			return m
-		case len(words) == 2: // bearer or basic
-			return words[0] + " [hidden]"
-		case strings.HasPrefix(m, "sk-") || strings.HasPrefix(m, "eyJ") || strings.ContainsAny(m, "0123456789"):
-			return "[hidden]"
 		}
-		return m
+		return "[hidden]"
 	})
 }
 
