@@ -1,7 +1,7 @@
 /** transcript/conversation.ts — what a Desk's chat keeps of its transcript (conversationItems), where a to-do item came
  *  from (todoSource), and what the latest reply suggests and the agent does now (latestSuggestions, latestActivity). */
 import type { TimelineItem } from '../transcript.ts';
-import { oneLine } from './markdown.ts';
+import { cut, oneLine } from './markdown.ts';
 import { fromTool, INJECTED_USER_TURN, made } from './notices.ts';
 import { shows, splitPosts, splitSuggestions, splitThread } from './posts.ts';
 import { originalLine, parseQuote, quoteLine } from './quotes.ts';
@@ -47,8 +47,7 @@ function toolNotice(call: ToolUse, text: string): string {
   const [name, first] = i < 0 ? [call.summary, ''] : [call.summary.slice(0, i), call.summary.slice(i + 2)];
   if (!/^delivered to /.test(line))
     return `[yoicks] not sent to ${name}: ${line.replace(/^(?:not delivered to \S+|task not sent): /, '')}`;
-  const task = [...first];
-  return `[yoicks] sent to ${name}: ${task.length > TASK_SHOWN ? `${task.slice(0, TASK_SHOWN).join('').trimEnd()}…` : first}`;
+  return `[yoicks] sent to ${name}: ${cut(first, TASK_SHOWN)}`;
 }
 
 /**

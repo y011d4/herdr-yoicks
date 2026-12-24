@@ -1142,6 +1142,22 @@ describe('App', () => {
     assert.equal(store.seenDone.p3, 4);
   });
 
+  it('back in use without having been hidden (a PC’s other monitor or workspace), it closes the open pane’s OS notifications', async () => {
+    const focus = () => act(async () => void window.dispatchEvent(new Event('focus')));
+    await go('#/pane/p3');
+    closed.length = 0;
+    await focus();
+    await settle();
+    assert.deepEqual(closed, ['p3']);
+    hidden = true;
+    onTestFinished(() => {
+      hidden = false;
+    });
+    await focus();
+    await settle();
+    assert.deepEqual(closed, ['p3'], 'not while hidden');
+  });
+
   it("follows herdr's link with the dot and the banner", async () => {
     store.wsConnected = true;
     await act(async () => setAppState({ ...fresh(), connected: false }));

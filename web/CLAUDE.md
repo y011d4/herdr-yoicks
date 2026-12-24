@@ -46,7 +46,8 @@ PR screenshots' components (`shots/`) tools/e2e's.
   `orchestratorPost` sends its composer, Clear, Stop, ■ and answers to `/api/orchestrators/:name/*`; `watch.ts` watches
   only its transcript; it has no terminal.
 - **Notifications.** A toast is a result of the user's own action; a status push or a Desk's alert never toasts, it
-  raises an OS notification while the app is hidden. A to-do reminder's tag is `#/desk/<name>`, not `hl:<name>`, whose
+  raises an OS notification while its window isn't in use (`notify.ts`'s `away`: a PC's goes by the focus too). Of a PC's
+  windows, `sw.ts` picks the one that tells it: only it sees them all. A to-do reminder's tag is `#/desk/<name>`, not `hl:<name>`, whose
   done at the end of the turn that checked the item would replace it; `dismissNotificationsForPane('hl:<name>')`
   closes both.
 - **Sounds** (`sound.ts`): at most one per State (`playNews`, from `handleWsMessage`, over `desk-news.ts`'s and

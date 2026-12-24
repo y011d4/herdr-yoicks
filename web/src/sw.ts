@@ -78,6 +78,27 @@ sw.addEventListener('fetch', (event: FetchEvent) => {
   );
 });
 
+// Each of a PC's windows and tabs of the app hears of the same news and asks here whether to notify of it (shared/notify.ts,
+// `tell` its tag and title), as only a service worker knows them all: not while one of them is in use (a crit review's page
+// isn't the app's), nor when another was given it just now. The window it was given asks again only for news of its own.
+const GIVEN_MS = 5_000;
+const given = new Map<string, { to: string; at: number }>();
+sw.addEventListener('message', (event: ExtendableMessageEvent) => {
+  const tell: unknown = event.data?.tell;
+  if (typeof tell !== 'string') return;
+  const { id } = event.source as Client;
+  event.waitUntil(
+    sw.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
+      const last = given.get(tell);
+      const yes =
+        !windows.some((w) => w.focused && !new URL(w.url).pathname.startsWith('/crit/')) &&
+        !(last && last.to !== id && Date.now() - last.at < GIVEN_MS);
+      if (yes) given.set(tell, { to: id, at: Date.now() });
+      event.ports[0].postMessage(yes);
+    }),
+  );
+});
+
 // Handle notification click: focus the app and navigate to the pane
 sw.addEventListener('notificationclick', (event: NotificationEvent) => {
   event.notification.close();

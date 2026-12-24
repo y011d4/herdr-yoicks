@@ -57,7 +57,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   1 回ずつ、orchestrator が確かめたあと (確かめなければおよそ 5 分後、止まっている Desk ではすぐ) に、その本文を `message` に入れ、Desk ごとに 1 つの通知にまとめます。`kind` が `"schedule"` のものはスケジュールの確認の失敗で、
   失敗ごとに 1 日 1 回、`message` にそのスケジュールと理由が入ります)。
   orchestrator の working → done と → blocked は、`paneId: "hl:<name>"`
-  と、そのラベルを `workspaceLabel` に入れた `agent_status` として届きます。`{"type":"watch_transcript","paneId":…}` は transcript の
+  と、そのラベルを `workspaceLabel` に入れた `agent_status` として届きます (質問の → blocked は、その質問の入った State のあとに届きます)。`{"type":"watch_transcript","paneId":…}` は transcript の
   ライブの追跡を始め、`{"type":"transcript_items",…}` を送ります (`reset` なら作り直し、そうでなければ追加します)。
   `{"type":"unwatch_transcript"}` で止まります (`watch_pane`/`pane_output` と同じ形です)。
 

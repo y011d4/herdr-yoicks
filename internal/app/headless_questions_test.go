@@ -3,6 +3,9 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"slices"
 	"strings"
@@ -132,6 +135,55 @@ func TestHeadlessAskAndAnswer(t *testing.T) {
 		t.Fatalf("interrupt: %d %s", status, body)
 	}
 	b.waitFor(t, "no question", func(v model.OrchestratorView) bool { return v.Headless.Pending == nil && v.Headless.Status == "idle" })
+}
+
+// Its question is told by the State before the status is: the web's OS notification takes the question's words from it.
+// They go nowhere else: ntfy and the PC's notification say only that it is blocked.
+func TestHeadlessQuestionTold(t *testing.T) {
+	type post struct{ title, body string }
+	posts := make(chan post, 8)
+	ntfy := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		posts <- post{r.Header.Get("Title"), string(body)}
+	}))
+	t.Cleanup(ntfy.Close)
+	b := startHeadless(t, t.TempDir(), nil, nil)
+	b.srv.cfg.NotifyURL = &ntfy.URL
+	b.start(t)
+	b.waitStatus(t, "idle")
+	c, _, err := b.dial(t, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.CloseNow()
+	b.send(t, "ask")
+	asked := false // the last State the client has: with the question or not
+	for {
+		m := readMsg(t, c)
+		if m["type"] == "state" {
+			s, _ := json.Marshal(m)
+			asked = strings.Contains(string(s), "Which fruit?")
+		}
+		if m["type"] == "agent_status" && m["to"] == "blocked" {
+			break
+		}
+	}
+	if !asked {
+		t.Error("blocked was told before the State had the question")
+	}
+	select {
+	case got := <-posts:
+		if want := (post{"H1 -> blocked", "H1 · pane hl:h1"}); got != want {
+			t.Errorf("ntfy got %+v, want %+v", got, want)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("ntfy got nothing")
+	}
+	b.waitStatus(t, "blocked")
+	b.srv.bg.Wait() // the PC notifications it began, shown
+	if got := b.world.Notifications(); len(got) != 1 || got[0]["title"] != "H1 → blocked" || got[0]["body"] != "headless orchestrator" {
+		t.Errorf("on the PC: %v", got)
+	}
 }
 
 // The race: a message sent as a question comes, still on its way (in the stream, not at approve yet,

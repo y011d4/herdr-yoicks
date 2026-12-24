@@ -64,21 +64,33 @@ pane builds exactly this link) and use Chrome's "Add to Home screen".
 
 ## Notifications {#notifications}
 
-The app updates live over WebSocket while it is open. To be told when an agent becomes blocked or done while the app
-is in the background (a tap jumps to the pane; a Desk tells you too, as the table below lists):
+The app updates live over WebSocket while it is open. To be told when an agent becomes blocked or done while you are not
+at the app (a tap jumps to the pane; a Desk tells you too, as the table below lists):
 
 1. Open the app through a transport with HTTPS (above): notifications need a secure context. On the PC,
    `http://127.0.0.1` is one too.
 2. In Settings (⚙) → **General** → **Notifications**, turn on **Enable notifications** and allow them when the
    browser asks. Each device has its own switch.
 
+When a notification comes:
+
+- **On a phone**, while the app is in the background.
+- **On a PC**, while the app's window is hidden or not the one in use: behind another, on another monitor, or on a
+  workspace you are not on. The address bar or the developer tools in use count as another window. With the app open in
+  several windows or tabs of one browser, none comes while you are in one of them, else one, not one for each. Going back
+  to the window closes those for the agent or the Desk it shows.
+
+A Desk's question is in its notification, after the Desk's name, on one line and cut short: `Personal: Which branch should
+the fix go to?`. An agent's names the agent and where it runs, not what it asks. The question's words are only in the
+notification on your device: neither ntfy nor the PC's (herdr's) has them.
+
 To be told while the app is closed, set `notify_url` in `config.json` at the PC to an [ntfy](https://ntfy.sh) topic
 of yours, restart the bridge, and subscribe the ntfy app to the same topic ([Configuration](../reference/config)).
 
 | Where | What | Decided by |
 |---|---|---|
-| The phone's OS notifications | an agent's or a Desk's blocked or done, a Desk's warnings and due to-dos, a failed Claude Code check, while the app is in the background | Settings → **General** → **Enable notifications**, on each device, and the browser's permission |
-| [ntfy](https://ntfy.sh) | the same | `config.json`'s `notify_url` (unset: nothing is sent) |
+| The device's OS notifications, a phone's or a PC's | an agent's or a Desk's blocked or done, a Desk's warnings and due to-dos, a failed Claude Code check, while you are not at the app (above) | Settings → **General** → **Enable notifications**, on each device, and the browser's permission |
+| [ntfy](https://ntfy.sh) | the same, at the app or not | `config.json`'s `notify_url` (unset: nothing is sent) |
 | The PC (herdr's notification) | a Desk's blocked or done, its warnings and due to-dos, a failed Claude Code check | built in; none for agents in panes |
 | The app's toasts | the results of what you did | built in |
 | The app's sounds | while the app is open, one of its own for each: a Desk's question as it opens; a new item on a Desk's to-do list, but not the one you asked for with **Add to to-do**; a Desk's reply as its turn ends (once a turn, however many posts; none for one you interrupted or one that failed); none for what was there when the app opened or reconnected; none until you have tapped or typed in it since it opened (the browser's rule); none for an agent's status, which herdr sounds itself | Settings → **General** → **Play sounds**, on each device (on by default) |

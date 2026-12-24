@@ -70,6 +70,8 @@ follows is what crosses files, or bites.
 `approve` is the child's `--permission-prompt-tool`: AskUserQuestion becomes state `headless.pending`, anything else is
 denied unasked (`headless_questions.go`; the answers' contract: api.md; the panel: `PromptPanel.tsx`).
 
+- The State with it goes out before its `agent_status` (api.md): the web's OS notification takes the question's words from
+  there. Neither ntfy nor the PC's notification ever has them (`TestHeadlessQuestionTold`).
 - Trap: its tool_result in the stream while it is still pending means Claude Code gave the call up on its own (its MCP
   idle limit, as a machine wakes from a long sleep), never telling the bridge: `onLine` ends the question and the call,
   so a late answer is a 409.

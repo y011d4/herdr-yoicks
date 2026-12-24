@@ -317,6 +317,12 @@ export function renderMarkdown(src: string, depth = 0): string {
 /** `s` on one line: each run of white space, line breaks included, a space */
 export const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
+/** `s` cut to its first `n` characters, an … after them; as it is when it has no more */
+export const cut = (s: string, n: number): string => {
+  const cs = [...s];
+  return cs.length > n ? `${cs.slice(0, n).join('').trimEnd()}…` : s;
+};
+
 // a message's text as the chat shows it: renderMarkdown's HTML (escaped text and its own tags only) without its
 // tags, an inline one's (bold, code, a link…) gone, any other's a space, and its four entities back as characters
 export const plain = (s: string): string =>
