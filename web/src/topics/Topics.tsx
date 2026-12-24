@@ -20,7 +20,7 @@ import { RowSheet } from '../shared/RowTouch.tsx';
 import { icon } from '../shared/rows.tsx';
 import { StatusDot } from '../shared/Status.tsx';
 import { stored } from '../shared/storage.ts';
-import { deskTopics, emit, olderPosts, setTopic, store, type TopicInfo, useStore } from '../shared/store.ts';
+import { deskNamed, deskTopics, emit, olderPosts, setTopic, store, type TopicInfo, useStore } from '../shared/store.ts';
 import { topicColor } from '../shared/topic-colors.ts';
 import { useWide } from '../theme.ts';
 import { dueLabel } from '../todos/todos.ts';
@@ -102,7 +102,7 @@ const lookedNow = (): Looked => {
 function lookAt(desk: string, slug: string, id: number): void {
   const all = lookedNow();
   if (id <= (all[desk]?.[slug] ?? 0)) return;
-  const seen = store.appState?.orchestrators.find((o) => o.name === desk)?.activity?.seen ?? 0;
+  const seen = deskNamed(desk)?.activity?.seen ?? 0;
   // what the Desk's mark has passed needs none
   const mine = Object.fromEntries(Object.entries({ ...all[desk], [slug]: id }).filter(([, v]) => v > seen));
   try {
@@ -411,7 +411,7 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
   const list = useNews(desk);
   const fold = useFolded();
   const { events, seen } = useActivity(desk);
-  const running = useStore(() => !!store.appState?.orchestrators.find((o) => o.name === desk)?.paneId);
+  const running = useStore(() => !!deskNamed(desk)?.paneId);
   const first = useRef(''); // the Desk it made the first look at: once, not again as each read comes before the State
   useEffect(() => {
     if (running && !fold && !seen && events.length && first.current !== desk) {

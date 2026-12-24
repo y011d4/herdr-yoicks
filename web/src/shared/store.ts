@@ -13,6 +13,7 @@ import type {
   AgentStatus,
   AppState,
   DeskTopic,
+  OrchestratorView,
   PaneNode,
   TopicPostsResponse,
   TopicsResponse,
@@ -107,6 +108,10 @@ export function lastDesk(): string | null {
     return null;
   }
 }
+
+/** Orchestrator `name` of the State (or of `state`, one held or drawn). */
+export const deskNamed = (name: string | null, state = store.appState): OrchestratorView | undefined =>
+  state?.orchestrators?.find((o) => o.name === name);
 
 /** A running Desk (paneId hl:<name>) as a pane, the only place one is made: it has no herdr pane, but findPane and
  *  markPaneSeen take it like one. Never in appState.workspaces: the lists of agents go by those, and a Desk is no agent. */

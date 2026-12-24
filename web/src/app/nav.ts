@@ -8,7 +8,7 @@
  */
 import { apiPost } from '../shared/api.ts';
 import { showToast } from '../shared/notify.ts';
-import { deskTopics, deskTopicsRead, setTopic, store, topicPicks } from '../shared/store.ts';
+import { deskNamed, deskTopics, deskTopicsRead, setTopic, store, topicPicks } from '../shared/store.ts';
 import { WIDE_QUERY } from '../theme.ts';
 import { isOverlay, paneRoute } from './routes.ts';
 
@@ -131,7 +131,7 @@ let waits = 0; // the taps of a topic waiting for the topics to be read: the las
  *  that Desk's drawn), or the Desk not running (what the drawer would close to has no chat), a toast says so. */
 export function openTopic(desk: string, slug: string, close?: (focus?: boolean) => void): void {
   const t = deskTopics(); // the chat a Desk's chat log publishes: on screen, or suspended under an overlay
-  if (!store.appState?.orchestrators.find((o) => o.name === desk)?.paneId) {
+  if (!deskNamed(desk)?.paneId) {
     showToast('Desk not running', `Try #${slug} again once it runs.`);
     return;
   }

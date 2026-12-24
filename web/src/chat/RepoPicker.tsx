@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { openSettings } from '../app/nav.ts';
 import { apiGet } from '../shared/api.ts';
 import { icon } from '../shared/rows.tsx';
-import { useAppState } from '../shared/store.ts';
+import { deskNamed, useAppState } from '../shared/store.ts';
 import type { AppState, ConfigResponse } from '../types.ts';
 
 // a folder: the composer's repository picker
@@ -29,7 +29,7 @@ function PathText({ path, home }: { path: string; home: string }) {
 /** Where Desk `name`'s agents are now, each once: their workspace's repository (a linked worktree's main checkout),
  *  else the directory each was started in. The repository picker offers them beside the Desk's own list. */
 export function agentRepos(state: AppState | null, name: string): string[] {
-  const agents = new Set(state?.orchestrators?.find((o) => o.name === name)?.agents ?? []);
+  const agents = new Set(deskNamed(name, state)?.agents ?? []);
   const out: string[] = [];
   for (const ws of state?.workspaces ?? []) {
     for (const p of (ws.tabs ?? []).flatMap((t) => t.panes ?? [])) {

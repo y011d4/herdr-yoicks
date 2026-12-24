@@ -40,7 +40,7 @@ import { useConfig } from '../settings/Config.tsx';
 import { Section } from '../settings/Settings.tsx';
 import { apiPost } from '../shared/api.ts';
 import { icon } from '../shared/rows.tsx';
-import { useAppState } from '../shared/store.ts';
+import { deskNamed, useAppState } from '../shared/store.ts';
 import { useWide } from '../theme.ts';
 import { useMinute } from '../todos/Todos.tsx';
 import type { ConfigResponse, ScheduleFields, ScheduleResult, ScheduleTemplate, ScheduleView } from '../types.ts';
@@ -128,7 +128,7 @@ export function Schedules({ name }: { name: string }) {
     );
   const entry = base.orchestrators.find((h) => h.name === name);
   const list = entry?.schedules ?? [];
-  const o = state?.orchestrators?.find((x) => x.name === name);
+  const o = deskNamed(name, state);
   const view = (id: string): ScheduleView | undefined => o?.schedules?.find((v) => v.id === id);
   const locked = busy || !!config.problem;
   const full = locked || list.length >= MAX_SCHEDULES; // nothing more is added: a save on its way, a file it can't edit, ten of them

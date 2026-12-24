@@ -6,7 +6,7 @@ import { openWorker, paneNamed } from '../app/nav.ts';
 import { QuestionCard } from '../questions/QuestionCard.tsx';
 import { atChatEnd } from '../questions/questions.ts';
 import { StatusDot } from '../shared/Status.tsx';
-import { bridgePosts, deskTopics, findPane, setTopic, store, useStore } from '../shared/store.ts';
+import { bridgePosts, deskNamed, deskTopics, findPane, setTopic, store, useStore } from '../shared/store.ts';
 import { TopicMark } from '../topics/Topics.tsx';
 import { inlineMarkdown } from '../transcript/markdown.ts';
 import { WORKER_NOTICE } from '../transcript/notices.ts';
@@ -154,7 +154,7 @@ export function WorkerAsks({ name }: { name: string }) {
  *  card was drawn here (a notice coming in later leaves it: questions.ts's atChatEnd). `noticed`: the panes the notices carry. */
 export function EndAsks({ desk, noticed }: { desk: string; noticed: string[] }) {
   const ids = useStore(() =>
-    (store.appState?.orchestrators.find((o) => o.name === desk)?.agents ?? [])
+    (deskNamed(desk)?.agents ?? [])
       .filter((id) => findPane(id)?.pane?.agent?.status === 'blocked' && (!noticed.includes(id) || atChatEnd(id)))
       .join(' '),
   );

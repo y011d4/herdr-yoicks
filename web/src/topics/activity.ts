@@ -6,7 +6,7 @@
  */
 import { useEffect, useSyncExternalStore } from 'react';
 import { apiGet, apiPost } from '../shared/api.ts';
-import { store, useStore } from '../shared/store.ts';
+import { deskNamed, store, useStore } from '../shared/store.ts';
 import type { ActivityEvent, ActivityResponse } from '../types.ts';
 
 let log: { desk: string; events: ActivityEvent[] } | null = null;
@@ -21,7 +21,7 @@ const subscribeLog = (fn: () => void): (() => void) => {
   };
 };
 
-const markOf = (desk: string) => store.appState?.orchestrators.find((o) => o.name === desk)?.activity;
+const markOf = (desk: string) => deskNamed(desk)?.activity;
 const url = (desk: string): string => `/api/orchestrators/${encodeURIComponent(desk)}/activity`;
 
 /** Reads Desk `desk`'s newest events; a read that fails keeps what there was (the next change of `last` or the link back

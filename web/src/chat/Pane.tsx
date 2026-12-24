@@ -16,7 +16,7 @@ import { HeadlessQuestions, PromptPanel } from '../questions/PromptPanel.tsx';
 import { apiPost, headlessName } from '../shared/api.ts';
 import { draftKey, setQuote } from '../shared/drafts.ts';
 import { showToast } from '../shared/notify.ts';
-import { findPane, store, useAppState } from '../shared/store.ts';
+import { deskNamed, findPane, store, useAppState } from '../shared/store.ts';
 import { TopicBar, TopicLinks, TopicSheet } from '../topics/Topics.tsx';
 import { createChatLog } from './ChatLog.tsx';
 import { addToDraft, addToTodo, Composer, inputUrl, interrupt } from './Composer.tsx';
@@ -76,7 +76,7 @@ export function Pane({
       // a Desk's: beside its draft, but not while its question is open (the composer is locked then)
       reply: (quote) => {
         const hl = headlessName(paneId);
-        if (hl && store.appState?.orchestrators?.find((o) => o.name === hl)?.headless?.pending) {
+        if (hl && deskNamed(hl)?.headless?.pending) {
           showToast('Answer the question first', 'Replies wait while its question is open.');
           return;
         }
@@ -107,7 +107,7 @@ export function Pane({
   // (hiding one grows the chat).
   const readOnly = !desk && mode === 'chat';
   const hl = headlessName(paneId);
-  const headless = hl ? state?.orchestrators?.find((o) => o.name === hl)?.headless : null;
+  const headless = hl ? deskNamed(hl, state)?.headless : null;
   const pending = headless?.pending;
   // a compaction running: the typing bubble says "compacting…"; where it cut, or failed, is a divider in the chat (ChatItem.tsx)
   const compacting = headless?.compact?.state === 'running';

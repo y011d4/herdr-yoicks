@@ -26,7 +26,7 @@ import { orchestratorStatus } from '../shared/dashboard-group.ts';
 import { STORAGE_NOTIF, showToast } from '../shared/notify.ts';
 import { StatusDot } from '../shared/Status.tsx';
 import { setSounds, soundsOn } from '../shared/sound.ts';
-import { findPane, lastDesk, setAppState, store, useAppState } from '../shared/store.ts';
+import { deskNamed, findPane, lastDesk, setAppState, store, useAppState } from '../shared/store.ts';
 import { wsSignOut } from '../shared/ws.ts';
 import { useWide } from '../theme.ts';
 import type { AppState, ClaudeCheck, ConfigEdit, ConfigResponse, OrchestratorView } from '../types.ts';
@@ -772,7 +772,7 @@ export function Settings({ onSignedOut }: { onSignedOut: () => void }) {
 /** A Desk to pick in Settings: a chip on a phone, a row of the list on a PC; its status as the rail has it
  *  (none for a Desk the bridge hasn't taken up yet). */
 function DeskPick({ name, on, pick }: { name: string; on: boolean; pick: (name: string) => void }) {
-  const o = useAppState()?.orchestrators?.find((x) => x.name === name);
+  const o = deskNamed(name, useAppState());
   const dot = o && (
     <StatusDot status={orchestratorStatus(o, o.paneId ? findPane(o.paneId)?.pane : undefined, store.seenDone)} />
   );
@@ -823,7 +823,7 @@ function DeskPart({
   takeField: () => SettingsField | null;
   onAdded: (name: string) => void;
 }) {
-  const o = useAppState()?.orchestrators?.find((x) => x.name === name);
+  const o = deskNamed(name, useAppState());
   const count = countText(o?.schedules ?? []);
   return (
     <>

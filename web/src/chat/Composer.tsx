@@ -45,7 +45,7 @@ import {
 import { fitImages, type ImageAttachment, MAX_IMAGES, toAttachment } from '../shared/image.ts';
 import { showToast } from '../shared/notify.ts';
 import { askedToAdd } from '../shared/sound.ts';
-import { deskTopics, findPane, store, useStore } from '../shared/store.ts';
+import { deskNamed, deskTopics, findPane, store, useStore } from '../shared/store.ts';
 import {
   isTopicSlug,
   parseQuote,
@@ -252,7 +252,7 @@ const QUOTING: Record<QuoteOf, string> = {
 export async function addToTodo(paneId: string, line: string): Promise<void> {
   const hl = headlessName(paneId);
   if (!hl) return;
-  if (store.appState?.orchestrators?.find((o) => o.name === hl)?.headless?.pending) {
+  if (deskNamed(hl)?.headless?.pending) {
     showToast('Answer the question first', 'Messages wait while its question is open.');
     return;
   }

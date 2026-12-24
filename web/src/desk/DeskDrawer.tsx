@@ -11,7 +11,7 @@ import { type ReactNode, useSyncExternalStore } from 'react';
 import { deskHash } from '../app/routes.ts';
 import { historySheet, useSheetEscape } from '../app/sheet.ts';
 import { deskSummary } from '../shared/dashboard-group.ts';
-import { store, useAppState } from '../shared/store.ts';
+import { deskNamed, store, useAppState } from '../shared/store.ts';
 import { useWide } from '../theme.ts';
 import { needsYou, openTodos, useActed, useMinute } from '../todos/Todos.tsx';
 import { agentCards } from './AgentRow.tsx';
@@ -73,7 +73,7 @@ export function DesksButton({ name }: { name: string }) {
   useActed(); // its count leaves out the items acted on
   const open = !!useSyncExternalStore(sheet.subscribe, sheet.get);
   const wide = useWide();
-  const o = state?.orchestrators.find((x) => x.name === name);
+  const o = deskNamed(name, state);
   if (wide || !o || !state) return null;
   const others = state.orchestrators.reduce((n, x) => (x === o ? n : n + needsYou(x, state, now)), 0);
   return (
@@ -98,7 +98,7 @@ export function NeedsOpen({ name }: { name: string }) {
   const now = useMinute();
   useActed(); // its count leaves out the items acted on
   const wide = useWide();
-  const o = state?.orchestrators.find((x) => x.name === name);
+  const o = deskNamed(name, state);
   if (wide || !o || !state) return null;
   const n = needsYou(o, state, now);
   const todos = openTodos(o).length;

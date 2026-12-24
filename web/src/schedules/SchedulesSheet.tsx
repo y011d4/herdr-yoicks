@@ -8,7 +8,7 @@ import { useSyncExternalStore } from 'react';
 import { lazyScreen } from '../app/lazy.tsx';
 import { historySheet, useSheetEscape } from '../app/sheet.ts';
 import { orchestratorLabel } from '../desk/AgentRow.tsx';
-import { useAppState } from '../shared/store.ts';
+import { deskNamed, useAppState } from '../shared/store.ts';
 import { useWide } from '../theme.ts';
 
 const Schedules = lazyScreen(() => import('./Schedules.tsx').then((m) => m.Schedules));
@@ -25,7 +25,7 @@ export function SchedulesSheet() {
 
 function Sheet({ name }: { name: string }) {
   const wide = useWide();
-  const o = useAppState()?.orchestrators?.find((x) => x.name === name);
+  const o = deskNamed(name, useAppState());
   useSheetEscape(closeSchedules); // its own: not with a confirm over it (Delete…), which would take what was typed along
   return (
     <Modal
