@@ -13,6 +13,9 @@ routes and State `reference/api.md`. internal/app's `scheduler.go` has the route
   `Written`, under that queue's lock). A look never holds `r.mu` across a hook, so it finds a wake-up either still
   queued (`Queued`) or marked; neither: a Stop or Clear dropped it, and the run is due again (`settle`). A schedule
   turned off or taken out takes its own back (`Drop`).
+- What a check's wake-up told keeps its message's uuid (`Turn`) until that message's turn has ended well (`onWokeEnd` →
+  `Ended`; which turn was given which message: internal/app's `givenOver`). One that failed, or that the bridge or claude
+  didn't outlive (`New`), leaves it untold.
 - The State's list (`Views`) is the last look's, so `newServer` takes the files' first (`TakeDefs`, nothing run); a
   config.json that doesn't parse runs none and keeps the records.
 - The templates (`schedule.Templates`) go out in `GET /api/config`'s `orchestrators[].templates`, so their words stay

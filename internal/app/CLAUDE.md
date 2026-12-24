@@ -57,7 +57,8 @@ follows is what crosses files, or bites.
   Code's queue (`cancel`). Nothing is ever taken out of the session: no request that rewinds it (2.1.348 cut answered turns).
 - **The outbox** (`headless_outbox.go`): a message is written with a uuid and followed by Claude Code's
   `command_lifecycle` (from `lifecycleSince`, decided at the child's start from `--version`); one never taken in is
-  `undelivered` (`outboxEnd`), saved until `POST …/undelivered`. The chat draws them (`ChatLog.tsx`'s `Outgoing`).
+  `undelivered` (`outboxEnd`), saved until `POST …/undelivered`. The chat draws them (`ChatLog.tsx`'s `Outgoing`). A
+  message of wake-ups has a uuid too, to tell which turn took it in (`hlGiven`).
 - **Model and limits.** Trap: `--resume` keeps the model the session last ran on, not the settings' default, so the
   model in effect is read back from Claude Code (`get_settings` at a start, `set_model`'s answer, each turn's init);
   the choice is passed as `--model` at each start. A `get_usage` answer without `model_scoped` (from its cache) changes

@@ -167,11 +167,12 @@ func newServer(cfg desk.Config, client *herdr.Client, web fs.FS, rules string) *
 		h.onChange = s.broadcastState
 		h.onAlert = func(kind, message string) { s.broadcastAlert(d, kind, message) }
 		h.onStatus = func(from, to string) { s.headlessStatus(d, from, to) }
-		h.onWoke = func(written []string) {
-			if s.sched.Written(d.Name, written, s.sched.Now()) {
+		h.onWoke = func(id string, written []string) {
+			if s.sched.Written(d.Name, id, written, s.sched.Now()) {
 				go s.broadcastState() // not here: under the runner's lock, which the State takes
 			}
 		}
+		h.onWokeEnd = func(id string, ok bool) { s.sched.Ended(d.Name, id, ok) }
 		s.headless[d.Name] = h
 	}
 	// the files' schedules from the start (no check runs: the minute's looks do), so the State has them before the first

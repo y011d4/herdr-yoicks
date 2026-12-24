@@ -574,6 +574,9 @@ func (r *headlessRunner) onLine(c *hlChild, line []byte) {
 		r.persist()
 	}
 	if step.TurnEnd {
+		if to == "done" || !c.expected { // (stopChild's interrupt is no ■: exited tells)
+			r.givenOver(c, to != "failed", false)
+		}
 		// the failure of the turn before (this one's, if it failed too, is in step.Warnings): told again only once one ends well
 		r.warnings = slices.DeleteFunc(r.warnings, func(w model.HeadlessWarning) bool { return w.Kind == "turn_failed" })
 		switch to {
@@ -596,6 +599,9 @@ func (r *headlessRunner) onLine(c *hlChild, line []byte) {
 	var cancelled *hlOutgoing // taken in, then cancelled: in its transcript, or never (an interrupt overtook it)
 	if cmd := step.Command; cmd != nil {
 		cancelled = r.lifecycle(cmd)
+		for _, g := range r.given {
+			g.taken = g.taken || g.id == cmd.ID && cmd.State == "started"
+		}
 	}
 	for _, w := range step.Warnings {
 		alerts = append(alerts, r.warn(w.Kind, w.Message))
@@ -708,6 +714,7 @@ func (r *headlessRunner) release() {
 func (r *headlessRunner) exited(c *hlChild, werr error) {
 	r.mu.Lock()
 	r.outboxEnded(c)
+	r.givenOver(c, false, true)
 	if r.child != c {
 		r.mu.Unlock()
 		r.log("pid %d ended, replaced already", c.cmd.Process.Pid)
