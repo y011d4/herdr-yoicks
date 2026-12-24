@@ -40,6 +40,7 @@ import { useSheetEscape } from '../app/sheet.ts';
 import { useConfig } from '../settings/Config.tsx';
 import { Section } from '../settings/Settings.tsx';
 import { apiPost } from '../shared/api.ts';
+import { icon } from '../shared/rows.tsx';
 import { store, subscribe } from '../shared/store.ts';
 import { useWide } from '../theme.ts';
 import { useMinute } from '../todos/Todos.tsx';
@@ -881,23 +882,13 @@ function ScheduleEditor({
 }
 
 // two arrows out to the corners: open larger
-const EXPAND_ICON = (
-  <svg
-    width="16"
-    height="16"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
+const EXPAND_ICON = icon(
+  <>
     <path d="M15 3h6v6" />
     <path d="M9 21H3v-6" />
     <path d="M21 3l-7 7" />
     <path d="M3 21l7-7" />
-  </svg>
+  </>,
 );
 
 /** Tab types four spaces in a script (Shift+Tab still leaves the field), through the browser's own insert where it has one,

@@ -5,6 +5,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { DESKTOP_QUERY } from '../shared/composer-keys.ts';
 import { showToast } from '../shared/notify.ts';
+import { CHECK, icon } from '../shared/rows.tsx';
 import { renderMarkdown } from '../transcript/markdown.ts';
 import { Raw } from './chat-context.ts';
 
@@ -124,34 +125,10 @@ function copyText(text: string): Promise<void> {
   return ok ? Promise.resolve() : Promise.reject(new Error('not copied'));
 }
 
-const COPY_ICON = (
-  <svg
-    width="16"
-    height="16"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
+const COPY_ICON = icon(
+  <>
     <rect width="13" height="13" x="9" y="9" rx="2" />
     <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-  </svg>
+  </>,
 );
-const COPIED_ICON = (
-  <svg
-    width="16"
-    height="16"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
-    <path d="M20 6 9 17l-5-5" />
-  </svg>
-);
+const COPIED_ICON = icon(CHECK);

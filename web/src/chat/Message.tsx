@@ -16,6 +16,7 @@ import {
 import { isOverlay } from '../app/routes.ts';
 import { DESKTOP_QUERY } from '../shared/composer-keys.ts';
 import { showToast } from '../shared/notify.ts';
+import { icon } from '../shared/rows.tsx';
 import { setTopic, store } from '../shared/store.ts';
 import type { TodoSource } from '../transcript/conversation.ts';
 import type { Cut } from '../transcript/notices.ts';
@@ -23,21 +24,11 @@ import { originalLine, type Quote, type QuoteOf, quoteLine } from '../transcript
 import { AddTodo, Raw, ReplyTo } from './chat-context.ts';
 import { copyAndSay } from './Markdown.tsx';
 
-const REPLY_ICON = (
-  <svg
-    width="16"
-    height="16"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
+const REPLY_ICON = icon(
+  <>
     <path d="M9 14 4 9l5-5" />
     <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
-  </svg>
+  </>,
 );
 const MORE_ICON = (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">

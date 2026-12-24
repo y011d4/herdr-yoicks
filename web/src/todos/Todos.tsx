@@ -321,21 +321,11 @@ function act(desk: string, id: string, action: TodoAction, from: number | null):
 }
 
 // the menu's Snooze…: a clock
-const SNOOZE_ICON = (
-  <svg
-    width="16"
-    height="16"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
+const SNOOZE_ICON = icon(
+  <>
     <circle cx="12" cy="12" r="9" />
     <path d="M12 7v5l3 2" />
-  </svg>
+  </>,
 );
 
 const REVIEW_ICON = (
