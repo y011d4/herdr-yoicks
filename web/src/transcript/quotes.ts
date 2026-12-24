@@ -1,6 +1,6 @@
 /** transcript/quotes.ts — the quote, topic and repository lines a Desk's message starts with: made (quoteLine, todoQuote,
  *  agentQuote, topicLine, repoLine) and read back (parseQuote, parseTopic, parseRepo). */
-import { oneLine, plain } from './markdown.ts';
+import { cut, oneLine, plain } from './markdown.ts';
 
 // A reply (a Desk's Reply on a message, or Ask on a to-do item or an agent): the message sent starts with one quote line,
 // a Markdown blockquote the orchestrator reads as it is, then a blank line and the user's words. The line
@@ -25,8 +25,8 @@ const TODO_WORKER = / \(id \S+, worker ([a-z][a-z0-9_-]{0,31})(?:, \S+)?\)$/; //
 
 /** The quote line of a message: its text on one line, as it reads (a notice's: as it is, the chat shows it so), cut short. */
 export function quoteLine(of: Exclude<QuoteOf, 'todo' | 'agent'>, text: string): string {
-  const cs = [...((of === 'notice' ? '' : oneLine(plain(text))) || oneLine(text))]; // nothing shown (an empty code block): its text
-  return `> ${QUOTE_HEAD[of]}: ${cs.length > EXCERPT ? `${cs.slice(0, EXCERPT).join('').trimEnd()}…` : cs.join('')}`;
+  const shown = (of === 'notice' ? '' : oneLine(plain(text))) || oneLine(text); // nothing shown (an empty code block): its text
+  return `> ${QUOTE_HEAD[of]}: ${cut(shown, EXCERPT)}`;
 }
 
 /** The quote line of a to-do item: its text, then its id (the orchestrator's `todo` knows it by it), worker and link. */

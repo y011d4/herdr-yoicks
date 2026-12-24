@@ -128,8 +128,8 @@ func (r *headlessRunner) ask(input map[string]any, toolUseID string, epoch int) 
 	r.mu.Unlock()
 	r.activity.Add(r.def.Name, activity.Event{Kind: "question_asked", Text: askedText(p.questions), ToolUse: model.Strp(toolUseID)})
 	r.log("question %s pending", p.id)
+	r.onChange() // the State with the question first: the web's notification of the status has its words from there
 	r.statusChanged(from, "blocked")
-	r.onChange()
 	return p
 }
 

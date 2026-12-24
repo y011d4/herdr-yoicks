@@ -5,7 +5,9 @@
  */
 import { go } from '../app/nav.ts';
 import { deskHash, paneRoute } from '../app/routes.ts';
+import { cut, oneLine } from '../transcript/markdown.ts';
 import type { WsAgentStatusMessage, WsOrchestratorAlertMessage } from '../types.ts';
+import { DESKTOP_QUERY } from './composer-keys.ts';
 import { deskNamed, store } from './store.ts';
 
 export const STORAGE_NOTIF = 'herdr_notifications'; // 'true': OS notifications on (Settings)
@@ -65,15 +67,21 @@ export const clearToasts = (): void => setToasts([]);
 
 // ── A status push ─────────────────────────────────────────────────────────────
 
-/** An agent_status push: for blocked/done an OS notification while the page is hidden,
- *  notifications are on and permitted. */
+const ASKED = 160; // characters of a question in a notification
+
+/** An agent_status push: for blocked/done an OS notification while the window isn't in use (away), notifications are on
+ *  and permitted. A Desk's blocked says what it asks, from the State, which comes first; a worker's can't: its question is
+ *  read only once a card or a row shows it blocked, after this push. The words go nowhere but this device's notification
+ *  (ntfy and the PC's get none). */
 export function notifyAgentStatus({ paneId, agent, to, workspaceLabel, tabLabel }: WsAgentStatusMessage): void {
   if (to !== 'blocked' && to !== 'done') return;
-  const body = [workspaceLabel, tabLabel].filter(Boolean).join(' / '); // a headless orchestrator has no tab
-  osNotify(`${agent ?? 'Agent'} ${to}`, body, paneId);
+  const who = [workspaceLabel, tabLabel].filter(Boolean).join(' / '); // a headless orchestrator has no tab
+  const desk = store.appState?.orchestrators?.find((o) => o.paneId === paneId);
+  const asks = (to === 'blocked' && desk?.headless?.pending?.questions?.map((q) => q.question).join(' / ')) || '';
+  osNotify(`${agent ?? 'Agent'} ${to}`, [who, cut(oneLine(asks), ASKED)].filter(Boolean).join(': '), paneId);
 }
 
-/** An orchestrator_alert push: a Desk's new warning, or with no name a failed Claude Code check. While hidden, an OS
+/** An orchestrator_alert push: a Desk's new warning, or with no name a failed Claude Code check. While away, an OS
  *  notification whose tap opens its Desk (the check's: Settings). A to-do reminder has a tag of its own: it often comes
  *  as the Desk's turn that checked the item ends, whose done would replace it under the Desk's pane tag. */
 export function notifyOrchestratorAlert({ name, kind, message }: WsOrchestratorAlertMessage): void {
@@ -84,9 +92,16 @@ export function notifyOrchestratorAlert({ name, kind, message }: WsOrchestratorA
   osNotify(title, message, tag);
 }
 
+/** The user isn't at this window: it is hidden or, on a PC, hasn't the focus, as one on another monitor or on a workspace in
+ *  the back is never `hidden`. The browser's own UI or its devtools in front of the page look the same from here: told then
+ *  too, rather than never. A phone's goes by hidden alone: without the focus (under its notification shade, say) the app is
+ *  still what it shows. */
+export const away = (): boolean => document.hidden || (isPc() && !document.hasFocus());
+const isPc = (): boolean => matchMedia(DESKTOP_QUERY).matches;
+
 function osNotify(title: string, body: string, paneId: string): void {
   if (
-    document.hidden &&
+    away() &&
     localStorage.getItem(STORAGE_NOTIF) === 'true' &&
     typeof Notification !== 'undefined' &&
     Notification.permission === 'granted'
@@ -106,22 +121,23 @@ function osNotify(title: string, body: string, paneId: string): void {
 
 function showSystemNotification(title: string, body: string, paneId: string): void {
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-  // out of the user's sight: the page hidden, or Settings covering this pane
+  // out of the user's sight: the window not in use, or Settings covering this pane
   const onShow = () => tagsOf(store.view.activePaneId).includes(paneId);
-  const unseen = () => document.hidden || (store.view.settingsOpen && onShow());
+  const unseen = () => away() || (store.view.settingsOpen && onShow());
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker
       .getRegistration()
-      .then((reg) => {
-        // The page may have shown while getRegistration() resolved, its dismiss run before this notification
+      .then(async (reg) => {
+        if (reg?.active && isPc() && !(await isGiven(reg.active, `${paneId} ${title} ${body}`))) return;
+        // The window may have come into use meanwhile, its dismiss run before this notification
         // exists: check again, or a pane in sight keeps a stale one (one Settings covers isn't seen: shown).
         if (!unseen()) return;
         if (!reg) {
           pageNotification(title, body, paneId);
           return;
         }
-        // showNotification() is async too: a visibilitychange dismiss can miss it, so once it exists, close it if
-        // the user now looks at this very pane.
+        // showNotification() is async too: the dismiss on coming back (App.tsx) can miss it, so once it exists, close it if
+        // the user now looks at this very pane (in this window; in another of theirs, these few ms aren't covered).
         return reg.showNotification(title, notificationOptions(body, paneId)).then(() => {
           if (!unseen() && onShow()) dismissNotificationsForPane(paneId);
         });
@@ -133,6 +149,16 @@ function showSystemNotification(title: string, body: string, paneId: string): vo
     pageNotification(title, body, paneId);
   }
 }
+
+/** Whether this window is the one of the browser's to tell `tell` (sw.ts decides). No answer (an older service worker, right
+ *  after a deploy): yes, as one too many is better than none. */
+const isGiven = (sw: ServiceWorker, tell: string): Promise<boolean> =>
+  new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = (e: MessageEvent<boolean>) => resolve(e.data);
+    setTimeout(resolve, 3_000, true);
+    sw.postMessage({ tell }, [port2]);
+  });
 
 // renotify: a new one replacing the pane's older one still in the notification center alerts again; without it the
 // replacement is silent. TypeScript's DOM lib dropped renotify, browsers didn't.

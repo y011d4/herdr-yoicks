@@ -3,6 +3,10 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
 	"os"
 	"slices"
 	"strings"
@@ -132,6 +136,78 @@ func TestHeadlessAskAndAnswer(t *testing.T) {
 		t.Fatalf("interrupt: %d %s", status, body)
 	}
 	b.waitFor(t, "no question", func(v model.OrchestratorView) bool { return v.Headless.Pending == nil && v.Headless.Status == "idle" })
+}
+
+// Its question is told by the State before the status is: the web's OS notification takes the question's words from it.
+// They go nowhere else: ntfy and the PC's notification say only that it is blocked.
+func TestHeadlessQuestionTold(t *testing.T) {
+	type post struct{ whole, told string } // its line, headers and body; its title and body
+	posts := make(chan post, 8)
+	ntfy := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		whole, _ := httputil.DumpRequest(r, true)
+		_, body, _ := strings.Cut(string(whole), "\r\n\r\n")
+		posts <- post{string(whole), r.Header.Get("Title") + " | " + body}
+	}))
+	t.Cleanup(ntfy.Close)
+	b := startHeadless(t, t.TempDir(), nil, nil)
+	b.srv.cfg.NotifyURL = &ntfy.URL
+	b.start(t)
+	b.waitStatus(t, "idle")
+	c, _, err := b.dial(t, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.CloseNow()
+	readUntil(t, c, "state") // registered: Dial returns before the server adds the client
+	b.send(t, "ask")
+	asked := false // the last State the client has: with the question or not
+	for {
+		m := readMsg(t, c)
+		if m["type"] == "state" {
+			s, _ := json.Marshal(m)
+			asked = strings.Contains(string(s), "Which fruit?")
+		}
+		if m["type"] == "agent_status" && m["to"] == "blocked" {
+			break
+		}
+	}
+	if !asked {
+		t.Error("blocked was told before the State had the question")
+	}
+	// all that is told of the question and of its answer's turn: a blocked and a done, in any order (a goroutine each)
+	b.ok(t, "answer", `{"id":"`+b.view(t).Headless.Pending.ID+`","answers":{"Which fruit?":"apple"}}`)
+	b.waitStatus(t, "done")
+	var got []string
+	for wait := time.After(5 * time.Second); ; {
+		select {
+		case p := <-posts:
+			if strings.Contains(p.whole, "fruit") {
+				t.Errorf("ntfy got the question's words: %s", p.whole)
+			}
+			if got = append(got, p.told); len(got) == 2 {
+				wait = time.After(200 * time.Millisecond) // and no third one
+			}
+			continue
+		case <-wait:
+		}
+		break
+	}
+	slices.Sort(got)
+	if want := []string{"H1 -> blocked | H1 · pane hl:h1", "H1 -> done | H1 · pane hl:h1"}; !slices.Equal(got, want) {
+		t.Errorf("ntfy got %q, want %q", got, want)
+	}
+	waitUntil(t, 5*time.Second, "both show on the PC", func() bool { return len(b.world.Notifications()) >= 2 })
+	got = nil
+	for _, n := range b.world.Notifications() {
+		if strings.Contains(fmt.Sprint(n), "fruit") {
+			t.Errorf("the PC got the question's words: %v", n)
+		}
+		got = append(got, fmt.Sprint(n["title"], " | ", n["body"]))
+	}
+	slices.Sort(got)
+	if want := []string{"H1 → blocked | headless orchestrator", "H1 → done | headless orchestrator"}; !slices.Equal(got, want) {
+		t.Errorf("on the PC: %q, want %q", got, want)
+	}
 }
 
 // The race: a message sent as a question comes, still on its way (in the stream, not at approve yet,

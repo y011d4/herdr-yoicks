@@ -80,7 +80,7 @@ export function handleWsMessage(msg: WsMessage): void {
     setAppState(msg.state);
     onStateUpdate();
   } else if (msg.type === 'agent_status') {
-    notifyAgentStatus(msg); // for blocked/done an OS notification while hidden
+    notifyAgentStatus(msg); // for blocked/done an OS notification while the window isn't in use
   } else if (msg.type === 'orchestrator_alert') {
     notifyOrchestratorAlert(msg); // a headless orchestrator's new warning (or a failed Claude Code check)
   } else if (msg.type === 'pane_gone') {

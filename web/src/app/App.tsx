@@ -4,14 +4,14 @@
  * banner, #screen, a PC's right pane beside it (the Desk's topics: topics/Topics.tsx's TopicsPane), the toasts, the agent
  * drawer and the modals (portalled into #modal-root). What it shows is shell.ts's, which routing.tsx sets. start()
  * (main.tsx) loads the token, connects, fetches the first State and listens: hashchange, the SW's navigate message,
- * visibilitychange, the viewport.
+ * visibilitychange and focus, the viewport.
  */
 import { useMediaQuery } from '@mantine/hooks';
 import { Fragment, type ReactNode, useEffect, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { DeskDrawer } from '../desk/DeskDrawer.tsx';
 import { apiGet, getToken, hashToken, loadToken, onUnauthorized } from '../shared/api.ts';
-import { dismissNotificationsForPane } from '../shared/notify.ts';
+import { away, dismissNotificationsForPane } from '../shared/notify.ts';
 import { deskNamed, setAppState, store, subscribe, useStore } from '../shared/store.ts';
 import { onWsMessage, wsConnect, wsSendWatch } from '../shared/ws.ts';
 import { WIDE_QUERY } from '../theme.ts';
@@ -152,6 +152,14 @@ function bindViewportHeight(): void {
   vv.addEventListener('resize', apply);
 }
 
+/** Back at a window whose pane was open all along (no route change fires handleRoute): the OS notifications raised for it
+ *  meanwhile close. */
+function onBack(): void {
+  if (away() || !view.activePaneId || view.settingsOpen) return; // a Desk under Settings: as it closes
+  dismissNotificationsForPane(view.activePaneId);
+  markActivePaneSeen();
+}
+
 /** Once, before the first render (main.tsx). */
 export function start(): void {
   bindViewportHeight();
@@ -201,10 +209,8 @@ export function start(): void {
   // re-reads its screen or transcript from its own listener, pane-view.ts)
   document.addEventListener('visibilitychange', () => {
     if (view.paneViewMode !== 'chat') wsSendWatch();
-    if (document.hidden || !view.activePaneId || view.settingsOpen) return; // a Desk under Settings: as it closes
-    // Returning to a pane that's already open (app switch, no route change) won't
-    // fire handleRoute, so clear any OS notification raised for it while hidden.
-    dismissNotificationsForPane(view.activePaneId);
-    markActivePaneSeen();
+    onBack();
   });
+  // a PC's window gets the focus back without having been hidden (shared/notify.ts's away)
+  addEventListener('focus', onBack);
 }
