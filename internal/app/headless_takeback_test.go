@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -9,6 +10,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -115,6 +118,22 @@ func (b *hlBridge) asked(t *testing.T) bool {
 	t.Helper()
 	_, in := b.runs(t)
 	return slices.ContainsFunc(in, func(l string) bool { return strings.Contains(l, "rewind_conversation") })
+}
+
+// child is the Desk's process; nextChild waits for the one after c, killed, once its restart's delay is over.
+func (b *hlBridge) child() *hlChild {
+	h := b.srv.headless[b.name]
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.child
+}
+
+func (b *hlBridge) nextChild(t *testing.T, c *hlChild) {
+	t.Helper()
+	h := b.srv.headless[b.name]
+	waitUntil(t, 10*time.Second, "the crash", func() bool { h.mu.Lock(); defer h.mu.Unlock(); return h.restartTimer != nil })
+	go b.restartDue() // the clock moves on while the start goes on: it may wait on it
+	waitUntil(t, 10*time.Second, "the next child", func() bool { next := b.child(); return next != nil && next != c })
 }
 
 const cut = "[Request interrupted by user]"
@@ -328,6 +347,25 @@ func TestEscapeHoldsAWakeUp(t *testing.T) {
 	}
 }
 
+// Escape is for the newest message only: with another sent since, from wherever, nothing comes back nor stops.
+func TestEscapeTakesOnlyTheNewest(t *testing.T) {
+	b := runningHeadless(t)
+	first := b.sendID(t, map[string]any{"text": "think"})
+	b.begun(t, first)
+	second, third := b.sendID(t, map[string]any{"text": "second"}), b.sendID(t, map[string]any{"text": "third"})
+	for _, id := range []string{first, second} {
+		if got := b.escape(t, id); got != "" {
+			t.Errorf("gave back %q", got)
+		}
+	}
+	if v := b.view(t); v.Headless.Status != "working" || !strings.HasSuffix(outbox(v), "think:taken second:queued third:queued") {
+		t.Errorf("%s, %s", v.Headless.Status, outbox(v))
+	}
+	if got := b.escape(t, third); got != "third" {
+		t.Errorf("the newest: gave back %q", got)
+	}
+}
+
 // Two devices at once: one gets the text, and nothing else is stopped or removed.
 func TestEscapeOnTwoDevicesAtOnce(t *testing.T) {
 	b := runningHeadless(t)
@@ -368,22 +406,197 @@ func TestTakenBackStaysOutAfterACrash(t *testing.T) {
 	if got := b.escape(t, id); got != "think" {
 		t.Fatalf("gave back %q", got)
 	}
-	h := b.srv.headless[b.name]
-	h.mu.Lock()
-	c := h.child
-	h.mu.Unlock()
+	c := b.child()
 	c.cmd.Process.Kill()
-	waitUntil(t, 10*time.Second, "the restart", b.restartDue)
-	waitUntil(t, 10*time.Second, "the next child", func() bool { h.mu.Lock(); defer h.mu.Unlock(); return h.child != nil && h.child != c })
+	b.nextChild(t, c)
 	if got := b.sees(t); got != "hello | context" {
 		t.Errorf("the model sees %q", got)
 	}
-	if r := newHeadlessRunner(desk.OrchestratorDef{Name: b.name}.In(state), ""); len(r.removed) == 0 || r.removed[0] != id || r.rewound != "" {
+	if r := newHeadlessRunner(desk.OrchestratorDef{Name: b.name}.In(state), ""); len(r.removed) == 0 || r.removed[0] != id || len(r.rewound) != 0 {
 		t.Errorf("saved: %q, %q", r.removed, r.rewound)
 	}
 	b.ok(t, "clear", "")
 	if r := newHeadlessRunner(desk.OrchestratorDef{Name: b.name}.In(state), ""); len(r.removed) != 0 {
 		t.Errorf("after a Clear: %q", r.removed)
+	}
+}
+
+// A child slow to come up after the crash is asked too; one that never says it can take the message out has it still, so
+// the chat shows it again.
+func TestTakenBackWhileTheNextChildIsSlow(t *testing.T) {
+	for name, late := range map[string]time.Duration{"slow": startWait - time.Second, "never": startWait} {
+		t.Run(name, func(t *testing.T) {
+			held, answer := make(chan struct{}), make(chan struct{})
+			answers := sync.OnceFunc(func() { close(answer) })
+			killed := false
+			b := startHeadless(t, t.TempDir(), nil, func(h *headlessRunner) {
+				h.lineHook = func(line []byte) { // the reader waits, so the bridge has no answer to initialize yet
+					h.mu.Lock()
+					hold := killed && strings.Contains(string(line), `"request_id":"`+initRequest+`"`)
+					h.mu.Unlock()
+					if hold {
+						close(held)
+						<-answer
+					}
+				}
+			})
+			t.Cleanup(answers) // before the bridge's own
+			b.start(t)
+			b.waitStatus(t, "idle")
+			b.send(t, "hello")
+			b.waitStatus(t, "done")
+			id := b.sendID(t, map[string]any{"text": "think"})
+			b.begun(t, id)
+			if got := b.escape(t, id); got != "think" || strings.Contains(b.chat(t), id) {
+				t.Fatalf("gave back %q, the chat: %s", got, b.chat(t))
+			}
+			c, h := b.child(), b.srv.headless[b.name]
+			h.mu.Lock()
+			killed = true
+			h.mu.Unlock()
+			c.cmd.Process.Kill()
+			b.nextChild(t, c)
+			<-held
+			clockWaiting(t, b.clock, "its start", startWait)
+			b.clock.Advance(late)
+			if name == "never" {
+				waitUntil(t, 5*time.Second, "the message in the chat again", func() bool { return strings.Contains(b.chat(t), id) })
+			}
+			answers()
+			if got := b.sees(t); strings.Contains(got, "think") != (name == "never") {
+				t.Errorf("the model sees %q", got)
+			}
+			if strings.Contains(b.chat(t), id) != (name == "never") {
+				t.Errorf("the chat: %s", b.chat(t))
+			}
+		})
+	}
+}
+
+// A message sent since that the child never read is no line after the removal: the next child is asked again.
+func TestTakenBackThenAWriteNeverRead(t *testing.T) {
+	b := runningHeadless(t)
+	b.send(t, "hello")
+	b.waitStatus(t, "done")
+	id := b.sendID(t, map[string]any{"text": "think"})
+	b.begun(t, id)
+	b.escape(t, id)
+	c := b.child()
+	c.cmd.Process.Signal(syscall.SIGSTOP)
+	b.send(t, "next")
+	c.cmd.Process.Kill()
+	b.nextChild(t, c)
+	b.waitFor(t, "its turn on the restart", func(v model.OrchestratorView) bool {
+		return outbox(v) == "next:undelivered" && v.Headless.CompletionSeq == 2
+	})
+	if got := b.sees(t); !strings.HasPrefix(got, "hello | [yoicks] restarted") {
+		t.Errorf("the model sees %q", got)
+	}
+}
+
+// A message given back to nobody, the device gone before the answer or the Desk not started again, is one not sent.
+func TestTakeBackToNobody(t *testing.T) {
+	t.Run("the device gone", func(t *testing.T) {
+		held, answer := make(chan struct{}), make(chan struct{})
+		b := startHeadless(t, t.TempDir(), nil, func(h *headlessRunner) {
+			h.lineHook = func(line []byte) {
+				if strings.Contains(string(line), "yoicks-cancel_async_message") {
+					close(held)
+					<-answer
+				}
+			}
+		})
+		b.start(t)
+		b.waitStatus(t, "idle")
+		b.send(t, "hang")
+		id := b.sendID(t, map[string]any{"text": "second"})
+		ctx, leave := context.WithCancel(t.Context())
+		gone := make(chan struct{})
+		h := b.srv.headless[b.name]
+		go func() { h.Interrupt(ctx, id, stopNever); close(gone) }()
+		<-held
+		leave()
+		close(answer)
+		<-gone
+		if got := outbox(b.view(t)); got != "hang:taken second:undelivered" {
+			t.Errorf("the outbox: %s", got)
+		}
+	})
+	t.Run("the restart refused", func(t *testing.T) {
+		b := runningHeadless(t)
+		b.send(t, "deaf")
+		b.waitStdin(t, `"content":"deaf"`)
+		b.send(t, "second")
+		b.srv.headless[b.name].def.Env["FAKECLAUDE_AUTH"] = "none/"
+		done := make(chan int, 1)
+		go func() { status, _ := b.post(t, "interrupt", "{}"); done <- status }()
+		b.pass(t, "the answer", 2*time.Second)
+		if status := <-done; status != 409 {
+			t.Errorf("status %d", status)
+		}
+		if got := outbox(b.view(t)); got != "deaf:undelivered second:undelivered" {
+			t.Errorf("the outbox: %s", got)
+		}
+	})
+}
+
+// What waits to be written while a deaf child is given up isn't written to it: a wake-up would be lost with it.
+func TestInterruptGivesADeafChildNothingMore(t *testing.T) {
+	b := runningHeadless(t)
+	b.send(t, "deaf")
+	b.waitStdin(t, `"content":"deaf"`)
+	b.send(t, "second")
+	c, h := b.child(), b.srv.headless[b.name]
+	done, wrote := make(chan struct{}), make(chan error, 1)
+	go func() { b.post(t, "interrupt", "{}"); close(done) }()
+	clockWaiting(t, b.clock, "the answer", 2*time.Second)
+	go func() { wrote <- h.writeTo(c, "[yoicks] w-api: working → done", nil) }()
+	time.Sleep(50 * time.Millisecond) // at the gate
+	b.clock.Advance(2 * time.Second)
+	<-done
+	if err := <-wrote; err == nil {
+		t.Error("written to the child given up")
+	}
+}
+
+// A wake-up queued behind the message runs as Escape stops its turn: no rewind is asked, which might cut it too.
+func TestEscapeBeforeAWakeUp(t *testing.T) {
+	b := runningHeadless(t)
+	id := b.sendID(t, map[string]any{"text": "think"})
+	b.begun(t, id)
+	b.srv.headless[b.name].write("[yoicks] w-api: working → done", nil)
+	if got := b.escape(t, id); got != "think" {
+		t.Errorf("gave back %q", got)
+	}
+	b.waitFor(t, "the wake-up's turn", func(v model.OrchestratorView) bool { return v.Headless.CompletionSeq == 1 })
+	if tr := b.chat(t); b.asked(t) || !strings.Contains(tr, "w-api") || !strings.Contains(tr, cut) {
+		t.Errorf("asked for a rewind: %v; the chat: %s", b.asked(t), tr)
+	}
+}
+
+// Take back on a message behind a compaction, which says nothing of a turn: the Desk is still at work.
+func TestTakeBackBehindTheBridgesOwn(t *testing.T) {
+	b := runningHeadless(t)
+	b.send(t, "hello")
+	b.waitStatus(t, "done")
+	b.ok(t, "compact", `{"focus":"hold"}`)
+	b.waitFor(t, "compacting", func(v model.OrchestratorView) bool { return v.Headless.Compact != nil })
+	id := b.sendID(t, map[string]any{"text": "second"})
+	if got := b.takeBack(t, id); got != "second" {
+		t.Fatalf("gave back %q", got)
+	}
+	if v := b.view(t); v.Headless.Status != "working" {
+		t.Errorf("compacting, and %s", v.Headless.Status)
+	}
+	b.release(t)
+	b.waitStatus(t, "idle")
+}
+
+// An answer whole before the interrupt came is nothing to give back.
+func TestRewindTellsAWholeAnswer(t *testing.T) {
+	r := &headlessRunner{model: hlModel{rewinds: true}}
+	if got := r.rewind(nil, &hlOutgoing{said: "completed", answered: true}); got != "completed" {
+		t.Errorf("said %q", got)
 	}
 }
 

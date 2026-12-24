@@ -322,7 +322,7 @@ describe("a Desk's outbox", () => {
       ]);
     });
 
-    it('offers nothing to do on a waiting message', () =>
+    it('offers nothing to do on a waiting message where none can be taken back', () =>
       assert.equal(el.querySelector('[data-outbox="queued"] [data-action]'), null));
 
     it.each([

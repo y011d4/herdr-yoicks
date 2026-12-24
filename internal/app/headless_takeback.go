@@ -8,6 +8,7 @@ package app
 // each version does is pinned by headless_live_test.go.
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"time"
@@ -33,12 +34,13 @@ const (
 // waits its turn leaves Claude Code's queue, and the turn that runs goes on unless when is stopAlways. The turn's own,
 // or one it took in, is given back as the turn is stopped, and leaves the session too when rewind can take it out;
 // else Claude Code keeps it, interrupted. nil: none was there to take back, its turn over, or (stopUnanswered) answered.
+// One that reaches no composer, as whoever asked is gone (ctx) or the restart failed, is kept as not sent.
 //
 // The stop is unanswered within r.interruptWait: the child is restarted with --resume.
-func (r *headlessRunner) Interrupt(id string, when stopWhen) (*model.SentMessage, error) {
+func (r *headlessRunner) Interrupt(ctx context.Context, id string, when stopWhen) (*model.SentMessage, error) {
 	r.mu.Lock()
 	c, err := r.running()
-	mine := err == nil && r.lastSent(c, id) != nil
+	mine := err == nil && r.target(c, id, when) != nil
 	r.mu.Unlock()
 	switch {
 	case err != nil:
@@ -48,11 +50,21 @@ func (r *headlessRunner) Interrupt(id string, when stopWhen) (*model.SentMessage
 	case mine: // nothing is written to it meanwhile, and a second device's waits its turn; ■ alone waits for no write
 		r.gate.Lock()
 	}
-	back, deaf := r.interrupt(c, id, when)
+	o, deaf := r.interrupt(c, id, when, mine)
+	if deaf && when != stopNever {
+		r.mu.Lock()
+		c.givenUp = true
+		r.mu.Unlock()
+	}
 	if mine {
 		r.gate.Unlock() // before op, which SetModel takes first
 	}
-	if back != nil {
+	var back *model.SentMessage
+	if o != nil {
+		back = &o.msg
+		if ctx.Err() != nil {
+			r.keep(o)
+		}
 		r.onChange()
 	}
 	if !deaf {
@@ -72,13 +84,36 @@ func (r *headlessRunner) Interrupt(id string, when stopWhen) (*model.SentMessage
 	r.mu.Unlock()
 	alert()
 	r.stopChild(c)
-	return back, r.start(true)
+	if err := r.start(true); err != nil {
+		if o != nil && ctx.Err() == nil {
+			r.keep(o)
+		}
+		return nil, err
+	}
+	return back, nil
 }
 
-// interrupt is Interrupt on child c, r.gate held if it has a message to take back; deaf: c didn't answer in time.
-func (r *headlessRunner) interrupt(c *hlChild, id string, when stopWhen) (back *model.SentMessage, deaf bool) {
+// keep puts o, given back to nobody, in the outbox again as not sent, unless the chat shows it still, interrupted.
+func (r *headlessRunner) keep(o *hlOutgoing) {
+	inChat := r.inTranscript(o.ID)
 	r.mu.Lock()
-	o := r.lastSent(c, id)
+	defer r.mu.Unlock()
+	if inChat && !slices.Contains(r.removed, o.ID) {
+		return
+	}
+	again := outgoing(o.msg)
+	again.At, again.State = o.At, "undelivered"
+	r.outbox = append(r.outbox, again)
+	r.persist()
+}
+
+// interrupt is Interrupt on child c; mine: it has a message to take back, r.gate held. deaf: c didn't answer in time.
+func (r *headlessRunner) interrupt(c *hlChild, id string, when stopWhen, mine bool) (back *hlOutgoing, deaf bool) {
+	r.mu.Lock()
+	var o *hlOutgoing
+	if mine {
+		o = r.target(c, id, when)
+	}
 	waits := o != nil && o.State == "queued" && c.lifecycle
 	r.mu.Unlock()
 	if waits {
@@ -87,11 +122,11 @@ func (r *headlessRunner) interrupt(c *hlChild, id string, when stopWhen) (back *
 			r.mu.Lock()
 			o.given = true
 			r.mu.Unlock()
-			return &o.msg, true
+			return o, true
 		} else if deaf {
 			return nil, when == stopNever
 		} else if cancelled {
-			back = &o.msg
+			back = o
 		}
 	}
 	r.mu.Lock()
@@ -105,7 +140,7 @@ func (r *headlessRunner) interrupt(c *hlChild, id string, when stopWhen) (back *
 	clear(r.asks)
 	r.warnings = slices.DeleteFunc(r.warnings, func(w model.HeadlessWarning) bool { return w.Kind == "question_route" })
 	if own {
-		o.given, back = true, &o.msg // in the composer again: not undelivered, whatever comes of it
+		o.given, back = true, o // in the composer again: not undelivered, whatever comes of it
 	}
 	r.mu.Unlock()
 	if _, answered := r.request(c, map[string]any{"subtype": "interrupt"}); !answered {
@@ -116,6 +151,16 @@ func (r *headlessRunner) interrupt(c *hlChild, id string, when stopWhen) (back *
 		return nil, false // answered whole as the interrupt came
 	}
 	return back, false
+}
+
+// target is the message an Interrupt takes back. Escape's is the newest or none: one sent since, from another device too,
+// waits for the turn it would stop. r.mu held.
+func (r *headlessRunner) target(c *hlChild, id string, when stopWhen) *hlOutgoing {
+	o := r.lastSent(c, id)
+	if when == stopUnanswered && o != r.lastSent(c, "") {
+		return nil
+	}
+	return o
 }
 
 // lastSent is the user's message id ("" the last one) that c still has to take in, or whose turn hasn't ended; nil:
@@ -140,7 +185,7 @@ func (r *headlessRunner) cancel(c *hlChild, o *hlOutgoing) (cancelled, deaf bool
 	if answered && a.Error == "" {
 		// too late, for one whose turn is about to begin, is said before it is cancelled all the same, or begins (2.1.357);
 		// and an interrupt that came before it began would leave it to run (its still_queued)
-		r.await(c, func() bool { return gone() || o.State == "taken" })
+		r.await(c, r.interruptWait, func() bool { return gone() || o.State == "taken" })
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -154,19 +199,20 @@ func (r *headlessRunner) cancel(c *hlChild, o *hlOutgoing) (cancelled, deaf bool
 	return true, false
 }
 
-// rewind takes o, whose turn was just interrupted, and that turn out of the session, if it is unanswered and o's alone:
-// onLine hides what Claude Code removed. The result is its last word on o ("" none in time, or none waited for).
+// rewind takes o, whose turn was just interrupted, and that turn out of the session, if it is unanswered and o's alone,
+// with nothing of yoicks's own queued after it (its turn begins now: Claude Code refuses a rewind then, turn_running):
+// onLine hides what Claude Code removed. The result is its last word on o so far.
 func (r *headlessRunner) rewind(c *hlChild, o *hlOutgoing) string {
-	unanswered := func() bool { return r.model.rewinds && !o.answered } // r.mu held
+	unanswered := func() bool { return r.model.rewinds && !o.answered && !o.followed } // r.mu held
 	r.mu.Lock()
-	try := unanswered()
+	try, said := unanswered(), o.said
 	r.mu.Unlock()
 	if !try {
-		return ""
+		return said
 	}
-	r.await(c, func() bool { return o.said == "cancelled" || o.said == "completed" })
+	r.await(c, r.interruptWait, func() bool { return o.said == "cancelled" || o.said == "completed" })
 	r.mu.Lock()
-	try, said := unanswered() && o.said == "cancelled", o.said // (the answer's first words may have crossed the interrupt)
+	try, said = unanswered() && o.said == "cancelled", o.said // (the answer's first words may have crossed the interrupt)
 	r.mu.Unlock()
 	if !try || !r.alone(o) {
 		return said
@@ -190,18 +236,35 @@ func (r *headlessRunner) alone(o *hlOutgoing) bool {
 	return len(items) == 1 && model.JSTrim(items[0].Text) == model.JSTrim(o.msg.Text) && len(items[0].Images) == len(o.msg.Images)
 }
 
-// rewindAgain asks c, just started on its resumed session, to take out the last message taken back once more: a child
-// killed before anything was written after a rewind forgets it (2.1.357; "not found" when it didn't). r.gate held since
+// startWait is how long a child just started may take to answer: it loads its session first.
+const startWait = 15 * time.Second
+
+// rewindAgain asks c, just started on its resumed session, to take out the last message taken back once more (ids: its
+// lines, its own first): a child killed before it went on after a rewind forgets it (2.1.357;
+// target_not_found when it didn't). Not taken out, it is in the session, so the chat shows it again. r.gate held since
 // before c started, so it is the first thing it does.
-func (r *headlessRunner) rewindAgain(c *hlChild, id string) {
-	r.await(c, func() bool { return r.model.announced })
+func (r *headlessRunner) rewindAgain(c *hlChild, ids []string) {
+	r.await(c, startWait, func() bool { return r.model.announced })
 	r.mu.Lock()
 	rewinds := r.model.rewinds
 	r.mu.Unlock()
+	var a hlAck
 	if rewinds {
-		a, _ := r.request(c, rewindAsk(id))
-		r.log("message %s, taken back before the restart: rewound %v (%v)", id, a.Answer["rewound"], a.Answer["reason"])
+		a, _ = r.request(c, rewindAsk(ids[0]))
 	}
+	out := a.Answer["rewound"] == true || a.Answer["reason"] == "target_not_found"
+	r.log("message %s, taken back before the restart: out of the session: %v (%v)", ids[0], out, a.Answer["reason"])
+	if out {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.child != c || !slices.Equal(r.rewound, ids) { // it ended: the next one is asked; or a Clear
+		return
+	}
+	r.removed = slices.DeleteFunc(slices.Clone(r.removed), func(id string) bool { return slices.Contains(ids, id) })
+	r.rewound = nil
+	r.persist()
 }
 
 // hlAck is a control request's answer: its error, or what it answered.
@@ -234,8 +297,8 @@ func (r *headlessRunner) request(c *hlChild, req map[string]any) (hlAck, bool) {
 	return hlAck{}, false
 }
 
-// await waits until ok (r.mu held), looked at after each of c's lines: at most r.interruptWait, or until c ends.
-func (r *headlessRunner) await(c *hlChild, ok func() bool) {
+// await waits until ok (r.mu held), looked at after each of c's lines: at most d, or until c ends.
+func (r *headlessRunner) await(c *hlChild, d time.Duration, ok func() bool) {
 	var timeout <-chan time.Time
 	for {
 		r.mu.Lock()
@@ -249,7 +312,7 @@ func (r *headlessRunner) await(c *hlChild, ok func() bool) {
 		next := r.nextLine
 		r.mu.Unlock()
 		if timeout == nil {
-			timeout = r.clock.After(r.interruptWait)
+			timeout = r.clock.After(d)
 		}
 		select {
 		case <-next:

@@ -168,7 +168,8 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   `restore` は付きません。待っていたメッセージは orchestrator に届かず、まだ答えのないメッセージは、Claude Code が取り除けるとき (2.1.357 以降) は
   セッションからも消えます。`{"message": "<id>"}` を付けた interrupt は、そのメッセージが待っている間だけそれを取り消し、ターンは続きます (Claude Code が
   答えなければ 504 `no_answer` で、メッセージは待ったままです)。さらに `"unanswered": true` を付けると、ターンが始まっていてまだ答えのないメッセージも
-  取り消し、そのターンを止めます。orchestrator には herdr のペインがありません。`/api/panes/hl:<name>/…` と
+  取り消し、そのターンを止めます。対象はユーザーのいちばん新しいメッセージだけです。応答を返す前に呼び出し元がいなくなったメッセージは、
+  `undelivered` として `headless.outbox` に戻します。orchestrator には herdr のペインがありません。`/api/panes/hl:<name>/…` と
   `/api/agents/hl:<name>/…` は、`GET /api/panes/hl:<name>/transcript` を除いて 404 になります。
 - `POST /api/orchestrators/:name/answer` `{"id": "…", "answers": {"<question>": "<label>"}}` または
   `{"id": "…", "deny": "<message>"}` または `{"id": "…", "chat": true, "answers"?: {…}}` —

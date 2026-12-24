@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { act } from 'react';
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, onTestFinished, vi } from 'vitest';
 import { fakeAudio } from '../../test/audio.ts';
 import { holdBridge, type Req, sent } from '../../test/bridge.ts';
 import { config, messages, state as recorded, transcript } from '../../test/contract.gen.ts';
@@ -28,6 +28,7 @@ import { WIDE_QUERY } from '../theme.ts';
 import { quoteLine } from '../transcript/quotes.ts';
 import type { AskQuestion } from '../transcript.ts';
 import type { AppState, OrchestratorView, WsMessage, WsStateMessage } from '../types.ts';
+import { addToDraft } from './Composer.tsx';
 import { type DeskActions, deskTopbar, resetRows, stoppedDeskTopbar, untilText, usageParts } from './DeskBar.tsx';
 import { Pane } from './Pane.tsx';
 import { paneViewOnState, setSuggestions } from './pane-state.ts';
@@ -223,10 +224,10 @@ beforeEach(() => {
 });
 afterEach(async () => {
   closeDeskDrawer(); // its registry outlives a test
-  // a send left in flight would stay on its way in Composer.tsx (sendingDrafts, onTheWay), which outlive the test
+  // a request left in flight would stay on its way in Composer.tsx (sendingDrafts, onTheWay, asked), which outlive the test
   await act(async () => {
     for (const q of reqs)
-      if (!q.answered && q.method === 'POST' && q.url.endsWith('/send')) {
+      if (!q.answered && q.method === 'POST' && /\/(send|interrupt)$/.test(q.url)) {
         q.answered = true;
         q.answer(200, { ok: true });
       }
@@ -1363,7 +1364,7 @@ describe("a headless orchestrator's Desk", () => {
       assert.equal(input().value, 'merge it\n\n> To-do: review it (id t1)\n\nwhich one?');
     });
 
-    it('its images are attached again, after those there, as many as fit', async () => {
+    it('its images are attached again, after those there: all of them, as they may be nowhere else', async () => {
       const img = (data: string) => ({ mediaType: 'image/jpeg', data });
       await interrupt({ text: '', images: [img('a'), img('b')] });
       assert.deepEqual(thumbs(), ['data:image/jpeg;base64,a', 'data:image/jpeg;base64,b']);
@@ -1371,12 +1372,20 @@ describe("a headless orchestrator's Desk", () => {
       await interrupt({ text: 'look', images: [img('c'), img('d'), img('e')] });
       assert.deepEqual(
         thumbs().map((s) => s.slice(-1)),
-        ['a', 'b', 'c', 'd'],
+        ['a', 'b', 'c', 'd', 'e'],
       );
-      assert.deepEqual(
-        getToasts().map((t) => t.title),
-        ['Not every image was added'],
-      );
+    });
+
+    it('takes the focus, but not from another field focused meanwhile', async () => {
+      await interrupt({ text: 'one' });
+      assert.ok(document.activeElement === input()); // (a failed equal would print both, page and all)
+      const other = document.body.appendChild(document.createElement('textarea'));
+      onTestFinished(() => other.remove());
+      await fire(() => $('#btn-desk-interrupt').click());
+      other.focus();
+      await answer('POST /api/orchestrators/pilot/interrupt', { ok: true, restore: { text: 'two' } });
+      assert.ok(document.activeElement === other);
+      assert.equal(input().value, 'one\n\ntwo');
     });
 
     it('two messages coming back before the composer is drawn again both keep their images', async () => {
@@ -1466,7 +1475,8 @@ describe("a headless orchestrator's Desk", () => {
       assert.deepEqual([input().value, getToasts().length], ['', 0]);
     });
 
-    it('one still on its way is taken back once it went', async () => {
+    it('one still on its way is taken back once it went, a repository picked for it too', async () => {
+      await fire(() => setRepo(key, '/r'));
       input().focus();
       await type(input(), 'merge it');
       await enter();
@@ -1474,8 +1484,43 @@ describe("a headless orchestrator's Desk", () => {
       assert.deepEqual(posts('interrupt'), []);
       await answer(SEND, { ok: true, id: 'm1' });
       assert.deepEqual(posts('interrupt'), [{ message: 'm1', unanswered: true }]);
+      await answer(STOP, { ok: true, restore: { text: '> Repository: /r\n\nmerge it' } });
+      assert.deepEqual([input().value, getRepo(key)], ['merge it', '/r']);
+    });
+
+    it('one still on its way stays once something is typed after it', async () => {
+      input().focus();
+      await type(input(), 'merge it');
+      await enter();
+      await esc();
+      await type(input(), 'merge it\n\nand');
+      await type(input(), '');
+      await answer(SEND, { ok: true, id: 'm1' });
+      assert.deepEqual(posts('interrupt'), []);
+    });
+
+    it('nothing is asked once a turn has ended since and the Desk works no more: Escape leaves at once', async () => {
+      const seq = (n: number, p: (v: OrchestratorView) => void) =>
+        fire(() =>
+          setAppState(
+            withPilot((v) => {
+              p(v);
+              v.headless!.completionSeq = n;
+            }),
+          ),
+        );
+      await seq(4, working);
+      await send('merge it');
+      await seq(5, working); // the turn before it ended: its own runs
+      await esc();
+      assert.equal(posts('interrupt').length, 1);
       await answer(STOP, { ok: true, restore: { text: 'merge it' } });
-      assert.equal(input().value, 'merge it');
+      await enter();
+      await answer(SEND, { ok: true, id: 'm2' });
+      await seq(6, idle);
+      await esc();
+      assert.ok(!focused());
+      assert.equal(posts('interrupt').length, 1);
     });
 
     it('only the last one sent: two sent, the second', async () => {
@@ -1506,6 +1551,7 @@ describe("a headless orchestrator's Desk", () => {
       ['quoted', () => fire(() => setQuote(key, '> Replying to your message: The PR is ready'))],
       ['a repository picked', () => fire(() => setRepo(key, '/r'))],
       ['an image attached', () => pick('a.png')],
+      ['words put there by a button', () => fire(() => addToDraft(key, 'Ship it'))],
     ])('nothing once something is new in the composer (%s): it stays, and Escape leaves it', async (_, change) => {
       await send('merge it');
       await change();
@@ -1583,7 +1629,19 @@ describe("a headless orchestrator's Desk", () => {
       assert.deepEqual(posts('interrupt'), []);
     });
 
-    it('says why it failed', async () => {
+    it('nothing while a pasted image is read', async () => {
+      await send('merge it');
+      scaled = new Promise(() => {});
+      onTestFinished(() => {
+        scaled = Promise.resolve();
+      });
+      await pick('slow.png');
+      input().focus();
+      await esc();
+      assert.deepEqual(posts('interrupt'), []);
+    });
+
+    it('says why it failed, the focus where it is', async () => {
       await send('merge it');
       await esc();
       await answer(STOP, { error: { code: 'error', message: 'offline' } }, 502);
@@ -1591,6 +1649,7 @@ describe("a headless orchestrator's Desk", () => {
         getToasts().map((t) => [t.title, t.body]),
         [['Not taken back', 'offline']],
       );
+      assert.ok(focused());
     });
   });
 
@@ -1610,6 +1669,15 @@ describe("a headless orchestrator's Desk", () => {
       assert.deepEqual(posts('interrupt'), [{ message: 'm1' }]);
       await answer('POST /api/orchestrators/pilot/interrupt', { ok: true, restore: { text: 'merge it' } });
       assert.deepEqual([input().value, getToasts().length], ['merge it', 0]);
+    });
+
+    it('a second tap before the answer is the first', async () => {
+      await fire(() => back().click());
+      await fire(() => back().click());
+      assert.equal(posts('interrupt').length, 1);
+      await answer('POST /api/orchestrators/pilot/interrupt', { ok: true });
+      await fire(() => back().click());
+      assert.equal(posts('interrupt').length, 2, 'answered: asked again');
     });
 
     it('says so when the Desk has just read it', async () => {

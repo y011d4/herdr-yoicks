@@ -130,7 +130,7 @@ func (s *server) headlessRoute(w http.ResponseWriter, r *http.Request, m []strin
 			when = stopNever
 		}
 		var back *model.SentMessage
-		if back, err = h.Interrupt(id, when); err == nil {
+		if back, err = h.Interrupt(r.Context(), id, when); err == nil {
 			httpapi.JSONOK(w, httpapi.OKWith(interrupted{back}))
 			return
 		}

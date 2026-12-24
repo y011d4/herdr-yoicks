@@ -138,9 +138,8 @@ type headlessRunner struct {
 	// the order sent: the chat shows them before the transcript does (HeadlessView.Outbox)
 	outbox []*hlOutgoing
 	// what the user took back of its session (rewind): the uuids of the transcript lines removed, which stay in the file
-	// and no reader shows, and the last message so removed, until something is written after it (rewindAgain)
-	removed []string
-	rewound string
+	// and no reader shows, and the last message's of them, until a turn has ended after it (rewindAgain)
+	removed, rewound []string
 }
 
 // headlessState is the persisted part (its Desk's state/session.json).
@@ -165,7 +164,7 @@ type headlessState struct {
 	Compactions []model.HeadlessCompaction `json:"compactions,omitempty"`
 	// what was taken back of its session (headlessRunner's removed, rewound)
 	Removed []string `json:"removed,omitempty"`
-	Rewound string   `json:"rewound,omitempty"`
+	Rewound []string `json:"rewound,omitempty"`
 }
 
 func newUUID() string {
@@ -743,7 +742,7 @@ func (r *headlessRunner) Clear() error {
 	r.mu.Lock()
 	r.resetLocked()
 	r.sessionID, r.interrupted = "", false // saved now: a refused start leaves a fresh session to come
-	r.removed, r.rewound = nil, ""
+	r.removed, r.rewound = nil, nil
 	r.deferred = nil // the questions the old session put off: the fresh one never asked them
 	r.alerted = map[string]bool{}
 	// the account's limits stay (its next rate_limit_event may be a while); the old session's context goes

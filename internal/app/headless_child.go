@@ -188,6 +188,7 @@ type hlChild struct {
 	done     chan struct{} // closed once it has exited and its stdout is read
 	expected bool          // its exit was asked for (r.mu)
 	failed   bool          // it is being killed for an error: what it still says is ignored (r.mu)
+	givenUp  bool          // it is about to be replaced as it answers nothing: no message is written to it (r.mu)
 	epoch    int           // the runner's epoch it began in: what it asks carries this, not a later Stop/Clear's
 	// its Claude Code says what it does with a message written with a uuid (command_lifecycle: lifecycleSince on, as
 	// --version said at its start): one that doesn't leaves the outbox to its turns' ends, and never tells one undelivered
@@ -344,7 +345,7 @@ func (r *headlessRunner) start(resume bool) error {
 	rewound := r.rewound
 	r.mu.Unlock()
 	open := func() {}
-	if resume && rewound != "" { // nothing is written to it before it has taken that out again
+	if resume && rewound != nil { // nothing is written to it before it has taken that out again
 		r.gate.Lock()
 		open = sync.OnceFunc(r.gate.Unlock)
 	}
@@ -359,7 +360,7 @@ func (r *headlessRunner) start(resume bool) error {
 		c.write(map[string]any{"type": "control_request", "request_id": initRequest, "request": map[string]any{"subtype": "initialize"}})
 		c.write(map[string]any{"type": "control_request", "request_id": settingsRequest, "request": map[string]any{"subtype": "get_settings"}})
 		c.write(usageAsk)
-		if resume && rewound != "" {
+		if resume && rewound != nil {
 			r.rewindAgain(c, rewound)
 		}
 	}
@@ -615,13 +616,17 @@ func (r *headlessRunner) onLine(c *hlChild, line []byte) {
 	}
 	if step.Over {
 		r.model.answered = false
+		if r.rewound != nil { // the session has gone on without it
+			r.rewound = nil
+			r.persist()
+		}
 	}
 	if step.Partial && len(r.warnings) == warned { // a line per few words: nothing else, and no State for each
 		r.mu.Unlock()
 		return
 	}
 	if len(step.Removed) > 0 { // taken back (rewind), however late it says so
-		r.rewound = step.Removed[0]
+		r.rewound = step.Removed
 		for _, id := range step.Removed {
 			if !slices.Contains(r.removed, id) {
 				r.removed = append(slices.Clip(r.removed), id) // (a reader may hold the slice)

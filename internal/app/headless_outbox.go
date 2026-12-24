@@ -150,8 +150,12 @@ func (r *headlessRunner) writeTo(c *hlChild, content any, sent *hlOutgoing) erro
 func (r *headlessRunner) writeGated(c *hlChild, content any, sent *hlOutgoing) error {
 	line := map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": content}}
 	r.mu.Lock()
+	if c.givenUp {
+		r.mu.Unlock()
+		return &model.LifecycleError{Status: 502, Code: "write_failed", Message: "claude is being restarted"}
+	}
 	was := r.model.Status
-	marked := r.child == c && was != "working" && was != "blocked"
+	marked, inTurn := r.child == c && was != "working" && was != "blocked", r.model.inTurn
 	if marked {
 		r.model.Status, r.lastEvent = "working", r.clock.Now()
 	}
@@ -160,16 +164,17 @@ func (r *headlessRunner) writeGated(c *hlChild, content any, sent *hlOutgoing) e
 		sent.child = c
 		r.outbox = append(r.outbox, sent)
 		line["uuid"] = sent.ID
-	}
-	if r.rewound != "" { // the session goes on without it from here
-		r.rewound = ""
-		r.persist()
+	} else if r.child == c { // a wake-up, a compaction: no word comes as it begins, and no message taken back ends it (cancel)
+		r.model.inTurn = true
+		for _, o := range r.outbox {
+			o.followed = o.followed || o.child == c
+		}
 	}
 	r.mu.Unlock()
 	if err := c.write(line); err != nil {
 		r.mu.Lock()
 		if marked && r.child == c && r.model.Status == "working" {
-			r.model.Status = was
+			r.model.Status, r.model.inTurn = was, inTurn
 		}
 		// the composer still has it, and the chat shows none (its child may have ended meanwhile: undelivered, saved)
 		r.outbox = slices.DeleteFunc(r.outbox, func(o *hlOutgoing) bool { return o == sent })
@@ -193,6 +198,7 @@ type hlOutgoing struct {
 	// (hlModel.answered), and is over: no interrupt gives it back any more
 	said           string
 	answered, over bool
+	followed       bool // a message of yoicks's own was written after it (rewind)
 }
 
 // outgoing is a message of the user's about to be written.

@@ -533,6 +533,22 @@ func TestClaudeLive(t *testing.T) {
 		item("take_back_waiting", waited && merged && beside == "Hold this request too (BESIDE)." && kept,
 			"given back, the turn going on: %v; the next ones in one turn: %v, stopped, %q given back; the wake-up kept, the first never seen: %v", waited, merged, beside, kept)
 
+		// a wake-up queued behind it has its turn as Escape stops the message's: the bridge asks for no rewind, and the
+		// guard refuses one while that turn runs and after it
+		id = held(msg("Hold this request (AHEAD)."))
+		n = len(api.Mains())
+		h.write("[yoicks] w-live: working → done. Hold this request (BEHIND).", nil)
+		time.Sleep(200 * time.Millisecond) // read
+		ahead := b.escape(t, id)
+		runs := poll(30*time.Second, func() bool { return len(api.Mains()) > n }) && strings.Contains(sent(), "BEHIND")
+		reasons = nil
+		safe = !guarded || refused(id)
+		stopped = b.back(t, "{}") == "" && poll(30*time.Second, func() bool { return status() == "idle" })
+		safe = (!guarded || refused(id)) && safe
+		kept = next("HERON") && strings.Contains(sent(), "BEHIND") && strings.Contains(sent(), "AHEAD")
+		item("take_back_ahead", ahead == "Hold this request (AHEAD)." && runs && stopped && safe && kept,
+			"%q given back; the wake-up's turn ran: %v; the rewinds refused (%v): %v; both still there: %v", ahead, runs, reasons, safe, kept)
+
 		// killed right after: a resumed session has the message again, until it is taken out once more
 		if guarded {
 			gave := b.escape(t, held(msg("Hold this request (KILLED).")))

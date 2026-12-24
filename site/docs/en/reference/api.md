@@ -181,7 +181,8 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   One that waits never reaches the orchestrator, and one with no answer yet leaves its session where Claude Code can take it out
   (2.1.357 or newer). With `{"message": "<id>"}` an interrupt only takes back that message while it waits, and the turn goes on
   (504 `no_answer` when Claude Code doesn't answer: it still waits); with `"unanswered": true` as well, also one whose
-  turn has begun with no answer yet, and that turn stops. An orchestrator has no herdr pane: `/api/panes/hl:<name>/…` and
+  turn has begun with no answer yet, and that turn stops, but only the user's newest message. A message whose caller is gone
+  before the answer goes back to `headless.outbox` as `undelivered`. An orchestrator has no herdr pane: `/api/panes/hl:<name>/…` and
   `/api/agents/hl:<name>/…` answer 404, except `GET /api/panes/hl:<name>/transcript`.
 - `POST /api/orchestrators/:name/answer` `{"id": "…", "answers": {"<question>": "<label>"}}` or
   `{"id": "…", "deny": "<message>"}` or `{"id": "…", "chat": true, "answers"?: {…}}` — answer (or refuse) the

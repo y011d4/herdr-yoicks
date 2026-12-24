@@ -95,9 +95,10 @@ export const inputUrl = (paneId: string): string => `/api/panes/${encodeURICompo
 /** A message taken back (`m`: as sent) goes into the composer under `key` again, beside what is there, never
  *  in its place: its quote as the composer's when that has none (else it stays in the text, the Markdown it was sent as),
  *  its repository as the picker's the same way, its words after the draft (addToDraft), its images after those attached,
- *  as many as fit (they aren't kept as a draft: a composer gone meanwhile takes none). The field is focused, its caret at
- *  the end: to edit and send again. */
-function takeBack(key: string, m: NonNullable<InterruptResponse['restore']>): void {
+ *  over the limit too, as they may be nowhere else (they aren't kept as a draft: a composer gone meanwhile takes none).
+ *  The field is focused, its caret at the end, to edit and send again, unless the focus went elsewhere since `from`, where
+ *  it was as the message was asked for. */
+function takeBack(key: string, m: NonNullable<InterruptResponse['restore']>, from: Element | null): void {
   const live = inputs.get(key),
     held = composers.get(key);
   const draft = live ? live.value : getDraft(key);
@@ -109,7 +110,7 @@ function takeBack(key: string, m: NonNullable<InterruptResponse['restore']>): vo
   if (r) setRepo(key, r.path);
   addToDraft(key, r ? r.body : words);
   if (m.images?.length) held?.addImages(m.images);
-  if (live) {
+  if (live && [from, live, document.body].includes(document.activeElement)) {
     live.focus();
     live.setSelectionRange(live.value.length, live.value.length);
     live.scrollTop = live.scrollHeight;
@@ -225,6 +226,8 @@ const FIELD = {
   },
 };
 
+const asked = new Set<string>(); // the messages being taken back: a second tap meanwhile is the first
+
 /** A Desk's ■, or (`one`) a single message taken back: a waiting post's Take back, and (`unanswered`) Escape in the
  *  composer, which stops the message's turn too while it has no answer. The bridge gives back the message (■: the last one,
  *  when no turn had ended since it was sent; most often sent a moment ago by mistake, or with a typo): it goes back into
@@ -233,13 +236,19 @@ export async function interrupt(
   name: string,
   one?: { message: string; unanswered?: true },
 ): Promise<boolean | undefined> {
+  const id = one?.message ?? '',
+    from = document.activeElement;
+  if (asked.has(id)) return;
+  if (id) asked.add(id);
   try {
     const { restore } = await orchestratorPost<InterruptResponse>(name, 'interrupt', one);
-    if (restore) takeBack(draftKey('', name), restore);
+    if (restore) takeBack(draftKey('', name), restore, from);
     else if (one && !one.unanswered) showToast('Not taken back', 'The Desk has read it.');
     return !!restore;
   } catch (err) {
     showToast(one ? 'Not taken back' : 'Interrupt failed', (err as Error).message);
+  } finally {
+    asked.delete(id);
   }
 }
 
@@ -331,7 +340,9 @@ export function Composer({
     if (!hl) return;
     setShownRepo(getRepo(key));
     return onRepo((k, path) => {
-      if (k === key) setShownRepo(path);
+      if (k !== key) return;
+      shownRepo.current = path; // at once, as the quote's
+      setShownRepo(path);
     });
   }, [key]);
   const shownRepo = useRef(repo);
@@ -353,8 +364,10 @@ export function Composer({
     setImages(next);
   };
   const sendingImages = useRef(false);
-  // the message a Desk's last send from here brought (its id, once it went), until something is typed: Escape takes it back
-  const last = useRef<{ id: Promise<string | undefined>; asked?: boolean } | null>(null);
+  // the message a Desk's last send from here brought (its id, once it went; the turns ended by then), until something is
+  // typed: Escape takes it back
+  const last = useRef<{ id: Promise<string | undefined>; turns?: number; asked?: boolean } | null>(null);
+  const turns = (): number | undefined => deskNamed(name)?.headless?.completionSeq;
   const [preparing, setPreparing] = useState(0); // images being scaled: no send until they are there
   const addImages = (added: ImageAttachment[]): void => {
     const next = fitImages(shown.current, added);
@@ -379,7 +392,11 @@ export function Composer({
   };
   useDraftField(key, input);
   useLayoutEffect(() => {
-    const mine = { quote: () => shownQuote.current, repo: () => shownRepo.current, addImages };
+    const mine = {
+      quote: () => shownQuote.current,
+      repo: () => shownRepo.current,
+      addImages: (more: ImageAttachment[]) => setShown([...shown.current, ...more]),
+    };
     composers.set(key, mine);
     return () => {
       if (composers.get(key) === mine) composers.delete(key);
@@ -407,6 +424,7 @@ export function Composer({
         id: new Promise((r) => {
           went = r;
         }),
+        turns: turns(),
       };
     // clear:true wipes the pane's composer first so this message submits on its own — never
     // merged with a half-typed draft the user left in the pane that yoicks can't see. Scope it
@@ -471,7 +489,7 @@ export function Composer({
     it.asked = true;
     const message = await it.id;
     let back: boolean | undefined = false;
-    const empty = !t.value && !shownQuote.current && !shownRepo.current && !shown.current.length;
+    const empty = !t.value && !shownQuote.current && !shownRepo.current && !shown.current.length && !preparing;
     if (message && empty && last.current === it) back = await interrupt(name, { message, unanswered: true });
     if (last.current !== it) return; // typed on meanwhile
     last.current = null;
@@ -480,7 +498,8 @@ export function Composer({
   const keys = composerKeys(send);
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>): void => {
     const it = last.current;
-    if (it && plainKey(e.nativeEvent, 'Escape') && matchMedia(DESKTOP_QUERY).matches) {
+    const over = !working && it?.turns !== turns(); // answered: nothing to ask
+    if (it && !over && plainKey(e.nativeEvent, 'Escape') && matchMedia(DESKTOP_QUERY).matches) {
       e.preventDefault();
       void escape(e.currentTarget, it);
     } else keys(e);
