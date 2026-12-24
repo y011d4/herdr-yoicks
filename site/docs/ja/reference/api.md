@@ -18,6 +18,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   usage: { fiveHour, sevenDay: { utilization (0–1), resetsAt (ms) } | null, scoped: [{ name, utilization, resetsAt }] | null, contextPct | null, at } | null,
   warnings: [{ kind, message, since, actions: (interrupt|clear)[] }], model, activeModel, models: [{ value, displayName, description, resolvedModel }],
   compact: { state: running|done|failed, from, to, error } | null, compactions: [{ id, from, to, auto }], rulesStale, queued, outbox: [{ id, text, images, at, state: queued|taken|undelivered }] }` です。
+  `status` の `error` は、エラーで動いていない Desk (`paneId` は `null`) か、最後のターンが失敗した Desk です (`paneId` があり、理由は警告 `turn_failed` にあります)。後者は動き続けていて、次のメッセージでいつもどおりターンが始まります。`completionSeq` はうまく終わったターンの数で、失敗したターンと中断したターンは数えません。
   `compact` は最後の compact (Desk からのもの、入力した `/compact`、上限の近くで Claude Code が自分で行うもの) で、
   次のターンが終わるまで残ります。`from` と `to` は前後のコンテキストのウィンドウに対する割合 (%) で、わからない間は `null` です。
   `error` は失敗した理由で、失敗していなければ `""` です。`compactions` は、そのセッションの compact がコンテキストをどう変えたかで、古い順に最新の 20 件です。セッションと一緒に保存され、Clear で空になります。`id` はその compact を示すトランスクリプトの行 (compact boundary) の uuid で、そこに出る `user` の項目 `[yoicks] compacted` が同じ `id` を持ちます。`from` と `to` は `compact` と同じで、Claude Code が残ったコンテキストを報告してから入ります。`auto` は、Desk の `auto_compact` を超えてブリッジが自分で実行したものなら true です ([早めの compact](../guide/desk#auto-compact))。`models` は Claude Code の `/model` の一覧から `default` を除いたものです (`default` のモデルは、ほかのどの項目にも
@@ -51,7 +52,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
 
 - `WS /ws` (サブプロトコル `yoicks`、`yoicks.token.<token>`) — `{"type":"state"}` のスナップショットと `{"type":"agent_status"}`
   の遷移、それに orchestrator の新しい警告を伝える `{"type":"orchestrator_alert","name","kind","message"}` を送ります
-  (セッションと種類ごとに 1 回。ただし、ワーカーが対応する一覧にない版の Claude Code で動いていることを伝える `worker_version` は表示だけで、送りません。`notify_url` があれば ntfy にも送ります。`name` が `""` で
+  (セッションと種類ごとに 1 回。ただし、`turn_failed` は、そのあとうまく終わったターンがあれば、次の失敗でまた送ります。また、ワーカーが対応する一覧にない版の Claude Code で動いていることを伝える `worker_version` は表示だけで、送りません。`notify_url` があれば ntfy にも送ります。`name` が `""` で
   `kind` が `"canary"` のものは Claude Code の確認の失敗で、1 回だけです。`kind` が `"todo"` のものは期限が来たやることリストの項目で、各項目
   1 回ずつ、orchestrator が確かめたあと (確かめなければおよそ 5 分後、止まっている Desk ではすぐ) に、その本文を `message` に入れ、Desk ごとに 1 つの通知にまとめます。`kind` が `"schedule"` のものはスケジュールの確認の失敗で、
   失敗ごとに 1 日 1 回、`message` にそのスケジュールと理由が入ります)。

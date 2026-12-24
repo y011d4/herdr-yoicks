@@ -310,14 +310,15 @@ func TestRedeploy(t *testing.T) {
 		working  = `{"status":"working","queued":0}`
 		queued   = `{"status":"idle","queued":1}`
 		question = `{"status":"blocked","queued":0,"pending":{"id":"q","questions":[]}}`
-		noQueued = `{"status":"idle"}` // a bridge from before queued: free
+		noQueued = `{"status":"idle"}`             // a bridge from before queued: free
+		failed   = `{"status":"error","queued":0}` // its last turn failed, or it doesn't run: free
 	)
 	t.Run("waits for the Desks, after the build, right before the stop", func(t *testing.T) {
 		w := setup(t)
 		was := must(t, w.prod, "git", "rev-parse", "--short", "HEAD")
 		head := push(t, w, "README", "x")
 		// free only on two looks in a row: a turn's end with a message behind it reads done meanwhile
-		out, err := redeploy(t, w, "main", bridge(t, w, working, queued, free, question, free, noQueued))
+		out, err := redeploy(t, w, "main", bridge(t, w, working, queued, free, question, failed, noQueued))
 		if err != nil {
 			t.Fatalf("err %v:\n%s", err, out)
 		}

@@ -15,9 +15,14 @@ It has no herdr pane and no terminal: on the PC, open the same Desk in a browser
 
 The Desk is a chat with its orchestrator: while it works on a reply, a bubble with three dots at the end of the chat
 says what it is doing (`thinking…`, `compacting…`, or the tool it runs, such as `agent_read`), and goes once the turn
-ends, is interrupted or stops. When a turn ends, the open app plays a short sound, once per turn however many posts it has ([Notifications](./phone#notifications)). **■** at the bubble's end interrupts it (and brings the message you just sent back into
+ends, is interrupted or stops. When a turn ends well, the open app plays a short sound, once per turn however many posts it has ([Notifications](./phone#notifications)). **■** at the bubble's end interrupts it (and brings the message you just sent back into
 the composer, to fix and send again); the bubble keeps one width, so ■ stays in place as the text changes. Messages go out also while it works, and its questions get an answer panel
 (which can wait: [Questions](#questions)).
+
+A turn that fails (Claude Code's login rejected, a usage limit reached, an API error) doesn't show as done: a warning on the
+Desk says `its last turn failed: …` in Claude Code's own words, until a later turn ends, and you are
+[notified](./phone#notifications) of it as of any warning, once until a turn ends well. The Desk runs on and takes your
+next message, its workers' news and its schedules as ever.
 
 - In a chat (a Claude pane's or a Desk's), scrolling up from the newest message shows a
   **↓** at its bottom right, with a dot once new messages arrive; tapping it scrolls back to the

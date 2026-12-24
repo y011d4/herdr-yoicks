@@ -205,6 +205,9 @@ func (r *headlessRunner) view() (model.HeadlessView, bool) {
 	defer r.mu.Unlock()
 	v := model.HeadlessView{Status: r.model.Status, CompletionSeq: r.model.CompletionSeq, Warnings: slices.Clone(r.warnings),
 		Model: r.modelChoice, ActiveModel: r.model.active, Models: slices.Clone(r.model.models)}
+	if v.Status == "failed" { // (hlModel.Status)
+		v.Status = "error"
+	}
 	if v.Models == nil {
 		v.Models = []model.HeadlessModel{}
 	}

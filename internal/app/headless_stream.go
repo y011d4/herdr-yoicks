@@ -56,6 +56,8 @@ const maxCompactions = 20
 
 // hlModel is what a headless child's stream has said so far.
 type hlModel struct {
+	// as the State has it, but for "failed": its last turn ended in an error and its child runs on, which the State shows
+	// as error (view). "error" here is one that doesn't run: no wake-up reaches it, and it doesn't start with the bridge.
 	Status        string
 	CompletionSeq int64
 	Usage         *model.HeadlessUsage
@@ -275,12 +277,17 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 	case "result":
 		reason, _ := ev["terminal_reason"].(string)
 		cmd, _ := ev["local_command"].(string)
+		why := failure(ev)
 		switch {
 		case cmd != "":
 			m.Status = "idle"  // a local command (/compact): no turn, no completion to report
 			m.autoNext = false // its compaction, if any, has had its boundary by now
 		case strings.HasPrefix(reason, "aborted"):
 			m.Status = "idle" // interrupted: no completion to report
+		case why != "" && !m.inited: // its session couldn't start: no turn's end, and its child's comes next (exited)
+		case why != "":
+			m.Status = "failed"
+			st.Warnings = []hlWarning{{"turn_failed", "its last turn failed: " + why}}
 		default:
 			m.Status = "done"
 			m.CompletionSeq++
@@ -424,6 +431,42 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 		}
 	}
 	return st
+}
+
+// failure is why a result says its turn failed, in Claude Code's words on one line, at most 200 characters, no secret in
+// them; "" for a turn that ended well. A failed API request (a login rejected, a usage limit, an overload) is a success by
+// its subtype: is_error tells it, and its result is the words. Max turns and an error of its own are an error subtype with
+// errors (2.1.357).
+func failure(ev map[string]any) string {
+	sub, _ := ev["subtype"].(string)
+	if ev["is_error"] != true && sub == "success" {
+		return ""
+	}
+	words, _ := ev["result"].(string)
+	list, _ := ev["errors"].([]any)
+	for _, e := range list {
+		if e, _ := e.(string); words == "" && !strings.HasPrefix(e, "[ede_diagnostic]") { // (its own debugging line)
+			words = e
+		}
+	}
+	reason, _ := ev["terminal_reason"].(string)
+	return model.Clip(hideSecrets(model.FirstNonEmpty(strings.TrimSpace(words), reason, sub)), 200)
+}
+
+// secretRe finds what may be a credential in a text: an API key or OAuth token, a URL's user and password, and a long
+// unbroken run (a bearer, a part of a JWT), which hideSecrets takes for one only with a digit in it (not a variable's name).
+var secretRe = regexp.MustCompile(`\bsk-[\w-]{8,}|//[^/\s@]+@|[\w+=~-]{32,}`)
+
+func hideSecrets(s string) string {
+	return secretRe.ReplaceAllStringFunc(s, func(m string) string {
+		switch {
+		case strings.HasPrefix(m, "//"):
+			return "//[hidden]@"
+		case strings.HasPrefix(m, "sk-") || strings.ContainsAny(m, "0123456789"):
+			return "[hidden]"
+		}
+		return m
+	})
 }
 
 // checkInit checks a child's first init: never billed by an API key, and exactly the tools

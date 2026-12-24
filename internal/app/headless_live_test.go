@@ -471,6 +471,17 @@ func TestClaudeLive(t *testing.T) {
 	})
 	item("compact", compacted, "compact: %d %s; its state %s", code, body, compact)
 
+	// a turn whose API request fails is an error with Claude Code's words, not done (fake only; the last turn: a message
+	// after it would go to the API with it)
+	if api != nil {
+		seq := b.view(t).Headless.CompletionSeq
+		ended := turn("Fail this request.", 60*time.Second)
+		v := b.view(t).Headless
+		item("turn_failed", ended && v.Status == "error" && v.CompletionSeq == seq && slices.ContainsFunc(v.Warnings, func(w model.HeadlessWarning) bool {
+			return w.Kind == "turn_failed" && strings.Contains(w.Message, "failed as asked")
+		}), "status %s, completions %d → %d, warnings %+v", v.Status, seq, v.CompletionSeq, v.Warnings)
+	}
+
 	// every line a known event with its fields (what the stream model warns about): a new kind shows here first
 	mu.Lock()
 	odd := map[string]bool{}

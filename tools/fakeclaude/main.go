@@ -33,6 +33,8 @@
 //	thread [NAME]  an agent_start of worker NAME (default w-thread) as Claude Code writes it (no call: the bridge starts
 //	          nothing), then a reply of two posts tagged for it (an older rules.md's thread line, still read): one with
 //	          a summary, one without
+//	fail [WORDS]  a turn whose API request fails, as 2.1.357 ends one: a synthetic message of WORDS (default failWords),
+//	          then a result that is a success but for is_error, its message's lifecycle cancelled; the session goes on
 //	other     the reply "echo: <text>"
 //	/compact [focus]  a compaction, as 2.1.322 runs one (no turn, no init first): status compacting,
 //	          then status null with compact_result, init, compact_boundary (written to the transcript
@@ -422,6 +424,16 @@ func (f *fake) turn(q queued) {
 		f.toolResult("toolu_thread", "started "+name+" (pane e2e:p0) in /tmp/"+name+"; delivered to "+name+": you are woken when it finishes or stops for an answer", false)
 		f.reply(ctx, "<!-- thread "+name+": opened PR #1, CI green -->\nPR #1 by "+name+" waits for the event now.\n\n---\n\n<!-- thread "+name+" -->\nCI is running for "+name+".")
 		return
+	case "fail":
+		words := cmp.Or(arg, failWords)
+		content := []any{map[string]any{"type": "text", "text": words}}
+		f.emit(map[string]any{"type": "assistant", "error": "authentication_failed", "is_api_error_message": true, "api_error_status": 401,
+			"message": map[string]any{"role": "assistant", "model": "<synthetic>", "content": content, "stop_reason": "stop_sequence",
+				"usage": map[string]any{"input_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "output_tokens": 0}}})
+		f.record(map[string]any{"type": "assistant", "isApiErrorMessage": true, "message": map[string]any{"role": "assistant", "model": "<synthetic>", "content": content}})
+		f.finish(ctx, map[string]any{"type": "result", "subtype": "success", "is_error": true, "terminal_reason": "api_error", "api_error_status": 401,
+			"num_turns": 1, "result": words, "modelUsage": map[string]any{}})
+		return
 	case "mcpfail": // a yoicks call failing in Claude Code itself: an error result, the bridge never called
 		f.emit(assistant([]any{map[string]any{"type": "tool_use", "id": "toolu_lost_call", "name": "mcp__yoicks__overview", "input": map[string]any{}}}))
 		f.toolResult("toolu_lost_call", "<tool_use_error>Error calling tool (overview): fake transport failure\nmore detail</tool_use_error>", true)
@@ -464,11 +476,14 @@ func (f *fake) finish(ctx context.Context, result map[string]any) {
 		f.record(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": []any{map[string]any{"type": "text", "text": "[Request interrupted by user]"}}}})
 	}
 	f.emit(result)
-	if f.current != "" { // its message: done, or cancelled by an interrupt
-		f.lifecycle(f.current, map[bool]string{true: "cancelled", false: "completed"}[result["subtype"] != "success"])
+	if f.current != "" { // its message: done, or cancelled by an interrupt or a failed API request
+		f.lifecycle(f.current, map[bool]string{true: "cancelled", false: "completed"}[result["is_error"] == true])
 		f.current = ""
 	}
 }
+
+// failWords is what Claude Code says of a login it can no longer use (2.1.357).
+const failWords = "Failed to authenticate. API Error: 401 OAuth token has expired. Please obtain a new token or refresh your existing token."
 
 // lifecycle says what it does with a message written with a uuid (none: nothing), as Claude Code 2.1.332 does.
 func (f *fake) lifecycle(uuid, state string) {

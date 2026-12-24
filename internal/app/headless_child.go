@@ -575,7 +575,12 @@ func (r *headlessRunner) onLine(c *hlChild, line []byte) {
 	if r.model.CompletionSeq != seq || step.Persist {
 		r.persist()
 	}
-	if to != from && (to == "done" || to == "idle") {
+	if to != from && (to == "done" || to == "idle" || to == "failed") {
+		// the failure of the turn before (this one's, if it failed too, is in step.Warnings): told again only once one ends well
+		r.warnings = slices.DeleteFunc(r.warnings, func(w model.HeadlessWarning) bool { return w.Kind == "turn_failed" })
+		if to == "done" {
+			delete(r.alerted, "turn_failed")
+		}
 		r.idleSince = r.clock.Now() // (autoCompact's quiet)
 		c.sent = nil                // a turn ended, or a local command typed as a message (/compact): no longer an interrupt's to give back
 		// one that says nothing of its messages has taken them in by now, or takes them next

@@ -398,3 +398,57 @@ func TestHeadlessStream(t *testing.T) {
 		}
 	})
 }
+
+// The results of turns that failed, as 2.1.357 sent them (its real binary on a loopback fake API; scrubbed, each cut to
+// what tells it): a failed API request's subtype is success.
+func TestHeadlessTurnFailed(t *testing.T) {
+	long := strings.Repeat("x ", 300)
+	for _, c := range []struct{ name, result, want string }{
+		{"a login rejected", `"subtype":"success","is_error":true,"terminal_reason":"api_error","api_error_status":401,"result":"Failed to authenticate. API Error: 401 OAuth token has expired. Please obtain a new token or refresh your existing token."`,
+			"Failed to authenticate. API Error: 401 OAuth token has expired. Please obtain a new token or refresh your existing token."},
+		{"no login", `"subtype":"success","is_error":true,"terminal_reason":"api_error","api_error_status":null,"api_error":"no_credential","result":"Not logged in · Please run /login"`,
+			"Not logged in · Please run /login"},
+		{"a usage limit", `"subtype":"success","is_error":true,"terminal_reason":"api_error","api_error_status":429,"api_error":"usage_limit_reached","result":"You've hit your 5-hour limit · resets 12pm (Asia/Tokyo)"`,
+			"You've hit your 5-hour limit · resets 12pm (Asia/Tokyo)"},
+		{"an overload", `"subtype":"success","is_error":true,"terminal_reason":"api_error","api_error_status":529,"result":"API Error: 529 Overloaded. This is a server-side issue, usually temporary — try again in a moment."`,
+			"API Error: 529 Overloaded. This is a server-side issue, usually temporary — try again in a moment."},
+		{"max turns", `"subtype":"error_max_turns","is_error":true,"terminal_reason":"max_turns","errors":["Reached maximum number of turns (1)"]`,
+			"Reached maximum number of turns (1)"},
+		{"an error during the execution", `"subtype":"error_during_execution","is_error":true,"errors":["[ede_diagnostic] result_type=user last_content_type=n/a stop_reason=null","Error: boom"]`, "Error: boom"},
+		{"only a diagnostic", `"subtype":"error_during_execution","is_error":true,"errors":["[ede_diagnostic] result_type=user"]`, "error_during_execution"},
+		{"no words", `"subtype":"success","is_error":true,"terminal_reason":"api_error","result":""`, "api_error"},
+		{"several lines", `"subtype":"success","is_error":true,"result":"API Error: it can't help with this.\n\nLearn more: https://www.anthropic.com/legal/aup"`,
+			"API Error: it can't help with this. Learn more: https://www.anthropic.com/legal/aup"},
+		{"long words", `"subtype":"success","is_error":true,"result":"` + long + `"`, long[:199] + "…"},
+		{"an OAuth token", `"subtype":"success","is_error":true,"result":"API Error: 401 bad token sk-ant-oat01-Ab_c-9 given"`, "API Error: 401 bad token [hidden] given"},
+		{"a bearer", `"subtype":"success","is_error":true,"result":"401 for Authorization: Bearer 0123456789abcdef0123456789abcdef"`, "401 for Authorization: Bearer [hidden]"},
+		{"a proxy's password", `"subtype":"success","is_error":true,"result":"Couldn't connect through your proxy http://me:pw@proxy.example:8080"`, "Couldn't connect through your proxy http://[hidden]@proxy.example:8080"},
+		{"a long name that is no secret", `"subtype":"success","is_error":true,"result":"Invalid bearer token; raise CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS"`, "Invalid bearer token; raise CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS"},
+	} {
+		m := hlModel{}
+		steps := applyAll(&m, lineInit, lineAssistant, `{"type":"result",`+c.result+`}`)
+		if w := steps[2].Warnings; m.Status != "failed" || m.CompletionSeq != 0 || len(w) != 1 || w[0] != (hlWarning{"turn_failed", "its last turn failed: " + c.want}) {
+			t.Errorf("%s: %s, seq %d, %+v", c.name, m.Status, m.CompletionSeq, w)
+		}
+		if applyAll(&m, lineInit, lineAssistant, lineResult); m.Status != "done" || m.CompletionSeq != 1 {
+			t.Errorf("%s: the next turn: %s, seq %d", c.name, m.Status, m.CompletionSeq)
+		}
+	}
+	// what is no failed turn: an interrupt's end, a local command's, a turn that went on past a tool's error, and a
+	// session that couldn't start (no init: its child ends right after, which says so)
+	toolError := `{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","is_error":true,"content":"File does not exist."}]}}`
+	for _, c := range []struct {
+		name, status string
+		lines        []string
+	}{
+		{"an interrupt", "idle", []string{lineInit, lineAssistant, lineAborted}},
+		{"a compaction that failed", "idle", []string{lineCompacting, lineCompactBad, lineInit, lineSynthetic, lineCompactEnd}},
+		{"a tool's error", "done", []string{lineInit, lineAssistant, toolError, lineAssistant, lineResult}},
+		{"no session to resume", "idle", []string{`{"type":"result","subtype":"error_during_execution","is_error":true,"num_turns":0,"errors":["No conversation found with session ID: 0"]}`}},
+	} {
+		m := hlModel{Status: "idle"}
+		if k := warningKinds(applyAll(&m, c.lines...)); m.Status != c.status || len(k) != 0 {
+			t.Errorf("%s: %s, warnings %v", c.name, m.Status, k)
+		}
+	}
+}

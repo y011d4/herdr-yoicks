@@ -16,7 +16,9 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   usage: { fiveHour, sevenDay: { utilization (0–1), resetsAt (ms) } | null, scoped: [{ name, utilization, resetsAt }] | null, contextPct | null, at } | null,
   warnings: [{ kind, message, since, actions: (interrupt|clear)[] }], model, activeModel, models: [{ value, displayName, description, resolvedModel }],
   compact: { state: running|done|failed, from, to, error } | null, compactions: [{ id, from, to, auto }], rulesStale, queued, outbox: [{ id, text, images, at, state: queued|taken|undelivered }] }`;
-  `compact` is its last compaction (the Desk's, a typed `/compact`, or Claude Code's own near the
+  `status` `error` is a Desk that an error keeps from running (`paneId` `null`), or, with its `paneId`, one whose last
+  turn failed (its `turn_failed` warning says why) and that runs on: its next message starts a turn as ever; `completionSeq` counts the
+  turns that ended well, no failed or interrupted one; `compact` is its last compaction (the Desk's, a typed `/compact`, or Claude Code's own near the
   limit) until the next turn ends: `from` and `to` the context before and after, percent of the window (`null` while
   unknown), `error` why it failed (`""` when it didn't); `compactions` what its session's compactions did to its context, oldest first, the last 20, saved with the session (Clear empties it): `id` the uuid of the transcript line that marks one (its compact boundary; the transcript's `user` item `[yoicks] compacted` there has it as its `id`), `from` and `to` as `compact`'s, set once Claude Code has said the context it left, `auto` true for one the bridge ran itself past the Desk's `auto_compact` ([Compacting early](../guide/desk#auto-compact)); `models` is Claude Code's `/model` list without its `default` (whose model, if nothing else
   offers it, stays as its id), `[]` until a child of this bridge has given it; `model` the one chosen here, `""` for none; `activeModel` the model in effect, Claude Code's id, `""`
@@ -59,7 +61,7 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
 
 - `WS /ws` (subprotocols `yoicks`, `yoicks.token.<token>`) — `{"type":"state"}` snapshots and `{"type":"agent_status"}`
   transitions, and `{"type":"orchestrator_alert","name","kind","message"}` for an
-  orchestrator's new warning (once per session and kind, but never for `worker_version`, its workers on a Claude Code
+  orchestrator's new warning (once per session and kind, but `turn_failed` again once a turn has ended well since, and never for `worker_version`, its workers on a Claude Code
   version outside the supported list, which is only shown; also to ntfy when `notify_url` is set; `name` `""`
   with `kind` `"canary"`: a failed Claude Code check, once; `kind` `"todo"`: to-do items come due, each
   once, once its orchestrator has checked it (else after about 5 minutes; a stopped one's at once), their text as `message`, one alert per Desk; `kind` `"schedule"`: a schedule's check failed, once per
