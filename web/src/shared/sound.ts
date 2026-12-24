@@ -6,6 +6,8 @@
  * an agent's status: herdr plays its own.
  */
 
+import { away, isPc } from './notify.ts';
+
 export const STORAGE_SOUND = 'herdr_sounds'; // 'false': sounds off (Settings); on by default
 
 // each a list of tones: [Hz, its start in s]
@@ -73,7 +75,9 @@ export const askedToAdd = (desk: string): void => {
 };
 
 /** What a State brought, by Desk (todos.ts's addedTodos, desk-news.ts's askedQuestions and endedTurns): one sound, a
- *  question's over a to-do item's over a reply's. An item that is the one its Desk was asked for is none (it takes the ask). */
+ *  question's over a to-do item's over a reply's. An item that is the one its Desk was asked for is none (it takes the
+ *  ask). On a PC only the window in use plays it, else each open one would; a question is then told by herdr's sound (the
+ *  bridge's notification.show). */
 export function playNews({
   todos = [],
   questions = [],
@@ -89,7 +93,7 @@ export function playNews({
     return !own;
   });
   const name = questions.length ? 'question' : added.length ? 'todo' : replies.length ? 'reply' : null;
-  if (name) playSound(name);
+  if (name && !(isPc() && away())) playSound(name);
 }
 
 /** Settings' switch: sounds on or off on this device. Turned on (a tap: audio may start), it plays the to-do sound. */

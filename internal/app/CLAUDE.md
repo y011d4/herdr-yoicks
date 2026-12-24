@@ -36,8 +36,10 @@ follows is what crosses files, or bites.
 
 - **Not a pane.** Its State `paneId` is `hl:<name>`; the pane/agent routes and `watch_pane` refuse `hl:` (404 / nothing
   read), only the transcript route serves it (`resolvePaneTranscript`'s head). Its changes to done or blocked go out as
-  an agent's do (`StatusChange{PaneID: "hl:<name>"}`, `notification.show`, never for `wc-` names); its warnings once per
-  session and kind (WS `orchestrator_alert`, ntfy, `notification.show`).
+  an agent's do (`StatusChange{PaneID: "hl:<name>"}`), the blocked by `notification.show` too (never for `wc-` names);
+  its warnings once per session and kind (WS `orchestrator_alert`, ntfy, `notification.show`). Trap: herdr plays a
+  `notification.show`'s sound with its pop-ups off too, but shows none within 1 s of the one before (`rate_limited`), nor
+  with no client attached.
 - **A failed turn** (`failure`: a result's `is_error`, whatever its subtype) is told by a `turn_failed` warning, never as
   a done. Trap: the runner's own status for it is `failed`, which only `view` makes the State's `error`; the runner's
   `error` is a Desk that doesn't run, which every wake-up and schedule is refused on.
