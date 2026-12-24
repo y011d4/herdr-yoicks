@@ -34,6 +34,7 @@ type desk struct {
 	out    string
 	fail   error
 	ran    []string
+	msg    int // the messages written to it: "m1", "m2"…
 }
 
 func newDesk(t *testing.T, schedules string) *desk {
@@ -87,7 +88,8 @@ func (d *desk) look(at string) { d.lookAt(utcAt(at)) }
 
 // write writes the queue to the Desk, and gives the first lines of all it was written so far.
 func (d *desk) write() []string {
-	d.Written("h1", d.queue, d.at)
+	d.msg++
+	d.Written("h1", fmt.Sprint("m", d.msg), d.queue, d.at)
 	d.woke, d.queue = append(d.woke, d.queue...), nil
 	return d.lines(`[yoicks] schedule "`)
 }
@@ -521,7 +523,7 @@ func TestViews(t *testing.T) {
 	if len(got) != 2 || got[0].ID != "on" || !got[0].Enabled || got[0].NextAt == nil || got[1].ID != "off" || got[1].Enabled || got[1].NextAt != nil {
 		t.Errorf("%+v", got)
 	}
-	if (*Runner)(nil).Views("h1") == nil || d.Written("nope", []string{"x"}, d.at) || !d.Now().Equal(d.at) {
+	if (*Runner)(nil).Views("h1") == nil || d.Written("nope", "m1", []string{"x"}, d.at) || !d.Now().Equal(d.at) {
 		t.Error("a nil runner's views, a Desk it doesn't know written, or its time")
 	}
 }
@@ -610,4 +612,64 @@ func TestPendingCommandRunsNothing(t *testing.T) {
 	d.set(strings.Replace(waiting, `"pending": "x", `, "", 1))
 	d.look("2026-11-30 11:00:30")
 	d.want("prs", "took its check's output as told (1 line): only what comes after wakes its Desk", "11-30 12:00")
+}
+
+const toldTwice = `[
+  {"id": "list", "every": 1, "tz": "UTC", "command": "ls", "wake_on": "new_lines", "prompt": "Each."},
+  {"id": "state", "every": 1, "tz": "UTC", "command": "ls", "prompt": "Look."}
+]`
+
+// What a message told whose turn failed, that message's alone, is told again if still there, saying so; so is what a bridge
+// that ended before the turn did had told.
+func TestToldAgain(t *testing.T) {
+	d := newDesk(t, toldTwice)
+	d.up = true
+	d.look("2026-11-30 09:00:30")                          // the baselines: nothing
+	look := func(at, out string, again int, want string) { // want: the lines both told, sorted
+		t.Helper()
+		d.woke, d.out = nil, out
+		d.look("2026-11-30 " + at)
+		d.write()
+		got := strings.ReplaceAll(strings.Join(slices.Sorted(slices.Values(d.lines("[yoicks] > "))), " "), "[yoicks] > ", "")
+		if notes := d.lines("[yoicks] (" + toldBefore); got != want || len(notes) != again {
+			t.Fatalf("%s: %q, want %q; %d say told before, want %d", at, got, want, len(notes), again)
+		}
+	}
+	look("09:01:30", "b", 0, "b b")
+	look("09:02:30", "b\nc", 0, "b c c") // while the turn before still runs
+	d.Ended("h1", "m1", false)
+	d.Ended("h1", "m2", true)
+	d.want("list", "its Desk's turn failed or was cut short: told again at a later check", "")
+	look("09:03:30", "b\nc", 0, "")
+	look("09:17:30", "b\nc", 1, "b") // state's last was told well
+	d.Ended("h1", "m4", false)
+	look("10:20:30", "c", 0, "c") // b is gone: nothing to tell again
+	look("10:21:30", "c\nd", 0, "c d d")
+	d.restart()
+	look("10:22:30", "c\nd", 2, "c d d")
+	d.Ended("h1", fmt.Sprint("m", d.msg), true)
+	d.restart()
+	look("10:23:30", "c\nd", 0, "")
+	look("11:30:30", "c\nd\ne", 0, "c d e e")
+	d.Ended("h1", fmt.Sprint("m", d.msg), false)
+	d.set(strings.ReplaceAll(toldTwice, `"ls"`, `"ls -a"`)) // another check: its first look at once
+	look("11:31:30", "c\nd\ne", 0, "")
+	d.want("list", "took its check's output as told (3 lines): only what comes after wakes its Desk", "")
+}
+
+// A Desk whose every turn fails is woken again 15 minutes on, within the hour's limit.
+func TestFailingDeskWakes(t *testing.T) {
+	d := newDesk(t, toldTwice)
+	d.up = true
+	t0 := utcAt("2026-11-30 09:00:30")
+	d.lookAt(t0)
+	d.out = "a"
+	for i := 1; i <= 60; i++ {
+		d.lookAt(t0.Add(time.Duration(i) * time.Minute))
+		d.write()
+		d.Ended("h1", fmt.Sprint("m", d.msg), false)
+	}
+	if heads := d.lines(`[yoicks] schedule "list"`); len(d.woke) != wakesPerHour || !strings.Contains(heads[1], "at 2026-11-30 09:16 UTC") {
+		t.Errorf("%d wake-ups: %q", len(d.woke), heads)
+	}
 }

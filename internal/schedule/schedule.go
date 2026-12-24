@@ -373,6 +373,8 @@ func shortHash(s string) string {
 type seenLine struct {
 	At   int64 `json:"at"`
 	Told bool  `json:"told,omitempty"`
+	// the message that told it, until its turn has ended well: with Told false, that turn failed (run.ended)
+	Turn string `json:"turn,omitempty"`
 }
 
 const seenMax = 1000
@@ -437,6 +439,9 @@ func dataLines(lines []string) (out []string, more int) {
 	}
 	return out, 0
 }
+
+// toldBefore is in the wake-up that tells again what a failed turn was told (run.ended).
+const toldBefore = "some or all of this was told before, in a turn that failed or was cut short: check what is done already"
 
 // message is the wake-up of a schedule's run at now: its first line names it (never as
 // `[yoicks] <word>: …`, which the chat draws as a worker's name), then what its check found (data),

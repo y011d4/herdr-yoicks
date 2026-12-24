@@ -42,6 +42,9 @@ const (
 	// the account's turns); the user's Run now isn't held
 	wakesPerHour = 6
 	retell       = 24 * time.Hour // the same failure is alerted again this much later at the soonest
+	// what a failed turn was told is told again this much later at the soonest: a Desk that keeps failing (a usage limit) isn't
+	// woken each minute, nor its hour's wake-ups spent at once
+	retellTurn = 15 * time.Minute
 	// failed runs in a row (retried 1, then 2 minutes on: about 3 minutes) that wake its Desk, once, so the failure
 	// reaches the user's to-do list; its next run that works wakes it again
 	failsTold = 3
@@ -63,6 +66,7 @@ type run struct {
 	Check string               `json:"check,omitempty"`
 	Seen  map[string]*seenLine `json:"seen,omitempty"` // new_lines; never nil (New, record): only cleared
 	Told  string               `json:"told,omitempty"` // change: the output its Desk was last told (shortHash)
+	Turn  string               `json:"turn,omitempty"` // change: Told's, as seenLine's
 	// the wake-up queued and not written yet, and what it tells: marked told once written (Written)
 	Pending   string                `json:"pending,omitempty"`
 	PendLines []string              `json:"pendLines,omitempty"`
@@ -80,6 +84,26 @@ func (r *run) note(now time.Time, ok bool, text string, hold bool) {
 		return
 	}
 	r.Result = &model.ScheduleResult{At: now.UnixMilli(), OK: ok, Text: text}
+}
+
+// ended settles what message id told ("": any whose turn isn't known to have ended well): told for good (ok), or not told, its
+// Turn kept so that it is told again as such. false: nothing of its.
+func (r *run) ended(id string, ok bool) (any bool) {
+	out := &seenLine{Told: true, Turn: r.Turn} // change: its output, as a line
+	for _, l := range append(slices.Collect(maps.Values(r.Seen)), out) {
+		if l == nil || l.Turn == "" || id != "" && l.Turn != id {
+			continue
+		}
+		if any = true; ok {
+			l.Turn = ""
+		} else {
+			l.Told = false
+		}
+	}
+	if r.Turn = out.Turn; !out.Told {
+		r.Told = ""
+	}
+	return any
 }
 
 func (r *run) unqueue() { r.Pending, r.PendLines, r.PendOut, r.PendText = "", nil, "", "" }
@@ -146,6 +170,9 @@ func New(desks []string, files map[string]string) *Runner {
 				delete(h.Runs, id)
 			case rec.Seen == nil: // an empty Seen isn't saved: read back, it is nil, and newLines writes into it
 				rec.Seen = map[string]*seenLine{}
+				fallthrough
+			default:
+				rec.ended("", false) // the bridge before ended first, and the turn with it
 			}
 		}
 		r.desks[name] = h
@@ -257,9 +284,9 @@ func (r *Runner) Views(desk string) []model.ScheduleView {
 	return out
 }
 
-// Written marks the schedules whose wake-up is among those just written to the Desk (its queue, under its lock), and
-// whether any was.
-func (r *Runner) Written(desk string, blocks []string, at time.Time) bool {
+// Written marks the schedules whose wake-up is among those just written to the Desk as message id (its queue, under its
+// lock), and whether any was: told, unless Ended says otherwise.
+func (r *Runner) Written(desk, id string, blocks []string, at time.Time) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	h := r.desks[desk]
@@ -275,10 +302,10 @@ func (r *Runner) Written(desk string, blocks []string, at time.Time) bool {
 			if rec.Seen[l] == nil {
 				rec.Seen[l] = &seenLine{At: ms}
 			}
-			rec.Seen[l].Told = true
+			rec.Seen[l].Told, rec.Seen[l].Turn = true, id
 		}
 		if rec.PendOut != "" {
-			rec.Told = rec.PendOut
+			rec.Told, rec.Turn = rec.PendOut, id
 		}
 		rec.Last, rec.Woke = ms, ms
 		rec.note(at, true, "woke its Desk: "+rec.PendText, false)
@@ -290,6 +317,20 @@ func (r *Runner) Written(desk string, blocks []string, at time.Time) bool {
 		r.save(desk)
 	}
 	return any
+}
+
+// Ended is the end of the turn that was given message id (its queue, under its lock): ok, what it told stays told; else (it
+// failed, or claude ended first) it is told again, if a check from retellTurn on still gives it.
+func (r *Runner) Ended(desk, id string, ok bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, rec := range r.desks[desk].Runs {
+		if rec.ended(id, ok) && !ok {
+			rec.Retry = r.now().Add(retellTurn).UnixMilli()
+			rec.note(r.now(), true, "its Desk's turn failed or was cut short: told again at a later check", false)
+		}
+	}
+	r.save(desk)
 }
 
 // recentWakes is the wake-ups within the hour before now.
@@ -410,7 +451,7 @@ func (r *Runner) settle(rec *run, queued map[string]bool, now time.Time) {
 func (r *Runner) decide(desk string, c Config, rec *run, now time.Time, up, manual bool) (string, error) {
 	target := c.target()
 	if target == "" { // no check now: one that comes (back) takes its baseline
-		rec.Check, rec.Told = "", ""
+		rec.Check, rec.Told, rec.Turn = "", "", ""
 		clear(rec.Seen)
 	}
 	step, err := r.step(desk, c, rec, target, now, up, manual)
@@ -437,7 +478,7 @@ func (r *Runner) step(desk string, c Config, rec *run, target string, now time.T
 	case manual: // its check's first look too: execute takes it, then sends what is there
 		return "run", nil
 	case target != "" && rec.Check != target:
-		if rec.Retry > now.UnixMilli() {
+		if rec.Fails > 0 && rec.Retry > now.UnixMilli() { // (not a failed turn's wait: what comes in it would be taken as told)
 			return "", nil
 		}
 		return "baseline", nil
@@ -529,7 +570,7 @@ func (r *Runner) execute(j job, now time.Time, manual bool) (res *model.Schedule
 	rec.Fails, rec.Retry = 0, 0
 	lines := checkLines(out)
 	if rec.Check != c.target() { // its check's first look; a Run now's goes on to send what is there
-		rec.Check, rec.Told = c.target(), ""
+		rec.Check, rec.Told, rec.Turn = c.target(), "", ""
 		clear(rec.Seen)
 		for _, l := range newLines(rec.Seen, lines, now) {
 			rec.Seen[l].Told = true
@@ -547,6 +588,7 @@ func (r *Runner) execute(j job, now time.Time, manual bool) (res *model.Schedule
 	// a Run now sends all its check gives, what was told before too
 	var found, told, more, outHash string
 	var data, fresh []string
+	var again bool // some of it was told before, in a turn that failed
 	switch {
 	case c.Command == "":
 		told = "its instruction"
@@ -559,15 +601,16 @@ func (r *Runner) execute(j job, now time.Time, manual bool) (res *model.Schedule
 			var left int
 			data, left = dataLines(fresh)
 			fresh = fresh[:len(data)] // the rest are told at its next run (a Run now's: as they were)
+			again = slices.ContainsFunc(fresh, func(l string) bool { return !rec.Seen[l].Told && rec.Seen[l].Turn != "" })
 			found = "found " + plural(len(fresh)+left, what)
 			if left > 0 {
 				more = plural(left, "more "+what) + rest
 			}
 		}
 	case len(lines) == 0:
-		rec.Told = "" // nothing now: the same output again later is news again
+		rec.Told, rec.Turn = "", "" // nothing now: the same output again later is news again
 	case manual || shortHash(strings.Join(lines, "\n")) != rec.Told:
-		outHash = shortHash(strings.Join(lines, "\n"))
+		outHash, again = shortHash(strings.Join(lines, "\n")), rec.Told == "" && rec.Turn != ""
 		var left int
 		data, left = dataLines(lines)
 		kind := "a new output"
@@ -592,6 +635,9 @@ func (r *Runner) execute(j job, now time.Time, manual bool) (res *model.Schedule
 	}
 	if found != "" {
 		told = strings.TrimPrefix(found, "found ")
+	}
+	if again {
+		more = strings.TrimPrefix(more+"; "+toldBefore, "; ")
 	}
 	block := message(c, now, msTime(rec.Woke), found, data, more, manual)
 	rec.Pending, rec.PendLines, rec.PendOut, rec.PendText = block, fresh, outHash, told

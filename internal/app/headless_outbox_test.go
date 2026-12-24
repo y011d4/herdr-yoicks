@@ -240,7 +240,7 @@ func TestHeadlessOutbox(t *testing.T) {
 func TestHeadlessFailedWriteBeginsNoTurn(t *testing.T) {
 	for name, write := range map[string]func(r *headlessRunner, c *hlChild) error{
 		"a message": func(r *headlessRunner, c *hlChild) error {
-			return r.writeTo(c, "hello", &model.SentMessage{Text: "hello"})
+			return r.writeTo(c, "hello", &model.SentMessage{Text: "hello"}, "")
 		},
 		"compact": func(r *headlessRunner, c *hlChild) error { return r.Compact("") },
 	} {

@@ -122,6 +122,9 @@ It has no tool for the Desk’s other settings.
   the question is put off for later (as a worker's news does), so the schedule doesn't wait on you.
 - A run whose message a Stop or a Clear dropped before the Desk read it runs again at the next look (after a
   Clear, for the new session), its check saying again what is new. A Run now isn't: run it again.
+- What a check found stays told only if the turn it came in ends well. When that turn fails (a usage limit, a lost
+  login), or Claude Code ends before it does, the next check from 15 minutes on tells it again, if it is still in the
+  output, with a line that says so, as the Desk may have done part of it. A turn you stop (■) is no failure.
 - The schedules wake a Desk at most 6 times an hour; past that, what is due waits for the hour to have room
   (a Run now isn't held, as it is yours, though its wake-up counts toward the 6).
 

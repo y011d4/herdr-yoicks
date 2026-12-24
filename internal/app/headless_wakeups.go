@@ -595,6 +595,28 @@ func wakeText(lines []string) string {
 	return strings.Join(slices.DeleteFunc(slices.Clone(lines), func(l string) bool { return l == "" }), "\n")
 }
 
+// hlGiven is a message of wake-ups (lines) written to child, until its turn has ended; taken: Claude Code took it in, so the
+// turn that runs is its (one that never says, before lifecycleSince: at once).
+type hlGiven struct {
+	id    string
+	lines []string
+	child *hlChild
+	taken bool
+}
+
+// givenOver tells how it ended for the wake-ups c took in, its turn over (all: every one c was given, as it has ended): ok, it
+// ended well or the user stopped it. r.mu held.
+func (r *headlessRunner) givenOver(c *hlChild, ok, all bool) {
+	r.given = slices.DeleteFunc(r.given, func(g *hlGiven) bool {
+		over := g.child == c && (g.taken || all)
+		if over {
+			r.onWoke(g.id, g.lines) // the turn may end before the write has returned (scheduleWakes tells it again, to no effect)
+			r.onWokeEnd(g.id, ok)
+		}
+		return over
+	})
+}
+
 // scheduleWakes writes the queued wake-ups in wakeCoalesce, as one message (wakeText), to the child of the moment,
 // unless a question holds them (wakeHold); r.mu held. They stay queued (and saved) until a write succeeds, so a child
 // down gets them once it (re)starts. The timer carries the generation: after a Stop or Clear (which drop the queue) it
@@ -624,17 +646,24 @@ func (r *headlessRunner) scheduleWakes() {
 			defer r.onChange()
 		}
 		lines, c := slices.Clone(r.wakes), r.child
+		text, g := wakeText(lines), &hlGiven{id: newUUID(), lines: lines, child: c}
+		if c != nil && text != "" { // before the write, as its turn may begin at once
+			g.taken = !c.lifecycle
+			r.given = append(r.given, g)
+		}
 		r.mu.Unlock()
 		err := errors.New("no child")
-		text := wakeText(lines)
 		switch {
 		case c != nil && text != "":
-			err = r.writeTo(c, text, nil)
+			err = r.writeTo(c, text, nil, g.id)
 		case len(lines) > 0 && text == "":
 			err = nil // all of them taken back: nothing to write
 		}
 		r.mu.Lock()
 		defer r.mu.Unlock()
+		if err != nil {
+			r.given = slices.DeleteFunc(r.given, func(o *hlGiven) bool { return o == g })
+		}
 		if r.gen != gen { // stopped or cleared meanwhile: that queue is gone
 			return
 		}
@@ -648,9 +677,7 @@ func (r *headlessRunner) scheduleWakes() {
 		}
 		r.log("wake: %d line(s)", len(lines))
 		r.wakes = r.wakes[len(lines):] // the same generation: only appended to since
-		if r.onWoke != nil {           // under r.mu, so a schedule's look never finds its wake-up gone and unmarked
-			r.onWoke(lines)
-		}
+		r.onWoke(g.id, lines)          // under r.mu, so a schedule's look never finds its wake-up gone and unmarked
 		r.persist()
 		r.scheduleWakes() // ones queued meanwhile
 	})

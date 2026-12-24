@@ -135,21 +135,25 @@ func (r *headlessRunner) write(content any, sent *model.SentMessage) error {
 	if err != nil {
 		return err
 	}
-	return r.writeTo(c, content, sent)
+	return r.writeTo(c, content, sent, "")
 }
 
 // writeTo writes a user message to child c (never to a later one); it works on it from then. The user's
 // own (sent; nil: yoicks's) is in the outbox in the same step as the status: the turn's end, however
-// soon, finds it. Not written, it began no turn: the status it had is put back.
-func (r *headlessRunner) writeTo(c *hlChild, content any, sent *model.SentMessage) error {
+// soon, finds it. Not written, it began no turn: the status it had is put back. id: the uuid it is written with ("" none, or
+// the outbox's).
+func (r *headlessRunner) writeTo(c *hlChild, content any, sent *model.SentMessage, id string) error {
 	r.gate.RLock()
 	defer r.gate.RUnlock()
-	return r.writeGated(c, content, sent)
+	return r.writeGated(c, content, sent, id)
 }
 
 // writeGated is writeTo with r.gate held (Compact holds it whole).
-func (r *headlessRunner) writeGated(c *hlChild, content any, sent *model.SentMessage) error {
+func (r *headlessRunner) writeGated(c *hlChild, content any, sent *model.SentMessage, id string) error {
 	line := map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": content}}
+	if id != "" {
+		line["uuid"] = id
+	}
 	var out *hlOutgoing
 	r.mu.Lock()
 	was := r.model.Status

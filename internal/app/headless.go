@@ -65,8 +65,10 @@ type headlessRunner struct {
 	onChange     func()                        // its view changed
 	onAlert      func(kind, message string)    // a new warning: once per kind and session
 	onStatus     func(from, to string)         // it went done or blocked
-	onWoke       func(written []string)        // queued wake-ups just written to its child (r.mu held)
-	log          func(format string, a ...any)
+	// queued wake-ups just written to its child, as message id; then how the turn given it ended (givenOver). r.mu held
+	onWoke    func(id string, written []string)
+	onWokeEnd func(id string, ok bool)
+	log       func(format string, a ...any)
 	// its schedule tool: its Desk's schedules, read or changed (server.deskSchedules)
 	schedules func(schedule.Change) (string, error)
 
@@ -117,6 +119,7 @@ type headlessRunner struct {
 	saved        []hlWatch               // the watches saved by an earlier bridge, re-armed at the first start
 	wakes        []string
 	wakeTimer    interface{ Stop() bool }
+	given        []*hlGiven
 	gen          int // its workers' generation: Stop and Clear begin a new one (forgetWorkers)
 	// its child's epoch: each start (a restart's too), Stop and Clear begin a new one; a call
 	// or a question from another child registers nothing (watch, ask)
@@ -173,6 +176,7 @@ func newUUID() string {
 func newHeadlessRunner(def desk.OrchestratorDef, rules string) *headlessRunner {
 	r := &headlessRunner{def: def, rules: rules,
 		onChange: func() {}, onAlert: func(string, string) {}, onStatus: func(string, string) {},
+		onWoke: func(string, []string) {}, onWokeEnd: func(string, bool) {},
 		fenced:        func() []string { return nil },
 		log:           func(f string, a ...any) { logf("[headless "+def.Name+"] "+f, a...) },
 		tools:         os.Getenv("YOICKS_HEADLESS_NO_TOOLS") != "1",
@@ -506,6 +510,7 @@ func (r *headlessRunner) Interrupt(id string, unanswered bool) (*model.SentMessa
 	delete(r.acks, id)
 	alert := r.warn("interrupt", fmt.Sprintf("the interrupt got no answer within %s; restarted with --resume", r.interruptWait))
 	same := r.child == c
+	r.givenOver(c, true, false) // the user stopped it, not its child's end
 	r.mu.Unlock()
 	alert()
 	if !same {
@@ -623,7 +628,7 @@ func (r *headlessRunner) compact(focus string, auto bool) error {
 	}
 	r.mu.Unlock()
 	if err == nil {
-		err = r.writeGated(c, strings.TrimSpace("/compact "+focus), nil)
+		err = r.writeGated(c, strings.TrimSpace("/compact "+focus), nil, "")
 		if err != nil {
 			r.mu.Lock()
 			r.model.autoNext = false

@@ -111,6 +111,59 @@ func TestSchedulesThroughTheDesk(t *testing.T) {
 	}
 }
 
+// A check's lines stay told once the turn given them ended well, or the user stopped it; its turn failed, or claude ended
+// first, they are told again. first is written with them (fakeclaude's script for their turn); busy: into a turn that runs.
+func TestScheduleToldAgain(t *testing.T) {
+	status := func(s string) func(*testing.T, *hlBridge) {
+		return func(t *testing.T, b *hlBridge) { b.waitStatus(t, s) }
+	}
+	for _, c := range []struct {
+		name, first string
+		busy, again bool
+		end         func(*testing.T, *hlBridge)
+	}{
+		{"ends well", "fine", false, false, status("done")},
+		{"fails", "fail now", false, true, status("error")},
+		{"fails, the turn before it well", "fail now", true, true, func(t *testing.T, b *hlBridge) { b.release(t); b.waitStatus(t, "error") }},
+		{"claude dies", "crash now", false, true, func(t *testing.T, b *hlBridge) { waitUntil(t, 10*time.Second, "the restart", b.restartDue) }},
+		{"a Stop", "hang now", false, true, func(t *testing.T, b *hlBridge) { b.ok(t, "stop", ""); b.start(t) }},
+		{"■", "hang now", false, false, func(t *testing.T, b *hlBridge) { b.ok(t, "interrupt", "{}"); b.waitStatus(t, "idle") }},
+		{"■ unanswered", "hang now", false, false, func(t *testing.T, b *hlBridge) {
+			b.send(t, "deaf")
+			b.waitStdin(t, `"content":"deaf"`)
+			go b.post(t, "interrupt", "{}")
+			waitUntil(t, 10*time.Second, "claude started again", func() bool {
+				b.clock.Advance(2 * time.Second)
+				runs, _ := b.runs(t)
+				return len(runs) == 2
+			})
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			out := filepath.Join(t.TempDir(), "out")
+			b := startSchedules(t, `[{"id": "list", "every": 1, "tz": "UTC", "command": "cat `+out+`", "wake_on": "new_lines", "prompt": "Each."}]`)
+			b.start(t)
+			b.waitStatus(t, "idle")
+			if c.busy {
+				b.queue(t, "hang:taken", "hang")
+			}
+			t0 := time.Now()
+			os.WriteFile(out, []byte("a\n"), 0o600)
+			b.srv.lookSchedules(t0) // its baseline
+			os.WriteFile(out, []byte("a\nb\n"), 0o600)
+			b.srv.headless["h1"].queueSchedule(c.first)
+			b.srv.lookSchedules(t0.Add(time.Minute))
+			b.clock.Advance(wakeCoalesce)
+			b.waitStdin(t, `"content":"`+c.first+`\n[yoicks] schedule `)
+			c.end(t, b)
+			b.srv.lookSchedules(t0.Add(20 * time.Minute))
+			if got := schedResult(b, "list"); (got == "on its way to its Desk: 1 new line") != c.again {
+				t.Errorf("told again %v: %q", !c.again, got)
+			}
+		})
+	}
+}
+
 // Run now's route: 404 for a Desk or a schedule not there (or a GET), the runner's refusals as theirs, its result once
 // the run is done; a config.json that doesn't parse refuses it.
 func TestScheduleRunNowRoute(t *testing.T) {
