@@ -196,16 +196,15 @@ func TestHeadlessQuestionTold(t *testing.T) {
 	if want := []string{"H1 -> blocked | H1 · pane hl:h1", "H1 -> done | H1 · pane hl:h1"}; !slices.Equal(got, want) {
 		t.Errorf("ntfy got %q, want %q", got, want)
 	}
-	waitUntil(t, 5*time.Second, "both show on the PC", func() bool { return len(b.world.Notifications()) >= 2 })
+	b.srv.bg.Wait() // what the PC was told: the question, with herdr's sound for it, and nothing of the done
 	got = nil
 	for _, n := range b.world.Notifications() {
 		if strings.Contains(fmt.Sprint(n), "fruit") {
 			t.Errorf("the PC got the question's words: %v", n)
 		}
-		got = append(got, fmt.Sprint(n["title"], " | ", n["body"]))
+		got = append(got, fmt.Sprint(n["title"], " | ", n["body"], " | ", n["sound"]))
 	}
-	slices.Sort(got)
-	if want := []string{"H1 → blocked | headless orchestrator", "H1 → done | headless orchestrator"}; !slices.Equal(got, want) {
+	if want := []string{"H1 needs an answer | headless orchestrator | request"}; !slices.Equal(got, want) {
 		t.Errorf("on the PC: %q, want %q", got, want)
 	}
 }

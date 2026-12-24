@@ -46,14 +46,16 @@ PR screenshots' components (`shots/`) tools/e2e's.
   `orchestratorPost` sends its composer, Clear, Stop, ■ and answers to `/api/orchestrators/:name/*`; `watch.ts` watches
   only its transcript; it has no terminal.
 - **Notifications.** A toast is a result of the user's own action; a status push or a Desk's alert never toasts, it
-  raises an OS notification while its window isn't in use (`notify.ts`'s `away`: a PC's goes by the focus too). Of a PC's
-  windows, `sw.ts` picks the one that tells it: only it sees them all. A to-do reminder's tag is `#/desk/<name>`, not `hl:<name>`, whose
-  done at the end of the turn that checked the item would replace it; `dismissNotificationsForPane('hl:<name>')`
-  closes both.
+  raises an OS notification while its window isn't in use (`notify.ts`'s `away`: a PC's goes by the focus too), a done on
+  a phone only. Of a PC's windows, `sw.ts` picks the one that tells it: only it sees them all. A to-do reminder's tag is
+  `#/desk/<name>`, not `hl:<name>`, whose done at the end of the turn that checked the item would replace it;
+  `dismissNotificationsForPane('hl:<name>')` closes both.
 - **Sounds** (`sound.ts`): at most one per State (`playNews`, from `handleWsMessage`, over `desk-news.ts`'s and
   `todos.ts`'s pure finders), and only for a State that came on the same socket as the one before (`store.wsOpens`):
   never a socket's first (a load, a reconnect) nor a poll's (`ws.ts` drops one landing once the socket is back). No
-  AudioContext before a tap or a key, as browsers require. Never for an agent's status: herdr sounds it.
+  AudioContext before a tap or a key, as browsers require. On a PC only the window in use plays (`away` again), and
+  never as something merely ends (a reply is a phone's); a question that comes while none is in use has only herdr's
+  sound, by the bridge's `notification.show`. Never for an agent's status: herdr sounds it.
 - **Storage keys keep their old names** (`herdr_home`, the last Desk opened; a Desk's draft under `home:<name>`;
   `herdr_*`): phones have them saved. A State drops the drafts of panes and orchestrators it no longer has (herdr
   reuses pane ids).

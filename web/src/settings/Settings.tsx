@@ -23,7 +23,7 @@ import { countText } from '../schedules/schedules.ts';
 import { clearToken } from '../shared/api.ts';
 import { setTerminalKeys, terminalKeysOn } from '../shared/composer-keys.ts';
 import { orchestratorStatus } from '../shared/dashboard-group.ts';
-import { STORAGE_NOTIF, showToast } from '../shared/notify.ts';
+import { isPc, STORAGE_NOTIF, showToast } from '../shared/notify.ts';
 import { StatusDot } from '../shared/Status.tsx';
 import { setSounds, soundsOn } from '../shared/sound.ts';
 import { deskNamed, findPane, lastDesk, setAppState, store, useAppState } from '../shared/store.ts';
@@ -510,7 +510,14 @@ function General({ onSignedOut }: { onSignedOut: () => void }) {
           />
         </Row>
         <Row label="Permission status" value={PERMISSION[permission] ?? permission} valueId="notif-permission" />
-        <Row label="Play sounds" hint="A Desk’s question, reply or new to-do item, while the app is open">
+        <Row
+          label="Play sounds"
+          hint={
+            isPc()
+              ? 'A Desk’s question or new to-do item, while the app is in use'
+              : 'A Desk’s question, reply or new to-do item, while the app is open'
+          }
+        >
           <Switch
             id="toggle-sound"
             className="toggle"

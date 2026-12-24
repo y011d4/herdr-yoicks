@@ -1065,7 +1065,7 @@ func TestHeadlessModelAnswer(t *testing.T) {
 }
 
 // A headless orchestrator's done and blocked go out like an agent's: WS agent_status for
-// hl:<name>, and the PC's notification (never for wc- names).
+// hl:<name>; the blocked alone is a notification on the PC too (never for wc- names).
 func TestHeadlessNotifications(t *testing.T) {
 	for _, name := range []string{"h1", "wc-h1"} {
 		t.Setenv("HLNAME", name)
@@ -1099,15 +1099,24 @@ func TestHeadlessNotifications(t *testing.T) {
 		if !got {
 			t.Errorf("%s: no agent_status", name)
 		}
-		select {
-		case s := <-told:
-			if s != "working → done" {
-				t.Errorf("%s: told %q", name, s)
+		callback := func(want string) {
+			t.Helper()
+			select {
+			case s := <-told:
+				if s != want {
+					t.Errorf("%s: told %q, want %q", name, s, want)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatalf("%s: the status callback never ran", name)
 			}
-		case <-time.After(5 * time.Second):
-			t.Fatalf("%s: the status callback never ran", name)
+			b.srv.bg.Wait() // the PC notifications it began, shown
 		}
-		b.srv.bg.Wait() // the PC notifications it began, shown
+		callback("working → done")
+		if n := b.world.Notifications(); len(n) != 0 {
+			t.Errorf("%s: a done told on the PC: %v", name, n)
+		}
+		b.send(t, "ask")
+		callback("working → blocked")
 		if shown := len(b.world.Notifications()); (shown > 0) != (name == "h1") {
 			t.Errorf("%s: %d notifications", name, shown)
 		}
@@ -1140,6 +1149,11 @@ func TestHeadlessTurnFails(t *testing.T) {
 	if v := b.waitFor(t, "the failure", failing); v.Headless.Warnings[0].Message != limit || v.Headless.CompletionSeq != 0 {
 		t.Errorf("%+v", v.Headless)
 	}
+	waitUntil(t, 5*time.Second, "the failure on the PC, with herdr's sound for what needs the user", func() bool {
+		return slices.ContainsFunc(b.world.Notifications(), func(n map[string]any) bool {
+			return n["title"] == "H1: turn_failed" && n["sound"] == "request"
+		})
+	})
 	// its message was taken in (its transcript has it), though Claude Code calls it cancelled: not undelivered
 	b.waitFor(t, "its message done with", func(v model.OrchestratorView) bool { return len(v.Headless.Outbox) == 0 })
 	// a schedule's or a to-do's wake-up goes to it, as to any Desk between turns

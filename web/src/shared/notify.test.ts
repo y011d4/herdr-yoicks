@@ -18,6 +18,7 @@ import { store } from './store.ts';
 // the bridge's agent_status pushes: p3 working → done (labelled), p9 unknown → blocked (no labels)
 const [done, blocked] = messages.filter((m): m is WsAgentStatusMessage => m.type === 'agent_status');
 const working: WsAgentStatusMessage = { ...done, from: 'idle', to: 'working' };
+const asks: WsAgentStatusMessage = { ...done, to: 'blocked' };
 const alert = (name: string, kind: string, message: string): WsOrchestratorAlertMessage => ({
   type: 'orchestrator_alert',
   name,
@@ -84,13 +85,26 @@ describe('notify', () => {
     delete (navigator as { serviceWorker?: unknown }).serviceWorker;
   });
 
-  it('notifies blocked and done while hidden, tagged with the pane and alerting again', async () => {
+  it('notifies blocked and done on a hidden phone, tagged with the pane and alerting again', async () => {
+    pc = false;
     notifyAgentStatus(done);
     notifyAgentStatus(blocked);
     await settle();
     assert.deepEqual(shown, [
       { title: 'Claude Code done', body: 'repo-wt-feat / feat', tag: 'p3', renotify: true },
       { title: 'Agent blocked', body: '', tag: 'p9', renotify: true },
+    ]);
+  });
+
+  it('notifies on a PC only what waits for an answer, saying whose: no done, a worker’s or a Desk’s', async () => {
+    store.appState = state; // p3 is w-review there
+    for (const msg of [done, { ...done, paneId: 'hl:personal' }, asks, blocked, { ...blocked, agent: 'Codex' }])
+      notifyAgentStatus(msg);
+    await settle();
+    assert.deepEqual(shown, [
+      { title: 'w-review needs an answer', body: 'repo-wt-feat / feat', tag: 'p3', renotify: true },
+      { title: 'Agent needs an answer', body: '', tag: 'p9', renotify: true },
+      { title: 'Codex needs an answer', body: '', tag: 'p9', renotify: true },
     ]);
   });
 
@@ -105,7 +119,7 @@ describe('notify', () => {
     ["a phone's, in use", false, false, true, 0],
   ])('notifies or not in a window: %s', async (_, isPc, isHidden, hasFocus, n) => {
     [pc, hidden, focused] = [isPc, isHidden, hasFocus];
-    notifyAgentStatus(done);
+    notifyAgentStatus(asks);
     notifyOrchestratorAlert(alert('pilot', 'silent', 'no event'));
     await settle();
     assert.equal(shown.length, 2 * n);
@@ -133,19 +147,25 @@ describe('notify', () => {
     });
 
     it.each<[string, boolean, boolean, number, unknown[]]>([
-      ['tells it when it is the one to', true, true, 1, [{ tell: 'p3 Claude Code done repo-wt-feat / feat' }]],
+      [
+        'tells it when it is the one to',
+        true,
+        true,
+        1,
+        [{ tell: 'p3 Claude Code needs an answer repo-wt-feat / feat' }],
+      ],
       [
         'stays quiet when another is in use or told it',
         true,
         false,
         0,
-        [{ tell: 'p3 Claude Code done repo-wt-feat / feat' }],
+        [{ tell: 'p3 Claude Code needs an answer repo-wt-feat / feat' }],
       ],
       ['asks nothing on a phone', false, false, 1, []],
     ])('%s', async (_, isPc, says, n, msgs) => {
       pc = isPc;
       withActive(says);
-      notifyAgentStatus(done);
+      notifyAgentStatus(asks);
       await vi.waitFor(() => assert.equal(isPc ? asked.length : shown.length, 1));
       await new Promise((r) => setTimeout(r, 20)); // the answer's way back
       assert.equal(shown.length, n);
@@ -156,7 +176,7 @@ describe('notify', () => {
       vi.useFakeTimers({ toFake: ['setTimeout'] });
       try {
         withActive();
-        notifyAgentStatus(done);
+        notifyAgentStatus(asks);
         await vi.advanceTimersByTimeAsync(2_900);
         assert.equal(shown.length, 0);
         await vi.advanceTimersByTimeAsync(200);
@@ -198,11 +218,12 @@ describe('notify', () => {
       await settle();
       assert.deepEqual(
         shown.map((n) => [n.title, n.body, n.tag]),
-        [['Personal blocked', body, 'hl:personal']],
+        [['Personal needs an answer', body, 'hl:personal']],
       );
     });
 
-    it('but not in its done, nor in a worker’s blocked', async () => {
+    it('but not in its done (a phone’s), nor in a worker’s blocked', async () => {
+      pc = false;
       const s = structuredClone(state);
       s.orchestrators[0].headless.pending = asked(ask('Which fruit?'));
       store.appState = s;
@@ -255,21 +276,21 @@ describe('notify', () => {
         hidden = false;
         focused = true;
       },
-      done,
+      asks,
     ],
     [
       'notifications turned off',
       () => {
         localStorage.setItem('herdr_notifications', 'false');
       },
-      done,
+      asks,
     ],
     [
       'notifications not permitted',
       () => {
         vi.stubGlobal('Notification', { permission: 'default' });
       },
-      done,
+      asks,
     ],
     ['a status other than blocked or done', () => {}, working],
   ])('notifies nothing with %s', async (_, set, msg) => {
@@ -283,7 +304,7 @@ describe('notify', () => {
     for (const inUse of [true, false]) {
       [hidden, focused] = [!inUse, inUse];
       notifyAgentStatus(working);
-      notifyAgentStatus(done);
+      notifyAgentStatus(asks);
       notifyOrchestratorAlert(alert('pilot', 'silent', 'no event'));
     }
     assert.deepEqual(getToasts(), []);
@@ -294,7 +315,7 @@ describe('notify', () => {
       "closes a pane's notification registered as its window comes into use",
       'p3',
       false,
-      () => notifyAgentStatus(done),
+      () => notifyAgentStatus(asks),
       ['p3'],
     ],
     [
@@ -308,7 +329,7 @@ describe('notify', () => {
       'keeps a notification registered as the page shows the pane Settings covers',
       'p3',
       true,
-      () => notifyAgentStatus(done),
+      () => notifyAgentStatus(asks),
       [],
     ],
   ])('%s', async (_, pane, covered, notify, tags) => {
@@ -340,7 +361,7 @@ describe('notify', () => {
     });
     store.view.activePaneId = 'p3';
     store.view.settingsOpen = true;
-    notifyAgentStatus(done);
+    notifyAgentStatus(asks);
     await settle();
     await settle();
     assert.deepEqual(tags, ['p3']);
@@ -357,7 +378,7 @@ describe('notify', () => {
     });
     store.view.activePaneId = 'p3';
     store.view.settingsOpen = covered;
-    notifyAgentStatus(done);
+    notifyAgentStatus(asks);
     await settle();
     assert.equal(made.length, n);
   });

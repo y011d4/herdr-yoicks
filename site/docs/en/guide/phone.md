@@ -64,8 +64,8 @@ pane builds exactly this link) and use Chrome's "Add to Home screen".
 
 ## Notifications {#notifications}
 
-The app updates live over WebSocket while it is open. To be told when an agent becomes blocked or done while you are not
-at the app (a tap jumps to the pane; a Desk tells you too, as the table below lists):
+The app updates live over WebSocket while it is open. To be told when an agent becomes blocked (on a phone, done too)
+while you are not at the app (a tap jumps to the pane; a Desk tells you too, as the table below lists):
 
 1. Open the app through a transport with HTTPS (above): notifications need a secure context. On the PC,
    `http://127.0.0.1` is one too.
@@ -80,17 +80,18 @@ When a notification comes:
   one address in several windows or tabs of one browser, none comes while you are in one of them, else one, not one for
   each. Going back to the window closes those for the agent or the Desk it shows.
 
-A Desk's question is in its notification, after the Desk's name, on one line and cut short: `Personal: Which branch should
-the fix go to?`. An agent's names the agent and where it runs, not what it asks. The question's words are only in the
-notification on your device: neither ntfy nor the PC's (herdr's) has them.
+On a PC, the title of one that waits for your answer says whose: `Personal needs an answer`. A Desk's question is in the
+notification, after the Desk's name, on one line and cut short: `Personal: Which branch should the fix go to?`. An agent's
+names the agent and where it runs, not what it asks. The question's words are only in the notification on your device:
+neither ntfy nor the PC's (herdr's) has them.
 
 To be told while the app is closed, set `notify_url` in `config.json` at the PC to an [ntfy](https://ntfy.sh) topic
 of yours, restart the bridge, and subscribe the ntfy app to the same topic ([Configuration](../reference/config)).
 
 | Where | What | Decided by |
 |---|---|---|
-| The device's OS notifications, a phone's or a PC's | an agent's or a Desk's blocked or done, a Desk's warnings and due to-dos, a failed Claude Code check, while you are not at the app (above) | Settings → **General** → **Enable notifications**, on each device, and the browser's permission |
-| [ntfy](https://ntfy.sh) | the same, at the app or not | `config.json`'s `notify_url` (unset: nothing is sent) |
-| The PC (herdr's notification) | a Desk's blocked or done, its warnings and due to-dos, a failed Claude Code check | built in; none for agents in panes |
+| The device's OS notifications, a phone's or a PC's | an agent's or a Desk's blocked, and on a phone its done; a Desk's warnings and due to-dos, a failed Claude Code check, while you are not at the app (above) | Settings → **General** → **Enable notifications**, on each device, and the browser's permission |
+| [ntfy](https://ntfy.sh) | the same as on a phone, at the app or not | `config.json`'s `notify_url` (unset: nothing is sent) |
+| The PC (herdr's notification, with its sound) | a Desk's blocked, its warnings and due to-dos, a failed Claude Code check | built in, while herdr is open in a terminal there; none for agents in panes, which herdr tells itself. With herdr's pop-ups off (`[ui.toast]` in its config) it is the sound alone, with its sounds off too (`[ui.sound]`) nothing |
 | The app's toasts | the results of what you did | built in |
-| The app's sounds | while the app is open, one of its own for each: a Desk's question as it opens; a new item on a Desk's to-do list, but not the one you asked for with **Add to to-do**; a Desk's reply as its turn ends (once a turn, however many posts; none for one you interrupted or one that failed); none for what was there when the app opened or reconnected; none until you have tapped or typed in it since it opened (the browser's rule); none for an agent's status, which herdr sounds itself | Settings → **General** → **Play sounds**, on each device (on by default) |
+| The app's sounds | while the app is open (on a PC, only in the window in use; a question that comes while none is has herdr's sound, the row above), one of its own for each: a Desk's question as it opens; a new item on a Desk's to-do list, but not the one you asked for with **Add to to-do**; on a phone, not on a PC, a Desk's reply as its turn ends (once a turn, however many posts; none for one you interrupted or one that failed); none for what was there when the app opened or reconnected; none until you have tapped or typed in it since it opened (the browser's rule); none for an agent's status, which herdr sounds itself | Settings → **General** → **Play sounds**, on each device (on by default) |

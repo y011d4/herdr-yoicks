@@ -8,7 +8,7 @@ import { deskHash, paneRoute } from '../app/routes.ts';
 import { cut, oneLine } from '../transcript/markdown.ts';
 import type { WsAgentStatusMessage, WsOrchestratorAlertMessage } from '../types.ts';
 import { DESKTOP_QUERY } from './composer-keys.ts';
-import { deskNamed, store } from './store.ts';
+import { deskNamed, findPane, store } from './store.ts';
 
 export const STORAGE_NOTIF = 'herdr_notifications'; // 'true': OS notifications on (Settings)
 
@@ -70,15 +70,22 @@ export const clearToasts = (): void => setToasts([]);
 const ASKED = 160; // characters of a question in a notification
 
 /** An agent_status push: for blocked/done an OS notification while the window isn't in use (away), notifications are on
- *  and permitted. A Desk's blocked says what it asks, from the State, which comes first; a worker's can't: its question is
- *  read only once a card or a row shows it blocked, after this push. The words go nowhere but this device's notification
- *  (ntfy and the PC's get none). */
+ *  and permitted. A PC has the blocked alone, as what waits for the user, by the name its row has: there, each agent's
+ *  done was noise. A Desk's blocked says what it asks, from the State, which comes first; a worker's can't: its question
+ *  is read only once a card or a row shows it blocked, after this push. The words go nowhere but this device's
+ *  notification (ntfy and herdr's on the PC get none). */
 export function notifyAgentStatus({ paneId, agent, to, workspaceLabel, tabLabel }: WsAgentStatusMessage): void {
-  if (to !== 'blocked' && to !== 'done') return;
+  const pc = isPc();
+  if (to !== 'blocked' && (pc || to !== 'done')) return;
   const who = [workspaceLabel, tabLabel].filter(Boolean).join(' / '); // a headless orchestrator has no tab
   const desk = store.appState?.orchestrators?.find((o) => o.paneId === paneId);
   const asks = (to === 'blocked' && desk?.headless?.pending?.questions?.map((q) => q.question).join(' / ')) || '';
-  osNotify(`${agent ?? 'Agent'} ${to}`, [who, cut(oneLine(asks), ASKED)].filter(Boolean).join(': '), paneId);
+  const name = (pc && findPane(paneId)?.pane.agent?.herdrName) || (agent ?? 'Agent');
+  osNotify(
+    `${name} ${pc ? 'needs an answer' : to}`,
+    [who, cut(oneLine(asks), ASKED)].filter(Boolean).join(': '),
+    paneId,
+  );
 }
 
 /** An orchestrator_alert push: a Desk's new warning, or with no name a failed Claude Code check. While away, an OS
@@ -97,7 +104,7 @@ export function notifyOrchestratorAlert({ name, kind, message }: WsOrchestratorA
  *  too, rather than never. A phone's goes by hidden alone: without the focus (under its notification shade, say) the app is
  *  still what it shows. */
 export const away = (): boolean => document.hidden || (isPc() && !document.hasFocus());
-const isPc = (): boolean => matchMedia(DESKTOP_QUERY).matches;
+export const isPc = (): boolean => matchMedia(DESKTOP_QUERY).matches;
 
 function osNotify(title: string, body: string, paneId: string): void {
   if (

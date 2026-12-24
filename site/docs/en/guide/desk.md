@@ -15,7 +15,7 @@ It has no herdr pane and no terminal: on the PC, open the same Desk in a browser
 
 The Desk is a chat with its orchestrator: while it works on a reply, a bubble with three dots at the end of the chat
 says what it is doing (`thinking…`, `compacting…`, or the tool it runs, such as `agent_read`), and goes once the turn
-ends, is interrupted or stops. When a turn ends well, the open app plays a short sound, once per turn however many posts it has ([Notifications](./phone#notifications)). **■** at the bubble's end interrupts it (and brings the message you just sent back into
+ends, is interrupted or stops. When a turn ends well, the app on a phone plays a short sound, once per turn however many posts it has ([Notifications](./phone#notifications)). **■** at the bubble's end interrupts it (and brings the message you just sent back into
 the composer, to fix and send again); the bubble keeps one width, so ■ stays in place as the text changes. Messages go out also while it works, and its questions get an answer panel
 (which can wait: [Questions](#questions)).
 
@@ -233,7 +233,7 @@ more (67,000) at nearly twice the compactions, each a minute of the Desk's and a
 
 ## Questions {#questions}
 
-When the orchestrator asks you to choose, the open app plays a short rising sound ([Notifications](./phone#notifications)), its Desk shows an answer panel above the composer, and its
+When the orchestrator asks you to choose, the app plays a short rising sound ([where](./phone#notifications)), its Desk shows an answer panel above the composer, and its
 turn waits there: the composer is locked, and whatever would wake it (a worker that finished, a merged
 PR, a to-do item you ticked off) waits behind the question. Answer it, press **Chat about this** to
 write about it instead, or leave it for later:
@@ -350,7 +350,7 @@ The orchestrator keeps a to-do list for you (its `todo` tool), under "Needs you"
 such as a PR to merge, a login or a decision you still owe it, each checked and reminded once when it comes due. A PR's link shows
 the GitHub mark, its repository and number (`herdr-yoicks#250 ↗`), any other link a chain link and its host; an item's worker
 has a terminal's `>_` before its name. You can have one added too: **Add to to-do** in the menu of one of its messages
-(above). A new item plays a short sound in the open app, except the one you asked for ([Notifications](./phone#notifications)).
+(above). A new item plays a short sound in the app, except the one you asked for ([where](./phone#notifications)).
 
 Under its text an item has a short note, dim: why it is there or what is to be decided, so the list alone tells you what
 it was about. The row shows two lines of it (all of it on hover, and in the sheet a long press opens); an item without

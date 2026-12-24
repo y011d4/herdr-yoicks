@@ -32,6 +32,7 @@ import {
 import { Modals } from '../app/Modals.tsx';
 import { openSettings, settingsDesk, settingsFieldAsked } from '../app/nav.ts';
 import { getToken, setToken } from '../shared/api.ts';
+import { DESKTOP_QUERY } from '../shared/composer-keys.ts';
 import { getToasts } from '../shared/notify.ts';
 import { emit, setAppState, store } from '../shared/store.ts';
 import type { AppState, ConfigResponse } from '../types.ts';
@@ -681,6 +682,19 @@ describe('General', () => {
     assert.deepEqual([localStorage.getItem('herdr_sounds'), sound().checked], ['false', false]);
     await fire(() => sound().click());
     assert.deepEqual([localStorage.getItem('herdr_sounds'), sound().checked], ['true', true]);
+  });
+
+  it.each<[string, boolean, string]>([
+    ['a phone', false, 'A Desk’s question, reply or new to-do item, while the app is open'],
+    ['a PC, where no reply sounds', true, 'A Desk’s question or new to-do item, while the app is in use'],
+  ])('says what sounds on %s', async (_, isPc, hint) => {
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: isPc && q === DESKTOP_QUERY,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    await open();
+    assert.equal($('#toggle-sound').closest('.settings-row')!.querySelector('[data-hint]')!.textContent, hint);
   });
 
   it("keeps a terminal's editing keys off by default, its switch turning them on on this device, its hint saying what Ctrl+W and Ctrl+A then do", async () => {

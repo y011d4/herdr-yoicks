@@ -119,7 +119,8 @@ func (s *server) deployFailed() {
 }
 
 // headlessStatus tells a headless orchestrator's change to done or blocked like an agent's
-// (WS agent_status, ntfy), and on the PC.
+// (WS agent_status, ntfy); on the PC the blocked alone, as it waits for the user: a done there
+// was a sound at every reply.
 func (s *server) headlessStatus(def desk.OrchestratorDef, from, to string) {
 	label := model.FirstNonEmpty(def.Label, def.Name)
 	change := model.StatusChange{PaneID: "hl:" + def.Name, From: from, To: to, Agent: &model.AgentInfo{Name: &def.Name, DisplayName: &label, Status: to}}
@@ -127,8 +128,9 @@ func (s *server) headlessStatus(def desk.OrchestratorDef, from, to string) {
 		s.broadcastAgentStatus(change, st)
 		go notify.AgentStatus(change, st, s.cfg.NotifyURL)
 	}
-	sound := map[string]string{"done": "done", "blocked": "request"}[to]
-	s.showOnPC(def, label+" → "+to, "headless orchestrator", sound)
+	if to == "blocked" {
+		s.showOnPC(def, label+" needs an answer", "headless orchestrator", "request")
+	}
 }
 
 // showOnPC is herdr's notification.show, never for e2e's wc- orchestrators.

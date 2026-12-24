@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 
 import assert from 'node:assert/strict';
-import { beforeEach, describe, it, vi } from 'vitest';
+import { beforeEach, describe, it, onTestFinished, vi } from 'vitest';
 import { fakeAudio } from '../../test/audio.ts';
+import { DESKTOP_QUERY } from './composer-keys.ts';
 
 // sound.ts keeps its AudioContext for the page's life: each test loads it afresh
 const load = async () => {
@@ -13,7 +14,10 @@ const gesture = (type = 'pointerup'): void => {
   dispatchEvent(new Event(type));
 };
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  vi.stubGlobal('matchMedia', () => ({ matches: false })); // a phone, which has every sound
+});
 
 describe('sound', () => {
   it.each(['keydown', 'mousedown', 'pointerup', 'touchend'])(
@@ -120,6 +124,44 @@ describe('sound', () => {
     askedToAdd('personal');
     assert.equal(heard({ questions: ['work'], todos: ['personal'] }), question);
     assert.equal(heard({ todos: ['personal'] }), todo, 'the ask taken under the question');
+  });
+
+  // a PC's window is in use with the focus; one hidden, or in view without it, isn't. A phone's plays them all, always.
+  it.each<[string, boolean, boolean, boolean, boolean]>([
+    ["a PC's, in use", true, false, true, true],
+    ["a PC's, in view without the focus", true, false, false, false],
+    ["a PC's, hidden", true, true, false, false],
+    ["a phone's, in view without the focus", false, false, false, true],
+    ["a phone's, hidden", false, true, false, true],
+  ])('plays a State’s news or not in a window: %s', async (_, isPc, hidden, focused, plays) => {
+    const audio = fakeAudio();
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: isPc && q === DESKTOP_QUERY }));
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+    document.hasFocus = () => focused;
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+      delete (document as { hidden?: boolean }).hidden;
+      delete (document as { hasFocus?: unknown }).hasFocus;
+    });
+    const { askedToAdd, playNews } = await load();
+    gesture();
+    for (const news of [{ questions: ['personal'] }, { todos: ['personal'] }, { replies: ['personal'] }]) {
+      audio.tones.length = 0;
+      playNews(news);
+      // on a PC nothing sounds as something ends
+      assert.equal(audio.tones.length > 0, plays && !(isPc && 'replies' in news), Object.keys(news)[0]);
+    }
+    audio.tones.length = 0;
+    playNews({ todos: ['personal'], replies: ['personal'] });
+    assert.equal(audio.tones.length > 0, plays, 'an item added in the turn that ends');
+    audio.tones.length = 0;
+    askedToAdd('personal');
+    playNews({ todos: ['personal'] });
+    document.hasFocus = () => true;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+    assert.deepEqual(audio.tones, [], 'the item asked for');
+    playNews({ todos: ['personal'] });
+    assert.ok(audio.tones.length > 0, 'the ask was taken, the window in use or not');
   });
 
   it('throws nowhere without the Web Audio API', async () => {

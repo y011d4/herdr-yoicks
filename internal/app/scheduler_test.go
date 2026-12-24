@@ -92,9 +92,6 @@ func TestSchedulesThroughTheDesk(t *testing.T) {
 	if !slices.Equal(got, []string{"[yoicks] > c"}) {
 		t.Errorf("%q", got)
 	}
-	waitUntil(t, 5*time.Second, "its turn's end told", func() bool { // told through bg: before the Wait below
-		return slices.ContainsFunc(b.world.Notifications(), func(n map[string]any) bool { return n["title"] == "H1 → done" })
-	})
 	look(6, "") // cat fails
 	b.srv.bg.Wait()
 	if !slices.ContainsFunc(b.world.Notifications(), func(n map[string]any) bool {

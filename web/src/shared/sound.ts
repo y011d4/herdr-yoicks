@@ -1,10 +1,12 @@
 /**
- * sound.ts — a short sound for what a Desk brings the user while they may look elsewhere (a question, a new to-do item, a
- * turn's reply: each its own), made by the Web Audio API: tones, no audio file. On unless Settings turned it off on this
+ * sound.ts — a short sound for what a Desk brings the user while they may look elsewhere (a question, a new to-do item, on
+ * a phone a turn's reply: each its own), made by the Web Audio API: tones, no audio file. On unless Settings turned it off on this
  * device (STORAGE_SOUND), one switch for all. A browser lets a page start audio only from a tap or a key: the first one
  * makes the AudioContext, one after the phone suspended it resumes it; until then a sound is skipped, silently. Never for
  * an agent's status: herdr plays its own.
  */
+
+import { away, isPc } from './notify.ts';
 
 export const STORAGE_SOUND = 'herdr_sounds'; // 'false': sounds off (Settings); on by default
 
@@ -73,7 +75,9 @@ export const askedToAdd = (desk: string): void => {
 };
 
 /** What a State brought, by Desk (todos.ts's addedTodos, desk-news.ts's askedQuestions and endedTurns): one sound, a
- *  question's over a to-do item's over a reply's. An item that is the one its Desk was asked for is none (it takes the ask). */
+ *  question's over a to-do item's over a reply's. An item that is the one its Desk was asked for is none (it takes the
+ *  ask). On a PC nothing sounds as something merely ends (a reply), and only the window in use plays, else each open one
+ *  would; a question is then told by herdr's sound (the bridge's notification.show). */
 export function playNews({
   todos = [],
   questions = [],
@@ -88,8 +92,9 @@ export function playNews({
     asked.delete(d);
     return !own;
   });
-  const name = questions.length ? 'question' : added.length ? 'todo' : replies.length ? 'reply' : null;
-  if (name) playSound(name);
+  const pc = isPc();
+  const name = questions.length ? 'question' : added.length ? 'todo' : replies.length && !pc ? 'reply' : null;
+  if (name && !(pc && away())) playSound(name);
 }
 
 /** Settings' switch: sounds on or off on this device. Turned on (a tap: audio may start), it plays the to-do sound. */
