@@ -160,10 +160,12 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   `"images": [{"mediaType": "image/jpeg", "data": "<base64>"}]` を付けられます (最後までデコードできる JPEG、PNG、GIF で、
   最大 4 枚、1 辺 2000 px まで、合計 1 MiB まで。このとき `text` は空でもかまいません)。画像はテキストの前に画像
   ブロックとして書き込みます。条件に合わなければ 400 を返します。web UI の + と貼り付けは、画像を JPEG に縮小・再圧縮して
-  添付します。interrupt は、ユーザーが最後に送ったメッセージが中断したターンに入っていたとき (送ってからターンが 1 つも終わっていないとき。そのターンを
-  始めたメッセージか、ターンの途中に書き込んだメッセージ)、`{"ok": true, "restore": {"text", "images"?}}` を返します。`restore` は送ったままの
+  添付します。interrupt は、ユーザーが最後に送ったメッセージが中断したターンに入っていたとき (そのターンを
+  始めたメッセージか、ターンの途中に書き込んだメッセージ) と、まだ待っていたとき、`{"ok": true, "restore": {"text", "images"?}}` を返します。`restore` は送ったままの
   メッセージで、返すのは 1 回だけです。web UI はこれを入力欄に戻します。それ以外 (ターンがすでに終わっていたとき、`[yoicks]` の起こしで始まったターンなど、ユーザーのメッセージが入っていないターンのとき) では
-  `restore` は付きません。orchestrator には herdr のペインがありません。`/api/panes/hl:<name>/…` と
+  `restore` は付きません。まだ待っているメッセージ (`queued`) を戻したときは、orchestrator には届きません。`{"message": "<outbox の id>"}` を付けると、
+  待っているそのメッセージだけを戻し、何も中断しません。`{"unanswered": true}` を付けると、最後のメッセージが待っていればそれだけを戻し、そうでなければ、
+  そのターンがまだ何も言わずツールも使っていないときだけ中断します。orchestrator には herdr のペインがありません。`/api/panes/hl:<name>/…` と
   `/api/agents/hl:<name>/…` は、`GET /api/panes/hl:<name>/transcript` を除いて 404 になります。
 - `POST /api/orchestrators/:name/answer` `{"id": "…", "answers": {"<question>": "<label>"}}` または
   `{"id": "…", "deny": "<message>"}` または `{"id": "…", "chat": true, "answers"?: {…}}` —

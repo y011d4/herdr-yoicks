@@ -343,6 +343,24 @@ func TestClaudeLive(t *testing.T) {
 	next := turn("Reply with just the word PELICAN.", 120*time.Second) && resultWith("PELICAN")
 	item("interrupt", code == 200 && aborted && next, "interrupt %d, the turn aborted: %v, the next message answered: %v", code, aborted, next)
 
+	// a message taken back (fake only, as its API holds an answer): a waiting one never reaches the model, the turn going
+	// on; one with no answer yet is stopped; one sent just now comes back or is answered, never both
+	if api != nil {
+		n := len(api.Mains())
+		b.send(t, "Hold this request (HELD).")
+		held := poll(30*time.Second, func() bool { return len(api.Mains()) > n })
+		b.send(t, "Reply with just the word WAITING.")
+		waiting := b.takeBack(t, escape) == "Reply with just the word WAITING." && status() == "working"
+		stopped := b.takeBack(t, escape) == "Hold this request (HELD)." && poll(30*time.Second, func() bool { return status() == "idle" })
+		b.send(t, "Hold this request (EGRET).")
+		once := b.takeBack(t, escape) == "Hold this request (EGRET)." && poll(30*time.Second, func() bool { return status() == "idle" })
+		after := turn("Reply with just the word HERON.", 60*time.Second) && resultWith("HERON")
+		mains := api.Mains()
+		unseen := !strings.Contains(string(mains[len(mains)-1]), "WAITING")
+		item("take_back", held && waiting && stopped && once && after && unseen, "a waiting one back, the turn going on: %v, never seen: %v; an unanswered one stopped: %v; one sent just now: %v; the next answered: %v",
+			waiting, unseen, stopped, once, after)
+	}
+
 	if late("transcript") {
 		return
 	}

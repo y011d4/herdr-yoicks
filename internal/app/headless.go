@@ -453,15 +453,30 @@ func (r *headlessRunner) resetLocked() {
 // the child is restarted with --resume. It gives back the user's last message when no turn has ended
 // since it was sent (nil otherwise): the one that began the turn it stops, or one written into it (a
 // question's Chat about this), for the composer of whoever interrupted, who most often has just sent it
-// by mistake or with a typo. Once: Claude Code keeps the message in the session either way.
-// ponytail: a message written mid-turn that Claude Code runs as the next turn isn't given back once the
-// turn it was written in has ended (the stream doesn't say which turn took it in); interrupted before
-// that, it is given back and still runs next (an interrupt leaves the queue).
-func (r *headlessRunner) Interrupt() (*model.SentMessage, error) {
+// by mistake or with a typo. Once: Claude Code keeps a message whose turn has begun in the session, interrupted;
+// one that waits its turn leaves the queue first (cancel), and never reaches it.
+//
+// The composer's Escape (unanswered) stops no turn that has answered (hlModel.answered), nor the one that runs before a
+// message that waits; a waiting post's Take back (id) stops none, and takes back that message alone.
+func (r *headlessRunner) Interrupt(id string, unanswered bool) (*model.SentMessage, error) {
 	r.mu.Lock()
 	c, err := r.running()
+	o := r.lastSent(c, id)
+	cancelled := false
+	if o != nil && o.State == "queued" && c.lifecycle {
+		cancelled = r.cancel(c, o)
+		c, err = r.running()
+	}
+	if cancelled && (id != "" || unanswered || err != nil) { // (its child ended meanwhile: no turn to stop)
+		r.mu.Unlock()
+		return &o.msg, nil
+	}
+	if err == nil && (id != "" || unanswered && (o == nil || o.State == "queued" || r.model.answered)) {
+		r.mu.Unlock()
+		return nil, nil
+	}
 	r.nRequest++
-	id := fmt.Sprintf("yoicks-interrupt-%d", r.nRequest)
+	id = fmt.Sprintf("yoicks-interrupt-%d", r.nRequest)
 	acked := make(chan string, 1)
 	var back *model.SentMessage
 	if err == nil {
@@ -470,9 +485,8 @@ func (r *headlessRunner) Interrupt() (*model.SentMessage, error) {
 		// its questions on their way never come either: none is warned of, nor holds a message, and the warning goes
 		clear(r.asks)
 		r.warnings = slices.DeleteFunc(r.warnings, func(w model.HeadlessWarning) bool { return w.Kind == "question_route" })
-		back, c.sent = c.sent, nil
-		for _, o := range r.outbox {
-			o.given = o.given || back != nil && o.sent == back // in the composer again: not undelivered, whatever comes of it
+		if o != nil && (cancelled || !o.given && !o.over) {
+			o.given, back = true, &o.msg // in the composer again: not undelivered, whatever comes of it
 		}
 	}
 	r.mu.Unlock()

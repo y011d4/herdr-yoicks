@@ -90,7 +90,8 @@ the mouse would, doing nothing of their own (the file's header lists them).
 - One keydown listener on `window`, in bubble, so every capture listener's Escape has run first (Topics' leaves one
   typed in a field, the drawer's closes). Never in a text field (a radio or a checkbox is none: the drawer's
   Chat/Term), nor with a menu or a dialog open but the drawer (the focus in it, or lost to the page: a button disabled
-  as it works). Escape in a Desk's composer, which no other handler takes, blurs it for them; mid-IME it is the IME's.
+  as it works). Escape in a Desk's composer blurs it for them, unless `Composer.tsx`
+  took it (a message just sent, taken back); mid-IME it is the IME's.
 - The chat on show is the agent drawer's on `#/pane/…` (over the Desk's suspended under it; a closing one's lingers a
   moment), else `#screen`'s; none while its terminal shows. In a topic's view a `Gap`'s dimmed peek doesn't count
   (`[data-topic-peek]`); the user's messages it keeps in view, no answer having filed them, do.

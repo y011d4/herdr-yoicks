@@ -56,8 +56,8 @@ interface PaneViewOpts {
   todo?(line: string): void;
   /** a Desk's: what its latest reply suggests the user send next ([]: nothing). Told only when it changes. */
   suggest?(list: string[]): void;
-  /** a Desk's ■, on its typing bubble: interrupts its turn */
-  interrupt?(): void;
+  /** a Desk's ■, on its typing bubble: interrupts its turn; a waiting post's Take back: takes back that `message` alone */
+  interrupt?(message?: string): void;
   /** draws the chat's items into its element: chat/ChatLog.tsx's createChatLog, passed in so this module imports no UI */
   chatLog(el: HTMLElement, opts: ChatLogOpts): ChatLog;
 }
@@ -83,14 +83,14 @@ export interface ChatLog {
 /** `desk`: an orchestrator's Desk, where its replies are bubbles too (the left ones); `reply`: its messages'
  *  Reply, which gets the message's quote line (transcript/quotes.ts's quoteLine); `todo`: an orchestrator message's Add to to-do,
  *  which gets its Add to to-do line; `undelivered`: an undelivered outbox entry's Resend (resend) and Dismiss;
- *  `interrupt`: the typing bubble's ■; `deskName`: the Desk's name, whose chat this is: its items are that Desk's chat on
+ *  `interrupt`: the typing bubble's ■, a waiting entry's Take back (its id); `deskName`: the Desk's name, whose chat this is: its items are that Desk's chat on
  *  show (store.ts's setDeskChat), by topic. */
 export interface ChatLogOpts {
   desk?: boolean;
   reply?: (quote: string) => void;
   todo?: (line: string) => void;
   undelivered?: (id: string, resend: boolean) => void;
-  interrupt?: () => void;
+  interrupt?: (message?: string) => void;
   deskName?: string;
 }
 

@@ -87,6 +87,7 @@ type hlModel struct {
 	askedID                     string // the boundary that asked it: its uuid, the transcript line's
 	// the next compaction is its own (headlessRunner.autoCompact): its record says so; and the one that asked its context was
 	autoNext, askedAuto bool
+	answered            bool // the turn has said something or used a tool (its thinking is neither)
 }
 
 // initRequest is the request_id of the initialize control request each child gets at its start:
@@ -193,7 +194,7 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 			if model, _ := ev["model"].(string); model != "" {
 				m.active = model
 			}
-			m.Status = "working" // init opens every turn
+			m.Status, m.answered = "working", false // init opens every turn
 			if !m.inited {
 				m.inited = true
 				return m.checkInit(ev)
@@ -234,12 +235,14 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 			b, _ := b.(map[string]any)
 			name, _ := b["name"].(string)
 			id, _ := b["id"].(string)
+			m.answered = m.answered || b["type"] != "thinking" && b["type"] != "redacted_thinking"
 			switch {
 			case b["type"] == "text":
 				text, _ := b["text"].(string)
 				st.Reports = append(st.Reports, activity.Reports(text)...)
 			case b["type"] == "thinking":
 				if sig, _ := b["signature"].(string); transcript.Narration(sig) { // said to the user: the chat shows it as its posts
+					m.answered = true
 					text, _ := b["thinking"].(string)
 					st.Reports = append(st.Reports, activity.Reports(text)...)
 				}
@@ -279,6 +282,7 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 		reason, _ := ev["terminal_reason"].(string)
 		cmd, _ := ev["local_command"].(string)
 		why := failure(ev)
+		m.answered = false // the next message may begin before its turn's init is read
 		switch {
 		case cmd != "":
 			m.Status = "idle"  // a local command (/compact): no turn, no completion to report

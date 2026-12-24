@@ -1363,7 +1363,7 @@ describe("a headless orchestrator's Desk", () => {
       assert.equal(input().value, 'merge it\n\n> To-do: review it (id t1)\n\nwhich one?');
     });
 
-    it('its images are attached again, after those there, as many as fit', async () => {
+    it('its images are attached again, after those there, over the limits too', async () => {
       const img = (data: string) => ({ mediaType: 'image/jpeg', data });
       await interrupt({ text: '', images: [img('a'), img('b')] });
       assert.deepEqual(thumbs(), ['data:image/jpeg;base64,a', 'data:image/jpeg;base64,b']);
@@ -1371,11 +1371,7 @@ describe("a headless orchestrator's Desk", () => {
       await interrupt({ text: 'look', images: [img('c'), img('d'), img('e')] });
       assert.deepEqual(
         thumbs().map((s) => s.slice(-1)),
-        ['a', 'b', 'c', 'd'],
-      );
-      assert.deepEqual(
-        getToasts().map((t) => t.title),
-        ['Not every image was added'],
+        ['a', 'b', 'c', 'd', 'e'],
       );
     });
 
@@ -1406,6 +1402,82 @@ describe("a headless orchestrator's Desk", () => {
       await answer('POST /api/orchestrators/pilot/interrupt', { ok: true, restore: { text: 'deploy it' } });
       assert.equal(getDraft(key), 'my draft\n\ndeploy it');
     });
+  });
+
+  describe('Escape in the composer on a PC takes back the message just sent from it', () => {
+    const STOP = 'POST /api/orchestrators/pilot/interrupt';
+    beforeEach(async () => {
+      fakeMedia(DESKTOP_QUERY, true);
+      await desk(withPilot(working), ACTIONS);
+      input().focus();
+      await type(input(), 'merge it');
+      await fire(() =>
+        input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })),
+      );
+      await answer('POST /api/orchestrators/pilot/send', { ok: true });
+    });
+    const esc = (init: KeyboardEventInit = {}) =>
+      fire(() =>
+        input().dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, ...init }),
+        ),
+      );
+    const focused = () => document.activeElement === input();
+
+    it('its words are the composer’s again; the next Escape leaves it for j and k', async () => {
+      await esc();
+      assert.deepEqual(posts('interrupt'), [{ unanswered: true }]);
+      await answer(STOP, { ok: true, restore: { text: 'merge it' } });
+      assert.ok(input().value === 'merge it' && focused());
+      await esc();
+      assert.ok(!focused());
+      assert.equal(posts('interrupt').length, 1);
+    });
+
+    it('one answered by then stays, and Escape leaves the composer', async () => {
+      await esc();
+      await answer(STOP, { ok: true });
+      assert.ok(!focused() && !input().value);
+    });
+
+    it.each([
+      [
+        'typed and taken out again',
+        async () => {
+          await type(input(), 'and');
+          await type(input(), '');
+        },
+      ],
+      ['quoted', () => fire(() => setQuote(key, '> Replying to your message: The PR is ready'))],
+    ])('nothing once something was %s', async (_, change) => {
+      await change();
+      input().focus();
+      await esc();
+      assert.ok(!focused());
+      assert.deepEqual(posts('interrupt'), []);
+    });
+
+    it.each([{ isComposing: true }, { keyCode: 229 }])('never the Escape of an IME conversion (%o)', async (ime) => {
+      await esc(ime);
+      assert.deepEqual(posts('interrupt'), []);
+      assert.ok(focused());
+    });
+  });
+
+  it("a waiting post's Take back takes back that one, and says so when the Desk has just read it", async () => {
+    await desk(
+      withPilot((p) => {
+        working(p);
+        p.headless!.outbox = [{ id: 'm1', text: 'merge it', images: 0, at: 0, state: 'queued' }];
+      }),
+    );
+    await fire(() => $('[data-action="take-back"]').click());
+    assert.deepEqual(posts('interrupt'), [{ message: 'm1' }]);
+    await answer('POST /api/orchestrators/pilot/interrupt', { ok: true });
+    assert.deepEqual(
+      getToasts().map((t) => t.title),
+      ['Not taken back'],
+    );
   });
 
   it('compacts from its ⋮ between turns, with a focus if given; a refusal stays in the dialog', async () => {

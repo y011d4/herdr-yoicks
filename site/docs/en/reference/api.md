@@ -173,9 +173,11 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   whole, at most 4, 2000 px a side and 1 MiB in all; `text` may then be empty), written as image
   blocks before the text; 400 otherwise. The web UI's + and paste
   attach them, scaled and recompressed to JPEG. An interrupt answers `{"ok": true, "restore": {"text", "images"?}}`
-  when the user's last message went into the turn it stops (no turn has ended since it was sent: the message that began
-  the turn, or one written into it): that message as it was sent, given once, which the web UI puts back into the
-  composer; without `restore` otherwise (the turn had ended, or nothing of the user's went into it: one a `[yoicks]` wake-up began, say). An orchestrator has no herdr pane: `/api/panes/hl:<name>/…` and
+  when the user's last message went into the turn it stops (the message that began
+  the turn, or one written into it) or still waits: that message as it was sent, given once, which the web UI puts back into the
+  composer; without `restore` otherwise (the turn had ended, or nothing of the user's went into it: one a `[yoicks]` wake-up began, say). One that still waits
+  (`queued`) never reaches the orchestrator then. With `{"message": "<its outbox id>"}` it takes back that one while it waits, and stops
+  nothing; with `{"unanswered": true}` the last one while it waits, else its turn, only while that has said nothing and used no tool. An orchestrator has no herdr pane: `/api/panes/hl:<name>/…` and
   `/api/agents/hl:<name>/…` answer 404, except `GET /api/panes/hl:<name>/transcript`.
 - `POST /api/orchestrators/:name/answer` `{"id": "…", "answers": {"<question>": "<label>"}}` or
   `{"id": "…", "deny": "<message>"}` or `{"id": "…", "chat": true, "answers"?: {…}}` — answer (or refuse) the

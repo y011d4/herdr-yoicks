@@ -188,8 +188,6 @@ type hlChild struct {
 	expected bool          // its exit was asked for (r.mu)
 	failed   bool          // it is being killed for an error: what it still says is ignored (r.mu)
 	epoch    int           // the runner's epoch it began in: what it asks carries this, not a later Stop/Clear's
-	// the user's last message, until a turn (or a local command) ends after it (r.mu): what an interrupt gives back (Interrupt)
-	sent *model.SentMessage
 	// its Claude Code says what it does with a message written with a uuid (command_lifecycle: lifecycleSince on, as
 	// --version said at its start): one that doesn't leaves the outbox to its turns' ends, and never tells one undelivered
 	lifecycle bool
@@ -586,8 +584,10 @@ func (r *headlessRunner) onLine(c *hlChild, line []byte) {
 		}
 	}
 	if to != from && (to == "done" || to == "idle" || to == "failed") {
-		r.idleSince = r.clock.Now() // (autoCompact's quiet)
-		c.sent = nil                // a turn ended, or a local command typed as a message (/compact): no longer an interrupt's to give back
+		r.idleSince = r.clock.Now()  // (autoCompact's quiet)
+		for _, o := range r.outbox { // a turn ended, or a local command typed as a message (/compact): no longer an interrupt's to give back
+			o.over = o.over || o.child == c && o.State == "taken"
+		}
 		// one that says nothing of its messages has taken them in by now, or takes them next
 		if !c.lifecycle {
 			r.outbox = slices.DeleteFunc(r.outbox, func(o *hlOutgoing) bool { return o.child == c })

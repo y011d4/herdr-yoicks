@@ -9,7 +9,7 @@ import (
 	"github.com/y011d4/herdr-yoicks/internal/model"
 )
 
-// interrupted is POST …/interrupt's answer: the user's last message, back for the composer (Interrupt), when there is one.
+// interrupted is POST …/interrupt's answer: the user's message taken back, for the composer (Interrupt), when there is one.
 type interrupted struct {
 	Restore *model.SentMessage `json:"restore,omitempty"`
 }
@@ -101,9 +101,20 @@ func (s *server) headlessRoute(w http.ResponseWriter, r *http.Request, m []strin
 		default:
 			err = h.Answer(id, answers, deny)
 		}
-	case "interrupt": // its answer: {restore?: the user's last message, back for the composer (Interrupt)}
+	case "interrupt":
+		// {} stops the turn and takes back the user's last message; {unanswered: true} only one that has no answer yet;
+		// {message: its id} takes back that one while it waits, and stops nothing
+		body := httpapi.ReadBody(w, r)
+		if body == nil {
+			return
+		}
+		id, isText := body["message"].(string)
+		if body["message"] != nil && (!isText || id == "") {
+			httpapi.JSONError(w, http.StatusBadRequest, "invalid_params", "message, if any, must be a waiting message's id")
+			return
+		}
 		var back *model.SentMessage
-		if back, err = h.Interrupt(); err == nil {
+		if back, err = h.Interrupt(id, body["unanswered"] == true); err == nil || back != nil { // (a restart that failed shows on the Desk)
 			httpapi.JSONOK(w, httpapi.OKWith(interrupted{back}))
 			return
 		}
