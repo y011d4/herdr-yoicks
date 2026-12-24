@@ -112,10 +112,11 @@ func texts(m message) (out []string) {
 	return out
 }
 
-// part is a content block of an answer: a text, or a tool_use (tool set).
+// part is a content block of an answer: a text, or a tool_use (tool set); or in its place the request refused, a 400 (fail
+// its message), which Claude Code doesn't try again.
 type part struct {
-	text, tool string
-	input      any
+	text, tool, fail string
+	input            any
 }
 
 var (
@@ -168,6 +169,8 @@ func decide(msgs []message) ([]part, bool) {
 		}}}}, false
 	case strings.Contains(prompt, "mcp__yoicks__overview"):
 		return []part{{tool: "mcp__yoicks__overview", input: map[string]any{}}}, false
+	case strings.Contains(prompt, "Fail this request"): // (and any after it: Claude Code sends them in one message)
+		return []part{{fail: "fakeapi: failed as asked"}}, false
 	case strings.Contains(prompt, "1 to 2000"):
 		var b strings.Builder
 		for i := 1; i <= 2000; i++ {
@@ -210,6 +213,11 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request) {
 		s.mains = append(s.mains, body)
 		s.mu.Unlock()
 		parts, slow = decide(req.Messages)
+	}
+	if fail := parts[0].fail; fail != "" {
+		s.note(map[string]any{"m": r.Method, "path": r.URL.Path, "main": main, "status": 400})
+		writeJSON(w, 400, map[string]any{"type": "error", "error": map[string]any{"type": "invalid_request_error", "message": fail}})
+		return
 	}
 	stop := "end_turn"
 	var reply []string

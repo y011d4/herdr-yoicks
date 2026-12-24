@@ -205,6 +205,9 @@ func (r *headlessRunner) view() (model.HeadlessView, bool) {
 	defer r.mu.Unlock()
 	v := model.HeadlessView{Status: r.model.Status, CompletionSeq: r.model.CompletionSeq, Warnings: slices.Clone(r.warnings),
 		Model: r.modelChoice, ActiveModel: r.model.active, Models: slices.Clone(r.model.models)}
+	if v.Status == "failed" { // (hlModel.Status)
+		v.Status = "error"
+	}
 	if v.Models == nil {
 		v.Models = []model.HeadlessModel{}
 	}
@@ -640,7 +643,7 @@ type autoLook struct {
 	at         int           // its threshold, tokens (0: never)
 	tokens     float64       // its context at its last turn's end (0 once compacted, until its next turn)
 	status     string        // its status
-	quiet      time.Duration // since its status became done or idle
+	quiet      time.Duration // since its status became done, idle or failed
 	compacting bool          // a compaction runs
 	asking     bool          // a question of its own is open, or on its way
 	queued     int           // wake-ups not written yet, and the user's messages Claude Code hasn't taken in, or never did
@@ -654,7 +657,7 @@ func autoCompactDue(l autoLook) (due bool, wait time.Duration) {
 	switch {
 	case l.at <= 0 || l.tokens < float64(l.at) || l.tried:
 		return false, 0
-	case l.status != "done" && l.status != "idle" || l.compacting || l.asking || l.queued > 0 || l.working:
+	case l.status != "done" && l.status != "idle" && l.status != "failed" || l.compacting || l.asking || l.queued > 0 || l.working:
 		return false, 0
 	case l.quiet < autoCompactQuiet:
 		return false, autoCompactQuiet - l.quiet

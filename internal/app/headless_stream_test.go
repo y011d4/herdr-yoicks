@@ -398,3 +398,105 @@ func TestHeadlessStream(t *testing.T) {
 		}
 	})
 }
+
+// The results of turns that failed, as 2.1.357 sent them (its real binary on a loopback fake API; scrubbed, each cut to
+// what tells it): a failed API request's subtype is success.
+// What a failed turn's words lose before they are shown, logged and sent out: each word that may hold a credential, and
+// all from a secret's name on.
+func TestHideSecrets(t *testing.T) {
+	for in, want := range map[string]string{
+		"401 bad token sk-ant-oat01-Ab_c-9 given":                             "401 bad token [hidden] given",
+		"bad credential=sk-abcdefghijklmnopqrstuvwxyzabcdef given":            "bad [hidden] given",
+		"bad eyJhbGciOiJI.eyJzdWIiOiJt.c2ln given":                            "bad [hidden] given",
+		"refused AbCdEfGhIjKlMnOp/qRsTuVwXyZ0123456789+/abc= given":           "refused [hidden] given",
+		"refused 0123456789abcdef/eyJhbGciOiJI+abcdefghijk given":             "refused [hidden] given",
+		"401 for Authorization: Bearer 0123456789abcdef":                      "401 for [hidden]",
+		`401 for {"authorization": "Digest a, b=\"c\""} given`:                "401 for [hidden]",
+		`bad {"error":"config {\"password\":\"hunter2\"}"}`:                   `bad {"error":"config [hidden]`,
+		`Cookie: session="secret"; b=c`:                                       "[hidden]",
+		`refused {"cookie":"a=b@c; sid=x"}`:                                   "refused [hidden]",
+		`its "password" : "correct horse battery staple"`:                     "its [hidden]",
+		"refused password=a:b@c given":                                        "refused [hidden]",
+		"GET /cb?access_token=abc&n=1 refused":                                "GET [hidden]",
+		"refused Bearer abcdefghijkl, then bearer ab.c1":                      "refused Bearer [hidden] then bearer [hidden]",
+		"its proxy_authentication_scheme=Bearer abcdefghijkl given":           "its proxy_authentication_scheme=Bearer [hidden] given",
+		"refused Basic djpw":                                                  "refused Basic [hidden]",
+		"your proxy http://me:p@s's/w@proxy.example, or me:pw@proxy.example;": "your proxy [hidden] or [hidden]",
+		"your proxy http://me:monkey=1@proxy.example refused":                 "your proxy [hidden]",
+		`{"error":"refused\nBasic djpw"} given`:                               `{"error":"refused\nBasic [hidden] given`,
+		`{"error":"refused\tsk-abcdefghijkl"} given`:                          "[hidden] given",
+		// what is no secret stays
+		"Failed to authenticate: OAuth token revoked. Log in again.":                              "",
+		"Invalid bearer token; Bearer authentication, your Basic plan":                            "",
+		"max_tokens: 64000 is over; raise CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS, task-notification": "",
+		"404 from https://gateway.example.com/anthropic/v1/messages for haiku5":                   "",
+		"ask me@example.com": "",
+	} {
+		if want == "" {
+			want = in
+		}
+		if got := hideSecrets(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestHeadlessTurnFailed(t *testing.T) {
+	long := strings.Repeat("x ", 300)
+	for _, c := range []struct{ name, result, want string }{
+		{"a login rejected", `"subtype":"success","is_error":true,"terminal_reason":"api_error","api_error_status":401,"result":"Failed to authenticate. API Error: 401 OAuth token has expired. Please obtain a new token or refresh your existing token."`,
+			"Failed to authenticate. API Error: 401 OAuth token has expired. Please obtain a new token or refresh your existing token."},
+		{"no login", `"subtype":"success","is_error":true,"terminal_reason":"api_error","api_error_status":null,"api_error":"no_credential","result":"Not logged in · Please run /login"`,
+			"Not logged in · Please run /login"},
+		{"a usage limit", `"subtype":"success","is_error":true,"terminal_reason":"api_error","api_error_status":429,"api_error":"usage_limit_reached","result":"You've hit your 5-hour limit · resets 12pm (Asia/Tokyo)"`,
+			"You've hit your 5-hour limit · resets 12pm (Asia/Tokyo)"},
+		{"an overload", `"subtype":"success","is_error":true,"terminal_reason":"api_error","api_error_status":529,"result":"API Error: 529 Overloaded. This is a server-side issue, usually temporary — try again in a moment."`,
+			"API Error: 529 Overloaded. This is a server-side issue, usually temporary — try again in a moment."},
+		{"max turns", `"subtype":"error_max_turns","is_error":true,"terminal_reason":"max_turns","errors":["Reached maximum number of turns (1)"]`,
+			"Reached maximum number of turns (1)"},
+		{"an error during the execution", `"subtype":"error_during_execution","is_error":true,"errors":["[ede_diagnostic] result_type=user last_content_type=n/a stop_reason=null","Error: boom"]`, "Error: boom"},
+		{"only a diagnostic", `"subtype":"error_during_execution","is_error":true,"errors":["[ede_diagnostic] result_type=user"]`, "error_during_execution"},
+		{"no words", `"subtype":"success","is_error":true,"terminal_reason":"api_error","result":""`, "api_error"},
+		{"words of control characters only", `"subtype":"success","is_error":true,"terminal_reason":"api_error","result":"\u0000\ufeff"`, "api_error"},
+		{"nothing at all", `"subtype":"success","is_error":true`, "no reason given"},
+		{"several lines", `"subtype":"success","is_error":true,"result":"API Error: it can't help with this.\n\nLearn more: https://www.anthropic.com/legal/aup"`,
+			"API Error: it can't help with this. Learn more: https://www.anthropic.com/legal/aup"},
+		{"long words", `"subtype":"success","is_error":true,"result":"` + long + `"`, long[:199] + "…"},
+		{"a secret on the next line", `"subtype":"success","is_error":true,"result":"password:\n  hunter2"`, "[hidden]"},
+		{"one whose name is in bold", `"subtype":"success","is_error":true,"result":"\u001b[1mpassword\u001b[0m: hunter2"`, "[hidden]"},
+		{"one after another", `"subtype":"success","is_error":true,"result":"bad Bearer\u0085abcdefghijkl"`, "bad Bearer [hidden]"},
+		{"one after an odd space", `"subtype":"success","is_error":true,"result":"bad Bearer\u00a0abcdefghijkl\u00a0expired"`, "bad Bearer [hidden] expired"},
+		{"a secret in the reason", `"subtype":"success","is_error":true,"terminal_reason":"bad sk-ant-oat01-Ab_c-9","result":""`, "bad [hidden]"},
+	} {
+		m := hlModel{}
+		steps := applyAll(&m, lineInit, lineAssistant, `{"type":"result",`+c.result+`}`)
+		if w := steps[2].Warnings; m.Status != "failed" || m.CompletionSeq != 0 || len(w) != 1 || w[0] != (hlWarning{"turn_failed", "its last turn failed: " + c.want}) {
+			t.Errorf("%s: %s, seq %d, %+v", c.name, m.Status, m.CompletionSeq, w)
+		}
+		if applyAll(&m, lineInit, lineAssistant, lineResult); m.Status != "done" || m.CompletionSeq != 1 {
+			t.Errorf("%s: the next turn: %s, seq %d", c.name, m.Status, m.CompletionSeq)
+		}
+	}
+	// what is no failed turn: an interrupt's end, a local command's, a turn that went on past a tool's error, and a
+	// session that couldn't start (no init: its child ends right after, which says so)
+	toolError := `{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","is_error":true,"content":"File does not exist."}]}}`
+	for _, c := range []struct {
+		name, status string
+		ends         bool
+		lines        []string
+	}{
+		{"an interrupt", "idle", true, []string{lineInit, lineAssistant, lineAborted}},
+		{"a compaction that failed", "idle", false, []string{lineCompacting, lineCompactBad, lineInit, lineSynthetic, lineCompactEnd}},
+		{"a tool's error", "done", true, []string{lineInit, lineAssistant, toolError, lineAssistant, lineResult}},
+		{"no session to resume", "idle", false, []string{`{"type":"result","subtype":"error_during_execution","is_error":true,"num_turns":0,"errors":["No conversation found with session ID: 0"]}`}},
+	} {
+		m := hlModel{Status: "idle"}
+		steps := applyAll(&m, c.lines...)
+		if k := warningKinds(steps); m.Status != c.status || len(k) != 0 {
+			t.Errorf("%s: %s, warnings %v", c.name, m.Status, k)
+		}
+		if end := steps[len(steps)-1].TurnEnd; end != c.ends { // (an earlier failure's line goes with it)
+			t.Errorf("%s: a turn's end: %v", c.name, end)
+		}
+	}
+}

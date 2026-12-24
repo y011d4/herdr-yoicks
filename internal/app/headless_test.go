@@ -630,6 +630,8 @@ func TestAutoCompactDue(t *testing.T) {
 	}{
 		{"at its threshold, quiet long enough", func(*autoLook) {}, true, 0},
 		{"past it, after a local command (idle)", func(l *autoLook) { l.tokens, l.status = 900_000, "idle" }, true, 0},
+		{"past it, its last turn failed", func(l *autoLook) { l.status = "failed" }, true, 0},
+		{"one that doesn't run", func(l *autoLook) { l.status = "error" }, false, 0},
 		{"under it", func(l *autoLook) { l.tokens = 149_999 }, false, 0},
 		{"off", func(l *autoLook) { l.at = 0 }, false, 0},
 		{"tried since its last completed turn", func(l *autoLook) { l.tried = true }, false, 0},
@@ -788,6 +790,19 @@ func TestHeadlessAutoCompact(t *testing.T) {
 	if _, tried, _ := look(); tried != 2 {
 		t.Errorf("tried %d", tried)
 	}
+
+	// a turn that fails with its context past the threshold (an error of Claude Code's own: a failed request's says none) is
+	// a turn too: another
+	b.waitStatus(t, "idle")
+	h.mu.Lock()
+	c := h.child
+	h.mu.Unlock()
+	for _, line := range []string{lineInit, lineAssistant, `{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["Error: boom"]}`} {
+		h.onLine(c, []byte(line))
+	}
+	b.srv.broadcastState()
+	b.pass(t, "its quiet", autoCompactQuiet)
+	waitUntil(t, 5*time.Second, "its third compaction", func() bool { return compacts() == 3 })
 }
 
 func TestHeadlessResumesAcrossBridgeRestarts(t *testing.T) {
@@ -1096,6 +1111,79 @@ func TestHeadlessNotifications(t *testing.T) {
 		if shown := len(b.world.Notifications()); (shown > 0) != (name == "h1") {
 			t.Errorf("%s: %d notifications", name, shown)
 		}
+	}
+}
+
+// A turn that failed shows as an error with Claude Code's words, told once until a turn ends well, never as done; and
+// nothing waits on it: its child runs on, so its messages, its wake-ups and its schedules go as after any turn.
+func TestHeadlessTurnFails(t *testing.T) {
+	b := startHeadless(t, t.TempDir(), nil, nil)
+	h := b.srv.headless[b.name]
+	var mu sync.Mutex
+	var told []string
+	onStatus, onAlert := h.onStatus, h.onAlert
+	h.onStatus = func(from, to string) { onStatus(from, to); mu.Lock(); defer mu.Unlock(); told = append(told, to) }
+	h.onAlert = func(kind, message string) {
+		onAlert(kind, message)
+		mu.Lock()
+		defer mu.Unlock()
+		told = append(told, kind+": "+message)
+	}
+	b.start(t)
+	b.waitStatus(t, "idle")
+	limit := "its last turn failed: You've hit your 5-hour limit · resets 12pm (Asia/Tokyo)"
+	failing := func(v model.OrchestratorView) bool {
+		return v.Headless.Status == "error" && v.PaneID != nil && len(v.Headless.Warnings) == 1 && v.Headless.Warnings[0].Kind == "turn_failed"
+	}
+	fail := func() { t.Helper(); b.send(t, "fail You've hit your 5-hour limit · resets 12pm (Asia/Tokyo)") }
+	fail()
+	if v := b.waitFor(t, "the failure", failing); v.Headless.Warnings[0].Message != limit || v.Headless.CompletionSeq != 0 {
+		t.Errorf("%+v", v.Headless)
+	}
+	// its message was taken in (its transcript has it), though Claude Code calls it cancelled: not undelivered
+	b.waitFor(t, "its message done with", func(v model.OrchestratorView) bool { return len(v.Headless.Outbox) == 0 })
+	// a schedule's or a to-do's wake-up goes to it, as to any Desk between turns
+	if !h.wantsToRun() || !h.takesWakes() || !h.queueSchedule("[yoicks] schedule news") {
+		t.Fatal("a failed turn holds the wake-ups back")
+	}
+	b.pass(t, "the wake-up", wakeCoalesce)
+	b.waitFor(t, "a turn on the wake-up", func(v model.OrchestratorView) bool {
+		return v.Headless.CompletionSeq == 1 && v.Headless.Status == "done"
+	})
+	if v := b.view(t); hasWarning(v, "turn_failed") {
+		t.Errorf("the line stayed after a turn that ended well: %+v", v.Headless.Warnings)
+	}
+	// a turn that fails with a message queued behind it: that one runs, and ends well
+	b.send(t, "hang")
+	b.waitStatus(t, "working")
+	fail()
+	fail()
+	b.send(t, "hello")
+	b.release(t)
+	b.waitFor(t, "the queued ones", func(v model.OrchestratorView) bool {
+		return v.Headless.CompletionSeq == 3 && v.Headless.Status == "done" && len(v.Headless.Warnings) == 0
+	})
+	want := []string{"turn_failed: " + limit, "done", "done", "turn_failed: " + limit, "done"}
+	waitUntil(t, 5*time.Second, fmt.Sprintf("told %q", want), func() bool { mu.Lock(); defer mu.Unlock(); return slices.Equal(told, want) })
+	// what else works on one between turns: a compaction (no turn: the line stays, or one of its own would take it away
+	// before the user saw it), Stop
+	fail()
+	b.waitFor(t, "the failure", failing)
+	b.ok(t, "compact", "")
+	if v := b.waitFor(t, "the compaction", func(v model.OrchestratorView) bool {
+		return v.Headless.Status == "idle" && v.Headless.Compact != nil && v.Headless.Compact.State == "done"
+	}); !hasWarning(v, "turn_failed") {
+		t.Errorf("a compaction took the line away: %+v", v.Headless.Warnings)
+	}
+	fail()
+	b.waitFor(t, "the failure", failing)
+	b.ok(t, "stop", "")
+	if v := b.view(t); v.Headless.Status != "stopped" || v.PaneID != nil {
+		t.Errorf("stopped: %+v", v.Headless)
+	}
+	b.start(t)
+	if v := b.waitStatus(t, "idle"); len(v.Headless.Warnings) != 0 {
+		t.Errorf("started: %+v", v.Headless.Warnings)
 	}
 }
 

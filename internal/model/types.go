@@ -165,7 +165,7 @@ type OrchestratorView struct {
 
 // HeadlessView is a headless orchestrator's state (headless.go, headless_stream.go).
 type HeadlessView struct {
-	Status        string `json:"status"` // stopped | idle | working | blocked | done | error
+	Status        string `json:"status"` // stopped | idle | working | blocked | done | error (not running, or its last turn failed)
 	CompletionSeq int64  `json:"completionSeq"`
 	// the question waiting for the user (AskUserQuestion): answered with /answer and its id
 	Pending *HeadlessPending `json:"pending"`

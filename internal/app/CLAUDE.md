@@ -38,6 +38,9 @@ follows is what crosses files, or bites.
   read), only the transcript route serves it (`resolvePaneTranscript`'s head). Its changes to done or blocked go out as
   an agent's do (`StatusChange{PaneID: "hl:<name>"}`, `notification.show`, never for `wc-` names); its warnings once per
   session and kind (WS `orchestrator_alert`, ntfy, `notification.show`).
+- **A failed turn** (`failure`: a result's `is_error`, whatever its subtype) is told by a `turn_failed` warning, never as
+  a done. Trap: the runner's own status for it is `failed`, which only `view` makes the State's `error`; the runner's
+  `error` is a Desk that doesn't run, which every wake-up and schedule is refused on.
 - **Saved** in its Desk's `state/session.json` (session, `wanted`, watches, `completionSeq`, which a phone's seen-done
   is keyed on, model, usage, undelivered messages, deferred questions, compactions). `state/mcp.json` (only the bridge
   writes it, `--mcp-config` in the argv) is the marker that tells its own orphan from a user's `claude --resume`.

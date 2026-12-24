@@ -56,6 +56,8 @@ const maxCompactions = 20
 
 // hlModel is what a headless child's stream has said so far.
 type hlModel struct {
+	// as the State has it, but for "failed": its last turn ended in an error and its child runs on, which the State shows
+	// as error (view). "error" here is one that doesn't run: no wake-up reaches it, and it doesn't start with the bridge.
 	Status        string
 	CompletionSeq int64
 	Usage         *model.HeadlessUsage
@@ -131,6 +133,7 @@ type hlStep struct {
 	Ended    []string       // the tool_use ids of every tool_result it carries
 	Command  *hlCommand     // a command_lifecycle: what Claude Code did with a message written with a uuid
 	Persist  bool           // the model's saved part changed (Compactions): save it
+	TurnEnd  bool           // a turn ended, well or not (no local command, as /compact)
 	// what its message says of its workers (activity.Reports), for its Desk's activity log
 	Reports []activity.Event
 }
@@ -275,19 +278,24 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 	case "result":
 		reason, _ := ev["terminal_reason"].(string)
 		cmd, _ := ev["local_command"].(string)
+		why := failure(ev)
 		switch {
 		case cmd != "":
 			m.Status = "idle"  // a local command (/compact): no turn, no completion to report
 			m.autoNext = false // its compaction, if any, has had its boundary by now
 		case strings.HasPrefix(reason, "aborted"):
 			m.Status = "idle" // interrupted: no completion to report
+		case why != "" && !m.inited: // its session couldn't start: no turn's end, and its child's comes next (exited)
+		case why != "":
+			m.Status = "failed"
+			st.Warnings = []hlWarning{{"turn_failed", "its last turn failed: " + why}}
 		default:
 			m.Status = "done"
 			m.CompletionSeq++
 		}
 		if cmd == "" {
 			m.compact = nil // a turn ended: the compaction before it, or in it, has been shown
-			st.Reply = usageAsk
+			st.Reply, st.TurnEnd = usageAsk, m.inited
 		}
 		usage, _ := ev["modelUsage"].(map[string]any)
 		mu, _ := usage[m.model].(map[string]any)
@@ -424,6 +432,64 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 		}
 	}
 	return st
+}
+
+// failure is why a result says its turn failed, in Claude Code's words on one line, at most 200 characters, no secret in
+// them; "" for a turn that ended well. A failed API request (a login rejected, a usage limit, an overload) is a success by
+// its subtype: is_error tells it, and its result is the words. Max turns and an error of its own are an error subtype with
+// errors (2.1.357).
+func failure(ev map[string]any) string {
+	sub, _ := ev["subtype"].(string)
+	if ev["is_error"] != true && sub == "success" {
+		return ""
+	}
+	words, _ := ev["result"].(string)
+	list, _ := ev["errors"].([]any)
+	for _, e := range list {
+		if e, _ := e.(string); words == "" && !strings.HasPrefix(e, "[ede_diagnostic]") { // (its own debugging line)
+			words = e
+		}
+	}
+	reason, _ := ev["terminal_reason"].(string)
+	for _, w := range []string{words, reason, strings.TrimPrefix(sub, "success")} {
+		if w = model.Clip(hideSecrets(model.OneLine(model.StripANSI(w))), 200); w != "" {
+			return w
+		}
+	}
+	return "no reason given"
+}
+
+// What may be a credential in a line, for hideSecrets, which hides whole words, so what overlaps in one can't leave a part.
+// secretNameRe: a secret's name (a header's, a variable's, a query parameter's) given a value: all from its word on goes, as
+// where the value ends can't be told. schemeRe: a word whose next is one, but for proseRe's. secretRe: a user and password
+// before a host, an API key or OAuth token, a JWT. longRe: an unbroken run, taken for one with a digit in its word (not a
+// variable's name). \[nrt]: a line break or a tab still escaped, in JSON within the words.
+var (
+	secretNameRe = regexp.MustCompile(`(?i)(?:authorization|cookie|key|token|secret|password)[\\"']* ?[:=]`)
+	schemeRe     = regexp.MustCompile(`(?i)(?:\b|\\[nrt])(?:bearer|basic)$`)
+	proseRe      = regexp.MustCompile(`(?i)^(?:tokens?|auth|authentication|authorization|plan)[.,;:]*$`)
+	secretRe     = regexp.MustCompile(`(?::|//).*@|(?:\b|\\[nrt])(?:sk-|eyJ)[\w.-]{8,}`)
+	longRe       = regexp.MustCompile(`[\w+/=~-]{32,}`)
+)
+
+// hideSecrets is a line (model.OneLine's) with [hidden] for each word that may be a credential.
+func hideSecrets(line string) string {
+	name := secretNameRe.FindStringIndex(line)
+	if name != nil {
+		line = line[:strings.LastIndexByte(line[:name[0]], ' ')+1]
+	}
+	words, before := strings.Fields(line), ""
+	for i, w := range words {
+		if schemeRe.MatchString(before) && !proseRe.MatchString(w) || secretRe.MatchString(w) ||
+			longRe.MatchString(w) && strings.ContainsAny(w, "0123456789") {
+			words[i] = "[hidden]"
+		}
+		before = w
+	}
+	if name != nil {
+		words = append(words, "[hidden]")
+	}
+	return strings.Join(words, " ")
 }
 
 // checkInit checks a child's first init: never billed by an API key, and exactly the tools

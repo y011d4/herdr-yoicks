@@ -471,6 +471,38 @@ func TestClaudeLive(t *testing.T) {
 	})
 	item("compact", compacted, "compact: %d %s; its state %s", code, body, compact)
 
+	// a turn whose API request fails is an error with Claude Code's words, not done (fake only; the last turn: a message
+	// after it would go to the API with it)
+	if api != nil {
+		seq := b.view(t).Headless.CompletionSeq
+		ended := turn("Fail this request.", 60*time.Second)
+		v := b.view(t).Headless
+		item("turn_failed", ended && v.Status == "error" && v.CompletionSeq == seq && slices.ContainsFunc(v.Warnings, func(w model.HeadlessWarning) bool {
+			return w.Kind == "turn_failed" && strings.Contains(w.Message, "failed as asked")
+		}), "status %s, completions %d → %d, warnings %+v", v.Status, seq, v.CompletionSeq, v.Warnings)
+	}
+
+	// what Claude Code did with each message written with a uuid (command_lifecycle): each one ended, the last maybe only
+	// after its turn's result
+	ended, open := map[string]string{}, []string{}
+	poll(5*time.Second, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, ev := range lines {
+			if ev["type"] == "command_lifecycle" {
+				id, _ := ev["command_uuid"].(string)
+				ended[id], _ = ev["state"].(string)
+			}
+		}
+		open = open[:0]
+		for id, state := range ended {
+			if state != "completed" && state != "cancelled" {
+				open = append(open, id+" "+state)
+			}
+		}
+		return len(open) == 0
+	})
+
 	// every line a known event with its fields (what the stream model warns about): a new kind shows here first
 	mu.Lock()
 	odd := map[string]bool{}
@@ -482,23 +514,9 @@ func TestClaudeLive(t *testing.T) {
 		}
 	}
 	events, bad := len(lines), unparsed
-	// what Claude Code did with each message written with a uuid (command_lifecycle): each one ended
-	ended := map[string]string{}
-	for _, ev := range lines {
-		if ev["type"] == "command_lifecycle" {
-			id, _ := ev["command_uuid"].(string)
-			ended[id], _ = ev["state"].(string)
-		}
-	}
 	mu.Unlock()
 	item("no_unknown_events", len(odd) == 0 && bad == 0, "%d events; unknown or without their fields: %v; not a JSON object: %d", events, slices.Sorted(maps.Keys(odd)), bad)
 	if atLeast(version, lifecycleSince) {
-		open := []string{}
-		for id, state := range ended {
-			if state != "completed" && state != "cancelled" {
-				open = append(open, id+" "+state)
-			}
-		}
 		for _, o := range b.view(t).Headless.Outbox { // one never reported stays queued
 			if o.State != "taken" {
 				open = append(open, o.ID+" "+o.State)
