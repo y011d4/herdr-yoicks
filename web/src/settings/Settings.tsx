@@ -510,7 +510,10 @@ function General({ onSignedOut }: { onSignedOut: () => void }) {
           />
         </Row>
         <Row label="Permission status" value={PERMISSION[permission] ?? permission} valueId="notif-permission" />
-        <Row label="Play sounds" hint="A Desk’s question, reply or new to-do item, while the app is open">
+        <Row
+          label="Play sounds"
+          hint="A Desk’s question, reply or new to-do item, while the app is open (on a PC, in use)"
+        >
           <Switch
             id="toggle-sound"
             className="toggle"
