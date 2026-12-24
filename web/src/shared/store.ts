@@ -301,7 +301,7 @@ const inWhole = (slug: string): boolean => !!whole?.topics.some((x) => x.slug ==
 // nothing of: none, at once
 function readPosts(again = false): void {
   const t = store.topic;
-  if (!t || whole?.desk !== t.desk) return;
+  if (!t || whole?.desk !== t.desk || deskChat?.desk !== t.desk) return; // (its chat gone: nothing to show them in)
   const slugs = topicFamily(t.slug, deskTopics()?.list ?? []).filter(inWhole);
   // sorted: the list's order changes with each post
   const url = `${topicsUrl(t.desk)}/${slugs.sort().map(encodeURIComponent).join()}`;

@@ -1217,6 +1217,18 @@ describe('a topic branched from another', () => {
       assert.deepEqual(reads, ['chart,theme', 'chart,deps,theme']);
     });
 
+    it('is not read as the chat goes', async () => {
+      await act(async () => log!.destroy());
+      await settle();
+      assert.deepEqual(reads, ['chart,theme']);
+      await act(async () => {
+        log = createChatLog(chat, { desk: true, deskName: 'personal' });
+        log.reset(TAIL);
+      });
+      await settle();
+      assert.deepEqual([shown()[1], reads.at(-1)], ['Its own PR.', 'chart,theme'], 'read again as it is back');
+    });
+
     it('is read for itself, its parent open before it with nothing of its own to read', async () => {
       whole = [{ slug: 'chart', summary: 'CI is green', last: 4_000, workers: ['w-chart'], parent: 'theme' }];
       await show([...TAIL, at('<!-- topic theme: only now -->\nNew.', 6_000)], PANE);
