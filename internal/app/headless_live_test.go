@@ -482,6 +482,27 @@ func TestClaudeLive(t *testing.T) {
 		}), "status %s, completions %d → %d, warnings %+v", v.Status, seq, v.CompletionSeq, v.Warnings)
 	}
 
+	// what Claude Code did with each message written with a uuid (command_lifecycle): each one ended, the last maybe only
+	// after its turn's result
+	ended, open := map[string]string{}, []string{}
+	poll(5*time.Second, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, ev := range lines {
+			if ev["type"] == "command_lifecycle" {
+				id, _ := ev["command_uuid"].(string)
+				ended[id], _ = ev["state"].(string)
+			}
+		}
+		open = open[:0]
+		for id, state := range ended {
+			if state != "completed" && state != "cancelled" {
+				open = append(open, id+" "+state)
+			}
+		}
+		return len(open) == 0
+	})
+
 	// every line a known event with its fields (what the stream model warns about): a new kind shows here first
 	mu.Lock()
 	odd := map[string]bool{}
@@ -493,23 +514,9 @@ func TestClaudeLive(t *testing.T) {
 		}
 	}
 	events, bad := len(lines), unparsed
-	// what Claude Code did with each message written with a uuid (command_lifecycle): each one ended
-	ended := map[string]string{}
-	for _, ev := range lines {
-		if ev["type"] == "command_lifecycle" {
-			id, _ := ev["command_uuid"].(string)
-			ended[id], _ = ev["state"].(string)
-		}
-	}
 	mu.Unlock()
 	item("no_unknown_events", len(odd) == 0 && bad == 0, "%d events; unknown or without their fields: %v; not a JSON object: %d", events, slices.Sorted(maps.Keys(odd)), bad)
 	if atLeast(version, lifecycleSince) {
-		open := []string{}
-		for id, state := range ended {
-			if state != "completed" && state != "cancelled" {
-				open = append(open, id+" "+state)
-			}
-		}
 		for _, o := range b.view(t).Headless.Outbox { // one never reported stays queued
 			if o.State != "taken" {
 				open = append(open, o.ID+" "+o.State)

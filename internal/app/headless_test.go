@@ -630,6 +630,8 @@ func TestAutoCompactDue(t *testing.T) {
 	}{
 		{"at its threshold, quiet long enough", func(*autoLook) {}, true, 0},
 		{"past it, after a local command (idle)", func(l *autoLook) { l.tokens, l.status = 900_000, "idle" }, true, 0},
+		{"past it, its last turn failed", func(l *autoLook) { l.status = "failed" }, true, 0},
+		{"one that doesn't run", func(l *autoLook) { l.status = "error" }, false, 0},
 		{"under it", func(l *autoLook) { l.tokens = 149_999 }, false, 0},
 		{"off", func(l *autoLook) { l.at = 0 }, false, 0},
 		{"tried since its last completed turn", func(l *autoLook) { l.tried = true }, false, 0},
@@ -1150,13 +1152,16 @@ func TestHeadlessTurnFails(t *testing.T) {
 	})
 	want := []string{"turn_failed: " + limit, "done", "done", "turn_failed: " + limit, "done"}
 	waitUntil(t, 5*time.Second, fmt.Sprintf("told %q", want), func() bool { mu.Lock(); defer mu.Unlock(); return slices.Equal(told, want) })
-	// what else works on one between turns: a compaction, Stop
+	// what else works on one between turns: a compaction (no turn: the line stays, or one of its own would take it away
+	// before the user saw it), Stop
 	fail()
 	b.waitFor(t, "the failure", failing)
 	b.ok(t, "compact", "")
-	b.waitFor(t, "the compaction", func(v model.OrchestratorView) bool {
+	if v := b.waitFor(t, "the compaction", func(v model.OrchestratorView) bool {
 		return v.Headless.Status == "idle" && v.Headless.Compact != nil && v.Headless.Compact.State == "done"
-	})
+	}); !hasWarning(v, "turn_failed") {
+		t.Errorf("a compaction took the line away: %+v", v.Headless.Warnings)
+	}
 	fail()
 	b.waitFor(t, "the failure", failing)
 	b.ok(t, "stop", "")

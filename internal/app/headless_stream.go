@@ -133,6 +133,7 @@ type hlStep struct {
 	Ended    []string       // the tool_use ids of every tool_result it carries
 	Command  *hlCommand     // a command_lifecycle: what Claude Code did with a message written with a uuid
 	Persist  bool           // the model's saved part changed (Compactions): save it
+	TurnEnd  bool           // a turn ended, well or not (no local command, as /compact)
 	// what its message says of its workers (activity.Reports), for its Desk's activity log
 	Reports []activity.Event
 }
@@ -294,7 +295,7 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 		}
 		if cmd == "" {
 			m.compact = nil // a turn ended: the compaction before it, or in it, has been shown
-			st.Reply = usageAsk
+			st.Reply, st.TurnEnd = usageAsk, true
 		}
 		usage, _ := ev["modelUsage"].(map[string]any)
 		mu, _ := usage[m.model].(map[string]any)
@@ -450,19 +451,30 @@ func failure(ev map[string]any) string {
 		}
 	}
 	reason, _ := ev["terminal_reason"].(string)
-	return model.Clip(hideSecrets(model.FirstNonEmpty(strings.TrimSpace(words), reason, sub)), 200)
+	if sub == "success" {
+		sub = ""
+	}
+	return model.FirstNonEmpty(model.Clip(hideSecrets(words), 200), model.Clip(reason, 200), model.Clip(sub, 200), "no reason given")
 }
 
-// secretRe finds what may be a credential in a text: an API key or OAuth token, a URL's user and password, and a long
-// unbroken run (a bearer, a part of a JWT), which hideSecrets takes for one only with a digit in it (not a variable's name).
-var secretRe = regexp.MustCompile(`\bsk-[\w-]{8,}|//[^/\s@]+@|[\w+=~-]{32,}`)
+// What may be a credential in a text, for hideSecrets. namedSecretRe, by what comes before it (its groups, kept): the rest
+// of an authorization or cookie header, the value of a name that ends as a secret's does (x-api-key, access_token), what
+// follows a bare "bearer" or "basic" (a digit in it, or 16 characters: not the prose's "bearer token"). secretRe, by its
+// looks: a user and password before a host (its URL's scheme goes with them), an API key or OAuth token, a JWT, and a long
+// unbroken run, taken for one only with a digit in it (not a variable's name).
+var (
+	namedSecretRe = regexp.MustCompile(`(?i)(\b(?:authorization|cookie)["']?\s*[:=]\s*["']?)[^\r\n"']+` +
+		`|(\b[\w-]*(?:key|token|secret|password)["']?\s*[:=]\s*["']?)[^\s"',;&]+` +
+		`|(\b(?:bearer|basic)\s+)(?:[\w.+/=~-]*\d[\w.+/=~-]*|[\w.+/=~-]{16,})`)
+	secretRe = regexp.MustCompile(`[^\s"']*(?::|//)[^\s"']*@|\b(?:sk-|eyJ)[\w.-]{8,}|[\w+/=~-]{32,}`)
+)
 
 func hideSecrets(s string) string {
-	return secretRe.ReplaceAllStringFunc(s, func(m string) string {
+	return secretRe.ReplaceAllStringFunc(namedSecretRe.ReplaceAllString(s, "${1}${2}${3}[hidden]"), func(m string) string {
 		switch {
-		case strings.HasPrefix(m, "//"):
-			return "//[hidden]@"
-		case strings.HasPrefix(m, "sk-") || strings.ContainsAny(m, "0123456789"):
+		case strings.HasSuffix(m, "@"):
+			return "[hidden]@"
+		case strings.HasPrefix(m, "sk-") || strings.HasPrefix(m, "eyJ") || strings.ContainsAny(m, "0123456789"):
 			return "[hidden]"
 		}
 		return m
