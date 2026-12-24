@@ -76,9 +76,9 @@ When a notification comes:
 
 - **On a phone**, while the app is in the background.
 - **On a PC**, while the app's window is hidden or not the one in use: behind another, on another monitor, or on a
-  workspace you are not on. The address bar or the developer tools in use count as another window. With the app open in
-  several windows or tabs of one browser, none comes while you are in one of them, else one, not one for each. Going back
-  to the window closes those for the agent or the Desk it shows.
+  workspace you are not on. The address bar or the developer tools in use count as another window. With the app open at
+  one address in several windows or tabs of one browser, none comes while you are in one of them, else one, not one for
+  each. Going back to the window closes those for the agent or the Desk it shows.
 
 A Desk's question is in its notification, after the Desk's name, on one line and cut short: `Personal: Which branch should
 the fix go to?`. An agent's names the agent and where it runs, not what it asks. The question's words are only in the

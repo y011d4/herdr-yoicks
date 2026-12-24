@@ -3,9 +3,10 @@ package app
 import (
 	"context"
 	"encoding/json"
-	"io"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
 	"os"
 	"slices"
 	"strings"
@@ -140,11 +141,10 @@ func TestHeadlessAskAndAnswer(t *testing.T) {
 // Its question is told by the State before the status is: the web's OS notification takes the question's words from it.
 // They go nowhere else: ntfy and the PC's notification say only that it is blocked.
 func TestHeadlessQuestionTold(t *testing.T) {
-	type post struct{ title, body string }
-	posts := make(chan post, 8)
+	posts := make(chan string, 8) // each whole: its line, headers and body
 	ntfy := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		posts <- post{r.Header.Get("Title"), string(body)}
+		whole, _ := httputil.DumpRequest(r, true)
+		posts <- string(whole)
 	}))
 	t.Cleanup(ntfy.Close)
 	b := startHeadless(t, t.TempDir(), nil, nil)
@@ -171,18 +171,32 @@ func TestHeadlessQuestionTold(t *testing.T) {
 	if !asked {
 		t.Error("blocked was told before the State had the question")
 	}
-	select {
-	case got := <-posts:
-		if want := (post{"H1 -> blocked", "H1 · pane hl:h1"}); got != want {
-			t.Errorf("ntfy got %+v, want %+v", got, want)
+	// all it is told of the question and its answer's turn: two posts, the second one the turn's end, none with the words
+	b.ok(t, "answer", `{"id":"`+b.view(t).Headless.Pending.ID+`","answers":{"Which fruit?":"apple"}}`)
+	b.waitStatus(t, "done")
+	var got []string
+	for wait := time.After(5 * time.Second); len(got) < 2; {
+		select {
+		case p := <-posts:
+			got = append(got, p)
+		case <-wait:
+			t.Fatalf("ntfy got only %q", got)
 		}
-	case <-time.After(5 * time.Second):
-		t.Error("ntfy got nothing")
 	}
-	b.waitStatus(t, "blocked")
+	select {
+	case p := <-posts:
+		got = append(got, p)
+	case <-time.After(200 * time.Millisecond):
+	}
+	told := strings.Join(got, "\n")
+	if len(got) != 2 || strings.Contains(told, "fruit") || strings.Count(told, "\r\n\r\nH1 · pane hl:h1") != 2 ||
+		!strings.Contains(told, "Title: H1 -> blocked\r\n") || !strings.Contains(told, "Title: H1 -> done\r\n") {
+		t.Errorf("ntfy got %d: %s", len(got), told)
+	}
 	b.srv.bg.Wait() // the PC notifications it began, shown
-	if got := b.world.Notifications(); len(got) != 1 || got[0]["title"] != "H1 → blocked" || got[0]["body"] != "headless orchestrator" {
-		t.Errorf("on the PC: %v", got)
+	if got := fmt.Sprint(b.world.Notifications()); strings.Contains(got, "fruit") || strings.Count(got, "title:") != 2 ||
+		strings.Count(got, "body:headless orchestrator") != 2 || !strings.Contains(got, "title:H1 → blocked") {
+		t.Errorf("on the PC: %s", got)
 	}
 }
 

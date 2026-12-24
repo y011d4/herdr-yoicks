@@ -137,7 +137,7 @@ function showSystemNotification(title: string, body: string, paneId: string): vo
           return;
         }
         // showNotification() is async too: the dismiss on coming back (App.tsx) can miss it, so once it exists, close it if
-        // the user now looks at this very pane.
+        // the user now looks at this very pane (in this window; in another of theirs, these few ms aren't covered).
         return reg.showNotification(title, notificationOptions(body, paneId)).then(() => {
           if (!unseen() && onShow()) dismissNotificationsForPane(paneId);
         });
