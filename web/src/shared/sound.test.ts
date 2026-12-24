@@ -14,7 +14,10 @@ const gesture = (type = 'pointerup'): void => {
   dispatchEvent(new Event(type));
 };
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  vi.stubGlobal('matchMedia', () => ({ matches: false })); // a phone, which has every sound
+});
 
 describe('sound', () => {
   it.each(['keydown', 'mousedown', 'pointerup', 'touchend'])(
@@ -123,7 +126,7 @@ describe('sound', () => {
     assert.equal(heard({ todos: ['personal'] }), todo, 'the ask taken under the question');
   });
 
-  // a PC's window is in use with the focus; one hidden, or in view without it, isn't. A phone's plays as it ever did.
+  // a PC's window is in use with the focus; one hidden, or in view without it, isn't. A phone's plays them all, always.
   it.each<[string, boolean, boolean, boolean, boolean]>([
     ["a PC's, in use", true, false, true, true],
     ["a PC's, in view without the focus", true, false, false, false],
@@ -145,8 +148,12 @@ describe('sound', () => {
     for (const news of [{ questions: ['personal'] }, { todos: ['personal'] }, { replies: ['personal'] }]) {
       audio.tones.length = 0;
       playNews(news);
-      assert.equal(audio.tones.length > 0, plays, Object.keys(news)[0]);
+      // on a PC nothing sounds as something ends
+      assert.equal(audio.tones.length > 0, plays && !(isPc && 'replies' in news), Object.keys(news)[0]);
     }
+    audio.tones.length = 0;
+    playNews({ todos: ['personal'], replies: ['personal'] });
+    assert.equal(audio.tones.length > 0, plays, 'an item added in the turn that ends');
     audio.tones.length = 0;
     askedToAdd('personal');
     playNews({ todos: ['personal'] });

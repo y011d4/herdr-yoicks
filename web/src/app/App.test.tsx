@@ -1290,7 +1290,10 @@ describe('App', () => {
     assert.equal(audio.tones.length, 2 * one);
   });
 
-  it("plays a Desk's question as it opens and its turn's reply once, each its own sound; never for a load's or a reconnect's first State", async () => {
+  it("plays a Desk's question as it opens and (a phone) its turn's reply once, each its own sound; never for a load's or a reconnect's first State", async () => {
+    const real = window.matchMedia;
+    onTestFinished(() => void vi.stubGlobal('matchMedia', real));
+    fakeMedia(DESKTOP_QUERY, false);
     const desk = (seq: number, pending: string | null, deferred: string[] = []): AppState => {
       const s = fresh();
       const ask = (id: string) => ({

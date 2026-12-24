@@ -53,9 +53,9 @@ PR screenshots' components (`shots/`) tools/e2e's.
 - **Sounds** (`sound.ts`): at most one per State (`playNews`, from `handleWsMessage`, over `desk-news.ts`'s and
   `todos.ts`'s pure finders), and only for a State that came on the same socket as the one before (`store.wsOpens`):
   never a socket's first (a load, a reconnect) nor a poll's (`ws.ts` drops one landing once the socket is back). No
-  AudioContext before a tap or a key, as browsers require. On a PC only the window in use plays (`away` again): a
-  question that comes while none is has only herdr's sound, by the bridge's `notification.show`. Never for an agent's
-  status: herdr sounds it.
+  AudioContext before a tap or a key, as browsers require. On a PC only the window in use plays (`away` again), and
+  never as something merely ends (a reply is a phone's); a question that comes while none is in use has only herdr's
+  sound, by the bridge's `notification.show`. Never for an agent's status: herdr sounds it.
 - **Storage keys keep their old names** (`herdr_home`, the last Desk opened; a Desk's draft under `home:<name>`;
   `herdr_*`): phones have them saved. A State drops the drafts of panes and orchestrators it no longer has (herdr
   reuses pane ids).

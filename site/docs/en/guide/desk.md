@@ -15,7 +15,7 @@ It has no herdr pane and no terminal: on the PC, open the same Desk in a browser
 
 The Desk is a chat with its orchestrator: while it works on a reply, a bubble with three dots at the end of the chat
 says what it is doing (`thinking…`, `compacting…`, or the tool it runs, such as `agent_read`), and goes once the turn
-ends, is interrupted or stops. When a turn ends well, the app plays a short sound, once per turn however many posts it has ([where](./phone#notifications)). **■** at the bubble's end interrupts it (and brings the message you just sent back into
+ends, is interrupted or stops. When a turn ends well, the app on a phone plays a short sound, once per turn however many posts it has ([Notifications](./phone#notifications)). **■** at the bubble's end interrupts it (and brings the message you just sent back into
 the composer, to fix and send again); the bubble keeps one width, so ■ stays in place as the text changes. Messages go out also while it works, and its questions get an answer panel
 (which can wait: [Questions](#questions)).
 
