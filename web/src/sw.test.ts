@@ -24,6 +24,7 @@ const ask = (by: string, what = 'p3 Claude Code done'): Promise<unknown> =>
   });
 const app = (id: string, focused = false): Client => ({ id, url: 'http://pc.example/', focused });
 const review = (focused = false): Client => ({ id: 'r', url: 'http://pc.example/crit/r1/', focused });
+const health: Client = { id: 'h', url: 'http://pc.example/healthz', focused: true };
 
 describe('a notification, in the service worker', () => {
   beforeEach(async () => {
@@ -62,13 +63,21 @@ describe('a notification, in the service worker', () => {
     assert.deepEqual([await ask('b'), await ask('c')], [false, false]);
   });
 
+  it('its own window come into use meanwhile left to that window (Settings may cover the pane)', async () => {
+    clients = [app('a', true), app('b')];
+    assert.equal(await ask('a'), true);
+  });
+
   it('told by one, with none in use', async () => {
     clients = [app('a'), app('b'), app('c')];
     assert.deepEqual(await Promise.all([ask('b'), ask('a'), ask('c')]), [true, false, false]);
   });
 
-  it('told while a crit review is in use: it is not the app', async () => {
-    clients = [review(true), app('a')];
+  it.each([
+    ['a crit review', review(true)],
+    ['an answer of the bridge’s', health],
+  ])('told while %s is in use: it is not the app', async (_, inUse) => {
+    clients = [inUse, app('a')];
     assert.equal(await ask('a'), true);
   });
 
@@ -97,6 +106,11 @@ describe('a notification, in the service worker', () => {
   it.each<[string, Client[], string[]]>([
     ['the app window used last', [app('b'), app('a')], ['focus b', 'b #/pane/p3']],
     ['the app, not a crit review used after it', [review(true), app('a')], ['focus a', 'a #/pane/p3']],
+    [
+      'the app at /index.html',
+      [health, { ...app('a'), url: 'http://pc.example/index.html' }],
+      ['focus a', 'a #/pane/p3'],
+    ],
     ['a new window, with only a crit review open', [review(true)], ['open /#/pane/p3']],
   ])('a tap goes to %s', async (_, open, want) => {
     clients = open;

@@ -19,6 +19,7 @@ import { item } from '../../test/rows.ts';
 import { answerAll } from '../../test/shell.ts';
 import { closeDeskDrawer } from '../desk/DeskDrawer.tsx';
 import { apiGet } from '../shared/api.ts';
+import { DESKTOP_QUERY } from '../shared/composer-keys.ts';
 import { clearToasts, getToasts } from '../shared/notify.ts';
 import { setAppState, store } from '../shared/store.ts';
 import { WIDE_QUERY } from '../theme.ts';
@@ -1156,6 +1157,23 @@ describe('App', () => {
     await focus();
     await settle();
     assert.deepEqual(closed, ['p3'], 'not while hidden');
+  });
+
+  it('on a PC, in view again without the focus (another monitor) closes nothing: the user isn’t back', async () => {
+    const real = window.matchMedia;
+    onTestFinished(() => void vi.stubGlobal('matchMedia', real));
+    fakeMedia(DESKTOP_QUERY, true);
+    const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    onTestFinished(() => hasFocus.mockRestore());
+    await go('#/pane/p3');
+    closed.length = 0;
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+    await settle();
+    assert.deepEqual(closed, []);
+    hasFocus.mockReturnValue(true);
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await settle();
+    assert.deepEqual(closed, ['p3']);
   });
 
   it("follows herdr's link with the dot and the banner", async () => {

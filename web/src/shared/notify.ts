@@ -77,7 +77,7 @@ export function notifyAgentStatus({ paneId, agent, to, workspaceLabel, tabLabel 
   if (to !== 'blocked' && to !== 'done') return;
   const who = [workspaceLabel, tabLabel].filter(Boolean).join(' / '); // a headless orchestrator has no tab
   const desk = store.appState?.orchestrators?.find((o) => o.paneId === paneId);
-  const asks = (to === 'blocked' && desk?.headless?.pending?.questions.map((q) => q.question).join(' / ')) || '';
+  const asks = (to === 'blocked' && desk?.headless?.pending?.questions?.map((q) => q.question).join(' / ')) || '';
   osNotify(`${agent ?? 'Agent'} ${to}`, [who, cut(oneLine(asks), ASKED)].filter(Boolean).join(': '), paneId);
 }
 
@@ -96,7 +96,7 @@ export function notifyOrchestratorAlert({ name, kind, message }: WsOrchestratorA
  *  the back is never `hidden`. The browser's own UI or its devtools in front of the page look the same from here: told then
  *  too, rather than never. A phone's goes by hidden alone: without the focus (under its notification shade, say) the app is
  *  still what it shows. */
-const away = (): boolean => document.hidden || (isPc() && !document.hasFocus());
+export const away = (): boolean => document.hidden || (isPc() && !document.hasFocus());
 const isPc = (): boolean => matchMedia(DESKTOP_QUERY).matches;
 
 function osNotify(title: string, body: string, paneId: string): void {
@@ -128,7 +128,7 @@ function showSystemNotification(title: string, body: string, paneId: string): vo
     navigator.serviceWorker
       .getRegistration()
       .then(async (reg) => {
-        if (reg?.active && isPc() && !(await isGiven(reg.active, `${paneId} ${title}`))) return;
+        if (reg?.active && isPc() && !(await isGiven(reg.active, `${paneId} ${title} ${body}`))) return;
         // The window may have come into use meanwhile, its dismiss run before this notification
         // exists: check again, or a pane in sight keeps a stale one (one Settings covers isn't seen: shown).
         if (!unseen()) return;

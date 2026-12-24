@@ -11,7 +11,7 @@ import { Fragment, type ReactNode, useEffect, useSyncExternalStore } from 'react
 import { createPortal } from 'react-dom';
 import { DeskDrawer } from '../desk/DeskDrawer.tsx';
 import { apiGet, getToken, hashToken, loadToken, onUnauthorized } from '../shared/api.ts';
-import { dismissNotificationsForPane } from '../shared/notify.ts';
+import { away, dismissNotificationsForPane } from '../shared/notify.ts';
 import { deskNamed, setAppState, store, subscribe, useStore } from '../shared/store.ts';
 import { onWsMessage, wsConnect, wsSendWatch } from '../shared/ws.ts';
 import { WIDE_QUERY } from '../theme.ts';
@@ -155,7 +155,7 @@ function bindViewportHeight(): void {
 /** Back at a window whose pane was open all along (no route change fires handleRoute): the OS notifications raised for it
  *  meanwhile close. */
 function onBack(): void {
-  if (document.hidden || !view.activePaneId || view.settingsOpen) return; // a Desk under Settings: as it closes
+  if (away() || !view.activePaneId || view.settingsOpen) return; // a Desk under Settings: as it closes
   dismissNotificationsForPane(view.activePaneId);
   markActivePaneSeen();
 }

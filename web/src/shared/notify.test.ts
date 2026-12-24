@@ -133,8 +133,14 @@ describe('notify', () => {
     });
 
     it.each<[string, boolean, boolean, number, unknown[]]>([
-      ['tells it when it is the one to', true, true, 1, [{ tell: 'p3 Claude Code done' }]],
-      ['stays quiet when another is in use or told it', true, false, 0, [{ tell: 'p3 Claude Code done' }]],
+      ['tells it when it is the one to', true, true, 1, [{ tell: 'p3 Claude Code done repo-wt-feat / feat' }]],
+      [
+        'stays quiet when another is in use or told it',
+        true,
+        false,
+        0,
+        [{ tell: 'p3 Claude Code done repo-wt-feat / feat' }],
+      ],
       ['asks nothing on a phone', false, false, 1, []],
     ])('%s', async (_, isPc, says, n, msgs) => {
       pc = isPc;
@@ -182,9 +188,11 @@ describe('notify', () => {
       ],
       ['a long one, cut between characters', [ask(long)], `Personal: ${'👍'.repeat(160)}…`],
       ['none any more: its name alone', null, 'Personal'],
-    ])('%s', async (_, questions, body) => {
+      ['one with no question the bridge could read (null)', null as never, 'Personal'],
+    ])('%s', async (what, questions, body) => {
       const s = structuredClone(state);
-      s.orchestrators[0].headless.pending = questions && { id: 'q1', questions };
+      s.orchestrators[0].headless.pending =
+        questions || what.endsWith('(null)') ? { id: 'q1', questions: questions! } : null;
       store.appState = s;
       notifyAgentStatus(deskBlocked);
       await settle();

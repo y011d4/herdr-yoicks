@@ -78,15 +78,15 @@ sw.addEventListener('fetch', (event: FetchEvent) => {
   );
 });
 
-// The app's windows and tabs, the one used last first; a crit review's page isn't the app's
+// The app's windows and tabs, the one used last first; not a crit review's page, nor any other of the bridge's answers
 const appWindows = async (): Promise<readonly WindowClient[]> =>
-  (await sw.clients.matchAll({ type: 'window', includeUncontrolled: true })).filter(
-    (w) => !new URL(w.url).pathname.startsWith('/crit/'),
+  (await sw.clients.matchAll({ type: 'window', includeUncontrolled: true })).filter((w) =>
+    /^\/(index\.html)?$/.test(new URL(w.url).pathname),
   );
 
 // Each of a PC's windows and tabs of the app hears of the same news and asks here whether to notify of it (shared/notify.ts,
-// `tell` its tag and title), as only a service worker knows them all: not while one of them is in use, nor when another
-// that is still there was given it just now. The window it was given asks again only for news of its own.
+// `tell` its tag and words), as only a service worker knows them all: not while another one is in use, nor when another that
+// is still there was given it just now. The window it was given asks again only for news of its own.
 const GIVEN_MS = 5_000;
 const given = new Map<string, { to: string; at: number }>();
 sw.addEventListener('message', (event: ExtendableMessageEvent) => {
@@ -97,7 +97,7 @@ sw.addEventListener('message', (event: ExtendableMessageEvent) => {
     appWindows().then((windows) => {
       const last = given.get(tell);
       const other = last && last.to !== id && Date.now() - last.at < GIVEN_MS;
-      const yes = !windows.some((w) => w.focused || (other && w.id === last.to));
+      const yes = !windows.some((w) => w.id !== id && (w.focused || (other && w.id === last.to)));
       if (yes) given.set(tell, { to: id, at: Date.now() });
       event.ports[0].postMessage(yes);
     }),
