@@ -2,12 +2,12 @@
  * topics/Topics.tsx — a running Desk's chat by topic (store.ts's deskTopics): the bar over the chat while it is filtered
  * to one (TopicBar), and the list to pick one from: a PC's right pane (TopicsPane), or the topbar's Topics ▾ while that is
  * folded (TopicsMenu); a phone's sheet (TopicSheet), from its topbar's Topics (TopicsButton). The list is newest update
- * first, a topic's branches indented under it (the family where its newest is), a dot on each topic updated since the
- * user last looked (useNews, over activity.ts); under the bar, the links between a topic and its branches (TopicLinks).
- * A topic's color, by its slug
- * (shared/topic-colors.ts), is a small square before its name wherever it shows (TopicMark). Closing a list is that look
- * (markSeen), so the dots stay while it is open; the pane is never closed: the topic on show there is looked at on this
- * device (lookAt), and its head's "n updated" is the look at all of them.
+ * first, a topic's branches tied to it by a bar (TopicRow; the family where its newest is), a dot on each topic updated
+ * since the user last looked (useNews, over activity.ts). A topic's view has its branches' posts too, so no link to them;
+ * a branch's has one back under the bar (BranchedFrom).
+ * A topic's color, by its slug (shared/topic-colors.ts), is a small square before its name wherever it shows (TopicMark).
+ * Closing a list is that look (markSeen), so the dots stay while it is open; the pane is never closed: the topics on show
+ * there are looked at on this device (lookAt), and its head's "n updated" is the look at all of them.
  */
 import { ActionIcon, Box, Button, Indicator, Menu, Text, UnstyledButton } from '@mantine/core';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react';
@@ -24,6 +24,7 @@ import { deskNamed, deskTopics, emit, olderPosts, setTopic, store, type TopicInf
 import { topicColor } from '../shared/topic-colors.ts';
 import { useWide } from '../theme.ts';
 import { dueLabel } from '../todos/todos.ts';
+import { topicFamily } from '../transcript/topics.ts';
 import { markSeen, topicNews, useActivity } from './activity.ts';
 
 const useTopics = (desk: string) => {
@@ -49,7 +50,7 @@ export function TopicMark({ slug }: { slug: string }) {
 }
 /** Topic `slug`'s mark and name, cut short where there is no room. */
 export const Slug = ({ slug }: { slug: string }) => (
-  <span className="inline-flex min-w-0 items-center gap-1.5 font-semibold" title={slug}>
+  <span className="inline-flex min-w-0 items-center gap-1.5 font-semibold in-data-under:font-normal" title={slug}>
     <TopicMark slug={slug} />
     <span className="min-w-0 truncate">
       <span className="text-(--color-accent)" aria-hidden="true">
@@ -57,14 +58,6 @@ export const Slug = ({ slug }: { slug: string }) => (
       </span>
       {slug}
     </span>
-  </span>
-);
-// (a dot's room kept with no worker, so an indent shows as one)
-const Dots = ({ x }: { x: TopicInfo }) => (
-  <span className="inline-flex min-w-2 shrink-0 gap-1">
-    {x.workers.map((w) => (
-      <StatusDot key={w} status={status(w)} />
-    ))}
   </span>
 );
 /** A topic updated since the user last looked: a dot (its slot kept, so the rows line up). */
@@ -82,7 +75,62 @@ const NewDot = ({ on }: { on: boolean }) => (
   </span>
 );
 
-// the topics picked in a PC's pane (TopicsPane), by Desk: each looked at up to its newest event then, on this device (the
+/** Topic `x` in a list (the pane's, the menu's, the sheet's), its row's whole content: news, name, workers (`names`: by
+ *  name, on a line of their own; else their dots), last time, latest summary, brighter on news or picked (`on`). A branch
+ *  is indented and its name lighter, and a bar of its parent's color runs from the parent's mark down past its branches:
+ *  each row draws its part to its edges, so nothing may come between two rows. */
+function TopicRow({ x, on, names }: { x: News; on: boolean; names?: boolean }) {
+  return (
+    <span
+      className="relative flex flex-col justify-center py-2 whitespace-normal in-data-topic-sheet:min-h-12 data-under:pl-6"
+      data-under={x.parent}
+    >
+      {(x.parent || x.branched) && (
+        <Box
+          component="span"
+          bg={topicColor(x.parent ?? x.slug)}
+          className={`absolute bottom-0 left-[17px] w-0.5 ${x.parent ? 'top-0' : 'top-6.5'}`}
+          role={x.parent && 'img'}
+          aria-label={x.parent && `Branch of ${x.parent}`}
+          data-topic-tie=""
+        />
+      )}
+      <span className="flex items-center gap-1.5 leading-5">
+        <NewDot on={x.fresh} />
+        <Slug slug={x.slug} />
+        {!names && x.workers.map((w) => <StatusDot key={w} status={status(w)} />)}
+        <Text span fz={11} c="dimmed" className="ml-auto shrink-0 pl-1 tabular-nums">
+          {time(x.last)}
+        </Text>
+      </span>
+      {x.summary && (
+        <Text
+          fz={13}
+          lh={1.45}
+          mt={2}
+          ml={28}
+          lineClamp={2}
+          title={x.summary}
+          className={`wrap-anywhere ${x.fresh || on ? '' : 'text-(--color-text-dim)'}`}
+        >
+          {x.summary}
+        </Text>
+      )}
+      {names && !!x.workers.length && (
+        <span className="mt-1 ml-7 flex min-w-0 gap-2.5 overflow-hidden text-[12px] text-(--color-text-dim)">
+          {x.workers.map((w) => (
+            <span key={w} className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap" title={w}>
+              <StatusDot status={status(w)} />
+              <span className="truncate">{w}</span>
+            </span>
+          ))}
+        </span>
+      )}
+    </span>
+  );
+}
+
+// the topics on show in a PC's pane (TopicsPane), by Desk: each looked at up to its newest event then, on this device (the
 // Desk's own mark, activity.seen, is one for all its topics)
 const STORAGE_LOOKED = 'herdr_topics_looked';
 type Looked = Record<string, Record<string, number> | undefined>;
@@ -116,8 +164,9 @@ function lookAt(desk: string, slug: string, id: number): void {
 /** Desk `desk`'s topics by their last update, newest first, but a topic's branches right after it, at the place of the
  *  newest of them all: their newest event in its activity log (activity.ts) or their
  *  latest item in its chat, whichever is later (`last`); `fresh` when that event (`news`, its id) came after the user's
- *  last look (none before a first one), the Desk's or, on this device, at that topic (lookAt). */
-function useNews(desk: string): (TopicInfo & { fresh: boolean; news: number })[] {
+ *  last look (none before a first one), the Desk's or, on this device, at that topic (lookAt); `branched`: in a family. */
+type News = TopicInfo & { fresh: boolean; news: number; branched: boolean };
+function useNews(desk: string): News[] {
   const t = useTopics(desk);
   const { events, seen } = useActivity(desk);
   const mine = useStore(() => lookedNow()[desk]);
@@ -143,45 +192,38 @@ function useNews(desk: string): (TopicInfo & { fresh: boolean; news: number })[]
       else family.unshift(x);
       families.set(top, family);
     }
-    return [...families.values()].flat();
+    return [...families.values()].flatMap((f) => f.map((x) => ({ ...x, branched: f.length > 1 })));
   }, [t, events, seen, mine]);
 }
 
-/** Under the bar over Desk `desk`'s chat while it is filtered to a topic: the topic it branched from, or its own branches,
- *  each with its latest summary and time, a dot on one updated; a tap shows that one. Past three and a half (a phone's;
- *  fewer on its side, so the chat keeps some room) they scroll. */
-export function TopicLinks({ desk }: { desk: string }) {
+/** Under the bar over Desk `desk`'s chat while it is filtered to a branch: the topic it branched from, with its latest
+ *  summary and time, a dot if updated; a tap shows that one, its branches with it. */
+export function BranchedFrom({ desk }: { desk: string }) {
   const slug = useShown(desk);
   const list = useNews(desk);
   const parent = list.find((x) => x.slug === slug)?.parent;
-  const links = list.filter((x) => (parent ? x.slug === parent : x.parent === slug));
-  if (!links.length) return null;
+  const x = list.find((i) => i.slug === parent);
+  if (!x) return null;
   return (
-    <nav
-      className="max-h-[min(164px,25dvh)] shrink-0 overflow-y-auto border-b border-(--color-border) bg-(--color-surface) py-1"
-      aria-label={parent ? 'Branched from' : 'Branches'}
-    >
-      {links.map((x) => (
-        <UnstyledButton
-          key={x.slug}
-          className="flex min-h-11 w-full flex-wrap items-center gap-x-2 px-3.5 py-1 text-(--color-text-dim) hover:bg-(--color-surface-2) lg:min-h-9 lg:flex-nowrap lg:px-(--wide-gutter)"
-          fz={13}
-          data-pick={x.slug}
-          onClick={() => setTopic(desk, x.slug)}
-        >
-          <span className="w-3.5 shrink-0" aria-hidden>
-            {parent ? '↰' : '↳'}
-          </span>
-          <span className="flex min-w-0 flex-1 items-center gap-2 text-(--color-text) lg:flex-initial">
-            <Slug slug={x.slug} />
-            {x.fresh && <NewDot on />}
-          </span>
-          <span className="order-last min-w-0 basis-full truncate pl-5.5 text-[12.5px] lg:order-none lg:flex-1 lg:basis-0 lg:pl-0">
-            {x.summary}
-          </span>
-          <span className="shrink-0 text-[11px] tabular-nums">{time(x.last)}</span>
-        </UnstyledButton>
-      ))}
+    <nav className="shrink-0 border-b border-(--color-border) bg-(--color-surface) py-1" aria-label="Branched from">
+      <UnstyledButton
+        className="flex min-h-11 w-full flex-wrap items-center gap-x-2 px-3.5 py-1 text-(--color-text-dim) hover:bg-(--color-surface-2) lg:min-h-9 lg:flex-nowrap lg:px-(--wide-gutter)"
+        fz={13}
+        data-pick={x.slug}
+        onClick={() => setTopic(desk, x.slug)}
+      >
+        <span className="w-3.5 shrink-0" aria-hidden>
+          ↰
+        </span>
+        <span className="flex min-w-0 flex-1 items-center gap-2 text-(--color-text) lg:flex-initial">
+          <Slug slug={x.slug} />
+          {x.fresh && <NewDot on />}
+        </span>
+        <span className="order-last min-w-0 basis-full truncate pl-5.5 text-[12.5px] lg:order-none lg:flex-1 lg:basis-0 lg:pl-0">
+          {x.summary}
+        </span>
+        <span className="shrink-0 text-[11px] tabular-nums">{time(x.last)}</span>
+      </UnstyledButton>
     </nav>
   );
 }
@@ -215,8 +257,8 @@ export const showTopicList = (on: boolean): void => {
   emit();
 };
 
-/** Over Desk `desk`'s chat while it is filtered to a topic: the topic (on a phone it opens the list), its workers (each
- *  opening the agent itself), how many of the chat's items it shows, and Show all. */
+/** Over Desk `desk`'s chat while it is filtered to a topic: the topic (on a phone it opens the list), how many branches
+ *  are shown with it, its workers (each opening the agent itself), how many of the chat's items it shows, and Show all. */
 export function TopicBar({ desk }: { desk: string }) {
   const slug = useShown(desk);
   const t = useTopics(desk);
@@ -233,10 +275,13 @@ export function TopicBar({ desk }: { desk: string }) {
     setTopic(desk, null);
   }, [desk]);
   useSheetEscape(slug ? all : null);
-  const older = useStore(() => olderPosts(desk, slug)).length; // its posts the chat's items don't reach
+  const older = useStore(() => olderPosts(desk, slug)).length; // the posts the chat's items don't reach
   if (!slug || !t) return null;
   const x = t.list.find((i) => i.slug === slug);
-  const shown = older + t.items.filter((it) => t.of.get(it)!.includes(slug) || t.pending.includes(it)).length;
+  const family = topicFamily(slug, t.list);
+  const branches = family.length - 1;
+  const shown =
+    older + t.items.filter((it) => t.of.get(it)!.some((s) => family.includes(s)) || t.pending.includes(it)).length;
   const topic = wide ? (
     <Slug slug={slug} />
   ) : (
@@ -258,6 +303,7 @@ export function TopicBar({ desk }: { desk: string }) {
       <span className="text-(--color-text-dim)">Showing</span>
       {topic}
       <span className="order-last flex min-w-0 basis-full items-center gap-2.5 overflow-hidden text-[12.5px] text-(--color-text-dim) lg:order-none lg:basis-auto">
+        {!!branches && <span className="shrink-0">{`+ ${branches} branch${branches === 1 ? '' : 'es'}`}</span>}
         {x?.workers.map((w) => (
           <UnstyledButton
             key={w}
@@ -328,26 +374,11 @@ export function TopicsMenu({ desk }: { desk: string }) {
             <Menu.Item
               key={x.slug}
               data-pick={x.slug}
-              data-under={x.parent}
-              className="data-under:pl-8"
+              py={0}
               bg={x.slug === slug ? 'dark.5' : undefined}
               onClick={() => setTopic(desk, x.slug)}
-              leftSection={<NewDot on={x.fresh} />}
-              rightSection={
-                <Text span fz={11} c="dimmed">
-                  {time(x.last)}
-                </Text>
-              }
             >
-              <span className="flex items-center gap-2.5">
-                <Slug slug={x.slug} />
-                <Dots x={x} />
-              </span>
-              {x.summary && (
-                <Text fz={12.5} c="dimmed" lineClamp={2} className="wrap-anywhere" title={x.summary}>
-                  {x.summary}
-                </Text>
-              )}
+              <TopicRow x={x} on={x.slug === slug} />
             </Menu.Item>
           ))}
           <Menu.Divider />
@@ -390,7 +421,7 @@ const Updated = ({ n, children }: { n: number; children: ReactNode }) =>
     </span>
   );
 // a row of the pane: the one picked with a bar at its left edge
-const ROW = `relative block w-full py-2 pr-3.5 pl-4 data-under:pl-10 text-left hover:bg-(--color-surface-2)/55 aria-[current=true]:bg-(--color-surface-2)
+const ROW = `relative block w-full pr-3.5 pl-4 text-left text-[13.5px] hover:bg-(--color-surface-2)/55 aria-[current=true]:bg-(--color-surface-2)
   aria-[current=true]:before:absolute aria-[current=true]:before:inset-y-1.5 aria-[current=true]:before:left-0 aria-[current=true]:before:w-[3px]
   aria-[current=true]:before:rounded-r-[3px] aria-[current=true]:before:bg-(--color-accent) aria-[current=true]:before:content-['']`;
 
@@ -402,7 +433,7 @@ function foldPane(on: boolean): void {
 
 /** A PC's right pane (app/App.tsx: a column while the Desk on show runs, its list once its chat is on show): Desk
  *  `desk`'s topics as Topics ▾ lists them, plus their workers by name; Everything at the top shows the whole chat, a
- *  topic only it (picked again: all of it). Its head's count of those updated marks them all looked at; a Desk never
+ *  topic it and its branches (picked again: all of it). Its head's count of those updated marks them all looked at; a Desk never
  *  looked at is looked at as the pane first shows it. ⇥ folds it to a strip (Topics ▾ back then). `covered`: an overlay
  *  is over it. */
 export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }) {
@@ -419,10 +450,9 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
       markSeen(desk);
     }
   }, [running, fold, seen, events, desk]);
-  const on = list.find((x) => x.slug === slug);
   useEffect(() => {
-    if (on?.fresh) lookAt(desk, on.slug, on.news);
-  }, [on, desk]);
+    for (const x of list) if (x.fresh && [x.slug, x.parent].includes(slug)) lookAt(desk, x.slug, x.news);
+  }, [list, slug, desk]); // its branches' posts are on show with it
   if (!running) return null;
   const fresh = list.filter((x) => x.fresh).length;
   if (fold) {
@@ -487,8 +517,8 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
           title="Show the whole chat (Esc)"
           onClick={() => setTopic(desk, null)}
         >
-          <span className="flex items-center gap-2">
-            <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold">Everything</span>
+          <span className="flex items-center gap-2 py-2">
+            <span className="min-w-0 flex-1 truncate font-semibold">Everything</span>
             <Text span fz={11} c="dimmed" className="shrink-0 tabular-nums">
               {t && `${t.items.length} ${t.items.length === 1 ? 'item' : 'items'}`}
             </Text>
@@ -501,39 +531,10 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
             className={ROW}
             aria-current={x.slug === slug}
             data-pick={x.slug}
-            data-under={x.parent}
             title={`Show only # ${x.slug} in the chat`}
             onClick={() => setTopic(desk, x.slug === slug ? null : x.slug)}
           >
-            <span className="flex items-center gap-1.5 text-[13.5px]">
-              <NewDot on={x.fresh} />
-              <Slug slug={x.slug} />
-              <Text span fz={11} c="dimmed" className="ml-auto shrink-0 pl-1 tabular-nums">
-                {time(x.last)}
-              </Text>
-            </span>
-            {x.summary && (
-              <Text
-                fz={13}
-                lh={1.45}
-                mt={2}
-                ml={28}
-                lineClamp={2}
-                className={`wrap-anywhere ${x.fresh || x.slug === slug ? '' : 'text-(--color-text-dim)'}`}
-              >
-                {x.summary}
-              </Text>
-            )}
-            {!!x.workers.length && (
-              <span className="mt-1 ml-7 flex min-w-0 gap-2.5 overflow-hidden text-[12px] text-(--color-text-dim)">
-                {x.workers.map((w) => (
-                  <span key={w} className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap" title={w}>
-                    <StatusDot status={status(w)} />
-                    <span className="truncate">{w}</span>
-                  </span>
-                ))}
-              </span>
-            )}
+            <TopicRow x={x} on={x.slug === slug} names />
           </UnstyledButton>
         ))}
         {t && (
@@ -566,16 +567,7 @@ export function TopicSheet({ desk }: { desk: string }) {
   if (!open || !t) return null;
   const rows = list.map((x) => ({
     action: `topic-${x.slug}`,
-    label: `# ${x.slug}`,
-    sub: x.summary || undefined,
-    under: x.parent,
-    icon: (
-      <>
-        <NewDot on={x.fresh} />
-        <Dots x={x} />
-        <TopicMark slug={x.slug} />
-      </>
-    ) as ReactNode,
+    label: <TopicRow x={x} on={x.slug === slug} />,
     run: () => setTopic(desk, x.slug),
   }));
   const all = slug ? [{ action: 'show-all', label: 'Show everything', run: () => setTopic(desk, null) }] : [];

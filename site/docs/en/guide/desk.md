@@ -26,7 +26,7 @@ the composer, to fix and send again); the bubble keeps one width, so ■ stays i
   messages too, each bubble one (a Claude pane's chat too, in its drawer). The first goes to the latest message, and
   from there k goes back to older ones and j on to newer ones. The message gets a thin outline and comes into view, a
   long one from its start; a folded one stays folded. In a chat filtered to a [topic](#topics) they go only through
-  what it shows: that topic's messages, and yours still waiting for a reply; the first goes to the latest of those. They are typed as letters in a field: **Escape** in a Desk's composer leaves it (what you typed
+  what it shows: that topic's messages and its branches', and yours still waiting for a reply; the first goes to the latest of those. They are typed as letters in a field: **Escape** in a Desk's composer leaves it (what you typed
   stays there), so j and k work next; in an agent's drawer Escape closes the drawer, as before. On a phone nothing
   changes.
 - On a PC, with a message selected by j or k: **r** replies to it (from its ⋮ focused too), as its ↩ does (its line
@@ -127,8 +127,8 @@ orchestrator, the composer as ever.
   a topic, ask the Desk. Topics nest one level: a branch of a branch goes under the topic they all came from. One whose
   parent has no message in the conversation stands on its own, and so do two that name each other.
 - In the chat, the messages of one topic in a row stand together along a bar of its color, its name, `# <slug>`, on top
-  of them; where the topic changes, the next topic's bar and name begin. A tap on the name shows only that topic; a tap
-  on it again, **Show all ×** over the chat or Escape shows everything. A message in no topic (a question about
+  of them; where the topic changes, the next topic's bar and name begin. A tap on the name shows only that topic, its
+  branches' messages with it; a tap on it again, **Show all ×** over the chat or Escape shows everything. A message in no topic (a question about
   something else, and its answer) stands outside any bar. So does one in two topics or more (a message both answer, a
   message of the orchestrator's about workers of two topics); the orchestrator's then shows a chip on top for each,
   `# <slug>`, a tap on which shows only that topic.
@@ -142,7 +142,8 @@ orchestrator, the composer as ever.
   `> Reading: <slug> — <its latest summary>`, after any reply line. Neither the composer nor
   the message once sent shows it, and its Copy (a `Not sent` one's too) leaves it out; to send a message without it,
   Show all first. It is a hint,
-  not the message's topic: the orchestrator answers under that topic when the message is about that work, and under another (or a new one) when it is clearly about something else. The same goes for a message quoting an agent
+  not the message's topic: the orchestrator answers under that topic when the message is about that work, under a branch
+  of it when it is about the branch's, and under another (or a new one) when it is clearly about something else. The same goes for a message quoting an agent
   or a to-do item of a worker: it answers under that worker's topic only when the message is about that work.
 - Your messages are not tagged: the chat files them, one sent reading a topic too. A reply goes to the topic of the
   message it quotes, and any other (a wake-up too) to the topics of what answers it, each of them where they are several.
@@ -154,16 +155,19 @@ orchestrator, the composer as ever.
 - A worker's name (on top of a message, in a `[yoicks]` line, on a to-do item) filters
   the chat to that worker's topic: the one the message is in, else its latest. With the chat filtered to it already, it
   opens the agent itself (in herdr on a PC, its drawer on a phone).
-- While filtered, a bar over the chat says **Showing** `# <slug>`, its workers (a tap opens one: in herdr on a PC, its
+- While filtered, a bar over the chat says **Showing** `# <slug>`, how many branches it shows with it, its workers (a tap opens one: in herdr on a PC, its
   drawer on a phone) and how many of the chat's messages it shows; in the chat a line, **N messages in other
   topics**, stands for each run of the rest, and a tap on it shows them, dimmed. A worker waiting on you keeps its card in view,
   and a jump to a message filtered out (Show in chat, a reply's quote) shows everything first.
-- Under that bar, a topic with branches has a link to each (↳), with its latest summary, its time and a dot if it was
-  updated; their messages stay their own. A branch has one back to the topic it came from (↰).
+- A topic with branches shows their messages with its own, in the order they came, each run under its own topic's name: a
+  tap on a branch's name shows that branch alone. A branch shows only its own messages, and under the bar a link back to
+  the topic it came from (↰), with its latest summary, its time and a dot if it was updated. A message that moves a topic
+  under the one on show, or out of it, brings its messages in or takes them out at once; a topic on show itself stays on
+  show wherever it moves.
 - On a PC the chat's topics are a pane at the right of it, **Topics**, and on a phone **Topics** at the right of the top bar
   or a tap on the topic in the bar lists them: last updated first, each with its workers and its latest summary, a topic's
-  branches indented under it (an update of any of them takes them all up). In the pane,
-  **Everything** at the top shows the whole chat and a click on a topic shows only it (on it again: everything), the
+  branches under it, indented along a bar of its color (an update of any of them takes them all up). In the pane,
+  **Everything** at the top shows the whole chat and a click on a topic shows only it and its branches (on it again: everything), the
   one on show marked. Drag its left edge to make it wider or narrower (or focus that edge with Tab and press ← or →; a
   double click puts its width back), and **⇥** at its top folds it to a strip at the window's edge, a click on which
   opens it again: while it is folded, **Topics ▾** at the right of the top bar lists the topics instead. This browser
@@ -171,14 +175,14 @@ orchestrator, the composer as ever.
   finished, blocked or ended, a report of it), whichever is later.
 - The chat loads only the latest part of the Desk's conversation, but the lists have every topic of it, read by the
   bridge: one older than that part is listed too, with its latest summary and workers. Picking it (or its name
-  on a to-do item) shows its messages, read from the bridge, above the chat's. So does a topic whose first messages are
-  older than that part: those come first. Of such older messages, only the orchestrator's are there, not yours.
+  on a to-do item) shows its messages, read from the bridge, above the chat's. So does a topic whose first messages, or
+  its branches', are older than that part: those come first. Of such older messages, only the orchestrator's are there, not yours.
 - A dot marks each topic updated since you last looked at that list, and **Topics ▾** has one while any is (on a phone,
-  **Topics** says how many). A branch's dot is its own: its topic gets none for it, and opening
-  that topic leaves it. What a worker does is news of the topic it was on then: of several whose messages name it (a
+  **Topics** says how many). A branch's dot is its own: its topic gets none for it. What a worker does is news of the topic it was on then: of several whose messages name it (a
   topic and its branch), the one that named it last. Closing the list is that look, so the dots stay while it is open; the bridge keeps it, one for
   every device. The pane stays open, so its head counts them (**2 updated**), a click on that count is the look at all
-  of them, and a click on a topic the look at that one, on this device alone. Folded, the strip shows the count. What
+  of them, and a click on a topic the look at that one and its branches, whose messages it shows (at a branch: at it
+  alone), on this device alone. Folded, the strip shows the count. What
   you did yourself (an answer, a to-do item ticked off or snoozed) is no update.
 - The filter is the screen's: a reload shows everything again.
 
@@ -349,7 +353,7 @@ one, such as one added before notes, shows its text alone.
 
 An item that belongs to a piece of work names its [topic](#topics) on a line under its note, by its color and its name
 (`# todo-list`); with a mouse, pointing at it shows the topic's latest summary where the Desk's chat has it. A click
-on it shows that topic alone in the chat.
+on it shows that topic alone in the chat, with its branches.
 
 An item that comes due isn't reminded as it was written days ago. A PR's item has its PR looked up first, with
 your `gh`: merged or closed, the item is taken off without a reminder, and the orchestrator is told, so it can take

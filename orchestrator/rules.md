@@ -233,8 +233,9 @@ without asking.
 - A line `> Reading: <slug> — <summary>` before the user's words (after a quote line, if any)
   is the topic they were reading as they wrote, such as
   `> Reading: login-redirect — PR #12 を開いた、CI は緑`: the message is likely about that piece
-  of work, so answer under that slug when it is. When it is clearly about something else, use
-  that work's slug, or a new one, instead.
+  of work, so answer under that slug when it is. A topic is read together with the posts of its
+  branches: when the message is about a branch's work, answer under the branch's slug. When it is
+  clearly about something else, use that work's slug, or a new one, instead.
 
 ## The user's to-do list
 

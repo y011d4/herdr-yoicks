@@ -1,10 +1,10 @@
 /** A Desk's topics: the chat filtered to one, the PC's pane and menu, a phone's sheet. */
 import { setDeskChat, setTopic } from '../shared/store.ts';
 import {
+  BranchedFrom,
   setTopicsFolded,
   showTopicList,
   TopicBar,
-  TopicLinks,
   TopicSheet,
   TopicsMenu,
   TopicsPane,
@@ -18,16 +18,16 @@ const onShow = async (id: string): Promise<void> =>
 /** the same with topics at their longest, LONG_TOPIC its first */
 const longTopics = (): Promise<void> => onShow('long-topics');
 const LONG_TOPIC = 'config-loader-rewrite-with-every-old-format-test';
-/** work's chat filtered to `slug` of the fixture's topic-family, under its bar and its links */
-const familyShot = (name: string, slug: string, sizes: Shot['sizes']): Shot => ({
+/** work's chat filtered to `slug` of the fixture's topic-family, under its bar and a branch's link back; there once `ready` is */
+const familyShot = (name: string, slug: string, sizes: Shot['sizes'], ready: string): Shot => ({
   name,
   sizes,
   before: () => setTopic('work', slug),
-  act: () => shown('[data-topic-bar] ~ nav'),
+  act: () => shown(ready),
   draw: async () => (
     <>
       <TopicBar desk="work" />
-      <TopicLinks desk="work" />
+      <BranchedFrom desk="work" />
       <Chat desk deskName="work" items={conversationItems(await transcript('topic-family'))} />
     </>
   ),
@@ -158,14 +158,15 @@ export const topicsShots: Shot[] = [
     act: () => shown('[data-topic-sheet]'),
     clip: () => $('.row-sheet-content'),
   },
-  // a topic and its branches (the fixture's topic-family): in the pane, the menu and the sheet the branches indented under
-  // it, a dot on the one updated alone; its own view with a link to each, a branch's with the one back
+  // a topic and its branches (the fixture's topic-family): in the pane, the menu and the sheet the branches tied to it by its
+  // bar, a dot on the one updated alone (another picked in the pane, whose news would be seen); its own view with their posts
+  // too, each run under its topic's name; a branch's with its own alone and the link back
   {
     name: 'topics-pane-family',
     sizes: ['pc'],
     pc: 360,
     height: 640,
-    before: () => setTopic('work', 'dark-mode'),
+    before: () => setTopic('work', 'chart-colors'),
     act: () => shown('#topics-pane [data-under] [data-topic-new]'),
     draw: async () => {
       await onShow('topic-family');
@@ -185,6 +186,7 @@ export const topicsShots: Shot[] = [
   },
   {
     name: 'topics-sheet-family',
+    sizes: ['narrow-phone', 'phone'],
     before: () => showTopicList(true),
     draw: async () => {
       await onShow('topic-family');
@@ -193,6 +195,6 @@ export const topicsShots: Shot[] = [
     act: () => shown('[data-topic-sheet] [data-under] [data-topic-new]'),
     clip: () => $('.row-sheet-content'),
   },
-  familyShot('topic-branches', 'dark-mode', ['narrow-phone', 'phone', 'pc']),
-  familyShot('topic-branch', 'chart-colors', ['phone', 'pc']),
+  familyShot('topic-branches', 'dark-mode', ['narrow-phone', 'phone', 'pc'], '[data-topic-run="chart-legend"]'),
+  familyShot('topic-branch', 'chart-colors', ['phone', 'pc'], '[data-topic-bar] ~ nav'),
 ];

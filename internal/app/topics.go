@@ -2,8 +2,9 @@ package app
 
 // A Desk's topics from its whole transcript, for the app's topics list, whose chat has only the transcript's tail
 // (ReadTail's TailMaxBytes, transcriptInitialItems): GET /api/orchestrators/:name/topics, each topic's slug, latest
-// summary, last post's time, workers and parent, the first to come first, and GET …/topics/:slug, a topic's posts, the newest
-// topicPostsMax lines' worth, oldest first, each one assistant item as the chat shows the Desk's posts. Also the topic each
+// summary, last post's time, workers and parent, the first to come first, and GET …/topics/:slug[,:slug…], those topics' posts
+// (one, or a topic and its branches: which those are is the web's to say, underParents), the newest topicPostsMax lines' worth
+// together, oldest first, each one assistant item as the chat shows the Desk's posts. Also the topic each
 // event of GET …/activity about a worker belongs to (nameTopics). Each Desk has an index (topicIndex) read on from the byte
 // offset it stopped at, so a request reads only what was appended since the last; afresh once the Desk's transcript is
 // another file (a Clear's new session) or a shorter one.
@@ -15,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/y011d4/herdr-yoicks/internal/activity"
@@ -23,7 +25,7 @@ import (
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
 
-// topicPostsMax is how many of a topic's lines …/topics/:slug reads, the newest.
+// topicPostsMax is how many of its topics' lines …/topics/:slug reads, the newest.
 const topicPostsMax = transcriptInitialItems
 
 // deskTopic is a topic of a Desk's transcript, as GET …/topics answers it.
@@ -184,16 +186,21 @@ func (x *topicIndex) nameTopics(file string, evs []activity.Event) {
 	}
 }
 
-// posts is topic slug's posts in file, oldest first: those of its newest topicPostsMax lines, each an assistant item.
-func (x *topicIndex) posts(file, slug string) []model.TimelineItem {
+// posts is the posts of topics slugs in file, in the file's order: those of their newest topicPostsMax lines together, each an
+// assistant item.
+func (x *topicIndex) posts(file string, slugs ...string) []model.TimelineItem {
 	x.mu.Lock()
 	x.read(file)
 	var lines []int64
-	if i := slices.IndexFunc(x.topics, func(d *deskTopic) bool { return d.Slug == slug }); i >= 0 {
-		l := x.topics[i].lines
-		lines = slices.Clone(l[max(0, len(l)-topicPostsMax):])
+	for _, d := range x.topics {
+		if slices.Contains(slugs, d.Slug) {
+			lines = append(lines, d.lines[max(0, len(d.lines)-topicPostsMax):]...)
+		}
 	}
 	x.mu.Unlock()
+	slices.Sort(lines)
+	lines = slices.Compact(lines) // a message with posts of two of them: one line
+	lines = lines[max(0, len(lines)-topicPostsMax):]
 	items := []model.TimelineItem{}
 	f, err := os.Open(file)
 	if err != nil {
@@ -206,7 +213,7 @@ func (x *topicIndex) posts(file, slug string) []model.TimelineItem {
 			continue
 		}
 		for _, t := range lineTags(line) {
-			if *t.Topic == slug {
+			if slices.Contains(slugs, *t.Topic) {
 				items = append(items, model.TimelineItem{Kind: "assistant", Text: t.Post, TS: t.ts})
 			}
 		}
@@ -224,7 +231,7 @@ func (s *server) topicsOf(name string) (*topicIndex, string) {
 	return v.(*topicIndex), file
 }
 
-// topicsRoute is GET /api/orchestrators/:name/topics and GET …/topics/:slug (m[2]): the file's head.
+// topicsRoute is GET /api/orchestrators/:name/topics and GET …/topics/:slug[,:slug…] (m[2]): the file's head.
 func (s *server) topicsRoute(w http.ResponseWriter, _ *http.Request, m []string) {
 	d, ok := s.deskNamed(m[1])
 	if !ok {
@@ -238,12 +245,12 @@ func (s *server) topicsRoute(w http.ResponseWriter, _ *http.Request, m []string)
 		}{x.list(file)})
 		return
 	}
-	slug, ok := httpapi.DecodePathSegment(m[2])
+	slugs, ok := httpapi.DecodePathSegment(m[2])
 	if !ok {
 		httpapi.JSONError(w, http.StatusBadRequest, "invalid_params", "a topic's slug")
 		return
 	}
 	httpapi.JSONOK(w, struct {
 		Items []model.TimelineItem `json:"items"`
-	}{x.posts(file, slug)})
+	}{x.posts(file, strings.Split(slugs, ",")...)})
 }

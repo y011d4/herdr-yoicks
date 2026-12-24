@@ -45,8 +45,7 @@ function useWorker(name: string): { status: string; open: () => void } {
   const status = useStore(() => paneNamed(name)?.agent?.status ?? 'stopped');
   const open = (): void => {
     const t = deskTopics();
-    // an older post the bridge read is in its own topic, the one on show
-    const own = item && bridgePosts.has(item) ? store.topic?.slug : undefined;
+    const own = item && bridgePosts.get(item); // an older post's, which the bridge read
     openWorker(
       name,
       desk,

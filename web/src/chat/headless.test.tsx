@@ -2487,6 +2487,14 @@ describe("the topic a Desk's message says was read while its chat is filtered to
     ]);
   });
 
+  it("filtered to a topic with branches: that topic, a branch's post the latest on show or not", async () => {
+    await deskChat([post, { ...post, text: '<!-- topic img-size: 2 MB at most -->\n<!-- parent img -->\nToo big.' }]);
+    await fire(() => setTopic('pilot', 'img'));
+    assert.ok($('#chat-log').textContent!.includes('Too big.'));
+    await send('make it 4');
+    assert.deepEqual(posts('send'), [{ text: '> Reading: img — PR #1 is open\n\nmake it 4' }]);
+  });
+
   it("a topic that is no slug (a worker's tab title) is never sent; ■ gives a message back without its topic line", async () => {
     await fire(() => setTopic('pilot', 'Tab 1'));
     await send('hi');

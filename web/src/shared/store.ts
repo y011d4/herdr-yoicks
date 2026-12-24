@@ -7,7 +7,7 @@
 import { useSyncExternalStore } from 'react';
 import { conversationItems } from '../transcript/conversation.ts';
 import { splitThread } from '../transcript/posts.ts';
-import { type Topics, topicItems, underParents } from '../transcript/topics.ts';
+import { type Topics, topicFamily, topicItems, underParents } from '../transcript/topics.ts';
 import type { TimelineItem } from '../transcript.ts';
 import type {
   AgentStatus,
@@ -46,7 +46,8 @@ export interface View {
   settingsOpen: boolean;
 }
 
-/** The topic a Desk's chat is filtered to (null: the whole chat); in memory only, so a reload shows it all again. */
+/** The topic a Desk's chat is filtered to, its branches' posts with its own (topicFamily); null: the whole chat. In memory only,
+ *  so a reload shows it all again. */
 interface ShownTopic {
   desk: string;
   slug: string;
@@ -178,6 +179,7 @@ export function setDeskChat(owner: object, chat: { desk: string; items: Timeline
   if (!chat && deskChat?.owner !== owner) return;
   deskChat = chat && { owner, ...chat };
   deskTopics(); // its topics' colors given before anything draws them
+  readPosts(); // a topic that came under the one on show just now: its older posts too
   emit();
 }
 
@@ -252,11 +254,13 @@ export function deskTopics(): DeskTopics | null {
 
 type Whole = { desk: string; topics: DeskTopic[] };
 let whole = null as Whole | null;
-// the posts of the topic on show the bridge read (conversationItems'), oldest first
+// the posts of the topic on show and its branches the bridge read (conversationItems'), in the order they were posted, and
+// what they were last asked for by (a read that failed: '')
 let posts = null as { desk: string; slug: string; items: TimelineItem[] } | null;
-/** The posts the bridge read (olderPosts'), each in its one topic: no chip on it (chat/Workers.tsx's ThreadHead), as its
- *  run names it. */
-export const bridgePosts = new WeakSet<TimelineItem>();
+let asked = '';
+/** The one topic of each post the bridge read (olderPosts'): no chip on it (chat/Workers.tsx's ThreadHead), as its run
+ *  names it. */
+export const bridgePosts = new WeakMap<TimelineItem, string>();
 // the latest read of the topics (`lists`) and of the posts (`reads`): an earlier one's answer coming later is dropped
 let lists = 0;
 let reads = 0;
@@ -268,13 +272,14 @@ const topicsUrl = (desk: string): string => `/api/orchestrators/${encodeURICompo
 export function readDeskTopics(desk: string): void {
   const n = ++lists;
   reads++; // one on its way read the transcript as it was (a Clear's old one)
+  asked = '';
   const done: Promise<void> = apiGet<TopicsResponse>(topicsUrl(desk))
     .then(
       (r) => {
         if (n !== lists || (deskChat && deskChat.desk !== desk)) return; // another Desk's chat shows now: its own read is on its way
         whole = { desk, topics: r.topics ?? [] };
-        // the posts on show stay until read again (no jump), but for a topic it no longer has (a Clear's new session)
-        if (posts && (posts.desk !== desk || !whole.topics.some((x) => x.slug === posts!.slug))) posts = null;
+        // the posts read stay until read again (no jump), but for a topic it no longer has (a Clear's new session)
+        if (posts && (posts.desk !== desk || !inWhole(posts.slug))) posts = null;
         readPosts(true);
         emit();
       },
@@ -289,42 +294,52 @@ export function readDeskTopics(desk: string): void {
 /** The read of Desk `desk`'s topics on its way (readDeskTopics'), settled once it is in or failed; null: none is. */
 export const deskTopicsRead = (desk: string): Promise<void> | null => (listing?.desk === desk ? listing.done : null);
 
-// the posts of the topic on show, where the bridge has it (GET …/topics/:slug): once (`again`: read anew); a read the user
-// moved on from is dropped
+const inWhole = (slug: string): boolean => !!whole?.topics.some((x) => x.slug === slug);
+
+// the posts of the topic on show and its branches, those the bridge has (GET …/topics/:slug[,:slug…]), in one read: once,
+// again as a branch comes or goes (`again`: anew); of several on their way, the last one's are taken. A topic the bridge has
+// nothing of: none, at once
 function readPosts(again = false): void {
   const t = store.topic;
-  if (
-    !t ||
-    whole?.desk !== t.desk ||
-    !whole.topics.some((x) => x.slug === t.slug) ||
-    (!again && posts?.desk === t.desk && posts.slug === t.slug)
-  )
-    return;
+  if (!t || whole?.desk !== t.desk) return;
+  const slugs = topicFamily(t.slug, deskTopics()?.list ?? []).filter(inWhole);
+  // sorted: the list's order changes with each post
+  const url = `${topicsUrl(t.desk)}/${slugs.sort().map(encodeURIComponent).join()}`;
+  if (!again && asked === t.slug + url) return;
+  asked = t.slug + url;
   const n = ++reads;
-  apiGet<TopicPostsResponse>(`${topicsUrl(t.desk)}/${encodeURIComponent(t.slug)}`).then(
+  if (!slugs.length) {
+    posts = { ...t, items: [] };
+    return;
+  }
+  apiGet<TopicPostsResponse>(url).then(
     (r) => {
-      if (n !== reads || store.topic?.desk !== t.desk || store.topic.slug !== t.slug) return;
+      if (n !== reads) return;
       posts = { ...t, items: conversationItems(r.items ?? []) };
-      for (const it of posts.items) bridgePosts.add(it);
+      // (a tag the bridge reads and the chat doesn't: the topic picked)
+      for (const it of posts.items)
+        bridgePosts.set(it, (it.kind === 'assistant' && splitThread(it.text).topic) || t.slug);
       emit();
     },
-    () => {},
+    () => {
+      if (n === reads) asked = '';
+    },
   );
 }
 
-const NONE: TimelineItem[] = [];
-let shownOlder: { posts: typeof posts; chat: DeskChat | null; v: TimelineItem[] } = {
-  posts: null,
-  chat: null,
-  v: NONE,
-};
-/** Topic `slug`'s posts of Desk `desk` older than its chat on show has (its first item with a time), oldest first: those
- *  the bridge read as it was picked. The same array while neither changes. */
+/** olderPosts' while the bridge has given none yet for the topic picked. */
+export const UNREAD: TimelineItem[] = [];
+let shownOlder = { posts, topics: null as DeskTopics | null, v: UNREAD };
+/** The posts of Desk `desk`'s topic `slug` and its branches older than its chat on show has (its first item with a time), oldest
+ *  first: those the bridge read as it was picked. The same array while neither they nor the chat's topics change. */
 export function olderPosts(desk: string, slug: string): TimelineItem[] {
-  if (posts?.desk !== desk || posts.slug !== slug || deskChat?.desk !== desk) return NONE;
-  if (shownOlder.posts !== posts || shownOlder.chat !== deskChat) {
-    const from = deskChat.items.find((it) => it.ts !== null)?.ts ?? Infinity;
-    shownOlder = { posts, chat: deskChat, v: posts.items.filter((it) => (it.ts ?? 0) < from) };
+  const t = deskTopics();
+  if (posts?.desk !== desk || posts.slug !== slug || t?.desk !== desk) return UNREAD;
+  if (shownOlder.posts !== posts || shownOlder.topics !== t) {
+    const from = t.items.find((it) => it.ts !== null)?.ts ?? Infinity;
+    const slugs = topicFamily(slug, t.list);
+    const v = posts.items.filter((it) => (it.ts ?? 0) < from && slugs.includes(bridgePosts.get(it)!));
+    shownOlder = { posts, topics: t, v };
   }
   return shownOlder.v;
 }
@@ -333,7 +348,7 @@ let picks = 0;
 /** How many times a topic was picked or left (setTopic), so far: what moved on meanwhile tells it changed. */
 export const topicPicks = (): number => picks;
 
-/** Filters Desk `desk`'s chat to topic `slug` (null: shows all of it again); one the bridge has, its posts read. */
+/** Filters Desk `desk`'s chat to topic `slug` and its branches (null: shows all of it again), the posts the bridge has read. */
 export function setTopic(desk: string, slug: string | null): void {
   picks++;
   store.topic = slug ? { desk, slug } : null;

@@ -17,7 +17,7 @@ import { apiPost, headlessName } from '../shared/api.ts';
 import { draftKey, setQuote } from '../shared/drafts.ts';
 import { showToast } from '../shared/notify.ts';
 import { deskNamed, findPane, store, useAppState } from '../shared/store.ts';
-import { TopicBar, TopicLinks, TopicSheet } from '../topics/Topics.tsx';
+import { BranchedFrom, TopicBar, TopicSheet } from '../topics/Topics.tsx';
 import { createChatLog } from './ChatLog.tsx';
 import { addToDraft, addToTodo, Composer, inputUrl, interrupt } from './Composer.tsx';
 import { type DeskActions, DeskStatus } from './DeskBar.tsx';
@@ -120,7 +120,7 @@ export function Pane({
       >
         {desk && <DeskStatus name={name} state={state} actions={actions} />}
         {desk && <TopicBar desk={name} />}
-        {desk && <TopicLinks desk={name} />}
+        {desk && <BranchedFrom desk={name} />}
         {/* the engine's (pane-view.ts): the terminal and the chat (its images and workers' names: chat/ChatItem.tsx, chat/Workers.tsx) */}
         <div id="pane-view" ref={body} style={{ display: 'contents' }}></div>
         {/* over the chat's bottom-right corner, above whatever is under it; with nothing under it (a pane's chat

@@ -1,10 +1,10 @@
 # web/src/topics
 
 A running Desk's chat by topic: `Topics.tsx` (the bar over a filtered chat `TopicBar`, a PC's right pane `TopicsPane`,
-the topbar's Topics ▾ `TopicsMenu`, a phone's sheet `TopicSheet`, the links under the bar `TopicLinks`, the square
-`TopicMark`) and `activity.ts` (the Desk's activity log, for the dots). What the user sees is the docs'
-(`guide/desk.md#topics`); the tags the chat reads are rules.md's (`src/chat/CLAUDE.md`). Each file's header has its
-rules.
+the topbar's Topics ▾ `TopicsMenu`, a phone's sheet `TopicSheet`, a row of all three `TopicRow`, a branch's link back
+`BranchedFrom`, the square `TopicMark`) and `activity.ts` (the Desk's activity log, for the dots). What the user sees is
+the docs' (`guide/desk.md#topics`); the tags the chat reads are rules.md's (`src/chat/CLAUDE.md`). Each file's header has
+its rules.
 
 ## Where the topics come from
 
@@ -14,15 +14,20 @@ rules.
   memory only.
 - The chat has only its transcript's tail (the bridge's 300 items, 2 MB at most), so `deskTopics` adds the whole
   transcript's topics from the bridge (`GET …/topics`, internal/app's `topics.go`; `readDeskTopics`, again at each
-  reset of the chat log: an open, a reconnect, a Clear). Picking one the bridge has reads its posts (`GET
-  …/topics/:slug`, once per pick, through `conversationItems`); those older than the tail's first are drawn first
-  (`olderPosts`, no chip: `bridgePosts`); only the Desk's posts are there. Only the latest read is taken (a reset
-  drops the posts read before it, a Clear's old transcript's), and none for another Desk than the one on show. A to-do
-  item's topic tapped while that read is on its way (`deskTopicsRead`) is looked for again once it is in, unless the
-  user moved on meanwhile (`topicPicks`).
+  reset of the chat log: an open, a reconnect, a Clear). Picking one the bridge has reads its posts and its
+  branches' (`GET …/topics/:slug[,:slug…]`, one read for all, so the bridge gives them in the transcript's order; once per
+  pick, again as a branch comes or goes, through `conversationItems`); those older than the tail's first are drawn first (`olderPosts`,
+  in runs of their one topic, no chip: `bridgePosts`); only the Desk's posts are there. Only the latest read is taken (a
+  reset drops the posts read before it, a Clear's old transcript's), and none for another Desk than the one on show. A
+  to-do item's topic tapped while that read is on its way (`deskTopicsRead`) is looked for again once it is in, unless
+  the user moved on meanwhile (`topicPicks`).
 - A topic's parent is the last one its posts name, the tail's before the bridge's, which has it as written: only
   `deskTopics` resolves it (`transcript/topics.ts`'s `underParents`), over the whole list, as a parent may be in either
   part. So `TopicInfo.parent` is a topic of the list with none itself, and `useNews` puts the families together.
+- **A picked topic is its family** (`transcript/topics.ts`'s `topicFamily`): its posts and its branches', a branch itself
+  alone, always by the list as it is now, never as it was picked, so a post that moves a topic moves its posts, the older
+  ones too, in or out of the open view at once. The chat's items, the bar's count, the older posts and the look (`lookAt`)
+  all go by it; what is sent from there names the topic picked.
 - `> Reading: <slug> — <summary>` (`transcript/quotes.ts`'s `topicLine`/`parseTopic`; an older `> Topic:` reads alike)
   is a hint rules.md has the Desk weigh, never the message's topic: `topicItems` files it by its answer. Nothing shows
   it, not the composer, the sent message, its Reply or its Copy (`withoutTopic`, a `Not sent` one's too).
@@ -42,8 +47,10 @@ rules.
   and only then Topics ▾ in the topbar.
 - **The dots**: closing a list is the user's look (`markSeen`, the bridge's mark per Desk), so they stay while it is
   open; the pane, never closed, has its head's `n updated` for that look, and the topic on show is looked at on this
-  device alone (`lookAt`, `herdr_topics_looked`, dropped once the Desk's mark passes it). `activity.ts` reads the newest
-  page of events, one read at a time, again whenever the State's `activity.last` changes; `topicNews` leaves out the
-  user's own answers and to-do ticks.
+  device alone, its branches with it (`lookAt`, `herdr_topics_looked`, dropped once the Desk's mark passes it).
+  `activity.ts` reads the newest page of events, one read at a time, again whenever the State's `activity.last` changes;
+  `topicNews` leaves out the user's own answers and to-do ticks.
+- **The bar that ties a family** (`data-topic-tie`) is drawn by each row to its own edges: nothing (a gap, a margin, a
+  divider) may come between a topic's row and its branches'.
 - **A worker may be in several topics** (a parent and its branch), so the first that has it is a last resort, not its topic:
   an event's is the bridge's to say (its `topic`, as of the event), a worker's latest is `Topics.now` (`openWorker`).
