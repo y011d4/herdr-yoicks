@@ -116,7 +116,7 @@ The same test also runs with no account, on any Claude Code version. With `CLAUD
 Anthropic API on loopback (`tools/fakeapi`) answers as the model, and the login is a made-up `claude.ai`
 credentials file in a temporary `HOME`: your own `~/.claude` is never read, and the subscription checks run as they
 do for a Desk, unchanged. It checks how Yoicks and Claude Code work together, not how a model behaves, and uses no
-quota. A second test, `TestClaudeTUI` (`internal/question`), checks a worker the same way: Claude Code's TUI in a
+quota. Only here it also checks a message taken back: that a version which announces it takes out an unanswered one alone. A second test, `TestClaudeTUI` (`internal/question`), checks a worker the same way: Claude Code's TUI in a
 private tmux, where the fake model asks a question and Yoicks answers it by its keys, as it answers from the phone.
 `scripts/claude-matrix.sh` downloads a version's binary from npm (about 150 MB, checked against the registry's sha512,
 kept in `~/.cache/yoicks/claude/<version>/`) and runs both tests on it, offline when user namespaces allow it

@@ -32,7 +32,7 @@ next message, its workers' news and its schedules as ever.
   from there k goes back to older ones and j on to newer ones. The message gets a thin outline and comes into view, a
   long one from its start; a folded one stays folded. In a chat filtered to a [topic](#topics) they go only through
   what it shows: that topic's messages and its branches', and yours still waiting for a reply; the first goes to the latest of those. They are typed as letters in a field: **Escape** in a Desk's composer leaves it (what you typed
-  stays there), so j and k work next; in an agent's drawer Escape closes the drawer, as before. On a phone nothing
+  stays there), so j and k work next, unless it takes back the message you just sent (below); in an agent's drawer Escape closes the drawer, as before. On a phone nothing
   changes.
 - On a PC, with a message selected by j or k: **r** replies to it (from its ⋮ focused too), as its ↩ does (its line
   over the composer, the composer focused for you to type), and **Enter** opens a long post's fold, or folds it again, as
@@ -102,11 +102,19 @@ next message, its workers' news and its schedules as ever.
   `interrupted` after its time, in the time's own small dim letters (`08:53 · interrupted`), and the last thing the
   orchestrator had said in reply to it `cut off`; their bubbles are a shade lighter, no more. Where no such message sits right over the cut (tools ran in between, or a `[yoicks]` line began the
   turn), a dim `interrupted` line marks the place. The orchestrator still has the first message in its session, and
-  reads the second as its correction.
+  reads the second as its correction. A message with no answer yet is taken back instead, as Escape does:
+- On a PC, **Escape** in the composer right after you sent a message from it takes that message back. With no answer
+  yet (thinking counts as none) its turn stops, the message returns to the composer with its reply line, its repository
+  and images, and it leaves the chat on every device and the orchestrator's session, as if never sent. One that still
+  waits behind a turn comes back alone, and the turn goes on; of several waiting, the newest does. Once the answer has
+  begun or a tool was used, or once you typed anything since, nothing is taken back: Escape leaves the composer, and
+  **■** is what stops. Taking a message out of the session needs Claude Code 2.1.357 or newer; on an older one, and
+  whenever it can't be told apart from something else the orchestrator read with it, the turn stops and the message
+  comes back as with ■, and the chat keeps it as `interrupted`.
 - A message you send shows in the chat at once, also while the orchestrator works, in the order sent. One sent
   during a turn waits until Claude Code takes it in (at its next tool call, or once the turn ends). Until then its
   bubble is a darker blue, with a small clock and `Waiting — the Desk reads it after its current step` under it, and no
-  time yet. Once it is read, that line goes and the bubble is as any other, with its time (a screen reader hears
+  time yet. **Take back** beside that line, on a phone too, returns that one message to the composer, and the turn goes on. Once it is read, that line goes and the bubble is as any other, with its time (a screen reader hears
   `Read by the Desk`, once). Should the orchestrator end before taking it in (a crash, **Stop**, **Clear**, a restart
   of the bridge), it says `Not sent` in orange, with **Resend**, **Copy** and **Dismiss** beside it; it stays until you
   resend or dismiss it, across restarts too.

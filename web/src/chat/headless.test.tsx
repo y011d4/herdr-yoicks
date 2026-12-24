@@ -30,7 +30,7 @@ import type { AskQuestion } from '../transcript.ts';
 import type { AppState, OrchestratorView, WsMessage, WsStateMessage } from '../types.ts';
 import { type DeskActions, deskTopbar, resetRows, stoppedDeskTopbar, untilText, usageParts } from './DeskBar.tsx';
 import { Pane } from './Pane.tsx';
-import { paneViewOnState } from './pane-state.ts';
+import { paneViewOnState, setSuggestions } from './pane-state.ts';
 import { agentRepos } from './RepoPicker.tsx';
 import { StoppedDesk } from './StoppedDesk.tsx';
 
@@ -1405,6 +1405,220 @@ describe("a headless orchestrator's Desk", () => {
       unmount = async () => {};
       await answer('POST /api/orchestrators/pilot/interrupt', { ok: true, restore: { text: 'deploy it' } });
       assert.equal(getDraft(key), 'my draft\n\ndeploy it');
+    });
+  });
+
+  describe('Escape in the composer on a PC takes back the message just sent from it', () => {
+    const SEND = 'POST /api/orchestrators/pilot/send',
+      STOP = 'POST /api/orchestrators/pilot/interrupt';
+    beforeEach(async () => {
+      fakeMedia(DESKTOP_QUERY, true);
+      await desk(withPilot(working), ACTIONS);
+    });
+    const enter = () =>
+      fire(() =>
+        input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })),
+      );
+    /** Escape as keyed in the composer: whether something took it. */
+    async function esc(init: KeyboardEventInit = {}): Promise<boolean> {
+      const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, ...init });
+      await fire(() => input().dispatchEvent(e));
+      return e.defaultPrevented;
+    }
+    const focused = () => document.activeElement === input();
+    /** `text` sent by Enter, message `id`. */
+    async function send(text: string, id = 'm1'): Promise<void> {
+      input().focus();
+      await type(input(), text);
+      await enter();
+      await answer(SEND, { ok: true, id });
+    }
+
+    it('its words, quote and images are the composer’s again; the next Escape leaves it for j and k', async () => {
+      await fire(() => setQuote(key, '> Replying to your message: The PR is ready'));
+      await send('merge it');
+      assert.deepEqual([input().value, getQuote(key)], ['', '']);
+      assert.ok(await esc());
+      assert.deepEqual(posts('interrupt'), [{ message: 'm1', unanswered: true }]);
+      await answer(STOP, {
+        ok: true,
+        restore: {
+          text: '> Replying to your message: The PR is ready\n\nmerge it',
+          images: [{ mediaType: 'image/jpeg', data: 'a' }],
+        },
+      });
+      assert.deepEqual([input().value, getQuote(key)], ['merge it', '> Replying to your message: The PR is ready']);
+      assert.deepEqual(thumbs(), ['data:image/jpeg;base64,a']);
+      assert.ok(focused(), 'to edit and send again');
+      await esc();
+      assert.ok(!focused());
+      assert.equal(posts('interrupt').length, 1, 'once: never the message before it');
+    });
+
+    it('one answered by then stays, and Escape leaves the composer as it does with none sent', async () => {
+      input().focus();
+      await esc();
+      assert.ok(!focused() && !posts('interrupt').length, 'none sent');
+      await send('merge it');
+      await esc();
+      await answer(STOP, { ok: true });
+      assert.ok(!focused());
+      assert.deepEqual([input().value, getToasts().length], ['', 0]);
+    });
+
+    it('one still on its way is taken back once it went', async () => {
+      input().focus();
+      await type(input(), 'merge it');
+      await enter();
+      await esc();
+      assert.deepEqual(posts('interrupt'), []);
+      await answer(SEND, { ok: true, id: 'm1' });
+      assert.deepEqual(posts('interrupt'), [{ message: 'm1', unanswered: true }]);
+      await answer(STOP, { ok: true, restore: { text: 'merge it' } });
+      assert.equal(input().value, 'merge it');
+    });
+
+    it('only the last one sent: two sent, the second', async () => {
+      await send('first');
+      await send('second', 'm2');
+      await esc();
+      assert.deepEqual(posts('interrupt'), [{ message: 'm2', unanswered: true }]);
+    });
+
+    it('a held Escape, or a second one before the answer, asks once and leaves the focus', async () => {
+      await send('merge it');
+      await esc();
+      assert.ok(await esc({ repeat: true }));
+      assert.ok(await esc());
+      assert.equal(posts('interrupt').length, 1);
+      assert.ok(focused());
+    });
+
+    it.each([
+      ['typed', () => type(input(), 'and')],
+      [
+        'typed and taken out again',
+        async () => {
+          await type(input(), 'and');
+          await type(input(), '');
+        },
+      ],
+      ['quoted', () => fire(() => setQuote(key, '> Replying to your message: The PR is ready'))],
+      ['a repository picked', () => fire(() => setRepo(key, '/r'))],
+      ['an image attached', () => pick('a.png')],
+    ])('nothing once something is new in the composer (%s): it stays, and Escape leaves it', async (_, change) => {
+      await send('merge it');
+      await change();
+      const held = [input().value, getQuote(key), getRepo(key), thumbs().length];
+      input().focus();
+      await esc();
+      assert.deepEqual(posts('interrupt'), []);
+      assert.deepEqual([input().value, getQuote(key), getRepo(key), thumbs().length], held);
+      assert.ok(!focused());
+    });
+
+    it('typed on before the answer: the focus stays, and what comes back goes after the draft', async () => {
+      await send('merge it');
+      await esc();
+      await type(input(), 'and');
+      await answer(STOP, { ok: true });
+      assert.ok(focused(), 'nothing back: the typing goes on');
+      await send('again', 'm2');
+      await esc();
+      await type(input(), 'and');
+      await answer(STOP, { ok: true, restore: { text: 'again' } });
+      assert.equal(input().value, 'and\n\nagain');
+    });
+
+    it('nothing for a suggestion sent since, or a send that failed', async () => {
+      await fire(() => setAppState(withPilot(idle)));
+      await send('merge it');
+      await fire(() => setSuggestions('hl:pilot', ['Ship it']));
+      await fire(() => $('[data-action="suggestion-send"]').click());
+      await answer(SEND, { ok: true, id: 'm2' });
+      input().focus();
+      await esc();
+      assert.ok(!focused());
+      input().focus();
+      await type(input(), 'offline');
+      await enter();
+      await answer(SEND, { error: { code: 'error', message: 'offline' } }, 502);
+      await esc();
+      assert.deepEqual([posts('interrupt'), input().value], [[], 'offline']);
+    });
+
+    it.each([
+      ['isComposing', { isComposing: true }],
+      ['keyCode 229', { keyCode: 229 }],
+    ])('never for the Escape that cancels an IME conversion (%s)', async (_, ime) => {
+      await send('merge it');
+      assert.ok(!(await esc(ime)));
+      assert.deepEqual(posts('interrupt'), []);
+      assert.ok(focused(), "the IME's");
+      assert.ok(await esc(), 'and it is no typing: the next one takes it back');
+      assert.equal(posts('interrupt').length, 1);
+    });
+
+    it('nor on a phone, or with a modifier', async () => {
+      await send('merge it');
+      assert.ok(!(await esc({ ctrlKey: true })));
+      fakeMedia(DESKTOP_QUERY, false);
+      assert.ok(!(await esc()));
+      assert.deepEqual(posts('interrupt'), []);
+    });
+
+    it('nor from anywhere else: a post chosen with j or k, a menu, the page', async () => {
+      await chat([user('merge it')]);
+      await send('and that');
+      const from = async (el: HTMLElement): Promise<void> => {
+        await fire(() => el.focus());
+        await fire(() => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+      };
+      $('.chat-user').tabIndex = -1; // as post-keys.ts chooses one
+      await from($('.chat-user'));
+      await fire(() => $('#btn-desk-menu').click());
+      await from($('[role="menuitem"]'));
+      assert.ok(!$('[role="menuitem"]'), "the menu's own");
+      await from(document.body);
+      assert.deepEqual(posts('interrupt'), []);
+    });
+
+    it('says why it failed', async () => {
+      await send('merge it');
+      await esc();
+      await answer(STOP, { error: { code: 'error', message: 'offline' } }, 502);
+      assert.deepEqual(
+        getToasts().map((t) => [t.title, t.body]),
+        [['Not taken back', 'offline']],
+      );
+    });
+  });
+
+  describe("a waiting post's Take back", () => {
+    const back = () => $('[data-action="take-back"]');
+    beforeEach(() =>
+      desk(
+        withPilot((p) => {
+          working(p);
+          p.headless!.outbox = [{ id: 'm1', text: 'merge it', images: 0, at: 0, state: 'queued' }];
+        }),
+      ),
+    );
+
+    it('takes back that one, on a phone as on a PC', async () => {
+      await fire(() => back().click());
+      assert.deepEqual(posts('interrupt'), [{ message: 'm1' }]);
+      await answer('POST /api/orchestrators/pilot/interrupt', { ok: true, restore: { text: 'merge it' } });
+      assert.deepEqual([input().value, getToasts().length], ['merge it', 0]);
+    });
+
+    it('says so when the Desk has just read it', async () => {
+      await fire(() => back().click());
+      await answer('POST /api/orchestrators/pilot/interrupt', { ok: true });
+      assert.deepEqual(
+        getToasts().map((t) => t.title),
+        ['Not taken back'],
+      );
     });
   });
 

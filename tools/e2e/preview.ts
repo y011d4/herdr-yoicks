@@ -123,7 +123,8 @@ export const orchConfig = (account: string | null, fake: string | null, priv = f
             {
               name: 'wc-h1',
               label: 'WC-H1',
-              env: { CLAUDE_CONFIG_DIR: path.join(E2E_ROOT, 'fake-claude'), FAKECLAUDE_VERSION: '0.0.0-e2e' },
+              // not a supported version (H6), and one that tells what became of each message (lifecycleSince: H17)
+              env: { CLAUDE_CONFIG_DIR: path.join(E2E_ROOT, 'fake-claude'), FAKECLAUDE_VERSION: '9.9.9' },
             },
           ]
         : []),

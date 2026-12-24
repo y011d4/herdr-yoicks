@@ -80,7 +80,8 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
 - `GET /api/panes/:paneId/transcript` — Claude Code chat view: the pane's JSONL
   session transcript as normalized `items` (`user`/`assistant`/`thinking`/
   `tool_use`/`tool_result`; a `user` item with images has `images`, as data: URLs, and one with its line's uuid `id`:
-  an orchestrator's `headless.outbox` entry's) plus `sessionId` and a byte `cursor`. Returns
+  an orchestrator's `headless.outbox` entry's) plus `sessionId` (an orchestrator's gets another each time a message is taken out of
+  its session, so every client reads it afresh) and a byte `cursor`. Returns
   `{"available": false}` when the pane isn't a claude session or its transcript
   isn't on this host. Add `?session=<id>&after=<cursor>` to fetch only items past
   the cursor for that session (incremental polling).
@@ -172,10 +173,15 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   carry `"images": [{"mediaType": "image/jpeg", "data": "<base64>"}]` (JPEG, PNG or GIF that decode
   whole, at most 4, 2000 px a side and 1 MiB in all; `text` may then be empty), written as image
   blocks before the text; 400 otherwise. The web UI's + and paste
-  attach them, scaled and recompressed to JPEG. An interrupt answers `{"ok": true, "restore": {"text", "images"?}}`
+  attach them, scaled and recompressed to JPEG. A send answers `{"ok": true, "id"}`, the message's id (its `headless.outbox`
+  entry's). An interrupt answers `{"ok": true, "restore": {"text", "images"?}}`
   when the user's last message went into the turn it stops (no turn has ended since it was sent: the message that began
-  the turn, or one written into it): that message as it was sent, given once, which the web UI puts back into the
-  composer; without `restore` otherwise (the turn had ended, or nothing of the user's went into it: one a `[yoicks]` wake-up began, say). An orchestrator has no herdr pane: `/api/panes/hl:<name>/…` and
+  the turn, or one written into it) or still waits: that message as it was sent, given once, which the web UI puts back into the
+  composer; without `restore` otherwise (the turn had ended, or nothing of the user's went into it: one a `[yoicks]` wake-up began, say).
+  One that waits never reaches the orchestrator, and one with no answer yet leaves its session where Claude Code can take it out
+  (2.1.357 or newer). With `{"message": "<id>"}` an interrupt only takes back that message while it waits, and the turn goes on
+  (504 `no_answer` when Claude Code doesn't answer: it still waits); with `"unanswered": true` as well, also one whose
+  turn has begun with no answer yet, and that turn stops. An orchestrator has no herdr pane: `/api/panes/hl:<name>/…` and
   `/api/agents/hl:<name>/…` answer 404, except `GET /api/panes/hl:<name>/transcript`.
 - `POST /api/orchestrators/:name/answer` `{"id": "…", "answers": {"<question>": "<label>"}}` or
   `{"id": "…", "deny": "<message>"}` or `{"id": "…", "chat": true, "answers"?: {…}}` — answer (or refuse) the

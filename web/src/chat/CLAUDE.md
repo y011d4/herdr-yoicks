@@ -64,8 +64,11 @@ internal/activity's `TestReports` checks the bridge reads its tags.
   (`isComposing`, or keyCode 229), and once per held key.
 - **A send is sent once.** A text stays in the field until its send went: an Enter or Send meanwhile with the same
   words under the same draft key is that send and goes nowhere (`onTheWay`; not by its quote or topic, which change
-  under it); one with images holds every send of its composer until it went. ■'s message given back (`takeBack`) goes
-  after a draft, never in its place.
+  under it); one with images holds every send of its composer until it went. A message given back (`takeBack`: ■, a
+  waiting post's Take back, Escape) goes after a draft, never in its place.
+- **Escape takes back** (`Composer.tsx`'s `escape`) only the message this composer sent last (`last`), until any input
+  event, and only into an empty composer; whether it is answered is the bridge's to say, so Escape leaves the composer
+  after its answer then. It prevents the key's default, so `post-keys.ts` leaves that Escape alone.
 - **The terminal editing keys** (`composer-keys.ts`'s pure `terminalEdit`, then `terminalKey`) delete with the
   browser's own `execCommand('delete')`, so Ctrl+Z undoes them, then blur and refocus the field, which scrolls it to the
   caret (a selection set doesn't); e2e's P6.keys checks both in Chrome.
@@ -90,7 +93,8 @@ the mouse would, doing nothing of their own (the file's header lists them).
 - One keydown listener on `window`, in bubble, so every capture listener's Escape has run first (Topics' leaves one
   typed in a field, the drawer's closes). Never in a text field (a radio or a checkbox is none: the drawer's
   Chat/Term), nor with a menu or a dialog open but the drawer (the focus in it, or lost to the page: a button disabled
-  as it works). Escape in a Desk's composer, which no other handler takes, blurs it for them; mid-IME it is the IME's.
+  as it works). Escape in a Desk's composer, which no other handler takes (its own does for a
+  message to take back), blurs it for them; mid-IME it is the IME's.
 - The chat on show is the agent drawer's on `#/pane/…` (over the Desk's suspended under it; a closing one's lingers a
   moment), else `#screen`'s; none while its terminal shows. In a topic's view a `Gap`'s dimmed peek doesn't count
   (`[data-topic-peek]`); the user's messages it keeps in view, no answer having filed them, do.

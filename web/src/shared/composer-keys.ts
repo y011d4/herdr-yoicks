@@ -24,11 +24,12 @@ type Key = Pick<KeyboardEvent, 'key' | 'shiftKey' | 'ctrlKey' | 'altKey' | 'meta
 // (isComposing false) with keyCode 229
 const composing = (e: Key): boolean => e.isComposing || e.keyCode === 229;
 
-/** Whether this keydown sends the message instead of inserting a newline. */
-export function enterSends(e: Key, desktop: boolean): boolean {
-  if (composing(e)) return false; // the Enter that confirms an IME conversion must never send
-  return desktop && e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey;
-}
+/** Whether this keydown is `key` alone: no modifier, and none an IME takes. */
+export const plainKey = (e: Key, key: string): boolean =>
+  !composing(e) && e.key === key && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey;
+
+/** Whether this keydown sends the message instead of inserting a newline: never the Enter that confirms an IME conversion. */
+export const enterSends = (e: Key, desktop: boolean): boolean => desktop && plainKey(e, 'Enter');
 
 /** What a terminal's editing key does to `text`, its selection `start`–`end`: the range it selects, deleted when `del` (a
  *  move selects nothing, the caret at `from`); null for any other key. A line is the text between line breaks (not as

@@ -90,13 +90,13 @@ export async function h6(c: Ctx) {
   const { pg } = c;
   await hlDesk(c, 'wc-h1');
   const row = `document.querySelector('.desk-warning[data-kind="version"]')`;
-  const r = await pg.until(`${row}?.textContent.includes('0.0.0-e2e') && !${row}.querySelector('button')`, 3000);
+  const r = await pg.until(`${row}?.textContent.includes('9.9.9') && !${row}.querySelector('button')`, 3000);
   result(
     c,
     !r.timeout,
     'H6',
     `warning=${ms(r)}`,
-    "Claude Code 0.0.0-e2e: a version warning line on wc-h1's Desk within 3s, with no button",
+    "Claude Code 9.9.9: a version warning line on wc-h1's Desk within 3s, with no button",
   );
 }
 
@@ -1064,6 +1064,75 @@ export async function h16(c: Ctx) {
       await pg.tapEl(`document.querySelector('[data-action="topic-clear"]')`);
     await mobile(pg, true);
   }
+}
+
+/** H17: a message taken back. On a PC, Escape in the composer after 'think' (the fake: a thought, then nothing) ends the
+ *  turn: 'think' is the composer's again, focused, and out of the chat and the session; the next Escape leaves the
+ *  composer. On a phone, Take back on a message waiting behind 'slow 3': the turn goes on, and never brings it. */
+export async function h17(c: Ctx) {
+  const { pg } = c;
+  const TA = `document.getElementById('pane-input')`;
+  const users = `[...document.querySelectorAll('#chat-log .chat-user')].map((e) => e.textContent)`;
+  const last = `(${users}.at(-1) ?? '')`;
+  const key = async (k: string, code: number) => {
+    const e = { key: k, code: k, windowsVirtualKeyCode: code, ...(k === 'Enter' ? { text: '\r' } : {}) };
+    await pg.S('Input.dispatchKeyEvent', { type: 'keyDown', ...e });
+    await pg.S('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: code });
+  };
+  const status = (want: string) => waitFn(async () => (await hlStatus(c, 'wc-h1')) === want, 5000, 50);
+  await mobile(pg, false);
+  try {
+    await loadApp(c, '#/desk/wc-h1'); // a new document: a PC's pointer
+    await hlDesk(c, 'wc-h1');
+    const was: string = await pg.ev(last);
+    await pg.ev(`${TA}.focus()`);
+    await pg.S('Input.insertText', { text: 'think' });
+    await key('Enter', 13);
+    const drawn = await pg.until(`${last} === 'think' && ${TA}.value === ''`, 3000);
+    await status('working');
+    await key('Escape', 27);
+    const back = await pg.until(
+      `${TA}.value === 'think' && document.activeElement === ${TA} && ${last} === ${js(was)}`,
+      5000,
+    );
+    const ended = await status('idle');
+    const kept = (await hlTranscript(c, 'wc-h1')).items.filter((i: any) => i.kind === 'user').at(-1)?.text === 'think';
+    await key('Escape', 27);
+    const left = await pg.until(`document.activeElement !== ${TA}`, 1000);
+    result(
+      c,
+      !drawn.timeout && !back.timeout && !ended.timeout && !kept && !left.timeout,
+      'H17',
+      `drawn=${ms(drawn)},back=${ms(back)},ended=${ms(ended)},kept=${kept},left=${ms(left)}`,
+      "PC, 'think' sent by Enter, then Escape: within 5s 'think' is in the composer again, focused, and gone from the chat and the transcript, the turn over; the next Escape leaves the composer within 1s",
+    );
+  } finally {
+    await mobile(pg, true);
+    await loadApp(c, '#/desk/wc-h1');
+  }
+  await hlDesk(c, 'wc-h1');
+  const tag = `wc-h17-${Date.now() % 100000}`;
+  const mark = await hlMark(c, 'wc-h1');
+  await compose(c, 'slow 3');
+  await status('working');
+  await compose(c, tag);
+  const button = `document.querySelector('[data-outbox="queued"] [data-action="take-back"]')`;
+  const waits = await pg.until(`!!${button}`, 3000);
+  if (!waits.timeout) await pg.tapEl(button);
+  const back = await pg.until(`${TA}.value.includes(${js(tag)}) && !${button}`, 2000);
+  const on = (await hlStatus(c, 'wc-h1')) === 'working';
+  const done = await status('done');
+  const items = await hlItemsSince(c, 'wc-h1', mark);
+  const read = items.some((i) => i.text?.includes(tag)),
+    slow = items.some((i) => i.text === 'echo: slow 3');
+  await pg.ev(`(() => { const t = ${TA}; t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  result(
+    c,
+    !waits.timeout && !back.timeout && on && !done.timeout && !read && slow,
+    'H17.waiting',
+    `waits=${ms(waits)},back=${ms(back)},on=${on},done=${ms(done)},read=${read},slow=${slow}`,
+    "a message sent during 'slow 3': its Take back puts it into the composer within 2s, the turn still working, which then ends with its own reply; the message never reaches the transcript",
+  );
 }
 
 /** H7: the preview restarts: wc-h1 comes back on the same session, its chat still there. */

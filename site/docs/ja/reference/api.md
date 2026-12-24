@@ -69,7 +69,8 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   `recent`)
 - `GET /api/panes/:paneId/transcript` — Claude Code のチャット表示用です。ペインの JSONL の
   セッション transcript を、正規化した `items` (`user`/`assistant`/`thinking`/
-  `tool_use`/`tool_result`。画像のある `user` の項目は `images` を data: URL として持ちます。行の uuid がある `user` の項目は、それを `id` として持ちます (orchestrator の `headless.outbox` の項目と同じもの)) と、`sessionId`、バイト単位の `cursor` で返します。
+  `tool_use`/`tool_result`。画像のある `user` の項目は `images` を data: URL として持ちます。行の uuid がある `user` の項目は、それを `id` として持ちます (orchestrator の `headless.outbox` の項目と同じもの)) と、`sessionId` (orchestrator では、メッセージをセッションから取り消すたびに変わり、
+  どのクライアントも読み直します)、バイト単位の `cursor` で返します。
   ペインが claude のセッションでないか、その transcript がこのホストに無ければ
   `{"available": false}` を返します。`?session=<id>&after=<cursor>` を付けると、そのセッションの
   cursor より後の項目だけを取得します (差分のポーリング用)。
@@ -160,10 +161,14 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   `"images": [{"mediaType": "image/jpeg", "data": "<base64>"}]` を付けられます (最後までデコードできる JPEG、PNG、GIF で、
   最大 4 枚、1 辺 2000 px まで、合計 1 MiB まで。このとき `text` は空でもかまいません)。画像はテキストの前に画像
   ブロックとして書き込みます。条件に合わなければ 400 を返します。web UI の + と貼り付けは、画像を JPEG に縮小・再圧縮して
-  添付します。interrupt は、ユーザーが最後に送ったメッセージが中断したターンに入っていたとき (送ってからターンが 1 つも終わっていないとき。そのターンを
-  始めたメッセージか、ターンの途中に書き込んだメッセージ)、`{"ok": true, "restore": {"text", "images"?}}` を返します。`restore` は送ったままの
+  添付します。send は `{"ok": true, "id"}` を返します。`id` はそのメッセージの id (`headless.outbox` の項目のもの) です。
+  interrupt は、ユーザーが最後に送ったメッセージが中断したターンに入っていたとき (送ってからターンが 1 つも終わっていないとき。そのターンを
+  始めたメッセージか、ターンの途中に書き込んだメッセージ) か、まだ待っているとき、`{"ok": true, "restore": {"text", "images"?}}` を返します。`restore` は送ったままの
   メッセージで、返すのは 1 回だけです。web UI はこれを入力欄に戻します。それ以外 (ターンがすでに終わっていたとき、`[yoicks]` の起こしで始まったターンなど、ユーザーのメッセージが入っていないターンのとき) では
-  `restore` は付きません。orchestrator には herdr のペインがありません。`/api/panes/hl:<name>/…` と
+  `restore` は付きません。待っていたメッセージは orchestrator に届かず、まだ答えのないメッセージは、Claude Code が取り除けるとき (2.1.357 以降) は
+  セッションからも消えます。`{"message": "<id>"}` を付けた interrupt は、そのメッセージが待っている間だけそれを取り消し、ターンは続きます (Claude Code が
+  答えなければ 504 `no_answer` で、メッセージは待ったままです)。さらに `"unanswered": true` を付けると、ターンが始まっていてまだ答えのないメッセージも
+  取り消し、そのターンを止めます。orchestrator には herdr のペインがありません。`/api/panes/hl:<name>/…` と
   `/api/agents/hl:<name>/…` は、`GET /api/panes/hl:<name>/transcript` を除いて 404 になります。
 - `POST /api/orchestrators/:name/answer` `{"id": "…", "answers": {"<question>": "<label>"}}` または
   `{"id": "…", "deny": "<message>"}` または `{"id": "…", "chat": true, "answers"?: {…}}` —

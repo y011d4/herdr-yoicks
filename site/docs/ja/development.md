@@ -109,6 +109,7 @@ systemctl --user daemon-reload && systemctl --user enable --now yoicks-claude-ca
 ログインは、一時的な `HOME` に置いた架空の `claude.ai` の認証ファイルです。
 あなたの `~/.claude` は読まれず、サブスクリプションの確認も Desk と同じく、手を加えずに行われます。
 確かめるのは Yoicks と Claude Code のつながりで、モデルのふるまいではありません。利用枠も使いません。
+メッセージの取り消し (対応を告げる版が、まだ答えのないものだけを取り除くこと) は、ここでだけ確かめます。
 もう一つのテスト `TestClaudeTUI` (`internal/question`) は、同じやり方でワーカーを確かめます。
 Claude Code の TUI を専用の tmux で動かし、偽のモデルが質問をして、Yoicks がスマートフォンから答えるときと同じくキーで答えます。
 `scripts/claude-matrix.sh` は、版のバイナリを npm から取ってきて (約 150 MB。レジストリの sha512 で確かめ、`~/.cache/yoicks/claude/<version>/` に置きます)、それで両方のテストを実行します。

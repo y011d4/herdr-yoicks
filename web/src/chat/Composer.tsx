@@ -29,7 +29,7 @@ import { previewImage } from '../app/Modals.tsx';
 import { orchestratorOfPane } from '../app/routes.ts';
 import { orchestratorLabel } from '../desk/AgentRow.tsx';
 import { apiPost, headlessName, orchestratorPost } from '../shared/api.ts';
-import { DESKTOP_QUERY, enterSends, terminalKey, terminalKeysOn } from '../shared/composer-keys.ts';
+import { DESKTOP_QUERY, enterSends, plainKey, terminalKey, terminalKeysOn } from '../shared/composer-keys.ts';
 import {
   draftKey,
   getDraft,
@@ -55,7 +55,7 @@ import {
   repoLine,
   topicLine,
 } from '../transcript/quotes.ts';
-import type { InterruptResponse } from '../types.ts';
+import type { InterruptResponse, SendResponse } from '../types.ts';
 import { QuoteText } from './Message.tsx';
 import { paneView, setSuggestions, useSuggestions } from './pane-state.ts';
 import { baseName, RepoPicker } from './RepoPicker.tsx';
@@ -92,7 +92,7 @@ export function addToDraft(key: string, text: string, focus = false): void {
 
 export const inputUrl = (paneId: string): string => `/api/panes/${encodeURIComponent(paneId)}/input`;
 
-/** A message an interrupt gave back (`m`: as sent) goes into the composer under `key` again, beside what is there, never
+/** A message taken back (`m`: as sent) goes into the composer under `key` again, beside what is there, never
  *  in its place: its quote as the composer's when that has none (else it stays in the text, the Markdown it was sent as),
  *  its repository as the picker's the same way, its words after the draft (addToDraft), its images after those attached,
  *  as many as fit (they aren't kept as a draft: a composer gone meanwhile takes none). The field is focused, its caret at
@@ -225,14 +225,21 @@ const FIELD = {
   },
 };
 
-/** A Desk's ■. The bridge gives back the user's last message when no turn had ended since it was sent (most often
- *  sent a moment ago by mistake, or with a typo): it goes back into the composer (takeBack). */
-export async function interrupt(name: string): Promise<void> {
+/** A Desk's ■, or (`one`) a single message taken back: a waiting post's Take back, and (`unanswered`) Escape in the
+ *  composer, which stops the message's turn too while it has no answer. The bridge gives back the message (■: the last one,
+ *  when no turn had ended since it was sent; most often sent a moment ago by mistake, or with a typo): it goes back into
+ *  the composer (takeBack). True: one came back; undefined: it failed, and says so. */
+export async function interrupt(
+  name: string,
+  one?: { message: string; unanswered?: true },
+): Promise<boolean | undefined> {
   try {
-    const { restore } = await orchestratorPost<InterruptResponse>(name, 'interrupt');
+    const { restore } = await orchestratorPost<InterruptResponse>(name, 'interrupt', one);
     if (restore) takeBack(draftKey('', name), restore);
+    else if (one && !one.unanswered) showToast('Not taken back', 'The Desk has read it.');
+    return !!restore;
   } catch (err) {
-    showToast('Interrupt failed', (err as Error).message);
+    showToast(one ? 'Not taken back' : 'Interrupt failed', (err as Error).message);
   }
 }
 
@@ -346,6 +353,8 @@ export function Composer({
     setImages(next);
   };
   const sendingImages = useRef(false);
+  // the message a Desk's last send from here brought (its id, once it went), until something is typed: Escape takes it back
+  const last = useRef<{ id: Promise<string | undefined>; asked?: boolean } | null>(null);
   const [preparing, setPreparing] = useState(0); // images being scaled: no send until they are there
   const addImages = (added: ImageAttachment[]): void => {
     const next = fitImages(shown.current, added);
@@ -391,6 +400,14 @@ export function Composer({
     if (onTheWay.has(id)) return;
     if (id) onTheWay.add(id);
     sendingImages.current = sent.length > 0; // an upload takes a while: a second tap mustn't send them twice
+    let message: string | undefined;
+    let went = (_?: string): void => {};
+    if (hl)
+      last.current = {
+        id: new Promise((r) => {
+          went = r;
+        }),
+      };
     // clear:true wipes the pane's composer first so this message submits on its own — never
     // merged with a half-typed draft the user left in the pane that yoicks can't see. Scope it
     // to Claude Code panes: Ctrl+U safely clears Claude's input box, but to another app it's a
@@ -401,7 +418,11 @@ export function Composer({
       if (
         !(await sendDraft(paneId, key, t, text, () =>
           hl
-            ? orchestratorPost(hl, 'send', { text: full, ...(sent.length ? { images: sent } : {}) })
+            ? orchestratorPost<SendResponse>(hl, 'send', { text: full, ...(sent.length ? { images: sent } : {}) }).then(
+                (r) => {
+                  message = r.id;
+                },
+              )
             : apiPost(inputUrl(paneId), { text: full, enter: true, ...(isClaude ? { clear: true } : {}) }),
         ))
       )
@@ -413,6 +434,7 @@ export function Composer({
     } finally {
       if (sent.length) sendingImages.current = false; // its own: a send without images finishing first leaves it
       onTheWay.delete(id);
+      went(message);
     }
   };
 
@@ -423,6 +445,7 @@ export function Composer({
   const sendSuggestion = async (text: string): Promise<void> => {
     if (!hl || suggesting || locked) return;
     const line = q?.line ?? '';
+    last.current = null; // no longer the newest
     setSuggesting(true);
     try {
       await orchestratorPost(hl, 'send', {
@@ -441,7 +464,27 @@ export function Composer({
     }
   };
 
-  const onKeyDown = composerKeys(send);
+  // Escape on a PC, nothing typed since the send: it comes back, unless its answer has begun or something else is in the
+  // composer by now; then Escape leaves the composer as ever (post-keys.ts), here a moment later. A held one asks once.
+  const escape = async (t: HTMLTextAreaElement, it: NonNullable<typeof last.current>): Promise<void> => {
+    if (it.asked) return;
+    it.asked = true;
+    const message = await it.id;
+    let back: boolean | undefined = false;
+    const empty = !t.value && !shownQuote.current && !shownRepo.current && !shown.current.length;
+    if (message && empty && last.current === it) back = await interrupt(name, { message, unanswered: true });
+    if (last.current !== it) return; // typed on meanwhile
+    last.current = null;
+    if (back === false) t.blur();
+  };
+  const keys = composerKeys(send);
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>): void => {
+    const it = last.current;
+    if (it && plainKey(e.nativeEvent, 'Escape') && matchMedia(DESKTOP_QUERY).matches) {
+      e.preventDefault();
+      void escape(e.currentTarget, it);
+    } else keys(e);
+  };
 
   // a pasted image (a screenshot) is attached; its file name, if the clipboard has one, isn't typed
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>): void => {
@@ -596,6 +639,7 @@ export function Composer({
           onKeyDown={onKeyDown}
           onPaste={onPaste}
           onInput={(e) => {
+            last.current = null;
             autoGrow(e.currentTarget);
             setDraft(key, e.currentTarget.value);
           }}

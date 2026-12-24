@@ -1,7 +1,8 @@
 /** chat/post-keys.ts — a PC's keys for the chat on show, as Gmail's and Zulip's: j the next post (a message's bubble: the
  *  user's, the Desk's, a pane's chat's prose), k the one before, the first the latest; never typed in
  *  a field, nor with a dialog or a menu open. The post gets the focus (style.css draws it), scrolled into view, a
- *  long one from its start, folded as it was. Escape in a Desk's composer, which took no Escape, leaves it for them.
+ *  long one from its start, folded as it was. Escape in a Desk's composer leaves it for them, unless the composer took it
+ *  (a message to take back).
  *  r, Enter, 1…9 and ? click what the mouse would: below. */
 
 import { showKeys } from '../app/Modals.tsx';

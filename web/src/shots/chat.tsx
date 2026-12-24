@@ -208,7 +208,7 @@ export const chatShots: Shot[] = [
       );
     },
   },
-  // the Desk's outbox after its last reply: a message sent mid-turn, waiting (a darker bubble, a clock and its words); one its child never took in, "Not sent", with
+  // the Desk's outbox after its last reply: a message sent mid-turn, waiting (a darker bubble, a clock and its words, Take back); one its child never took in, "Not sent", with
   // Resend, Copy and Dismiss
   {
     name: 'chat-outbox',
