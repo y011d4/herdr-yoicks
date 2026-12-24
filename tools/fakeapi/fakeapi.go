@@ -113,10 +113,11 @@ func texts(m message) (out []string) {
 }
 
 // part is a content block of an answer: a text, or a tool_use (tool set); or in its place the request refused, a 400 (fail
-// its message), which Claude Code doesn't try again.
+// its message), which Claude Code doesn't try again; or (hold) nothing, until Claude Code gives the request up.
 type part struct {
 	text, tool, fail string
 	input            any
+	hold             bool
 }
 
 var (
@@ -128,10 +129,11 @@ var (
 func decide(msgs []message) ([]part, bool) {
 	var said []string // every user text of the conversation
 	prompt := ""      // the last one: the turn's
+	last := ""        // its last block: what was sent last (what an interrupt left unanswered comes before it)
 	for _, m := range msgs {
 		if m.Role == "user" {
 			if t := texts(m); len(t) > 0 {
-				said, prompt = append(said, t...), strings.Join(t, " ")
+				said, prompt, last = append(said, t...), strings.Join(t, " "), t[len(t)-1]
 			}
 		}
 	}
@@ -150,6 +152,8 @@ func decide(msgs []message) ([]part, bool) {
 	}
 	text := func(s string) []part { return []part{{text: s}} }
 	switch {
+	case strings.Contains(last, "Hold this request"):
+		return []part{{hold: true}}, false
 	case got && strings.Contains(prompt, "AskUserQuestion"):
 		return text("Answers received: " + result), false
 	case got && strings.Contains(prompt, "FINISHED"):
@@ -269,6 +273,11 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request) {
 		"model": req.Model, "content": []any{}, "stop_reason": nil, "stop_sequence": nil, "usage": usage}})
 	for i, p := range parts {
 		if !ok {
+			break
+		}
+		if p.hold {
+			<-r.Context().Done()
+			ok = false
 			break
 		}
 		if p.tool != "" {

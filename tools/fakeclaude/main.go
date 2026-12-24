@@ -16,6 +16,7 @@
 //
 //	slow N    work N s, a tool_progress heartbeat each second
 //	hang      work without a single event until a SIGUSR1 (a test's say-so, not a clock)
+//	think     a thinking block, then nothing until a SIGUSR1 (then the reply) or an interrupt
 //	crash     exit 1 mid-turn
 //	garbage N N lines (default 1) that aren't JSON, then the reply
 //	unknown   an event of a type Claude Code doesn't have, then the reply
@@ -49,7 +50,8 @@
 // overtook, whose turn hasn't begun (result error_during_execution, terminal_reason aborted_*),
 // then is answered, the transcript getting Claude Code's `[Request interrupted by user]` user line; messages queued
 // behind it stay and run next. A message written with a uuid gets command_lifecycle events (queued as
-// read, started as its turn begins, completed or cancelled after its result) and its transcript line that uuid. An initialize
+// read, started as its turn begins, completed or cancelled after its result) and its transcript line that uuid.
+// cancel_async_message takes one whose turn hasn't begun out: cancelled, with no turn. An initialize
 // control_request is answered with fakeModels (as Claude Code lists its /model choices), a
 // set_model one switches to one of them (no model: the default; another: an error; fake-held: its
 // answer waits for a SIGUSR1), a get_settings one says it (applied.model), a get_usage one FAKECLAUDE_USAGE as its rate_limits; the init and the
@@ -172,6 +174,7 @@ type fake struct {
 	read    int                // messages read
 	begun   int                // messages whose turn has begun (or was skipped)
 	skip    map[int]bool       // messages an interrupt overtook before their turn began
+	waiting map[string]int     // those with a uuid whose turn hasn't begun: their place among the messages read
 	current string             // the uuid of the message whose turn runs (as written; "": none)
 	answers map[string]chan map[string]any
 }
@@ -189,7 +192,7 @@ func session(args []string) {
 	} else if m := os.Getenv("FAKECLAUDE_MODEL"); m != "" { // what a resumed session last ran on
 		current.Store(&m)
 	}
-	f := &fake{id: firstNonEmpty(argAfter(args, "--session-id"), argAfter(args, "--resume")), answers: map[string]chan map[string]any{}, skip: map[int]bool{}}
+	f := &fake{id: firstNonEmpty(argAfter(args, "--session-id"), argAfter(args, "--resume")), answers: map[string]chan map[string]any{}, skip: map[int]bool{}, waiting: map[string]int{}}
 	if t := argAfter(args, "--tools"); t != "" {
 		f.tools = strings.Split(t, ",")
 	}
@@ -264,8 +267,11 @@ func session(args []string) {
 				f.mu.Lock()
 				f.read++
 				n := f.read
-				f.mu.Unlock()
 				uuid, _ := m["uuid"].(string)
+				if uuid != "" {
+					f.waiting[uuid] = n
+				}
+				f.mu.Unlock()
 				f.lifecycle(uuid, "queued")
 				msgs <- queued{text, msg["content"], n, uuid}
 			case "control_request":
@@ -278,6 +284,18 @@ func session(args []string) {
 					} else {
 						answer()
 					}
+				}
+				if req["subtype"] == "cancel_async_message" {
+					uuid, _ := req["message_uuid"].(string)
+					f.mu.Lock()
+					_, ok := f.waiting[uuid]
+					delete(f.waiting, uuid)
+					f.mu.Unlock()
+					if ok {
+						f.lifecycle(uuid, "cancelled")
+					}
+					f.emit(map[string]any{"type": "control_response", "response": map[string]any{
+						"subtype": "success", "request_id": m["request_id"], "response": map[string]any{"cancelled": ok}}})
 				}
 				if req["subtype"] == "interrupt" {
 					// registered before the answer: the turn running ends, or with none running
@@ -354,6 +372,12 @@ func (f *fake) turn(q queued) {
 	defer cancel()
 	f.mu.Lock()
 	f.begun = q.n
+	if _, waits := f.waiting[q.uuid]; q.uuid != "" && !waits { // cancelled
+		delete(f.skip, q.n)
+		f.mu.Unlock()
+		return
+	}
+	delete(f.waiting, q.uuid)
 	f.current = q.uuid
 	skipped := f.skip[q.n]
 	delete(f.skip, q.n)
@@ -437,6 +461,14 @@ func (f *fake) turn(q queued) {
 	case "mcpfail": // a yoicks call failing in Claude Code itself: an error result, the bridge never called
 		f.emit(assistant([]any{map[string]any{"type": "tool_use", "id": "toolu_lost_call", "name": "mcp__yoicks__overview", "input": map[string]any{}}}))
 		f.toolResult("toolu_lost_call", "<tool_use_error>Error calling tool (overview): fake transport failure\nmore detail</tool_use_error>", true)
+	case "think":
+		thought := []any{map[string]any{"type": "thinking", "thinking": "let me see", "signature": "c2ln"}}
+		f.emit(assistant(thought))
+		f.record(map[string]any{"type": "assistant", "message": map[string]any{"role": "assistant", "model": "fake", "content": thought}})
+		select {
+		case <-ctx.Done():
+		case <-release:
+		}
 	case "slow", "hang":
 		f.emit(assistant([]any{map[string]any{"type": "tool_use", "id": "toolu_slow", "name": "Bash", "input": map[string]any{"command": "sleep " + arg}}}))
 		if word == "hang" {

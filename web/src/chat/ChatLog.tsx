@@ -107,6 +107,7 @@ export function createChatLog(
                   compacted={compacted}
                   desk={desk}
                   undelivered={undelivered}
+                  interrupt={interrupt}
                   busy={typing !== null}
                 />
                 {desk && <Typing label={typing} interrupt={interrupt} />}
@@ -169,6 +170,7 @@ function Items({
   compacted,
   desk,
   undelivered,
+  interrupt,
   busy,
 }: {
   log: HTMLElement;
@@ -178,6 +180,7 @@ function Items({
   compacted: Map<string, HeadlessCompaction>;
   desk: boolean;
   undelivered?: (id: string, resend: boolean) => void;
+  interrupt?: (message?: string) => void;
   busy: boolean;
 }) {
   const deskName = useContext(DeskOf);
@@ -292,7 +295,7 @@ function Items({
       {runs(rows)}
       {desk && deskName && <EndAsks desk={deskName} noticed={noticed} />}
       {sent.map((o) => (
-        <Outgoing key={o.id} entry={o} today={today} act={undelivered} />
+        <Outgoing key={o.id} entry={o} today={today} act={undelivered} takeBack={interrupt} />
       ))}
     </>
   );
@@ -382,17 +385,19 @@ function Gap({ n, children }: { n: number; children: ReactNode }) {
 
 /** A message of a Desk's outbox: sent, and not in its transcript yet. The user's bubble as the transcript's item will draw
  *  it, after the items, its images by their count (their data stays in the bridge). While Claude Code holds it behind
- *  the turn running: a darker bubble, no time yet, and a clock with what it waits for; where its child ended before
+ *  the turn running: a darker bubble, no time yet, a clock with what it waits for and Take back; where its child ended before
  *  taking it in: "Not sent", with Resend, Copy and Dismiss. A screen reader hears the change once, from createChatLog's
  *  live region. */
 function Outgoing({
   entry,
   today,
   act,
+  takeBack,
 }: {
   entry: HeadlessOutgoing;
   today: number;
   act?: (id: string, resend: boolean) => void;
+  takeBack?: (id: string) => void;
 }) {
   const waiting = entry.state === 'queued';
   const lost = entry.state === 'undelivered';
@@ -414,17 +419,22 @@ function Outgoing({
         waiting={waiting}
       />
       {waiting && (
-        <Group
-          className="max-w-[88%] self-end text-right"
-          gap={4}
-          wrap="nowrap"
-          mt={-6}
-          fz={11}
-          c="dimmed"
-          data-note=""
-        >
+        <Group className="self-end text-right" gap={4} wrap="nowrap" mt={-6} fz={11} c="dimmed">
           {CLOCK_ICON}
-          <span>Waiting — the Desk reads it after its current step</span>
+          <span data-note="">Waiting — the Desk reads it after its current step</span>
+          {takeBack && (
+            <Button
+              className="shrink-0"
+              variant="subtle"
+              size="compact-sm"
+              px={4}
+              fz={12}
+              data-action="take-back"
+              onClick={() => takeBack(entry.id)}
+            >
+              Take back
+            </Button>
+          )}
         </Group>
       )}
       {lost && (
@@ -529,7 +539,7 @@ function Typing({ label, interrupt }: { label: string | null; interrupt?: () => 
             c="blocked"
             aria-label="Interrupt"
             title="Interrupt: stop this turn (the message just sent comes back to the composer)"
-            onClick={interrupt}
+            onClick={() => interrupt()}
           >
             <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true">
               <rect width="8" height="8" rx="1" fill="currentColor" />

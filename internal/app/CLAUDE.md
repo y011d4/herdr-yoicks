@@ -53,7 +53,8 @@ follows is what crosses files, or bites.
   relies on Claude Code reading CLAUDE.md and its imports at each start, a resumed session's too, and loading no `@`
   import from outside the directory in `-p` (checked live on 2.1.322).
 - **Interrupt** is a `control_request`, no answer in 2 s → kill + `--resume`. It gives back the user's last message
-  (`restore`) only when no turn has ended since it was sent (`hlChild.sent`).
+  (`restore`) only while its turn hasn't ended (`lastSent`); one that waits is first cancelled out of Claude
+  Code's queue (`cancel`). Nothing is ever taken out of the session: no request that rewinds it (2.1.348 cut answered turns).
 - **The outbox** (`headless_outbox.go`): a message is written with a uuid and followed by Claude Code's
   `command_lifecycle` (from `lifecycleSince`, decided at the child's start from `--version`); one never taken in is
   `undelivered` (`outboxEnd`), saved until `POST …/undelivered`. The chat draws them (`ChatLog.tsx`'s `Outgoing`).

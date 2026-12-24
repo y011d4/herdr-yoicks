@@ -139,7 +139,7 @@ func (r *headlessRunner) write(content any, sent *model.SentMessage) error {
 }
 
 // writeTo writes a user message to child c (never to a later one); it works on it from then. The user's
-// own (sent; nil: yoicks's) is kept as c's last, in the same step as the status: the turn's end, however
+// own (sent; nil: yoicks's) is in the outbox in the same step as the status: the turn's end, however
 // soon, finds it. Not written, it began no turn: the status it had is put back.
 func (r *headlessRunner) writeTo(c *hlChild, content any, sent *model.SentMessage) error {
 	r.gate.RLock()
@@ -158,22 +158,18 @@ func (r *headlessRunner) writeGated(c *hlChild, content any, sent *model.SentMes
 		r.model.Status, r.lastEvent = "working", r.clock.Now()
 	}
 	if sent != nil {
-		c.sent = sent
 		// in the outbox before it is written: Claude Code says it queued it, and may start it, at once
-		out = &hlOutgoing{HeadlessOutgoing: model.HeadlessOutgoing{ID: newUUID(), Text: sent.Text, Images: len(sent.Images), At: model.NowMs(), State: "queued"}, msg: *sent, sent: sent, child: c}
+		out = &hlOutgoing{HeadlessOutgoing: model.HeadlessOutgoing{ID: newUUID(), Text: sent.Text, Images: len(sent.Images), At: model.NowMs(), State: "queued"}, msg: *sent, child: c, began: marked, settled: make(chan struct{})}
 		r.outbox = append(r.outbox, out)
 		line["uuid"] = out.ID
 	}
 	r.mu.Unlock()
 	if err := c.write(line); err != nil {
 		r.mu.Lock()
-		if sent != nil && c.sent == sent {
-			c.sent = nil // never written: the composer still has it
-		}
 		if marked && r.child == c && r.model.Status == "working" {
 			r.model.Status = was
 		}
-		// and the chat shows none (its child may have ended meanwhile: undelivered, saved)
+		// the composer still has it, and the chat shows none (its child may have ended meanwhile: undelivered, saved)
 		r.outbox = slices.DeleteFunc(r.outbox, func(o *hlOutgoing) bool { return o == out })
 		r.persist()
 		r.mu.Unlock()
@@ -184,14 +180,46 @@ func (r *headlessRunner) writeGated(c *hlChild, content any, sent *model.SentMes
 	return nil
 }
 
-// hlOutgoing is a message in the outbox (r.mu): as the view has it, what it was (a resend's), the send it was (its
-// hlChild.sent), the child it was written to (nil: an earlier bridge's), and whether an interrupt gave it back.
+// hlOutgoing is a message in the outbox (r.mu): as the view has it, what it was (a resend's), the child it was written to
+// (nil: an earlier bridge's), whether an interrupt gave it back, and whether its turn is over.
 type hlOutgoing struct {
 	model.HeadlessOutgoing
-	msg   model.SentMessage
-	sent  *model.SentMessage
-	child *hlChild
-	given bool
+	msg         model.SentMessage
+	child       *hlChild
+	given, over bool
+	began       bool          // the Desk was idle: it is what made it work
+	settled     chan struct{} // closed once Claude Code took it in or cancelled it (cancel)
+}
+
+// lastSent is the user's message id ("" the last one) that c still has to take in, or whose turn hasn't ended; nil:
+// none, or one given back already. r.mu held.
+func (r *headlessRunner) lastSent(c *hlChild, id string) *hlOutgoing {
+	for _, o := range slices.Backward(r.outbox) {
+		if o.child == c && c != nil && !o.over && !o.given && o.State != "undelivered" && (id == "" || o.ID == id) {
+			return o
+		}
+	}
+	return nil
+}
+
+// cancel takes o, which waits its turn, out of c's queue (the Agent SDK's cancel_async_message): the turn that runs goes
+// on, and the model never sees it. false: c had taken it in, or said nothing in time. Its lifecycle tells, not the
+// answer: 2.1.357 says too late of one whose turn is about to begin, then cancels it all the same. r.mu held, but not as it
+// waits.
+func (r *headlessRunner) cancel(c *hlChild, o *hlOutgoing) bool {
+	o.given = true
+	r.nRequest++
+	id := fmt.Sprintf("yoicks-cancel-%d", r.nRequest)
+	r.mu.Unlock()
+	c.write(map[string]any{"type": "control_request", "request_id": id, "request": map[string]any{"subtype": "cancel_async_message", "message_uuid": o.ID}})
+	select {
+	case <-o.settled:
+	case <-c.done:
+	case <-r.clock.After(r.interruptWait):
+	}
+	r.mu.Lock()
+	o.given = !slices.Contains(r.outbox, o)
+	return o.given
 }
 
 // hlUndelivered is an undelivered message as saved.
@@ -235,6 +263,7 @@ const (
 	outboxDone                  // Claude Code is done with it: it lingers, then goes
 	outboxCut                   // cancelled once taken in: its transcript tells whether it ever was
 	outboxLost                  // cancelled before it began: undelivered
+	outboxBack                  // cancelled before it began, as it was taken back (cancel): it goes at once
 )
 
 // outboxStep is a message of the outbox in state after command_lifecycle's event (checked live on 2.1.332): queued as
@@ -248,6 +277,8 @@ func outboxStep(state, event string, given bool) (string, outboxAct) {
 		return state, outboxKept
 	case event == "started":
 		return "taken", outboxKept
+	case given && state == "queued" && event == "cancelled":
+		return state, outboxBack
 	case event == "completed" || given:
 		if state == "undelivered" { // (taken in after all)
 			state = "taken"
@@ -270,7 +301,15 @@ func (r *headlessRunner) lifecycle(cmd *hlCommand) (cancelled *hlOutgoing) {
 	was := o.State
 	var act outboxAct
 	o.State, act = outboxStep(was, cmd.State, o.given)
+	if act == outboxBack || was == "queued" && o.State != was { // out of the queue, once
+		defer close(o.settled)
+	}
+	if was == "queued" && cmd.State == "cancelled" && o.began && r.model.Status == "working" { // its turn, that never began, brings no result
+		r.model.Status, r.idleSince = "idle", r.clock.Now()
+	}
 	switch act {
+	case outboxBack:
+		r.outbox = slices.Delete(r.outbox, i, i+1)
 	case outboxDone:
 		r.linger(o)
 	case outboxCut:

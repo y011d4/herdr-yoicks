@@ -29,7 +29,7 @@ import { previewImage } from '../app/Modals.tsx';
 import { orchestratorOfPane } from '../app/routes.ts';
 import { orchestratorLabel } from '../desk/AgentRow.tsx';
 import { apiPost, headlessName, orchestratorPost } from '../shared/api.ts';
-import { DESKTOP_QUERY, enterSends, terminalKey, terminalKeysOn } from '../shared/composer-keys.ts';
+import { DESKTOP_QUERY, enterSends, plainKey, terminalKey, terminalKeysOn } from '../shared/composer-keys.ts';
 import {
   draftKey,
   getDraft,
@@ -95,7 +95,7 @@ export const inputUrl = (paneId: string): string => `/api/panes/${encodeURICompo
 /** A message an interrupt gave back (`m`: as sent) goes into the composer under `key` again, beside what is there, never
  *  in its place: its quote as the composer's when that has none (else it stays in the text, the Markdown it was sent as),
  *  its repository as the picker's the same way, its words after the draft (addToDraft), its images after those attached,
- *  as many as fit (they aren't kept as a draft: a composer gone meanwhile takes none). The field is focused, its caret at
+ *  over a send's limits too (they aren't kept as a draft: a composer gone meanwhile takes none). The field is focused, its caret at
  *  the end: to edit and send again. */
 function takeBack(key: string, m: NonNullable<InterruptResponse['restore']>): void {
   const live = inputs.get(key),
@@ -225,12 +225,19 @@ const FIELD = {
   },
 };
 
-/** A Desk's ■. The bridge gives back the user's last message when no turn had ended since it was sent (most often
- *  sent a moment ago by mistake, or with a typo): it goes back into the composer (takeBack). */
-export async function interrupt(name: string): Promise<void> {
+/** A Desk's ■, or (`one`) a waiting post's Take back (its `message`), which stops nothing, or Escape in the composer
+ *  (`unanswered`), which stops no turn that has answered. The bridge gives back the user's message (■, Escape: the last one,
+ *  when its turn hadn't ended; most often sent a moment ago by mistake, or with a typo): it goes back into
+ *  the composer (takeBack). True: one came back; undefined: it failed, and says so. */
+export async function interrupt(
+  name: string,
+  one?: { message: string } | { unanswered: true },
+): Promise<boolean | undefined> {
   try {
-    const { restore } = await orchestratorPost<InterruptResponse>(name, 'interrupt');
+    const { restore } = await orchestratorPost<InterruptResponse>(name, 'interrupt', one);
     if (restore) takeBack(draftKey('', name), restore);
+    else if (one && 'message' in one) showToast('Not taken back', 'The Desk has read it.');
+    return !!restore;
   } catch (err) {
     showToast('Interrupt failed', (err as Error).message);
   }
@@ -346,6 +353,7 @@ export function Composer({
     setImages(next);
   };
   const sendingImages = useRef(false);
+  const justSent = useRef(false); // a Desk's: nothing typed since its last send from here, which Escape takes back
   const [preparing, setPreparing] = useState(0); // images being scaled: no send until they are there
   const addImages = (added: ImageAttachment[]): void => {
     const next = fitImages(shown.current, added);
@@ -370,7 +378,11 @@ export function Composer({
   };
   useDraftField(key, input);
   useLayoutEffect(() => {
-    const mine = { quote: () => shownQuote.current, repo: () => shownRepo.current, addImages };
+    const mine = {
+      quote: () => shownQuote.current,
+      repo: () => shownRepo.current,
+      addImages: (more: ImageAttachment[]) => setShown([...shown.current, ...more]),
+    };
     composers.set(key, mine);
     return () => {
       if (composers.get(key) === mine) composers.delete(key);
@@ -390,6 +402,7 @@ export function Composer({
     const id = sent.length ? '' : `${key}\n${text}`;
     if (onTheWay.has(id)) return;
     if (id) onTheWay.add(id);
+    justSent.current = !!hl;
     sendingImages.current = sent.length > 0; // an upload takes a while: a second tap mustn't send them twice
     // clear:true wipes the pane's composer first so this message submits on its own — never
     // merged with a half-typed draft the user left in the pane that yoicks can't see. Scope it
@@ -441,7 +454,26 @@ export function Composer({
     }
   };
 
-  const onKeyDown = composerKeys(send);
+  // Escape on a PC right after a send takes it back, while the Desk works and into an empty composer only; with nothing to
+  // take back it leaves the composer, as post-keys.ts does
+  const keys = composerKeys(send);
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>): void => {
+    const field = e.currentTarget;
+    const empty = !field.value && !shownQuote.current && !shownRepo.current && !shown.current.length;
+    if (
+      !justSent.current ||
+      !working ||
+      !empty ||
+      !plainKey(e.nativeEvent, 'Escape') ||
+      !matchMedia(DESKTOP_QUERY).matches
+    )
+      return void keys(e);
+    e.preventDefault();
+    justSent.current = false;
+    void interrupt(name, { unanswered: true }).then((back) => {
+      if (back === false && !field.value) field.blur();
+    });
+  };
 
   // a pasted image (a screenshot) is attached; its file name, if the clipboard has one, isn't typed
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>): void => {
@@ -596,6 +628,7 @@ export function Composer({
           onKeyDown={onKeyDown}
           onPaste={onPaste}
           onInput={(e) => {
+            justSent.current = false;
             autoGrow(e.currentTarget);
             setDraft(key, e.currentTarget.value);
           }}

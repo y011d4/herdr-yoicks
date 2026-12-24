@@ -442,12 +442,11 @@ func TestHeadlessInterruptGivesBack(t *testing.T) {
 	interrupt("yoicks's own turn", `{"ok":true}`)
 	b.waitStatus(t, "idle")
 
-	// one written into a turn (yoicks's, here) is the last: it comes back, and Claude Code still runs it next
+	// one written into a turn (yoicks's, here) is the last: it comes back, and never runs
 	wake()
 	b.send(t, "second thoughts")
-	b.waitStdin(t, "second thoughts")
 	interrupt("a message written mid-turn", `{"ok":true,"restore":{"text":"second thoughts"}}`)
-	b.waitFor(t, "the queued message's turn", func(v model.OrchestratorView) bool { return v.Headless.CompletionSeq == 2 })
+	b.waitStatus(t, "idle")
 	interrupt("after its turn", `{"ok":true}`)
 
 	// a deferred question's answer goes as the user's message: it is the last, not the send before it
@@ -490,7 +489,8 @@ func TestHeadlessInterruptKeepsQueuedMessages(t *testing.T) {
 		b.send(t, "slow 30")
 		waitUntil(t, 5*time.Second, "the turn begins", func() bool { return strings.Contains(transcript(b), `"text":"slow 30"`) })
 		b.send(t, "queued")
-		b.waitStdin(t, "queued")
+		b.send(t, "last") // (the one the interrupt gives back)
+		b.waitStdin(t, "last")
 		b.ok(t, "interrupt", "")
 		b.waitFor(t, "queued answered", func(v model.OrchestratorView) bool {
 			return v.Headless.CompletionSeq == 1 && v.Headless.Status == "done"
@@ -504,7 +504,8 @@ func TestHeadlessInterruptKeepsQueuedMessages(t *testing.T) {
 		b.send(t, "replyhold") // replies, then waits 2 s before its result
 		waitUntil(t, 5*time.Second, "the reply is out", func() bool { return strings.Contains(transcript(b), "echo: replyhold") })
 		b.send(t, "queued")
-		b.waitStdin(t, "queued")
+		b.send(t, "last") // (the one the interrupt gives back)
+		b.waitStdin(t, "last")
 		b.ok(t, "interrupt", "")
 		// the interrupted turn ends aborted (no completion); the queued message is the one that completes
 		b.waitFor(t, "queued answered", func(v model.OrchestratorView) bool {

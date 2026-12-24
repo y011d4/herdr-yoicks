@@ -86,9 +86,9 @@ export function Pane({
         void addToTodo(paneId, line);
       },
       suggest: (list) => setSuggestions(paneId, list),
-      interrupt: () => {
+      interrupt: (message) => {
         const hl = headlessName(paneId);
-        if (hl) void interrupt(hl);
+        if (hl) void interrupt(hl, message ? { message } : undefined);
       },
       chatLog: createChatLog,
     });
