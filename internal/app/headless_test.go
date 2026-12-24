@@ -790,6 +790,19 @@ func TestHeadlessAutoCompact(t *testing.T) {
 	if _, tried, _ := look(); tried != 2 {
 		t.Errorf("tried %d", tried)
 	}
+
+	// a turn that fails with its context past the threshold (an error of Claude Code's own: a failed request's says none) is
+	// a turn too: another
+	b.waitStatus(t, "idle")
+	h.mu.Lock()
+	c := h.child
+	h.mu.Unlock()
+	for _, line := range []string{lineInit, lineAssistant, `{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["Error: boom"]}`} {
+		h.onLine(c, []byte(line))
+	}
+	b.srv.broadcastState()
+	b.pass(t, "its quiet", autoCompactQuiet)
+	waitUntil(t, 5*time.Second, "its third compaction", func() bool { return compacts() == 3 })
 }
 
 func TestHeadlessResumesAcrossBridgeRestarts(t *testing.T) {

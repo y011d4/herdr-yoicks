@@ -401,6 +401,39 @@ func TestHeadlessStream(t *testing.T) {
 
 // The results of turns that failed, as 2.1.357 sent them (its real binary on a loopback fake API; scrubbed, each cut to
 // what tells it): a failed API request's subtype is success.
+// What a failed turn's words lose before they are shown, logged and sent out: whatever may be a credential, and with one
+// that has a name, the rest of its line.
+func TestHideSecrets(t *testing.T) {
+	for in, want := range map[string]string{
+		"401 bad token sk-ant-oat01-Ab_c-9 given":                        "401 bad token [hidden] given",
+		"bad eyJhbGciOiJI.eyJzdWIiOiJt.c2ln given":                       "bad [hidden] given",
+		"refused AbCdEfGhIjKlMnOp/qRsTuVwXyZ0123456789+/abc= given":      "refused [hidden] given",
+		"401 for Authorization: Bearer 0123456789abcdef":                 "401 for Authorization: [hidden]",
+		`401 for {"authorization": "Digest a, b=\"c\""} given`:           `401 for {"authorization": [hidden]`,
+		`Cookie: session="secret"; b=c`:                                  "Cookie: [hidden]",
+		`password="correct horse battery staple"`:                        "password= [hidden]",
+		"GET /cb?access_token=abc&n=1\nx-api-key: abcdef\nrefused":       "GET /cb?access_token= [hidden]\nx-api-key: [hidden]\nrefused",
+		"refused Bearer abcdefghijkl, then bearer ab.c1":                 "refused Bearer [hidden] then bearer [hidden]",
+		"refused Bearer\tabcdefghijkl":                                   "refused Bearer [hidden]",
+		"refused Basic dXNlcjpwYXNz":                                     "refused Basic [hidden]",
+		"your proxy http://me:pw@proxy.example:8080":                     "your proxy [hidden]@proxy.example:8080",
+		"proxy http://me:p@s's/w@proxy.example, or me:pw@proxy.example;": "proxy [hidden]@proxy.example, or [hidden]@proxy.example;",
+		// what is no secret stays
+		"Failed to authenticate: OAuth token revoked. Log in again.":            "",
+		"Invalid bearer token; Bearer authentication, your Basic plan":          "",
+		"max_tokens: 64000 is over; raise CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS":  "",
+		"404 from https://gateway.example.com/anthropic/v1/messages for haiku5": "",
+		"ask me@example.com": "",
+	} {
+		if want == "" {
+			want = in
+		}
+		if got := hideSecrets(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestHeadlessTurnFailed(t *testing.T) {
 	long := strings.Repeat("x ", 300)
 	for _, c := range []struct{ name, result, want string }{
@@ -422,17 +455,7 @@ func TestHeadlessTurnFailed(t *testing.T) {
 		{"several lines", `"subtype":"success","is_error":true,"result":"API Error: it can't help with this.\n\nLearn more: https://www.anthropic.com/legal/aup"`,
 			"API Error: it can't help with this. Learn more: https://www.anthropic.com/legal/aup"},
 		{"long words", `"subtype":"success","is_error":true,"result":"` + long + `"`, long[:199] + "…"},
-		{"an OAuth token", `"subtype":"success","is_error":true,"result":"API Error: 401 bad token sk-ant-oat01-Ab_c-9 given"`, "API Error: 401 bad token [hidden] given"},
-		{"a bearer", `"subtype":"success","is_error":true,"result":"401 for Authorization: Bearer 0123456789abcdef0123456789abcdef"`, "401 for Authorization: [hidden]"},
-		{"a header with a bearer of letters", `"subtype":"success","is_error":true,"result":"401 for {\"authorization\": \"Bearer abcdefghijkl\"} at the proxy"`, `401 for {"authorization": "[hidden]"} at the proxy`},
-		{"a bearer with no header", `"subtype":"success","is_error":true,"result":"refused bearer abcdefghijklmnopqrstuvwxyz, then Bearer ab.c1"`, "refused bearer [hidden], then Bearer [hidden]"},
-		{"a JWT", `"subtype":"success","is_error":true,"result":"bad eyJhbGciOiJI.eyJzdWIiOiJt.c2ln given"`, "bad [hidden] given"},
-		{"named secrets", `"subtype":"success","is_error":true,"result":"x-api-key: abcdef, GET /cb?access_token=abc&n=1 password=hunter"`, "x-api-key: [hidden], GET /cb?access_token=[hidden]&n=1 password=[hidden]"},
-		{"a proxy's password", `"subtype":"success","is_error":true,"result":"Couldn't connect through your proxy http://me:pw@proxy.example:8080"`, "Couldn't connect through your proxy [hidden]@proxy.example:8080"},
-		{"one with an @ and a slash in it, and one with no scheme", `"subtype":"success","is_error":true,"result":"proxy http://me:p@ss/w@proxy.example, then me:pw@proxy.example; ask me@example.com"`, "proxy [hidden]@proxy.example, then [hidden]@proxy.example; ask me@example.com"},
-		{"a login in base64", `"subtype":"success","is_error":true,"result":"refused Basic bWU6cHc= and AbCdEfGhIjKlMnOp/qRsTuVwXyZ0123456789+/abc="`, "refused Basic [hidden] and [hidden]"},
-		{"a URL that is no secret", `"subtype":"success","is_error":true,"result":"404 from https://gateway.example.com/anthropic/v1/messages (claude-haiku-5-5)"`, "404 from https://gateway.example.com/anthropic/v1/messages (claude-haiku-5-5)"},
-		{"a long name that is no secret", `"subtype":"success","is_error":true,"result":"Invalid bearer token; bearer authentication: raise max_tokens: 64000 or CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS"`, "Invalid bearer token; bearer authentication: raise max_tokens: 64000 or CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS"},
+		{"a secret in the reason", `"subtype":"success","is_error":true,"terminal_reason":"bad sk-ant-oat01-Ab_c-9","result":""`, "bad [hidden]"},
 	} {
 		m := hlModel{}
 		steps := applyAll(&m, lineInit, lineAssistant, `{"type":"result",`+c.result+`}`)
@@ -448,16 +471,21 @@ func TestHeadlessTurnFailed(t *testing.T) {
 	toolError := `{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","is_error":true,"content":"File does not exist."}]}}`
 	for _, c := range []struct {
 		name, status string
+		ends         bool
 		lines        []string
 	}{
-		{"an interrupt", "idle", []string{lineInit, lineAssistant, lineAborted}},
-		{"a compaction that failed", "idle", []string{lineCompacting, lineCompactBad, lineInit, lineSynthetic, lineCompactEnd}},
-		{"a tool's error", "done", []string{lineInit, lineAssistant, toolError, lineAssistant, lineResult}},
-		{"no session to resume", "idle", []string{`{"type":"result","subtype":"error_during_execution","is_error":true,"num_turns":0,"errors":["No conversation found with session ID: 0"]}`}},
+		{"an interrupt", "idle", true, []string{lineInit, lineAssistant, lineAborted}},
+		{"a compaction that failed", "idle", false, []string{lineCompacting, lineCompactBad, lineInit, lineSynthetic, lineCompactEnd}},
+		{"a tool's error", "done", true, []string{lineInit, lineAssistant, toolError, lineAssistant, lineResult}},
+		{"no session to resume", "idle", false, []string{`{"type":"result","subtype":"error_during_execution","is_error":true,"num_turns":0,"errors":["No conversation found with session ID: 0"]}`}},
 	} {
 		m := hlModel{Status: "idle"}
-		if k := warningKinds(applyAll(&m, c.lines...)); m.Status != c.status || len(k) != 0 {
+		steps := applyAll(&m, c.lines...)
+		if k := warningKinds(steps); m.Status != c.status || len(k) != 0 {
 			t.Errorf("%s: %s, warnings %v", c.name, m.Status, k)
+		}
+		if end := steps[len(steps)-1].TurnEnd; end != c.ends { // (an earlier failure's line goes with it)
+			t.Errorf("%s: a turn's end: %v", c.name, end)
 		}
 	}
 }

@@ -295,7 +295,7 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 		}
 		if cmd == "" {
 			m.compact = nil // a turn ended: the compaction before it, or in it, has been shown
-			st.Reply, st.TurnEnd = usageAsk, true
+			st.Reply, st.TurnEnd = usageAsk, m.inited
 		}
 		usage, _ := ev["modelUsage"].(map[string]any)
 		mu, _ := usage[m.model].(map[string]any)
@@ -451,29 +451,34 @@ func failure(ev map[string]any) string {
 		}
 	}
 	reason, _ := ev["terminal_reason"].(string)
-	if sub == "success" {
-		sub = ""
+	for _, w := range []string{words, reason, strings.TrimPrefix(sub, "success")} {
+		if w = model.Clip(hideSecrets(w), 200); w != "" {
+			return w
+		}
 	}
-	return model.FirstNonEmpty(model.Clip(hideSecrets(words), 200), model.Clip(reason, 200), model.Clip(sub, 200), "no reason given")
+	return "no reason given"
 }
 
-// What may be a credential in a text, for hideSecrets. namedSecretRe, by what comes before it (its groups, kept): the rest
-// of an authorization or cookie header, the value of a name that ends as a secret's does (x-api-key, access_token), what
-// follows a bare "bearer" or "basic" (a digit in it, or 16 characters: not the prose's "bearer token"). secretRe, by its
-// looks: a user and password before a host (its URL's scheme goes with them), an API key or OAuth token, a JWT, and a long
-// unbroken run, taken for one only with a digit in it (not a variable's name).
+// What may be a credential in a text, for hideSecrets. namedSecretRe: what a secret's name (a header's, a variable's, a
+// query parameter's) gives a value to, with the rest of its line, as how the value ends can't be told. secretRe: a user and
+// password before a host (with the URL's scheme), an API key or OAuth token, a JWT, the word after bearer or basic but for
+// proseRe's, and a long unbroken run, taken for one only with a digit in it (not a variable's name).
 var (
-	namedSecretRe = regexp.MustCompile(`(?i)(\b(?:authorization|cookie)["']?\s*[:=]\s*["']?)[^\r\n"']+` +
-		`|(\b[\w-]*(?:key|token|secret|password)["']?\s*[:=]\s*["']?)[^\s"',;&]+` +
-		`|(\b(?:bearer|basic)\s+)(?:[\w.+/=~-]*\d[\w.+/=~-]*|[\w.+/=~-]{16,})`)
-	secretRe = regexp.MustCompile(`[^\s"']*(?::|//)[^\s"']*@|\b(?:sk-|eyJ)[\w.-]{8,}|[\w+/=~-]{32,}`)
+	namedSecretRe = regexp.MustCompile(`(?i)(\b(?:authorization|cookie|[\w-]*(?:key|token|secret|password))["']?\s*[:=]).*`)
+	secretRe      = regexp.MustCompile(`\S*(?::|//)\S*@|\b(?:sk-|eyJ)[\w.-]{8,}|\b(?i:bearer|basic)\s+\S+|[\w+/=~-]{32,}`)
+	proseRe       = regexp.MustCompile(`^(?:(?i:bearer\s+(?:tokens?|auth|authentication|authorization))|(?i:basic)\s+[a-z]+)[.,;:]*$`)
 )
 
 func hideSecrets(s string) string {
-	return secretRe.ReplaceAllStringFunc(namedSecretRe.ReplaceAllString(s, "${1}${2}${3}[hidden]"), func(m string) string {
+	return secretRe.ReplaceAllStringFunc(namedSecretRe.ReplaceAllString(s, "$1 [hidden]"), func(m string) string {
+		words := strings.Fields(m)
 		switch {
 		case strings.HasSuffix(m, "@"):
 			return "[hidden]@"
+		case proseRe.MatchString(m):
+			return m
+		case len(words) == 2: // bearer or basic
+			return words[0] + " [hidden]"
 		case strings.HasPrefix(m, "sk-") || strings.HasPrefix(m, "eyJ") || strings.ContainsAny(m, "0123456789"):
 			return "[hidden]"
 		}
