@@ -92,6 +92,8 @@ export function addToDraft(key: string, text: string, focus = false): void {
 
 export const inputUrl = (paneId: string): string => `/api/panes/${encodeURIComponent(paneId)}/input`;
 
+let returning = false; // takeBack's quote: takeBack says itself whether the field is focused
+
 /** A message taken back (`m`: as sent) goes into the composer under `key` again, beside what is there, never
  *  in its place: its quote as the composer's when that has none (else it stays in the text, the Markdown it was sent as),
  *  its repository as the picker's the same way, its words after the draft (addToDraft), its images after those attached,
@@ -103,7 +105,9 @@ function takeBack(key: string, m: NonNullable<InterruptResponse['restore']>, fro
     held = composers.get(key);
   const draft = live ? live.value : getDraft(key);
   const q = (held ? held.quote() : getQuote(key)) ? null : parseQuote(m.text); // on show, the one shown: storage may have kept none
+  returning = true;
   if (q) setQuote(key, q.line);
+  returning = false;
   const quoted = q ? q.body : m.text;
   const words = parseTopic(quoted)?.body ?? quoted; // its topic is the chat's filter's again, if any
   const r = (held ? held.repo() : getRepo(key)) ? null : parseRepo(words);
@@ -328,7 +332,7 @@ export function Composer({
       if (k !== key) return;
       shownQuote.current = line; // at once: a send reads it before the next render (taken away by one that just went)
       setShownQuote(line);
-      if (line) input.current?.focus();
+      if (line && !returning) input.current?.focus();
     });
   }, [key]);
   const q = quote ? parseQuote(quote) : null;

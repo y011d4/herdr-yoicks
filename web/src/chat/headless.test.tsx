@@ -1497,8 +1497,9 @@ describe("a headless orchestrator's Desk", () => {
       onTestFinished(() => other.remove());
       other.focus();
       await answer(SEND, { ok: true, id: 'm1' });
-      await answer(STOP, { ok: true, restore: { text: 'merge it' } });
-      assert.equal(input().value, 'merge it');
+      const quote = '> Replying to your message: The PR is ready';
+      await answer(STOP, { ok: true, restore: { text: `${quote}\n\nmerge it` } });
+      assert.deepEqual([input().value, getQuote(key)], ['merge it', quote]);
       assert.ok(document.activeElement === other);
     });
 

@@ -534,6 +534,7 @@ func TestTakeBackToNobody(t *testing.T) {
 	})
 	t.Run("the device gone, and the rewind answered late", func(t *testing.T) {
 		held, answer := make(chan struct{}), make(chan struct{})
+		answers := sync.OnceFunc(func() { close(answer) })
 		b := startHeadless(t, t.TempDir(), nil, func(h *headlessRunner) {
 			h.lineHook = func(line []byte) {
 				if strings.Contains(string(line), "yoicks-rewind_conversation") {
@@ -542,6 +543,7 @@ func TestTakeBackToNobody(t *testing.T) {
 				}
 			}
 		})
+		t.Cleanup(answers) // before the bridge's own
 		b.start(t)
 		b.waitStatus(t, "idle")
 		id := b.sendID(t, map[string]any{"text": "think"})
@@ -552,9 +554,16 @@ func TestTakeBackToNobody(t *testing.T) {
 		go func() { h.Interrupt(ctx, id, stopUnanswered); close(gone) }()
 		<-held
 		leave()
-		b.pass(t, "the rewind's answer", 2*time.Second)
-		<-gone
-		close(answer)
+		waitUntil(t, 5*time.Second, "no answer in time", func() bool {
+			b.clock.Advance(2 * time.Second) // more than once: a wait before it left its own 2 s behind
+			select {
+			case <-gone:
+				return true
+			default:
+				return false
+			}
+		})
+		answers()
 		waitUntil(t, 5*time.Second, "it leaves the chat", func() bool { return !strings.Contains(b.chat(t), id) })
 		if got := outbox(b.view(t)); got != "think:undelivered" {
 			t.Errorf("the outbox: %s", got)
@@ -577,16 +586,16 @@ func TestTakeBackToNobody(t *testing.T) {
 			t.Errorf("the outbox: %s", got)
 		}
 	})
-	t.Run("the restart refused", func(t *testing.T) {
+	t.Run("the restart failed", func(t *testing.T) {
 		b := runningHeadless(t)
 		b.send(t, "deaf")
 		b.waitStdin(t, `"content":"deaf"`)
 		b.send(t, "second")
-		b.srv.headless[b.name].def.Env["FAKECLAUDE_AUTH"] = "none/"
+		t.Setenv("YOICKS_CLAUDE_BIN", filepath.Join(t.TempDir(), "gone"))
 		done := make(chan int, 1)
 		go func() { status, _ := b.post(t, "interrupt", "{}"); done <- status }()
 		b.pass(t, "the answer", 2*time.Second)
-		if status := <-done; status != 409 {
+		if status := <-done; status != 500 {
 			t.Errorf("status %d", status)
 		}
 		if got := outbox(b.view(t)); got != "deaf:undelivered second:undelivered" {
