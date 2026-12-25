@@ -44,8 +44,8 @@ notification as that Desk's, the look). `Change.Apply` is refused whole. Beside 
 - A schedule's check command can be set from the app, as everything of a schedule: the token already types into any
   pane, so it adds no power. What is kept: nothing else of a schedule goes into the command line, 30 s then its group
   killed, its output bounded and marked as data for the Desk (rules.md says so), never logged (nor the command, nor the
-  instruction: the log has ids; a failure's last stderr line reaches the State and its alert), 6 wake-ups an hour on
-  their own, and each save told on the PC with the schedules that got a new command.
+  instruction: the log has ids; a failure's last stderr line reaches the State and its alert), 20 wake-ups an hour
+  by each on its own (then held, the user alerted), and each save told on the PC with the schedules that got a new command.
 - A Desk has no shell: a check command would give it one, so one it sets or changes waits for the user's approval in
   the app (above), bound to its exact text; no MCP tool takes an approval (`TestDeskScheduleTool`), and a Desk's bearer is
   no API token.

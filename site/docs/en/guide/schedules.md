@@ -125,8 +125,9 @@ It has no tool for the Desk’s other settings.
 - What a check found stays told only if the turn it came in ends well. When that turn fails (a usage limit, a lost
   login), or Claude Code ends before it does, the next check from 15 minutes on tells it again, if it is still in the
   output, with a line that says so, as the Desk may have done part of it. A turn you stop (■) is no failure.
-- The schedules wake a Desk at most 6 times an hour; past that, what is due waits for the hour to have room
-  (a Run now isn't held, as it is yours, though its wake-up counts toward the 6).
+- A schedule wakes its Desk at most 20 times an hour, whatever the others do; past that, it waits for the hour to have
+  room, its check not run meanwhile, and you are alerted, as for a failing check, once an hour at most (a Run now isn't
+  held, as it is yours, though its wake-up counts toward the 20).
 
 ## Checks {#checks}
 

@@ -235,21 +235,49 @@ func TestStoppedDesk(t *testing.T) {
 	d.want("digest", "missed its Dec 2 09:00: the bridge or its Desk wasn't running", "12-03 09:00")
 }
 
-// At most wakesPerHour wake-ups an hour: past them a due run waits, and runs once the hour has room again.
+// A schedule wakes its Desk wakesPerHour times an hour at most, whatever the Desk's others did: past them it waits, the
+// user told once, across a restart too, and runs once the hour has room again.
 func TestHourlyLimit(t *testing.T) {
-	d := newDesk(t, `[{"id": "tick", "every": 1, "tz": "UTC", "prompt": "Tick."}]`)
+	d := newDesk(t, `[{"id": "tick", "every": 1, "tz": "UTC", "prompt": "Tick."}, {"id": "other", "at": "09:30", "tz": "UTC", "prompt": "Other."}]`)
 	d.up = true
 	t0 := utcAt("2026-11-30 09:00:30")
 	d.lookAt(t0) // its times count from now
-	for i := 1; i <= wakesPerHour+1; i++ {
+	for i := 1; i <= 60; i++ {
+		if i == 40 {
+			d.restart()
+		}
 		d.lookAt(t0.Add(time.Duration(i) * time.Minute))
 		d.write()
 	}
-	if d.want("tick", "held: its Desk's schedules woke it 6 times in the last hour", ""); len(d.woke) != wakesPerHour {
+	held := "held: it woke its Desk 20 times in the last hour"
+	if d.want("tick", held, ""); len(d.lines(`[yoicks] schedule "tick"`)) != wakesPerHour || len(d.lines(`[yoicks] schedule "other"`)) != 1 {
+		t.Errorf("woken by %q", d.lines("[yoicks] schedule"))
+	}
+	if !slices.Equal(d.alerts, []string{`schedule "tick": ` + held}) {
+		t.Errorf("alerts %q", d.alerts)
+	}
+	d.lookAt(t0.Add(61 * time.Minute)) // an hour after the first: room again
+	if d.write(); len(d.woke) != wakesPerHour+2 {
 		t.Errorf("%d wake-ups", len(d.woke))
 	}
-	d.lookAt(t0.Add(61*time.Minute + 10*time.Second)) // an hour after the first: room again
-	if d.write(); len(d.woke) != wakesPerHour+1 {
+}
+
+// A schedule held and let through in turn is told to the user once an hour.
+func TestHeldAlerts(t *testing.T) {
+	d := newDesk(t, `[{"id": "list", "every": 1, "tz": "UTC", "command": "ls", "prompt": "Look."}]`)
+	d.up = true
+	t0 := utcAt("2026-11-30 09:00:30")
+	for i := range 122 {
+		if i%3 == 0 || i > 60 { // news every 3 minutes; the hour full, each minute: room for one in 3
+			d.out = fmt.Sprint(i)
+		}
+		d.lookAt(t0.Add(time.Duration(i) * time.Minute))
+		d.write()
+		if want := map[int]int{60: 0, 61: 1, 120: 1, 121: 2}; i >= 60 && (i <= 61 || i >= 120) && len(d.alerts) != want[i] {
+			t.Errorf("+%d min: alerts %q, want %d", i, d.alerts, want[i])
+		}
+	}
+	if len(d.woke) != 2*wakesPerHour {
 		t.Errorf("%d wake-ups", len(d.woke))
 	}
 }
@@ -385,11 +413,11 @@ func TestLineBack(t *testing.T) {
 }
 
 // Records read back: one with no seen lines gets an empty map, a null one (a hand edit) is dropped, a file that can't be
-// read counts afresh.
+// read counts afresh. The wake-ups an older bridge counted for the whole Desk (its `woke`) count for none.
 func TestNew(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "schedules.json")
-	os.WriteFile(file, []byte(`{"runs": {"gone": null, "prs": {"check": "c"}}}`), 0o600)
-	if runs := New([]string{"h1"}, map[string]string{"h1": file}).desks["h1"].Runs; len(runs) != 1 || runs["prs"].Seen == nil {
+	os.WriteFile(file, []byte(`{"runs": {"gone": null, "prs": {"check": "c", "woke": 6}}, "woke": [1, 2, 3, 4, 5, 6]}`), 0o600)
+	if runs := New([]string{"h1"}, map[string]string{"h1": file}).desks["h1"].Runs; len(runs) != 1 || runs["prs"].Seen == nil || runs["prs"].Woke != 6 || runs["prs"].Wakes != nil {
 		t.Errorf("%+v", runs)
 	}
 	os.WriteFile(file, []byte(`{"runs": [`), 0o600)
@@ -662,7 +690,7 @@ func TestToldAgain(t *testing.T) {
 	d.want("list", "its check failed: it exited with 1", "")
 }
 
-// A Desk whose every turn fails is woken again 15 minutes on, within the hour's limit.
+// A Desk whose every turn fails is woken again 15 minutes on: 4 times an hour by each schedule.
 func TestFailingDeskWakes(t *testing.T) {
 	d := newDesk(t, toldTwice)
 	d.up = true
@@ -674,7 +702,7 @@ func TestFailingDeskWakes(t *testing.T) {
 		d.write()
 		d.Ended("h1", fmt.Sprint("m", d.msg), false)
 	}
-	if heads := d.lines(`[yoicks] schedule "list"`); len(d.woke) != wakesPerHour || !strings.Contains(heads[1], "at 2026-11-30 09:16 UTC") {
+	if heads := d.lines(`[yoicks] schedule "list"`); len(d.woke) != 2*4 || !strings.Contains(heads[1], "at 2026-11-30 09:16 UTC") {
 		t.Errorf("%d wake-ups: %q", len(d.woke), heads)
 	}
 }

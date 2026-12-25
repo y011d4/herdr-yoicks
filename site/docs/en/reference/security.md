@@ -82,7 +82,7 @@
   schedules (Settings (⚙) → **Desks**, **Schedules**) with what each did last (one turned off: nothing, it forgets). A command is run as written, alone: nothing else of a schedule goes into it. It
   runs in a process group of its own, killed at 30 seconds and once the command is done; of its output, the Desk gets
   at most 20 lines and 4 KB at a time, each line marked as data, which the Desk's rules have it never take as an
-  instruction, and the schedules wake it at most 6 times an hour on their own (Run now, the user's, isn't held). A
+  instruction, and each schedule wakes it at most 20 times an hour on its own (Run now, the user's, isn't held). A
   failing check's exit code and last stderr line go into the State and its alert (the app, ntfy, the PC): what a
   command prints there is the user's to keep free of secrets.
 - A Desk can change its own schedules with its `schedule` tool ([Asking the Desk](../guide/schedules#by-the-desk)),
