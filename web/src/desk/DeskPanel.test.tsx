@@ -19,6 +19,7 @@ import {
   openMenu,
   row,
   setup,
+  unmountAll,
   urls,
   wait,
 } from '../../test/rows.ts';
@@ -132,7 +133,7 @@ describe('DeskPanel', () => {
     assert.equal(localStorage.getItem(KEPT), 'true');
     await fire(() => button().click());
     assert.deepEqual(shown(), oldest);
-    await cleanup();
+    await unmountAll();
     localStorage.setItem(KEPT, 'true'); // as a load finds it: read from there, not held by the page
     await load();
     assert.deepEqual(shown(), newest);
