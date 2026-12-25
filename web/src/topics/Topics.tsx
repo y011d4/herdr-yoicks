@@ -10,11 +10,11 @@
  * there are looked at on this device (lookAt), and its head's "n updated" is the look at all of them.
  */
 import { ActionIcon, Box, Button, Indicator, Menu, Text, UnstyledButton } from '@mantine/core';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import { openAgentNamed, paneNamed } from '../app/nav.ts';
 import { isOverlay } from '../app/routes.ts';
-import { useSheetEscape } from '../app/sheet.ts';
+import { historySheet, useSheetEscape } from '../app/sheet.ts';
 import { PANELS, ResizeHandle } from '../shared/Resize.tsx';
 import { RowSheet } from '../shared/RowTouch.tsx';
 import { icon } from '../shared/rows.tsx';
@@ -250,12 +250,9 @@ export function setTopicsFolded(on: boolean): void {
   emit();
 }
 
-// a phone's list, open (TopicSheet)
-let listShown = false;
-export const showTopicList = (on: boolean): void => {
-  listShown = on;
-  emit();
-};
+/** A phone's list (TopicSheet), on a history entry of its own, so Back closes it and the Desk stays. */
+export const topicList = historySheet('topicSheet');
+const useListOpen = (desk: string): boolean => useSyncExternalStore(topicList.subscribe, topicList.get)?.name === desk;
 
 /** Over Desk `desk`'s chat while it is filtered to a topic: the topic (on a phone it opens the list), how many branches
  *  are shown with it, its workers (each opening the agent itself), how many of the chat's items it shows, and Show all. */
@@ -289,7 +286,7 @@ export function TopicBar({ desk }: { desk: string }) {
       className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-(--color-surface-2)"
       fz={13}
       aria-label={`Topic ${slug}: pick another`}
-      onClick={() => showTopicList(true)}
+      onClick={() => topicList.open(desk)}
     >
       <Slug slug={slug} />▾
     </UnstyledButton>
@@ -549,15 +546,15 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
   );
 }
 
-/** A phone's list of Desk `desk`'s topics (showTopicList), a sheet from the bottom: a pick filters the chat to it. */
+/** A phone's list of Desk `desk`'s topics (topicList), a sheet from the bottom: a pick filters the chat to it. */
 export function TopicSheet({ desk }: { desk: string }) {
-  const open = useStore(() => listShown);
+  const open = useListOpen(desk);
   useEffect(
     () => () => {
-      listShown = false;
+      if (topicList.get()?.name === desk) topicList.close(false);
     },
-    [],
-  ); // gone with its Desk: not open again on the next one
+    [desk],
+  ); // gone with its Desk: not open again on the next one (another Desk's list, which a Back is just showing, stays)
   const t = useTopics(desk);
   const slug = useShown(desk);
   const list = useNews(desk);
@@ -582,7 +579,7 @@ export function TopicSheet({ desk }: { desk: string }) {
       label="Topics"
       hook={{ 'data-topic-sheet': '' }}
       groups={[rows, all].filter((g) => g.length)}
-      close={() => showTopicList(false)}
+      close={() => topicList.close(false)}
     />
   );
 }
@@ -592,7 +589,7 @@ export function TopicSheet({ desk }: { desk: string }) {
 export function TopicsButton({ desk }: { desk: string }) {
   const t = useTopics(desk);
   const list = useNews(desk);
-  const open = useStore(() => listShown);
+  const open = useListOpen(desk);
   const wide = useWide();
   if (wide || !t) return null;
   const fresh = list.filter((x) => x.fresh).length;
@@ -622,7 +619,7 @@ export function TopicsButton({ desk }: { desk: string }) {
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={fresh ? `Topics, ${fresh} updated since you last looked` : 'Topics'}
-        onClick={() => showTopicList(true)}
+        onClick={() => topicList.open(desk)}
       >
         Topics
       </Button>

@@ -1066,6 +1066,57 @@ export async function h16(c: Ctx) {
   }
 }
 
+/** H17: a phone's list of topics longer than the screen: its Cancel in sight however far it is scrolled; Back closes the
+ *  list alone; closed by Cancel or by a pick, the next Back leaves the Desk. */
+export async function h17(c: Ctx) {
+  const { pg } = c;
+  await pg.goto(BASE); // where the last Back lands
+  await hlDesk(c, 'wc-h1');
+  const name = `wc-l${Date.now().toString(36)}`;
+  await compose(c, `thread ${name}`);
+  const sheet = `document.querySelector('[data-topic-sheet]')`;
+  const cancel = `${sheet}?.querySelector('[data-action="sheet-cancel"]')`;
+  const row = `${sheet}?.querySelector('[data-action="topic-${name}"]')`;
+  const open = async (): Promise<void> => {
+    for (const el of [`document.querySelector('[data-action="topics-sheet"]')`, row]) {
+      if ((await pg.until(`!!${el}`, 5000)).timeout) throw env(`not there: ${el}`);
+      if (el !== row) await pg.tapEl(el);
+    }
+    await sleep(400); // its slide up
+  };
+  const closed = () => pg.until(`!${sheet} && history.state?.topicSheet === undefined`, 2000);
+  // whole, and what is on the screen at its middle
+  const inSight = (): Promise<boolean> =>
+    pg.ev(`(() => { const e = ${cancel}, r = e.getBoundingClientRect();
+      return r.bottom <= innerHeight && e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })()`);
+  await open();
+  await pg.ev(`${row}.style.setProperty('min-height', '3000px')`); // as long as many topics
+  const top = await inSight();
+  await pg.drag(195, 600, -300, 10, 16, 0, true);
+  await sleep(500);
+  const y = await pg.ev(`${sheet}.scrollTop`);
+  const scrolled = await inSight();
+  await pg.ev('history.back()'); // the phone's Back
+  const back = await closed();
+  const stays = !back.timeout && (await pg.hash()) === '#/desk/wc-h1';
+  const taps: { ms: number; timeout: boolean }[] = [];
+  for (const el of stays ? [cancel, row] : []) {
+    await open();
+    await pg.tapEl(el);
+    taps.push(await closed());
+  }
+  await pg.ev('history.back()');
+  const left = await pg.until(`location.hash === ${js(BASE)}`, 2000);
+  result(
+    c,
+    top && y > 0 && scrolled && stays && taps.length === 2 && ![...taps, left].some((t) => t.timeout),
+    'H17',
+    `cancel=${top}/${scrolled}@${y},back=${ms(back)}:${stays},closed=${taps.map(ms).join('/')},left=${ms(left)}`,
+    "a phone's list of wc-h1's topics, longer than the screen: Cancel in sight at its top and scrolled; Back closes the list within 2s, the " +
+      'Desk staying; closed by Cancel, then by a pick, within 2s each, one Back leaves the Desk within 2s',
+  );
+}
+
 /** H7: the preview restarts: wc-h1 comes back on the same session, its chat still there. */
 export async function h7(c: Ctx) {
   const { pg } = c;

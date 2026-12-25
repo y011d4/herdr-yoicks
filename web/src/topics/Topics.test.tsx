@@ -26,13 +26,13 @@ import { readActivity } from './activity.ts';
 import {
   BranchedFrom,
   setTopicsFolded,
-  showTopicList,
   TopicBar,
   TopicMark,
   TopicSheet,
   TopicsButton,
   TopicsMenu,
   TopicsPane,
+  topicList,
 } from './Topics.tsx';
 
 const settle = (): Promise<void> =>
@@ -491,7 +491,7 @@ describe("a phone's topbar Topics and its sheet", () => {
   });
 
   it('dots on its sheet those updated since the last look', async () => {
-    await fire(() => showTopicList(true));
+    await fire(() => topicList.open('personal'));
     assert.deepEqual(
       rows()
         .filter((e) => $(e, '[data-topic-new]'))
@@ -521,6 +521,39 @@ describe("a phone's topbar Topics and its sheet", () => {
   it("isn't there on a PC, whose pane has them", async () => {
     await setWide(true);
     assert.ok(button() === null);
+  });
+
+  describe('on a history entry of its own', () => {
+    const sheet = (): HTMLElement | null => $(document.body, '[data-topic-sheet]');
+    const marked = (): boolean => history.state?.topicSheet !== undefined;
+    const pick = (action: string): Promise<void> => fire(() => $(sheet()!, `[data-action="${action}"]`)!.click());
+    let len: number;
+    beforeEach(async () => {
+      history.pushState(null, ''); // the Desk's: none ahead of it
+      len = history.length;
+      await fire(() => button()!.click());
+      assert.ok(sheet() && marked() && history.length === len + 1, 'open, on its entry');
+    });
+
+    it('closes by Back, the Desk staying, and the close is the look', async () => {
+      const at = location.href;
+      history.back();
+      await settle();
+      assert.ok(!sheet() && !marked() && location.href === at);
+      assert.deepEqual(seenPosts, [{ id: 3 }]);
+    });
+
+    it.each(['sheet-cancel', 'topic-img'])('takes its entry back off, closed by %s', async (action) => {
+      await pick(action);
+      await settle();
+      assert.ok(!sheet() && !marked(), "the Desk's own entry on top: the next Back leaves it");
+    });
+
+    it('goes with its Desk, its entry too', async () => {
+      await unmounts.pop()!();
+      await settle();
+      assert.ok(!marked());
+    });
   });
 });
 
@@ -978,12 +1011,12 @@ describe('a topic branched from another', () => {
   it("is tied to its parent by a bar in a phone's sheet", async () => {
     fakeMedia(WIDE_QUERY, false);
     await show(FAMILY, <TopicSheet desk="personal" />);
-    await fire(() => showTopicList(true));
+    await fire(() => topicList.open('personal'));
     assert.deepEqual(
       under('[data-topic-sheet] [data-action^="topic-"]', (e) => e.dataset.action!.slice(6)),
       ['deps', 'theme +', 'chart < theme', 'theme-menu < theme'],
     );
-    await fire(() => showTopicList(false));
+    await fire(() => topicList.close());
   });
 
   it('takes its family up with its news, the dot on it alone', async () => {

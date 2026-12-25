@@ -3,11 +3,11 @@ import { setDeskChat, setTopic } from '../shared/store.ts';
 import {
   BranchedFrom,
   setTopicsFolded,
-  showTopicList,
   TopicBar,
   TopicSheet,
   TopicsMenu,
   TopicsPane,
+  topicList,
 } from '../topics/Topics.tsx';
 import { conversationItems } from '../transcript/conversation.ts';
 import { $, Chat, type Shot, shown, tap, transcript } from './kit.tsx';
@@ -149,7 +149,7 @@ export const topicsShots: Shot[] = [
     sizes: ['narrow-phone', 'phone'],
     before: () => {
       setTopic('work', LONG_TOPIC);
-      showTopicList(true);
+      topicList.open('work');
     },
     draw: async () => {
       await longTopics();
@@ -187,7 +187,7 @@ export const topicsShots: Shot[] = [
   {
     name: 'topics-sheet-family',
     sizes: ['narrow-phone', 'phone'],
-    before: () => showTopicList(true),
+    before: () => topicList.open('work'),
     draw: async () => {
       await onShow('topic-family');
       return <TopicSheet desk="work" />;

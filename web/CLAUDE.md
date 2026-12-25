@@ -15,8 +15,8 @@ PR screenshots' components (`shots/`) tools/e2e's.
 - `app/`: `routes.ts` (pure: a hash → what it shows), `routing.tsx` (renders it into `shell.ts`'s state; every State
   and WS message lands there too: `onStateUpdate`, `handleWsMessage`), `nav.ts` (the moves between screens and
   overlays: `openAgent`, `showAgent`, `openWorker`, `openTopic`, `answerAgent`, `go`, `closeOverlay`), `sheet.ts` (a
-  sheet on a history entry of its own at the same URL: Rules, Schedules, a phone's drawer of Desks), `AgentDrawer.tsx`
-  (`#/pane/<id>`), `Modals.tsx` (the dialogs, in `#modal-root`), `Toasts.tsx`, `Token.tsx`, `lazy.tsx`.
+  sheet on a history entry of its own at the same URL: Rules, Schedules, a phone's drawer of Desks and its list of
+  topics), `AgentDrawer.tsx` (`#/pane/<id>`), `Modals.tsx` (the dialogs, in `#modal-root`), `Toasts.tsx`, `Token.tsx`, `lazy.tsx`.
 - `shared/`: `api.ts` (token, REST, a 401 → the token screen), `store.ts` (State, the link, `view`, seen done, the Desk
   chat on show and its topics; a component reads them by `useStore` or `useAppState`, a Desk by `deskNamed`), `ws.ts` and
   `watch.ts` (the socket, its polling while down, the server-side watches),
