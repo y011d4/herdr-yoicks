@@ -47,14 +47,15 @@ describe('splitTodos', () => {
     );
   });
 
-  it('has the last added first, one come due too, and of those due later at the same time; the list it is given stays as it is', () => {
+  it('has the first added first, or the last, one come due too; those due later the same either way; the list it is given stays as it is', () => {
     const later = at('2026-11-28T09:00:00');
     const items = [item('a', NOW, 1), item('b', later, 2), item('c', null, 3), item('d', later, 4), item('e', null, 5)];
-    const split = splitTodos(items, NOW);
-    assert.deepEqual(
-      [split.now, split.later, items].map((l) => l.map((i) => i.id).join('')),
-      ['eca', 'db', 'abcde'],
-    );
+    items.push(item('f', null, 0)); // reworded or not, it goes by its createdAt, not its place
+    const ids = (l: TodoItem[]): string => l.map((i) => i.id).join('');
+    const [oldest, newest] = [splitTodos(items, NOW), splitTodos(items, NOW, true)];
+    assert.deepEqual([oldest.now, oldest.later].map(ids), ['face', 'db']);
+    assert.deepEqual([newest.now, newest.later].map(ids), ['ecaf', 'db']);
+    assert.equal(ids(items), 'abcdef');
   });
 });
 

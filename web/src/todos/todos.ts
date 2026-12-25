@@ -4,12 +4,14 @@
  */
 import type { AppState, TodoItem } from '../types.ts';
 
-/** The items to do now (no due, or come due), the last added first, so a new one is seen, and the ones due later, soonest
- *  first. The State has them oldest first, as the orchestrator reads them. */
-export function splitTodos(items: TodoItem[], now: number): { now: TodoItem[]; later: TodoItem[] } {
-  const newest = [...items].sort((a, b) => b.createdAt - a.createdAt);
-  const later = newest.filter((i) => i.due != null && i.due > now).sort((a, b) => a.due! - b.due!);
-  return { now: newest.filter((i) => !later.includes(i)), later };
+/** The items to do now (no due, or come due), by when they were added, the first added first or the last (`newest`), and
+ *  the ones due later, soonest first either way. The State has them as the orchestrator reads them, oldest first. */
+export function splitTodos(items: TodoItem[], now: number, newest = false): { now: TodoItem[]; later: TodoItem[] } {
+  const later = items
+    .filter((i) => i.due != null && i.due > now)
+    .sort((a, b) => a.due! - b.due! || b.createdAt - a.createdAt);
+  const due = items.filter((i) => !later.includes(i)).sort((a, b) => a.createdAt - b.createdAt);
+  return { now: newest ? due.reverse() : due, later };
 }
 
 /** The Desks on which `next` has an item `prev` had not, or had before its orchestrator reworded it (its createdAt; its due's

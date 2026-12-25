@@ -11,6 +11,8 @@ internal/todo's note. A row's menu, icons and gestures are shared with an agent'
   left, a swipe right (Done, past `DONE_AT` of its width), a swipe left (Snooze, Dismiss, More) and a long press
   (`RowSheet`). A touch is decided once (`swipe.ts`'s `gesture`: a swipe when at least twice as far across as down,
   else the list's scroll). The menu and the sheet are built from one `RowAction[][]`.
+- **The order** (`Order`, by the heading) is this device's (localStorage, as `terminalKeysOn`), of the items due now only;
+  the State's and the `todo` tool's stays the oldest first.
 - **Done, Dismiss and Snooze wait `UNDO_WINDOW`** (5 s) on a line with Undo before their request (`todoRequest`) goes,
   so an undone done never wakes the Desk. Meanwhile the item is out of every count (`openTodos`, which `needsYou`
   reads; `useActed`). The pending act is held in the module (`act`, `usePending`), not in the row, so a drawer closed
