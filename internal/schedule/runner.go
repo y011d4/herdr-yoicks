@@ -75,7 +75,7 @@ type run struct {
 	PendText  string                `json:"pendText,omitempty"`
 	Fails     int                   `json:"fails,omitempty"`
 	Retry     int64                 `json:"retry,omitempty"`  // ms: no try before
-	Alerts    map[string]int64      `json:"alerts,omitempty"` // the failures alerted (their text) and when
+	Alerts    map[string]int64      `json:"alerts,omitempty"` // the failures alerted (their text), and a hold, and when
 	Result    *model.ScheduleResult `json:"result,omitempty"`
 }
 
@@ -138,7 +138,7 @@ type Runner struct {
 
 	// What it asks of the bridge, by Desk: whether the Desk is meant to run, whether a wake-up is still in its queue
 	// (not written yet, nor dropped by a Stop or Clear), to queue one (false: it takes none now) and to take one back; a
-	// failure's alert; what it starts on its own (a hook it calls with r.mu held). Activity is the Desks' logs.
+	// failure's or a hold's alert; what it starts on its own (a hook it calls with r.mu held). Activity is the Desks' logs.
 	Up       func(desk string) bool
 	Queued   func(desk, block string) bool
 	Queue    func(desk, block string) bool
