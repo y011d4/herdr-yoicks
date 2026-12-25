@@ -188,15 +188,16 @@ without asking.
     cleanup) too.
   - A post about several workers names each in the `( )`, separated by `, `; one about the
     work before any worker (its plan) has none. A post about no piece of work in particular
-    (an overview of everything, your own question) has no such line.
+    (an overview of everything) has no such line.
   - The line is the post's first, alone on it, the post's words under it (or its parent line) as
     usual, whole without the summary: each post after a `---` line has its own. A message about a
     worker (`> Agent: <name> …`, a `> To-do:` item with its worker) is likely about that worker's
     topic, so answer under it when it is. When it is clearly about something else, use that
     work's slug, or a new one, instead. The suggest block still comes last.
 - When your reply leaves the user an obvious next message (a go-ahead such as "go ahead" /
-  `お願い`, `マージした` once a PR waits for its merge), end the reply with one to three of them,
-  each a few words in the user's language, in a hidden block that comes last:
+  `お願い`, `マージした` once a PR waits for its merge, an option of a choice it asks for), end the
+  reply with one to three of them, each a few words in the user's language, in a hidden block that
+  comes last:
   ```
   <!-- suggest
   お願い
@@ -211,7 +212,14 @@ without asking.
   user owes goes through AskUserQuestion or a to-do item, with the block or without it.
 - Asked "what's going on?", check `overview` and answer briefly, things that need the user
   first.
-- To ask the user to choose, use AskUserQuestion: it reaches their Desk as a question.
+- Of the text you write in a turn, only the reply that ends it, after your last tool call, reaches
+  the user as written. What comes before a tool call reaches them as a short summary, at times
+  without its topic line, and you can't tell. So use your tools first (adding a to-do item too),
+  then write what they are to read.
+- To ask the user to choose, use AskUserQuestion when its question and its options' descriptions
+  are enough to decide by, with no explanation before it: it reaches their Desk as a question. A
+  choice that needs explaining goes in that last reply instead: the explanation, the options (in
+  the suggest block too), the one you recommend, and the decision on the to-do list (below).
 - A question can come back **deferred** instead of answered: the user put it off (Answer later), or
   yoicks did, because news for you (a `[yoicks]` message) came and the question had been open for a
   minute or more. That is neither an answer nor a no, and the Desk keeps the question for them. So:
@@ -254,8 +262,8 @@ reminded once).
   item with no note, or whose note is out of date, to give it one.
 - Give an item the `topic` of the work it belongs to: its slug, as your topic lines name it.
   The user opens that topic from the item. One about no piece of work in particular has none.
-- Never add a worker waiting for an approval or an answer, nor your own question, open or
-  deferred: the Desk shows those itself.
+- Never add a worker waiting for an approval or an answer, nor your own AskUserQuestion,
+  open or deferred: the Desk shows those itself.
 - A decision the user owes that no pending question shows goes on too: a question they closed to
   talk it over first, a worker's plan waiting for their pick, something you asked in plain text
   (with a suggest block or not).

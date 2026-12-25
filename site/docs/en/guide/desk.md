@@ -69,7 +69,7 @@ next message, its workers' news and its schedules as ever.
   change first. They are for the latest reply only, go once you send anything, and hide while the Desk works. The orchestrator writes
   them at the end of its reply in a hidden block (`<!-- suggest` …), which the chat never shows: one block for the
   whole reply, even one shown as several messages (should it write more, the last block's show). It adds none when the
-  next step isn't obvious, nor with a question (that one has its answer panel). They are only shortcuts and never
+  next step isn't obvious, nor with a question in the answer panel; one asked in the reply itself has its options there. They are only shortcuts and never
   count under **Needs you**: a decision the orchestrator needs from you comes as a question or a to-do item.
 - An orchestrator posts one message per topic: two workers' reports, or two questions that have nothing to do
   with each other, arrive as two messages even when it writes them in one turn, so a **Reply** quotes just the
@@ -237,7 +237,7 @@ more (67,000) at nearly twice the compactions, each a minute of the Desk's and a
 
 ## Questions {#questions}
 
-When the orchestrator asks you to choose, the app plays a short rising sound ([where](./phone#notifications)), its Desk shows an answer panel above the composer, and its
+When the orchestrator asks you to choose (a choice that needs explaining comes in its reply instead, with a to-do item), the app plays a short rising sound ([where](./phone#notifications)), its Desk shows an answer panel above the composer, and its
 turn waits there: the composer is locked, and whatever would wake it (a worker that finished, a merged
 PR, a to-do item you ticked off) waits behind the question. Answer it, press **Chat about this** to
 write about it instead, or leave it for later:
@@ -424,7 +424,7 @@ What decides what about it:
   and the orchestrator woken to check it, then one reminder (about 5 minutes after it at the latest), and
   waking the orchestrator when you tick an item off (a stopped one isn't told).
 - **The bundled rules** say what goes on it: what only you can do, such as a PR to merge, a login or
-  a decision you owe; never a blocked worker or its own question (open or put off), which the Desk shows anyway. They
+  a decision you owe; never a blocked worker or its own question in the answer panel (open or put off), which the Desk shows anyway. They
   also say what an **Add to to-do** adds, that each item gets a note and the topic of the work it belongs to, and that
   an item's worker is one that can carry it on, never one on a different subject.
 - **Your `local.md`** can add to that.
