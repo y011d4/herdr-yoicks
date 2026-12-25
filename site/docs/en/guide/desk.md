@@ -366,6 +366,9 @@ An item that belongs to a piece of work names its [topic](#topics) on a line und
 (`# todo-list`); with a mouse, pointing at it shows the topic's latest summary where the Desk's chat has it. A click
 on it shows that topic alone in the chat, with its branches.
 
+At the end of that line, else beside its worker, link and due, an item says when it was added, dim, as the chat's
+messages have their time (`added 08:05`, `added yesterday 18:30`).
+
 An item that comes due isn't reminded as it was written days ago. A PR's item has its PR looked up first, with
 your `gh`: merged or closed, the item is taken off without a reminder, and the orchestrator is told, so it can take
 the next step (a deploy, say). Any other item wakes the orchestrator, which checks it is still current: it leaves it
