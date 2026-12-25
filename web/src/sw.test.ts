@@ -124,4 +124,10 @@ describe('a notification, in the service worker', () => {
     await done;
     assert.deepEqual(went, want);
   });
+
+  it.each(['/api/state', '/crit/r1/', '/page/0a1b'])('leaves %s to the browser, never cached', (path) => {
+    const respondWith = vi.fn();
+    on.fetch({ request: { url: `http://pc.example${path}`, method: 'GET' }, respondWith });
+    assert.equal(respondWith.mock.calls.length, 0);
+  });
 });

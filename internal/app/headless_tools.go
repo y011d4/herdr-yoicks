@@ -31,7 +31,7 @@ import (
 )
 
 // the tools a headless child may use without asking (approve is the permission tool itself)
-var yoicksTools = []string{"overview", "agent_get", "agent_read", "agent_prompt", "agent_start", "worktree_remove", "todo", "schedule"}
+var yoicksTools = []string{"overview", "agent_get", "agent_read", "agent_prompt", "agent_start", "worktree_remove", "todo", "schedule", "page"}
 
 const (
 	// how often a held call (approve, keepAlive's) tells the client it waits: under MCP's 60 s
@@ -142,6 +142,11 @@ type startIn struct {
 
 type removeIn struct {
 	Path string `json:"path" jsonschema:"the worktree's checkout path"`
+}
+
+type pageIn struct {
+	Name string `json:"name" jsonschema:"the agent that made it (its name or pane id)"`
+	Path string `json:"path" jsonschema:"the HTML file's absolute path, in that agent's checkout or the temp dir"`
 }
 
 func textResult(text string, isErr bool) *mcp.CallToolResult {
@@ -376,6 +381,16 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 				return errResult(err)
 			}
 			return textResult(text, false), nil, nil
+		})
+	mcp.AddTool(s, &mcp.Tool{Name: "page", Description: "Show the user an HTML page one of your account's agents made: it is copied and kept for 30 days, and you get its link. " +
+		"One file, at most 10 MB, with everything in it (styles inline, images as data: URLs): no script runs in it and it loads nothing."},
+		func(ctx context.Context, req *mcp.CallToolRequest, in pageIn) (*mcp.CallToolResult, any, error) {
+			r.log("tool page %s", in.Name)
+			link, err := r.publish(in.Name, in.Path)
+			if err != nil {
+				return errResult(err)
+			}
+			return textResult("link it in your post as [<its title>]("+link+")", false), nil, nil
 		})
 	return s
 }

@@ -12,8 +12,8 @@ activity (`activity.go`) internal/activity.
 - `routes.go` — the API as a table (`routes`: method, path or pattern, handler; the first match serves, none is a 404;
   the token checked before any `/api` one). `httpapi.Secure` first sets every answer's headers (`httpapi.Security`:
   `AppPolicy`, the app's CSP, `script-src 'self'`, no object, base or frame ancestor; `nosniff`; `Referrer-Policy:
-  no-referrer`); a review's puts its own CSP over it. The tests' `headerCheck` wraps `startBridge`'s handler and fails
-  any answer without them, or with two values.
+  no-referrer`); a review's and a page's put their own CSP over it. The tests' `headerCheck` wraps
+  `startBridge`'s handler and fails any answer without them, or with two values.
 - The handlers, by domain: `panes.go`, `agents.go`, `orchestrators.go`, `todos.go`, `activity.go`, `desks.go`,
   `scheduler.go`, `crit.go`, `question*.go`, `topics.go` (a Desk's topics from its whole transcript, as the web's chat
   has a tail only, and the topic of each activity event about a worker: `topicIndex`, read on by byte offset as the file
@@ -24,7 +24,8 @@ activity (`activity.go`) internal/activity.
 - `headless.go` — a Desk's runner; its parts beside it, each part's rules pure in its file: `headless_child.go` (the
   process), `headless_outbox.go` (the user's messages), `headless_questions.go`, `headless_wakeups.go` (its workers'
   wake-ups, `deskText`), `headless_stream.go` (pure: a stdout line → status, completionSeq, usage, warnings),
-  `headless_tools.go` (its MCP server), `claude_versions.go` (the supported list).
+  `headless_tools.go` (its MCP server), `pages.go` (its `page` tool's HTML pages and their route),
+  `claude_versions.go` (the supported list).
 - `tools/fakeclaude` (built as `claude`; `YOICKS_CLAUDE_BIN` points the bridge at it) stands in for Claude Code in tests
   and checks, MCP calls included.
 
@@ -95,6 +96,7 @@ denied unasked (`headless_questions.go`; the answers' contract: api.md; the pane
   `agent_start`, `worktree_remove`), confined to its child's account; `agent_start` and a re-tasking `agent_prompt` take
   a `purpose` (internal/worker's `purpose.go`; the CLI has none, as it can't reach the bridge). `todo`: internal/todo.
   `schedule`: internal/schedule (saved by `saveConfig`, a command it sets waiting for the user's approval).
+  `page`: `pages.go`, a worker's HTML file copied into the Desk's `pages/`; why no script, `<link>` or frame: its comments.
 - `agent_prompt` watches the worker (herdr's waits on a closable no-deadline connection, `herdr.Client.Wait`) and wakes
   the Desk with `[yoicks] <worker>: <from> → <to>`. A watch outlives the worker's end (until its pane goes, its
   worktree is removed, a newer prompt, Stop or Clear), so a turn it takes up on its own wakes the Desk too

@@ -4,7 +4,7 @@
 が要ります。`Authorization: Bearer <token>` で渡します。ブラウザはこのヘッダーを WebSocket に付けられないため、
 WebSocket ではサブプロトコル `yoicks.token.<token>` として、`yoicks` と並べて渡します (ブリッジは `yoicks` で答えます)。
 URL の `?token=<token>` は読みません。URL はアクセスログに残るためです。トークンが無いと 401
-です。開いているのは `GET /healthz` だけです。本文は JSON です。エラーは HTTP のステータスと
+です。開いているのは `GET /healthz` だけです。Desk がリンクしたページ `GET /page/<id>` は、トークンの代わりに `GET /api/state` が渡す Cookie で開きます (無いと 404。[HTML のページ](./security#pages))。本文は JSON です。エラーは HTTP のステータスと
 `{"error": {"code", "message"}}` で答え、コード (`conflict`、`invalid_params` など) は各ルートに書いてあります。
 JSON の例は、ブリッジのテストがコードから書き出したものが、リポジトリの `testdata/contract/` にあります。
 

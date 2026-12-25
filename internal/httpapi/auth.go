@@ -1,9 +1,11 @@
 package httpapi
 
-// The bearer token every /api and /ws request needs.
+// The bearer token every /api and /ws request needs, and the cookie made from it that a page (/page/<id>) needs.
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
 	"net/http"
@@ -124,4 +126,27 @@ func formDecode(s string) string {
 		}
 	}
 	return strings.ToValidUTF8(string(out), "�")
+}
+
+// pageCookie is what a worker's page (/page/<id>) is served to: made from the token, so it ends with it, it reads pages
+// and nothing else, and goes to /page/ alone.
+const pageCookie = "yoicks_page"
+
+func pageSecret() string {
+	m := hmac.New(sha256.New, authToken)
+	m.Write([]byte(pageCookie))
+	return hex.EncodeToString(m.Sum(nil))
+}
+
+// SetPageCookie gives the browser of r, a request with the token, the pages' cookie. Lax, and Secure only over https:
+// as a review's (internal/review's Serve).
+func SetPageCookie(w http.ResponseWriter, r *http.Request) {
+	secure := r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+	http.SetCookie(w, &http.Cookie{Name: pageCookie, Value: pageSecret(), Path: "/page/", HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode})
+}
+
+// HasPageCookie reports whether r carries it.
+func HasPageCookie(r *http.Request) bool {
+	ck, err := r.Cookie(pageCookie)
+	return err == nil && authToken != nil && subtle.ConstantTimeCompare([]byte(ck.Value), []byte(pageSecret())) == 1
 }

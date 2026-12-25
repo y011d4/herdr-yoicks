@@ -1,7 +1,7 @@
 package app
 
-// The bridge's HTTP server: the REST routes under /api, /healthz, a review's page (internal/review) and the web UI's
-// files (internal/httpapi). The /ws push channel is in ws.go.
+// The bridge's HTTP server: the REST routes under /api, /healthz, a review's page (internal/review), a worker's
+// (pages.go) and the web UI's files (internal/httpapi). The /ws push channel is in ws.go.
 //
 // Concurrency: handlers run on their own goroutines. What they share is either read-only (the config), atomic (the
 // herdr client's published State) or locked (the pane profile store, the account cache, the WS client set).
@@ -61,7 +61,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// the path as sent, still percent-encoded (WHATWG URL's pathname): pane ids are
 	// matched as one segment, then decoded
 	pathname := r.URL.EscapedPath()
-	httpapi.Secure(w.Header()) // every answer, before anything answers (a review's sets its own CSP over it)
+	httpapi.Secure(w.Header()) // every answer, before anything answers (a review's and a page's set their own CSP over it)
 	if httpapi.IsUpgrade(r) {
 		s.serveUpgrade(w, r, pathname)
 		return
@@ -77,6 +77,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.HasPrefix(pathname, "/crit/") { // a review's page: its cookie, not the token (internal/review)
 		s.crits.Serve(w, r, pathname)
+		return
+	}
+	if strings.HasPrefix(pathname, "/page/") { // a worker's page: its cookie, not the token
+		s.pageRoute(w, r, pathname)
 		return
 	}
 	if !strings.HasPrefix(pathname, "/api") && !strings.HasPrefix(pathname, "/ws") { // no auth
@@ -103,7 +107,8 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	httpapi.JSONError(w, http.StatusNotFound, "not_found", "not found")
 }
 
-func (s *server) stateRoute(w http.ResponseWriter, _ *http.Request, _ []string) {
+func (s *server) stateRoute(w http.ResponseWriter, r *http.Request, _ []string) {
+	httpapi.SetPageCookie(w, r) // the app asks for the State as it opens
 	st := s.state()
 	if st == nil {
 		httpapi.JSONError(w, http.StatusBadGateway, "unavailable", "herdr not connected")

@@ -130,8 +130,8 @@ func startBridge(t *testing.T, cfg desk.Config, over override, tweak func(*serve
 }
 
 // headerCheck wraps a test bridge's handler: every answer it gives, whatever test asks for it, must carry the security
-// headers (httpapi.Security) once each, as their head goes out; under /crit/ the CSP is the review's own (crit's
-// scripts have none).
+// headers (httpapi.Security) once each, as their head goes out; under /page/ the CSP is pagePolicy, under /crit/
+// the review's own (crit's scripts have none).
 func headerCheck(t *testing.T, h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cw := &checkedWriter{ResponseWriter: w, t: t, r: r}
@@ -155,6 +155,9 @@ func (c *checkedWriter) check() {
 	crit := strings.HasPrefix(c.r.URL.EscapedPath(), "/crit/")
 	for k, v := range httpapi.Security {
 		got := c.Header().Values(k)
+		if k == "Content-Security-Policy" && strings.HasPrefix(c.r.URL.EscapedPath(), "/page/") {
+			v = pagePolicy
+		}
 		if len(got) > 1 || !(crit && k == "Content-Security-Policy") && (len(got) != 1 || got[0] != v) {
 			c.t.Errorf("%s %s answered with %s %q, want %q once", c.r.Method, c.r.URL.Path, k, got, v)
 		}

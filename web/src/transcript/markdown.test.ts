@@ -56,6 +56,11 @@ describe('renderMarkdown', () => {
       'see [docs](https://example.com/a?b=1&c=2)',
       /<a class="chat-link" href="https:\/\/example\.com\/a\?b=1&amp;c=2" target="_blank" rel="noopener noreferrer">docs<\/a>/,
     ],
+    [
+      "links a worker's page, the app's own path",
+      '[Report](/page/0a1b)',
+      /<a class="chat-link" href="\/page\/0a1b" target="_blank" rel="noopener noreferrer">Report<\/a>/,
+    ],
     ['keeps a javascript: link as its literal text', '[x](javascript:alert(1))', /\[x\]\(javascript:alert\(1\)\)/],
     [
       'links a bare http(s) URL with the same safe rel and target',
@@ -188,12 +193,15 @@ describe('renderMarkdown', () => {
     assert.doesNotMatch(renderMarkdown(md), /<h1/),
   );
 
-  it.each(['[mail](mailto:a@b.com)', '[x](javascript:alert(1))'])(
-    'leaves the markdown link %s as text, no href',
-    (md) => {
-      assert.doesNotMatch(renderMarkdown(md), /<a |href=/);
-    },
-  );
+  it.each([
+    '[mail](mailto:a@b.com)',
+    '[x](javascript:alert(1))',
+    '[x](//a.example)',
+    '[x](/page/../api)',
+    '[x](/#/settings)',
+  ])('leaves the markdown link %s as text, no href', (md) => {
+    assert.doesNotMatch(renderMarkdown(md), /<a |href=/);
+  });
 
   it.each([
     ['HTTP://EXAMPLE.COM/x', 'HTTP://EXAMPLE.COM/x'],

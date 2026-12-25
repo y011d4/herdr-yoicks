@@ -5,7 +5,7 @@
  *   - Static assets (index.html, the hashed JS and CSS, manifest, icons):
  *     network-first; a versioned cache answers offline, and for an error response
  *     when it has the URL (an old build's asset, asked for mid-deploy).
- *   - /api/*, /ws* and /crit/* (a crit review's page): network passthrough, never cached.
+ *   - /api/*, /ws*, /crit/* (a crit review's page) and /page/* (a worker's): network passthrough, never cached.
  *   - On activate: delete caches from previous versions.
  */
 
@@ -40,12 +40,13 @@ sw.addEventListener('activate', (event: ExtendableEvent) => {
 sw.addEventListener('fetch', (event: FetchEvent) => {
   const url = new URL(event.request.url);
 
-  // Pass through API and WebSocket upgrade requests — never cache; nor a crit review's page (a repo's files: internal/review's proxy)
+  // Pass through API and WebSocket upgrade requests — never cache; nor a crit review's page (a repo's files: internal/review's proxy) or a worker's
   if (
     url.pathname.startsWith('/api') ||
     url.pathname.startsWith('/ws') ||
     url.pathname === '/healthz' ||
-    url.pathname.startsWith('/crit/')
+    url.pathname.startsWith('/crit/') ||
+    url.pathname.startsWith('/page/')
   ) {
     return; // let browser handle normally
   }
