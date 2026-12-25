@@ -188,9 +188,9 @@ describe('Todos', () => {
       ]),
     );
     assert.deepEqual(rows(), [
-      '0a0b0c:rotate itadded 08:05',
-      'd4e5f6:log indue today 09:00added yesterday 18:30',
       'a1b2c3:merge it# releaseadded 11/20 09:00w-todo',
+      'd4e5f6:log indue today 09:00added yesterday 18:30',
+      '0a0b0c:rotate itadded 08:05',
     ]);
   });
 
