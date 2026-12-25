@@ -20,20 +20,20 @@ import {
 
 const at = (d: string): number => new Date(d).getTime(); // local time, as the labels are
 const NOW = at('2026-11-27T12:00:00');
-const item = (id: string, due: number | null = null): TodoItem => ({
+const item = (id: string, due: number | null = null, createdAt = NOW - 60_000): TodoItem => ({
   id,
   text: id,
   agent: null,
   url: null,
   due,
-  createdAt: NOW - 60_000,
+  createdAt,
   note: null,
   topic: null,
   source: null,
 });
 
 describe('splitTodos', () => {
-  it('splits the items to do now (oldest first, come due at its time) from the ones due later (soonest first)', () => {
+  it('splits the items to do now (come due at its time) from the ones due later (soonest first)', () => {
     const { now, later } = splitTodos(
       [item('a'), item('b', at('2026-11-28T09:00:00')), item('c', NOW), item('d', at('2026-11-27T18:00:00'))],
       NOW,
@@ -44,6 +44,16 @@ describe('splitTodos', () => {
         ['a', 'c'],
         ['d', 'b'],
       ],
+    );
+  });
+
+  it('has the last added first, one come due too, and of those due later at the same time; the list it is given stays as it is', () => {
+    const later = at('2026-11-28T09:00:00');
+    const items = [item('a', NOW, 1), item('b', later, 2), item('c', null, 3), item('d', later, 4), item('e', null, 5)];
+    const split = splitTodos(items, NOW);
+    assert.deepEqual(
+      [split.now, split.later, items].map((l) => l.map((i) => i.id).join('')),
+      ['eca', 'db', 'abcde'],
     );
   });
 });
