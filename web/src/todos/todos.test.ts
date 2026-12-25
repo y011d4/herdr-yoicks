@@ -241,6 +241,16 @@ describe('addedTodos', () => {
       state(desk('personal', 'a'), desk('work'), desk('side', 'd')),
     ],
     ['an item moved to another Desk', ['work'], state(desk('personal'), desk('work', 'a'))],
+    [
+      'one reworded (added again, as its createdAt says)',
+      ['personal'],
+      state({ name: 'personal', todos: [item('a', NOW - 1, NOW)] } as OrchestratorView, desk('work')),
+    ],
+    [
+      'none for one reworded as it came due (new as of its due): its reminder tells of it',
+      [],
+      state({ name: 'personal', todos: [item('a', NOW, NOW)] } as OrchestratorView, desk('work')),
+    ],
     ['new ones on two Desks', ['personal', 'work'], state(desk('personal', 'a', 'b', 'c'), desk('work', 'd'))],
   ] as [string, string[], AppState][])('names the Desks of %s: %j', (_, want, next) =>
     assert.deepEqual(addedTodos(before, next), want),

@@ -296,8 +296,9 @@ type TodoItem struct {
 	// an http(s) link for it (a PR, say); null: none
 	URL *string `json:"url"`
 	// when it is for (ms): the user is reminded once then; null: now
-	Due       *int64 `json:"due"`
-	CreatedAt int64  `json:"createdAt"`
+	Due *int64 `json:"due"`
+	// when it was added, or last reworded by its Desk (ms)
+	CreatedAt int64 `json:"createdAt"`
 	// why it is there, or what is to be decided: a line or two, the row's second line; null: none
 	Note *string `json:"note"`
 	// the topic of the work it belongs to (a topic line's slug, rules.md's); null: none

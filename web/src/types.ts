@@ -385,7 +385,7 @@ export interface TodoItem {
   url: string | null;
   /** when it is for (ms): the user is reminded once then; null = now */
   due: number | null;
-  /** ms */
+  /** when it was added, or last reworded by its orchestrator (ms) */
   createdAt: number;
   /** why it is there, or what is to be decided: a line or two, the row's second line; null = none */
   note: string | null;
