@@ -59,7 +59,7 @@ herdr plugin pane open --plugin y011d4.yoicks --entrypoint connect
   ワーカーを開いてそのペインで答えてください。準備ができると、orchestrator がタスクを送ります。
 - ワーカーが終わると、`[yoicks] <name>: working → done` という薄い行で orchestrator が起き、結果を読んでチャットで
   報告します。
-- orchestrator があなたに選んでほしいときは、入力欄の上に回答パネルが出ます ([質問](./desk#questions))。
+- orchestrator があなたに選んでほしいときは、入力欄の上に回答パネルが出るか、返事の中で選択肢を説明します ([質問](./desk#questions))。
 
 ## 次に {#next}
 

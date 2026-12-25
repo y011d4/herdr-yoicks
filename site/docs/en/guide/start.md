@@ -59,7 +59,7 @@ What you should see:
   its task once it is ready.
 - When the worker is done, a dim line `[yoicks] <name>: working → done` wakes the orchestrator, which reads the
   result and reports in the chat.
-- When the orchestrator needs you to choose, an answer panel opens above the composer ([Questions](./desk#questions)).
+- When the orchestrator needs you to choose, an answer panel opens above the composer, or its reply explains the options ([Questions](./desk#questions)).
 
 ## Next {#next}
 
