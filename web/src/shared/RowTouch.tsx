@@ -294,13 +294,16 @@ export function RowSheet({
             ))}
           </Fragment>
         ))}
-        <UnstyledButton
-          data-action="sheet-cancel"
-          onClick={() => close(true)}
-          className="mt-1 flex min-h-12 w-full items-center justify-center text-[16px] text-(--color-text-dim) hover:bg-(--color-border) active:bg-(--color-border)"
-        >
-          Cancel
-        </UnstyledButton>
+        {/* in reach however long the sheet is: what is over it scrolls under it */}
+        <div className="sticky bottom-0 bg-(--color-surface) pt-1 pb-[calc(var(--safe-bottom)+8px)]">
+          <UnstyledButton
+            data-action="sheet-cancel"
+            onClick={() => close(true)}
+            className="flex min-h-12 w-full items-center justify-center text-[16px] text-(--color-text-dim) hover:bg-(--color-border) active:bg-(--color-border)"
+          >
+            Cancel
+          </UnstyledButton>
+        </div>
       </Drawer.Content>
     </Drawer.Root>
   );
