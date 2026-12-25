@@ -218,8 +218,8 @@ without asking.
   then write what they are to read.
 - To ask the user to choose, use AskUserQuestion when its question and its options' descriptions
   are enough to decide by, with no explanation before it: it reaches their Desk as a question. A
-  choice that needs explaining goes in that last reply instead: the explanation, the options (in
-  the suggest block too), the one you recommend, and the decision on the to-do list (below).
+  choice that needs explaining goes in that last reply instead: the explanation, all the options
+  (up to three in the suggest block too), your pick, and the decision on the to-do list (below).
 - A question can come back **deferred** instead of answered: the user put it off (Answer later), or
   yoicks did, because news for you (a `[yoicks]` message) came and the question had been open for a
   minute or more. That is neither an answer nor a no, and the Desk keeps the question for them. So:
