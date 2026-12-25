@@ -65,7 +65,8 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   version outside the supported list, which is only shown; also to ntfy when `notify_url` is set; `name` `""`
   with `kind` `"canary"`: a failed Claude Code check, once; `kind` `"todo"`: to-do items come due, each
   once, once its orchestrator has checked it (else after about 5 minutes; a stopped one's at once), their text as `message`, one alert per Desk; `kind` `"schedule"`: a schedule's check failed, once per
-  failure a day, `message` naming the schedule and why). An
+  failure a day, or it is held as it woke its Desk 20 times in the last hour, once an hour at most, `message` naming the
+  schedule and why). An
   orchestrator's working → done and → blocked come as `agent_status` with `paneId: "hl:<name>"`
   and its label as `workspaceLabel`, a question's → blocked after the State that has the question. `{"type":"watch_transcript","paneId":…}` starts a live tail that
   pushes `{"type":"transcript_items",…}` (`reset` rebuilds, else appends);

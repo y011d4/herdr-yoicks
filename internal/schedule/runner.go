@@ -8,10 +8,9 @@ package schedule
 // an `every` goes on to its next time. What each schedule did is kept in its Desk's state/schedules.json: its last run,
 // the lines it told, the wake-up on its way.
 //
-// A look decides every due run first, under r.mu (the soonest due first, so the hour's room goes to the one that waited
-// longest), then runs them each on its own goroutine, checkSlots commands at a time: a slow check holds up no other
-// schedule, and a schedule runs once at a time (inflight). No hook is called with r.mu held: the Desk's queue calls
-// Written under its own lock.
+// A look decides every due run first, under r.mu, then runs them each on its own goroutine, checkSlots commands at a
+// time: a slow check holds up no other schedule, and a schedule runs once at a time (inflight). No hook is called with
+// r.mu held: the Desk's queue calls Written under its own lock.
 
 import (
 	"bytes"
@@ -38,9 +37,9 @@ const (
 	// an `at` that couldn't run at its time (the bridge down, the PC asleep, its Desk stopped) runs once when it can,
 	// this late at most
 	catchUp = 12 * time.Hour
-	// how many wake-ups a Desk's schedules may write in an hour: past it, a due run waits (a mistaken schedule can't spend
-	// the account's turns); the user's Run now isn't held
-	wakesPerHour = 6
+	// how many wake-ups a schedule may write in an hour: past it, its due run waits and the user is told (a mistaken one
+	// can't spend the account's turns); the user's Run now isn't held
+	wakesPerHour = 20
 	retell       = 24 * time.Hour // the same failure is alerted again this much later at the soonest
 	// what a failed turn was told is told again this much later at the soonest: a Desk that keeps failing (a usage limit) isn't
 	// woken each minute, nor its hour's wake-ups spent at once
@@ -61,6 +60,8 @@ type run struct {
 	When string `json:"when"` // its times as when.key() gave them: changed, they count from then
 	Last int64  `json:"last"` // ms: its last run done (or when its times were set): it runs next at the first time after
 	Woke int64  `json:"woke,omitempty"`
+	// ms: the wake-ups it wrote within the last hour (an older bridge's `woke` beside runs, all of its Desk's, is ignored)
+	Wakes []int64 `json:"wakes,omitempty"`
 	// its check's baseline (Fields.target): another (a new schedule, another check, one back after none) takes one again,
 	// so what is there already never wakes the Desk
 	Check string               `json:"check,omitempty"`
@@ -105,11 +106,11 @@ func (r *run) ended(id string, ok bool) (any bool) {
 
 func (r *run) unqueue() { r.Pending, r.PendLines, r.PendOut, r.PendText = "", nil, "", "" }
 
-// alert is whether a failure is to be alerted now (not within retell of the last time it was), remembering it.
-func (r *run) alert(failure string, now time.Time) bool {
+// alert is whether a failure is to be alerted now (not within again, retell at most, of the last time), remembering it.
+func (r *run) alert(failure string, now time.Time, again time.Duration) bool {
 	ms := now.UnixMilli()
 	maps.DeleteFunc(r.Alerts, func(_ string, at int64) bool { return ms-at >= retell.Milliseconds() })
-	if _, told := r.Alerts[failure]; told {
+	if at, told := r.Alerts[failure]; told && ms-at < again.Milliseconds() {
 		return false
 	}
 	if r.Alerts == nil {
@@ -121,7 +122,6 @@ func (r *run) alert(failure string, now time.Time) bool {
 
 type deskRuns struct {
 	Runs map[string]*run `json:"runs"`
-	Woke []int64         `json:"woke,omitempty"` // ms: the wake-ups its schedules wrote within the last hour
 }
 
 // Runner runs the Desks' schedules.
@@ -304,10 +304,9 @@ func (r *Runner) Written(desk, id string, blocks []string, at time.Time) bool {
 		if rec.PendOut != "" {
 			rec.Told, rec.Turn = rec.PendOut, id
 		}
-		rec.Last, rec.Woke = ms, ms
+		rec.Last, rec.Woke, rec.Wakes = ms, ms, append(recentWakes(rec.Wakes, at), ms)
 		rec.note(at, true, "woke its Desk: "+rec.PendText, false)
 		rec.unqueue()
-		h.Woke = append(recentWakes(h.Woke, at), ms)
 		any = true
 	}
 	if any {
@@ -363,7 +362,6 @@ func (r *Runner) Look(now time.Time, defs map[string][]Config) {
 	type entry struct {
 		desk string
 		c    Config
-		due  time.Time
 	}
 	var due []entry
 	for _, desk := range r.order {
@@ -378,13 +376,9 @@ func (r *Runner) Look(now time.Time, defs map[string][]Config) {
 		}
 	}
 	r.mu.Lock()
-	for i, e := range due {
-		due[i].due = e.c.when.next(time.UnixMilli(r.record(e.desk, e.c, now).Last))
-	}
-	slices.SortStableFunc(due, func(a, b entry) int { return a.due.Compare(b.due) })
 	var jobs []job
 	for _, e := range due {
-		rec := r.desks[e.desk].Runs[e.c.ID]
+		rec := r.record(e.desk, e.c, now)
 		r.settle(rec, queued, now)
 		if step, _ := r.decide(e.desk, e.c, rec, now, ups[e.desk], false); step != "" {
 			jobs = append(jobs, job{e.desk, e.c, step})
@@ -505,15 +499,12 @@ func (r *Runner) step(desk string, c Config, rec *run, target string, now time.T
 	case rec.Retry > now.UnixMilli():
 		return "", nil
 	}
-	h := r.desks[desk]
-	n := len(recentWakes(h.Woke, now))
-	for id, o := range h.Runs {
-		if o.Pending != "" || r.inflight[desk+"/"+id] == "run" {
-			n++
+	if len(recentWakes(rec.Wakes, now)) >= wakesPerHour { // (none of its own is on its way here)
+		text := fmt.Sprintf("held: it woke its Desk %d times in the last hour", wakesPerHour)
+		rec.note(now, true, text, true)
+		if rec.alert("held", now, time.Hour) {
+			r.tellUser(desk, c, text)
 		}
-	}
-	if n >= wakesPerHour {
-		rec.note(now, true, fmt.Sprintf("held: its Desk's schedules woke it %d times in the last hour", wakesPerHour), true)
 		return "", nil
 	}
 	return "run", nil
@@ -668,12 +659,17 @@ func (r *Runner) failed(j job, rec *run, now time.Time, text, key string) *model
 			model.FirstNonEmpty(j.c.Label, j.c.ID), rec.Fails, model.Clip(text, 300))
 		r.Go(func() { r.Queue(j.desk, block) })
 	}
-	if rec.alert(key, now) {
+	if rec.alert(key, now, retell) {
 		r.Activity.Add(j.desk, activity.Event{Kind: "schedule_failed", Text: model.FirstNonEmpty(j.c.Label, j.c.ID), Detail: &text})
-		msg := fmt.Sprintf("schedule %q: %s", model.FirstNonEmpty(j.c.Label, j.c.ID), text)
-		r.Go(func() { r.Alert(j.desk, msg) })
+		r.tellUser(j.desk, j.c, text)
 	}
 	return rec.Result
+}
+
+// tellUser alerts the user, never the Desk, to what c did; r.mu held.
+func (r *Runner) tellUser(desk string, c Config, text string) {
+	msg := fmt.Sprintf("schedule %q: %s", model.FirstNonEmpty(c.Label, c.ID), text)
+	r.Go(func() { r.Alert(desk, msg) })
 }
 
 func plural(n int, what string) string {
