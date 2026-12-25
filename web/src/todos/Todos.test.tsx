@@ -26,7 +26,7 @@ const item = (id: string, text: string, rest: Partial<TodoItem> = {}): TodoItem 
   agent: null,
   url: null,
   due: null,
-  createdAt: NOW - 60_000,
+  createdAt: 0, // none, as the bridge gives an item from before: its row says nothing of it
   note: null,
   topic: null,
   source: null,
@@ -177,6 +177,21 @@ describe('Todos', () => {
       assert.equal(later.getAttribute('aria-expanded'), 'true');
       assert.deepEqual(rows().slice(2), ['d4e5f6:delete ~/backup.tgztomorrow 09:00']);
     });
+  });
+
+  it("says when each was added, as a chat message's time, on its topic's line or its worker's, link's and due's", async () => {
+    await show(
+      desk([
+        item('a1b2c3', 'merge it', { createdAt: at('2026-11-20T09:00:00'), topic: 'release', agent: 'w-todo' }),
+        item('d4e5f6', 'log in', { createdAt: at('2026-11-26T18:30:00'), due: at('2026-11-27T09:00:00') }),
+        item('0a0b0c', 'rotate it', { createdAt: at('2026-11-27T08:05:00') }),
+      ]),
+    );
+    assert.deepEqual(rows(), [
+      '0a0b0c:rotate itadded 08:05',
+      'd4e5f6:log indue today 09:00added yesterday 18:30',
+      'a1b2c3:merge it# releaseadded 11/20 09:00w-todo',
+    ]);
   });
 
   it('marks a link to a github.com page with the GitHub mark, any other link with a link', async () => {

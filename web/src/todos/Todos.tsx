@@ -23,6 +23,7 @@ import {
 } from '@mantine/core';
 import { type ReactNode, type SyntheticEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { openTopic, openWorker } from '../app/nav.ts';
+import { chatTime } from '../chat/ChatItem.tsx';
 import { showTodoSource } from '../chat/Message.tsx';
 import { AgentRow, agentCards, orchestratorLabel } from '../desk/AgentRow.tsx';
 import { canReviewPR, openReview, ReviewMark, runningReview, stopReview } from '../review/Review.tsx';
@@ -441,6 +442,12 @@ function Todo({
   const github = !!link && new URL(item.url!).host === 'github.com'; // linkLabel's host test: a link it shows parses
   const review = item.url ? runningReview(store.appState, { desk, url: item.url }) : null;
   const due = item.due != null ? todoDue(item.due, now) : null;
+  // on its topic's line, else on its worker's, link's and due's: a line of its own only where it has neither
+  const added = item.createdAt > 0 && (
+    <Text span fz={12} c="dimmed" data-added="">
+      {`added ${chatTime(item.createdAt, now)}`}
+    </Text>
+  );
   // the post it came from, where the Desk's chat on show has it (transcript/conversation.ts's todoSource): its Show in chat
   const chat = useStore(() => (item.source ? deskChatItems(desk) : null));
   const from = useMemo(() => (chat && item.source ? todoSource(chat, item.source) : null), [chat, item.source]);
@@ -684,28 +691,31 @@ function Todo({
                 )}
                 {/* its color and its name (slug), one line, cut short */}
                 {item.topic && (
-                  <Anchor
-                    component="button"
-                    fz={12}
-                    className="flex max-w-full items-center gap-1.5 text-left"
-                    data-todo-topic={item.topic}
-                    title={`Show only #${item.topic}${summary ? ` — ${summary}` : ''}`}
-                    onClick={(e) => {
-                      own(e);
-                      openTopic(desk, item.topic!, close);
-                    }}
-                  >
-                    <TopicMark slug={item.topic} />
-                    <span className="min-w-0 truncate">
-                      <span className="text-(--color-accent)" aria-hidden="true">
-                        {'# '}
+                  <Group gap={10} className="gap-y-0">
+                    <Anchor
+                      component="button"
+                      fz={12}
+                      className="flex max-w-full items-center gap-1.5 text-left"
+                      data-todo-topic={item.topic}
+                      title={`Show only #${item.topic}${summary ? ` — ${summary}` : ''}`}
+                      onClick={(e) => {
+                        own(e);
+                        openTopic(desk, item.topic!, close);
+                      }}
+                    >
+                      <TopicMark slug={item.topic} />
+                      <span className="min-w-0 truncate">
+                        <span className="text-(--color-accent)" aria-hidden="true">
+                          {'# '}
+                        </span>
+                        {item.topic}
                       </span>
-                      {item.topic}
-                    </span>
-                  </Anchor>
+                    </Anchor>
+                    {added}
+                  </Group>
                 )}
-                {(item.agent || link || due) && (
-                  <Group gap={10} className="text-[12px]">
+                {(item.agent || link || due || (added && !item.topic)) && (
+                  <Group gap={10} className="gap-y-0 text-[12px]">
                     {item.agent && (
                       <Anchor
                         component="button"
@@ -747,6 +757,7 @@ function Todo({
                         {due.past ? `due ${due.text}` : due.text}
                       </Text>
                     )}
+                    {!item.topic && added}
                     {review && <ReviewMark />}
                   </Group>
                 )}

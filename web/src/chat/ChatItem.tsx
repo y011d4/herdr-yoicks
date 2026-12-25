@@ -15,8 +15,9 @@ import { Markdown } from './Markdown.tsx';
 import { QuoteRef, Repliable } from './Message.tsx';
 import { Notice, ThreadHead, WorkerAsks } from './Workers.tsx';
 
-/** When a message was sent, in local time (the day too when not `today`'s): "18:00", "yesterday 09:05", "11/30 09:00". */
-const chatTime = (ts: number, today: number): string => dueLabel(ts, today).text.replace(/^today /, '');
+/** When a message was sent (or a to-do item added), in local time (the day too when not `today`'s): "18:00",
+ *  "yesterday 09:05", "11/30 09:00". */
+export const chatTime = (ts: number, today: number): string => dueLabel(ts, today).text.replace(/^today /, '');
 
 // a Desk message's time (its data-time): dim and small, as CSS content, so the message's text (a test's, Copy's, a
 // mouse selection's) stays its words alone. After it, in the same letters, what an interrupt did to the message
