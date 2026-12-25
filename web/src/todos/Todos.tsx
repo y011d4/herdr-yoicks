@@ -43,7 +43,15 @@ import {
   RowMenuItems,
   useRowMenu,
 } from '../shared/rows.tsx';
-import { deskChatItems, deskTopics, findPane, store, subscribe as subscribeState, useStore } from '../shared/store.ts';
+import {
+  deskChatItems,
+  deskTopics,
+  emit,
+  findPane,
+  store,
+  subscribe as subscribeState,
+  useStore,
+} from '../shared/store.ts';
 import { TopicMark } from '../topics/Topics.tsx';
 import { todoSource } from '../transcript/conversation.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../types.ts';
@@ -118,6 +126,30 @@ const head = (text: string): ReactNode => (
   </Text>
 );
 
+const STORAGE_NEWEST = 'herdr_todos_newest'; // 'true': the last added item first (this device's, every Desk's); off by default
+const newestFirst = (): boolean => localStorage.getItem(STORAGE_NEWEST) === 'true';
+
+/** The to-do list's order, beside its heading: which it is, and at a click the other. */
+function Order() {
+  const newest = useStore(newestFirst);
+  const label = `${newest ? 'Newest' : 'Oldest'} first`;
+  const hint = `${label}: switch to ${newest ? 'oldest' : 'newest'} first`;
+  return (
+    <UnstyledButton
+      className="relative -my-1.5 py-1 text-[12px] text-(--color-text-dim) hover:text-(--color-text) touch:after:absolute touch:after:-inset-x-3 touch:after:-top-3 touch:after:-bottom-1"
+      data-action="todo-order"
+      aria-label={hint}
+      title={hint}
+      onClick={() => {
+        localStorage.setItem(STORAGE_NEWEST, String(!newest));
+        emit();
+      }}
+    >
+      {`${label} ⇅`}
+    </UnstyledButton>
+  );
+}
+
 /** What waits on the user at Desk `o` (`s`: its agents' summary): its orchestrator's question, its blocked agents (whose
  *  menu asks about one with `askAgent`) and its to-do list. */
 export function NeedsList({
@@ -154,7 +186,10 @@ export function NeedsList({
       <Blocked cards={s.blocked} ask={askAgent} askOff={!!o.headless?.pending} close={close} />
       {(o.todos?.length ?? 0) > 0 && (
         <Stack gap={4}>
-          {head('To-do')}
+          <Group justify="space-between">
+            {head('To-do')}
+            <Order />
+          </Group>
           <Todos o={o} now={now} ask={ask} close={close} />
         </Stack>
       )}
@@ -185,8 +220,9 @@ function Blocked({
   );
 }
 
-/** Desk `o`'s items: the ones to do now, then Later (n), closed until tapped. Nothing without items. `ask`:
- *  each menu has Ask the orchestrator, off while its question is open (the composer is the question's then). */
+/** Desk `o`'s items: the ones to do now, in the order picked (Order), then Later (n), closed until tapped. Nothing
+ *  without items. `ask`: each menu has Ask the orchestrator, off while its question is open (the composer is the
+ *  question's then). */
 export function Todos({
   o,
   now,
@@ -201,7 +237,8 @@ export function Todos({
   const off = !!o.headless?.pending;
   const [open, setOpen] = useState(false);
   useActed(); // Later's count
-  const { now: due, later } = splitTodos(o.todos ?? [], now);
+  const newest = useStore(newestFirst);
+  const { now: due, later } = splitTodos(o.todos ?? [], now, newest);
   if (!due.length && !later.length) return null;
   return (
     <Stack className="desk-todos" gap={0}>

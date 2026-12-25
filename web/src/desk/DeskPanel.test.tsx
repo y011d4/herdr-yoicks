@@ -4,7 +4,7 @@
 // recorded State.
 
 import assert from 'node:assert/strict';
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, onTestFinished, vi } from 'vitest';
 import { fire } from '../../test/render.ts';
 import {
   bridge,
@@ -105,6 +105,37 @@ describe('DeskPanel', () => {
       );
       assert.ok(!$('aside#desk-panel a'));
     });
+  });
+
+  it("has its items due now the first added first, turned around at the button by To-do and back, those under Later as they were; this browser's next load has the order picked", async () => {
+    const KEPT = 'herdr_todos_newest';
+    onTestFinished(() => localStorage.removeItem(KEPT));
+    const [soon, late] = [Date.now() + 3_600_000, Date.now() + 7_200_000];
+    const s = edited((x) => {
+      x.orchestrators[0].todos = [item('t1', 'a'), item('t2', 'b', late), item('t3', 'c'), item('t4', 'd', soon)];
+      for (const [i, t] of x.orchestrators[0].todos.entries()) t.createdAt = i + 1;
+    });
+    const load = async (): Promise<void> => {
+      await show('personal', s);
+      await fire(() => $('[data-action="todo-later"]')!.click());
+    };
+    const button = (): HTMLElement => $('[data-action="todo-order"]')!;
+    const shown = (): string[] => [ids('.desk-todo').join(' '), button().textContent!, button().title];
+    const oldest = ['t1 t3 t4 t2', 'Oldest first ⇅', 'Oldest first: switch to newest first'];
+    const newest = ['t3 t1 t4 t2', 'Newest first ⇅', 'Newest first: switch to oldest first'];
+
+    await load();
+    assert.deepEqual(shown(), oldest);
+    await fire(() => button().click());
+    assert.deepEqual(shown(), newest);
+    assert.equal(button().getAttribute('aria-label'), button().title);
+    assert.equal(localStorage.getItem(KEPT), 'true');
+    await fire(() => button().click());
+    assert.deepEqual(shown(), oldest);
+    await cleanup();
+    localStorage.setItem(KEPT, 'true'); // as a load finds it: read from there, not held by the page
+    await load();
+    assert.deepEqual(shown(), newest);
   });
 
   it('says so when nothing waits and there are no agents', async () => {
