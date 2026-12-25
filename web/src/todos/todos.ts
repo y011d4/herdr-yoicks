@@ -12,11 +12,17 @@ export function splitTodos(items: TodoItem[], now: number): { now: TodoItem[]; l
   return { now: newest.filter((i) => !later.includes(i)), later };
 }
 
-/** The Desks on which `next` has an item `prev` had not, of those `prev` has: a Desk new to it brings its list along. */
+/** The Desks on which `next` has an item `prev` had not, or had before its orchestrator reworded it (its createdAt; its due's
+ *  as it came due: its reminder tells of it), of those `prev` has: a Desk new to it brings its list along. */
 export function addedTodos(prev: AppState | null, next: AppState): string[] {
-  const had = new Map((prev?.orchestrators ?? []).map((o) => [o.name, new Set((o.todos ?? []).map((i) => i.id))]));
+  const had = new Map(
+    (prev?.orchestrators ?? []).map((o) => [o.name, new Map((o.todos ?? []).map((i) => [i.id, i.createdAt]))]),
+  );
   return (next.orchestrators ?? [])
-    .filter((o) => (o.todos ?? []).some((i) => had.get(o.name)?.has(i.id) === false))
+    .filter((o) => {
+      const was = had.get(o.name);
+      return was && (o.todos ?? []).some((i) => was.get(i.id) !== i.createdAt && i.due !== i.createdAt);
+    })
     .map((o) => o.name);
 }
 

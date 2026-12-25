@@ -1,6 +1,7 @@
 package todo
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -230,6 +231,50 @@ func TestTakeDue(t *testing.T) {
 	}
 	if got := s.TakeDue(due + day); !slices.Equal(reminded, []string{"a: four, reworded", "a: two", "a: one"}) || len(got["a"]) != 2 {
 		t.Errorf("%q %v", reminded, got)
+	}
+}
+
+// An item whose text an edit changes is as one just added: the list's newest, all else kept, a restart included. One
+// reworded as its due is checked is new as of its due (its reminder tells of it: the web plays nothing). No other edit
+// moves an item.
+func TestReword(t *testing.T) {
+	files, reminded := deskFiles(t, "a"), 0
+	s := NewStore(files)
+	s.Loc, s.OnRemind = tokyo, func(_ string, items []model.TodoItem) { reminded += len(items) }
+	now := time.Date(2026, 11, 27, 12, 0, 0, 0, tokyo).UnixMilli()
+	was, _, _ := s.Apply("a", Change{Add: []NewItem{{Text: "one", Agent: "w-one", URL: "https://github.com/o/r/pull/1", Note: "why", Topic: "release", Due: "2026-11-28"},
+		{Text: "two", Due: "2026-11-28"}, {Text: "three"}}, Source: "toolu_01"}, now)
+	one, two, due := was[0].ID, was[1].ID, *was[0].Due
+	edit := func(at int64, ed ItemEdit) string {
+		items, _, err := s.Apply("a", Change{Edit: []ItemEdit{ed}}, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, it := range items {
+			got = append(got, fmt.Sprintf("%s %d", it.Text, it.CreatedAt-now))
+		}
+		return strings.Join(got, ", ")
+	}
+	for _, ed := range []ItemEdit{{ID: one}, {ID: one, Text: " one\n"}, {ID: one, Note: "why"}, {ID: one, Topic: "release"}, {ID: one, Due: "2026-11-28"}} {
+		if got := edit(now+1, ed); got != "one 0, two 0, three 0" {
+			t.Errorf("%+v: %s", ed, got)
+		}
+	}
+	if got := edit(now+2, ItemEdit{ID: one, Text: "one, now"}); got != "two 0, three 0, one, now 2" {
+		t.Error(got)
+	}
+	want := was[0]
+	want.Text, want.CreatedAt = "one, now", now+2
+	if got := NewStore(files).Items("a")[2]; !reflect.DeepEqual(got, want) {
+		t.Errorf("%+v", got)
+	}
+	s.TakeDue(due)
+	if got := edit(due+9, ItemEdit{ID: two, Text: "two, now"}); got != fmt.Sprintf("three 0, one, now 2, two, now %d", due-now) || reminded != 1 {
+		t.Errorf("%s, reminded %d", got, reminded)
+	}
+	if got := edit(due+10, ItemEdit{ID: two, Text: "two, again"}); got != fmt.Sprintf("three 0, one, now 2, two, again %d", due+10-now) || reminded != 1 {
+		t.Errorf("%s, reminded %d", got, reminded)
 	}
 }
 

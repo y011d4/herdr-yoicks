@@ -17,6 +17,9 @@ dismisses and snoozes through internal/app's `todos.go`. The items and the route
   puts it off, unreminded) has the user reminded as it then reads, and whose done of it reminds of nothing. A check that
   runs out reminds of it as it is, never twice. A Desk that can't be woken (`takesWakes`) checks nothing: its items are
   reminded at once (`Remind`), none taken off unseen.
+- **An item its Desk rewords is as one just added**, so the user sees it: `Apply` gives it a new `createdAt` (the web's order
+  and its sound go by it: `todos.ts`'s `splitTodos`, `addedTodos`), its id kept, which open screens and the Desk's lines
+  hold. Reworded as it is checked, it takes its due's: the reminder alone tells of it. No other edit moves an item.
 - The reminders: one `orchestrator_alert` of kind `todo` per Desk and call (the phone tags notifications by Desk, so a
   second would replace the first), ntfy and `notification.show` (internal/app's `todoAlert`, the store's `OnRemind`).
 - Blocked workers and the Desk's question are not items: the web shows those from the State. A schedule from the To-do

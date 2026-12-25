@@ -7,6 +7,7 @@
 package todo
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -227,7 +228,8 @@ func (s *Store) items(name string) []model.TodoItem {
 // Apply removes, edits and adds items of name's list in one go, in that order, and returns the list; an invalid item or
 // edit, or a full list, changes nothing. An item whose text is already there isn't added twice, and an id that isn't
 // there (the user ticked it off already) is reported in gone. An edit of an item being checked, come due, ends its
-// check: the user is reminded of it as it now reads, unless the edit gave it a later due (it comes due again then).
+// check: the user is reminded of it as it now reads, unless the edit gave it a later due (it comes due again then). An item
+// whose text an edit changes is as one just added (its CreatedAt), so that the user sees it; its id and the rest stay.
 func (s *Store) Apply(name string, in Change, now int64) (items []model.TodoItem, gone []string, err error) {
 	var added []entry
 	for _, a := range in.Add {
@@ -286,8 +288,11 @@ func (s *Store) Apply(name string, in Change, now int64) (items []model.TodoItem
 			gone = append(gone, ed.ID)
 			continue
 		}
-		if strings.TrimSpace(ed.Text) != "" {
-			list[i].Text = ed.Text
+		if strings.TrimSpace(ed.Text) != "" && ed.Text != list[i].Text {
+			list[i].Text, list[i].CreatedAt = ed.Text, now
+			if list[i].Checking != 0 && dues[k] == 0 { // reminded of below: the web plays nothing for one new as of its due
+				list[i].CreatedAt = *list[i].Due
+			}
 		}
 		if ed.Note != "" {
 			list[i].Note = &ed.Note
@@ -304,6 +309,7 @@ func (s *Store) Apply(name string, in Change, now int64) (items []model.TodoItem
 		}
 		changed = true
 	}
+	slices.SortStableFunc(list, func(a, b entry) int { return cmp.Compare(a.CreatedAt, b.CreatedAt) }) // the reworded last
 	for _, e := range added {
 		if slices.ContainsFunc(list, func(o entry) bool { return o.Text == e.Text }) {
 			continue

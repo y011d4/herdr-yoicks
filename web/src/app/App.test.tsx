@@ -1263,7 +1263,7 @@ describe('App', () => {
     dispatchEvent(new Event('pointerup')); // a tap: the browser lets audio start
     const todos = (...ids: string[]): AppState => {
       const s = fresh();
-      s.orchestrators[0].todos = ids.map((id) => item(id, id));
+      s.orchestrators[0].todos = ids.map((id) => ({ ...item(id, id), createdAt: 1 }));
       return s;
     };
     const socket = (): void => {
