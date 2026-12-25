@@ -1105,6 +1105,7 @@ export async function h17(c: Ctx) {
     await pg.tapEl(el);
     taps.push(await closed());
   }
+  await pg.ev(`document.querySelector('[data-action="topic-clear"]')?.click(), 1`); // no pick left for the next check
   await pg.ev('history.back()');
   const left = await pg.until(`location.hash === ${js(BASE)}`, 2000);
   result(

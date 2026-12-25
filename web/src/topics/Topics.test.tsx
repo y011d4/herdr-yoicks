@@ -526,10 +526,13 @@ describe("a phone's topbar Topics and its sheet", () => {
   describe('on a history entry of its own', () => {
     const sheet = (): HTMLElement | null => $(document.body, '[data-topic-sheet]');
     const marked = (): boolean => history.state?.topicSheet !== undefined;
+    const onDesk = (): boolean => history.state?.desk === desk; // its entry on top, and no other: the next Back leaves it
     const pick = (action: string): Promise<void> => fire(() => $(sheet()!, `[data-action="${action}"]`)!.click());
     let len: number;
+    let desk: number; // its entry's own mark: the test before has one too
     beforeEach(async () => {
-      history.pushState(null, ''); // the Desk's: none ahead of it
+      desk = Math.random();
+      history.pushState({ desk }, ''); // the Desk's: none ahead of it
       len = history.length;
       await fire(() => button()!.click());
       assert.ok(sheet() && marked() && history.length === len + 1, 'open, on its entry');
@@ -539,20 +542,20 @@ describe("a phone's topbar Topics and its sheet", () => {
       const at = location.href;
       history.back();
       await settle();
-      assert.ok(!sheet() && !marked() && location.href === at);
+      assert.ok(!sheet() && onDesk() && location.href === at);
       assert.deepEqual(seenPosts, [{ id: 3 }]);
     });
 
     it.each(['sheet-cancel', 'topic-img'])('takes its entry back off, closed by %s', async (action) => {
       await pick(action);
       await settle();
-      assert.ok(!sheet() && !marked(), "the Desk's own entry on top: the next Back leaves it");
+      assert.ok(!sheet() && onDesk());
     });
 
     it('goes with its Desk, its entry too', async () => {
       await unmounts.pop()!();
       await settle();
-      assert.ok(!marked());
+      assert.ok(onDesk());
     });
   });
 });
