@@ -82,6 +82,9 @@ func (r *headlessRunner) publish(name, file string) (string, error) {
 	}
 	kept, _ := os.ReadDir(dir)
 	for _, e := range kept {
+		if !pagePath.MatchString("/page/" + strings.TrimSuffix(e.Name(), ".html")) {
+			continue // not a page of its own
+		}
 		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > pageKept {
 			os.Remove(filepath.Join(dir, e.Name()))
 		}

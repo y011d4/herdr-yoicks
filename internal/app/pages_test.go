@@ -167,11 +167,12 @@ func TestPage(t *testing.T) {
 	}
 
 	// those over 30 days old go with the next one
-	for l, age := range map[string]time.Duration{first: pageKept + time.Hour, second: pageKept - time.Hour} {
+	os.WriteFile(file("notes"), nil, 0o600) // not a page: it stays
+	for l, age := range map[string]time.Duration{first: pageKept + time.Hour, second: pageKept - time.Hour, "notes": 2 * pageKept} {
 		os.Chtimes(file(l), time.Time{}, time.Now().Add(-age))
 	}
 	third := link(inHome)
-	for l, there := range map[string]bool{first: false, second: true, third: true} {
+	for l, there := range map[string]bool{first: false, second: true, third: true, "notes": true} {
 		if _, err := os.Stat(file(l)); (err == nil) != there {
 			t.Errorf("%s: %v, want it there: %v", l, err, there)
 		}
