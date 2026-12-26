@@ -91,7 +91,6 @@ export function createReader(el: HTMLElement, desk: string, told: (line: string 
     const to = JSON.stringify(deskNamed(desk)?.activity.read);
     if (to !== mark) save(); // read on another device up to where it was read on here
     mark = to;
-    if (line === null && !keys.some(unread)) return;
     const { top, bottom } = el.getBoundingClientRect();
     const now = away()
       ? []

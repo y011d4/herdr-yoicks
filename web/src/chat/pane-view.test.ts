@@ -1058,6 +1058,12 @@ describe("pane view: how far a Desk's chat is read", () => {
     readTo(5, 1); // there
     vi.advanceTimersByTime(1000);
     assert.deepEqual(marks().at(-1), { at: t + 1, n: 10 });
+    readTo(10, 1);
+    for (const i of [2, 3]) come(reply(1, 4, i)); // the first over the top before a second went by: no line yet
+    assert.equal(above.at(-1), 8);
+    readTo(4, 3);
+    vi.advanceTimersByTime(1000);
+    assert.equal(above.at(-1), 0);
   });
 
   it('follows new posts from its line on where all of it is on the screen', async () => {

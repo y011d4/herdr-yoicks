@@ -52,7 +52,7 @@ internal/activity's `TestReports` checks the bridge reads its tags.
   result opened past the end unpins it, and `Pane.tsx`'s ↓ shows meanwhile. Anything that grows the chat must tell it
   (a fold's toggle, a card's `load` event; a card being answered unpins it, `unpin`, until the user's own scroll).
 - **Only the user's own scroll reads** what an automatic move brought in sight: a send (a suggestion's too), a question
-  answered, a reply longer than the screen and a topic picked or left hold what is unread by then (the reader's
+  answered, and a reply or a topic picked or left that doesn't fit the screen hold what is unread by then (the reader's
   `hold`), until a finger moves, a wheel, any scroll away from the end or going to the line (`release`). A new way for
   the code to move the chat must hold too, and never move the line in sight (e2e's H18).
 - **What moves under a thumb holds still**: the typing bubble keeps one width (18rem, the label cut short) so ■
