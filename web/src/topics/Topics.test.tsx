@@ -122,7 +122,9 @@ const shown = (): string[] =>
         ? [(e.matches('.chat-notice') ? e : e.querySelector('.chat-md'))?.textContent ?? '']
         : e.hasAttribute('data-topic-pending')
           ? ['(pending)']
-          : [],
+          : e.matches('[data-action="topic-newer"]')
+            ? [`— ${e.textContent} —`]
+            : [],
   );
 const escape = (on: EventTarget = document): Promise<void> =>
   fire(() => on.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
@@ -305,13 +307,38 @@ describe("a Desk's chat by topic", () => {
     describe('filtered to a topic', () => {
       beforeEach(() => fire(() => setTopic('personal', 'img')));
 
-      it("says its topic, its workers and how many of the chat's items it shows", () =>
-        assert.equal($(bar, '[data-topic-bar]')!.textContent, 'Showing# imgw-review5 of 7Show all ×'));
+      it("says in words that only its topic shows, how many of the chat's items, and what its button does", () =>
+        assert.equal($(bar, '[data-topic-bar]')!.textContent, 'Only # img5 of 7 messagesShow all'));
 
-      it('marks its topic with its color', () => assert.equal(mark($(bar, '[data-topic-bar]')!), topicColor('img')));
+      it("is filled with its topic's color, and frames the chat in it, until all shows again", async () => {
+        const css = topicCss('img');
+        assert.ok($(bar, '[data-topic-bar]')!.getAttribute('style')!.includes(css));
+        const frame = (): string | false =>
+          chat.hasAttribute('data-topic-on') && chat.style.getPropertyValue('--topic');
+        assert.equal(frame(), css);
+        await fire(() => setTopic('personal', 'w-docs'));
+        assert.equal(frame(), topicCss('w-docs'), 'the one picked next');
+        await fire(() => setTopic('personal', null));
+        assert.equal(frame(), false);
+      });
 
-      it("has a worker's status after its name", () =>
-        assert.deepEqual(statuses($(bar, '[data-agent]')!, '.truncate'), ['> done']));
+      it('tells a screen reader both changes, in the same region', async () => {
+        const said = $(bar, '[role="status"]')!;
+        assert.equal(said.textContent, 'Showing only the topic img');
+        await fire(() => setTopic('personal', null));
+        assert.equal(said.textContent, 'Showing the whole chat');
+        await fire(() => setTopic('personal', 'w-docs'));
+        assert.ok(said.isConnected);
+        assert.equal(said.textContent, 'Showing only the topic w-docs');
+      });
+
+      it("opens a phone's list of topics at a tap on its topic", async () => {
+        fakeMedia(WIDE_QUERY, false);
+        const phone = await draw(<TopicBar desk="personal" />);
+        await fire(() => $(phone, '[data-topic-bar] [aria-haspopup="dialog"]')!.click());
+        assert.equal(topicList.get()?.name, 'personal');
+        await fire(() => topicList.close());
+      });
 
       it('shows the whole chat again at Show all', async () => {
         await fire(() => $(bar, '[data-action="topic-clear"]')!.click());
@@ -338,6 +365,25 @@ describe("a Desk's chat by topic", () => {
     await fire(() => setTopic('personal', 'w-docs'));
     await fire(() => showTodoSource('personal', { lines: [quoteLine('you', 'Plan.')], post: CHAT[1] }));
     assert.equal(store.topic, null);
+  });
+
+  it('says at its end how many newer ones it hides, and in which topic: a tap shows all', async () => {
+    await fire(() => setTopic('personal', 'w-docs'));
+    const post = (tag: string): Promise<void> => act(async () => log!.append([a(`<!-- topic ${tag} -->\nNew.`)]));
+    await post('img: merged'); // "one more thing" with it, by its answer
+    assert.deepEqual(shown().slice(-2), ['A race.', '— 2 newer in # img · Show all —']);
+    assert.equal(mark($(chat, '[data-action="topic-newer"]')!), topicColor('img'));
+    await post('deps: up to date');
+    assert.equal(shown().at(-1), '— 3 newer in other topics · Show all —', 'of several, none named');
+    await fire(() => $(chat, '[data-action="topic-newer"]')!.click());
+    assert.equal(store.topic, null);
+  });
+
+  it("counts no interrupt drawn as its message's own mark", async () => {
+    const two = [u('both?'), a('<!-- topic img: x -->\nOne.'), a('<!-- topic w-docs: y -->\nTwo.')];
+    await act(async () => log!.reset([...two, u('[Request interrupted by user]')]));
+    await fire(() => setTopic('personal', 'w-docs'));
+    assert.equal(shown().at(-1), 'Two.');
   });
 
   it('files a message by its answer once one comes', async () => {
@@ -521,6 +567,16 @@ describe("a phone's topbar Topics and its sheet", () => {
     await fire(() => document.querySelector<HTMLElement>('[data-topic-sheet] [data-action="topic-img"]')!.click());
     await settle();
     assert.deepEqual([store.topic, seenPosts], [IMG, [{ id: 3 }]]);
+  });
+
+  it('marks on its sheet the topic on show', async () => {
+    const current = (): (string | undefined)[] =>
+      rows().flatMap((e) => (e.getAttribute('aria-current') === 'true' ? e.dataset.action : []));
+    await fire(() => topicList.open('personal'));
+    assert.deepEqual(current(), [], 'none while all shows');
+    await fire(() => setTopic('personal', 'w-docs'));
+    assert.deepEqual(current(), ['topic-w-docs']);
+    await fire(() => topicList.close());
   });
 
   it('counts nothing once nothing is new', async () => {
@@ -817,10 +873,23 @@ describe('topics older than the part of the chat loaded', () => {
   it("shows an older topic's posts, read from the bridge, the chat's items in a line", async () => {
     await fire(() => setTopic('personal', 'old-research'));
     await settle();
-    assert.deepEqual(shown(), ['Found.', '— 2 messages in other topics —']);
+    assert.deepEqual(shown(), ['Found.', '— 2 newer in # img · Show all —']);
     assert.equal(chat.querySelector('[data-topic-run]')?.getAttribute('data-topic-run'), 'old-research');
     assert.deepEqual(texts(chat, '.chat-thread [data-topic]'), [], 'no chip: its run names it');
-    assert.equal($(p, '[data-topic-bar]')!.textContent, 'Showing# old-researchw-old1 of 3Show all ×');
+    assert.equal($(p, '[data-topic-bar]')!.textContent, 'Only # old-research1 of 3 messagesShow all');
+  });
+
+  it('frames the chat in the color an older topic gets with its first post in the tail', async () => {
+    const slug = Array.from({ length: 200 }, (_, i) => `o${i}`).find((s) => topicColor(s) === topicColor('img'))!;
+    const was = topicCss(slug);
+    whole = [{ slug, summary: '', last: 1_000, workers: [], parent: '' }];
+    await act(async () => log!.reset(TAIL));
+    await settle();
+    await fire(() => setTopic('personal', slug));
+    assert.equal(chat.style.getPropertyValue('--topic'), was, "its hash's");
+    await act(async () => log!.append([at(`<!-- topic ${slug}: x -->\nNew.`, 6_000)]));
+    assert.notEqual(topicCss(slug), was);
+    assert.equal(chat.style.getPropertyValue('--topic'), topicCss(slug), "its bar's");
   });
 
   it("shows a topic's posts older than the tail before those in it, none twice", async () => {
@@ -850,10 +919,10 @@ describe('topics older than the part of the chat loaded', () => {
     });
     await act(async () => log!.reset(TAIL));
     await settle(); // its topics read again, its posts not yet
-    assert.deepEqual(shown(), ['Found.', '— 2 messages in other topics —'], 'not gone while it is read again');
+    assert.deepEqual(shown(), ['Found.', '— 2 newer in # img · Show all —'], 'not gone while it is read again');
     release();
     await settle();
-    assert.deepEqual(shown(), ['Found.', 'More.', '— 2 messages in other topics —']);
+    assert.deepEqual(shown(), ['Found.', 'More.', '— 2 newer in # img · Show all —']);
   });
 
   it("opens the agent at a worker's name on an older post of the topic on show, not the worker's latest topic", async () => {
@@ -972,7 +1041,7 @@ describe('topics older than the part of the chat loaded', () => {
     await fire(() => openTopic('personal', 'old-research'));
     await settle();
     assert.deepEqual([store.topic, getToasts()], [{ desk: 'personal', slug: 'old-research' }, []]);
-    assert.deepEqual(shown(), ['Found.', '— 2 messages in other topics —']);
+    assert.deepEqual(shown(), ['Found.', '— 2 newer in # img · Show all —']);
   });
 });
 
@@ -1079,12 +1148,12 @@ describe('a topic branched from another', () => {
     await fire(() => openTopic('personal', 'theme')); // (as a to-do item's topic does)
     assert.deepEqual(shown(), ['Merged.', 'Its own PR.', '— 1 message in other topics —', 'Pick one.', 'Green.']);
     assert.deepEqual(runs(), ['theme', 'chart', 'theme-menu', 'chart']);
-    assert.equal($(document, '[data-topic-bar]')!.textContent, 'Showing# theme+ 2 branchesw-theme4 of 5Show all ×');
+    assert.equal($(document, '[data-topic-bar]')!.textContent, 'Only # theme+ 2 branches · 4 of 5 messagesShow all');
     assert.equal(links(), null, 'no link to what is on show');
 
     await fire(() => $(chat, '[data-topic-run] > [data-topic="theme-menu"]')!.click());
     assert.deepEqual(store.topic, { desk: 'personal', slug: 'theme-menu' });
-    assert.deepEqual(shown(), ['— 3 messages in other topics —', 'Pick one.', '— 1 message in other topics —']);
+    assert.deepEqual(shown(), ['— 3 messages in other topics —', 'Pick one.', '— 1 newer in # chart · Show all —']);
     assert.equal(links()!.getAttribute('aria-label'), 'Branched from');
     assert.ok(links()!.textContent!.startsWith('↰# theme#57 merged'), links()!.textContent!);
 
@@ -1092,7 +1161,7 @@ describe('a topic branched from another', () => {
     assert.equal(store.topic!.slug, 'theme');
     await fire(() => setTopic('personal', 'deps'));
     assert.equal(links(), null, 'none for a topic on its own');
-    assert.equal($(document, '[data-topic-bar]')!.textContent, 'Showing# deps1 of 5Show all ×');
+    assert.equal($(document, '[data-topic-bar]')!.textContent, 'Only # deps1 of 5 messagesShow all');
   });
 
   it('is looked at with its parent, on this device alone; opening it looks at neither its parent nor its sibling', async () => {
@@ -1153,7 +1222,7 @@ describe('a topic branched from another', () => {
       'Done.',
       '— 2 messages in other topics —',
       'In.',
-      '— 1 message in other topics —',
+      '— 1 newer in # chart · Show all —',
     ]);
 
     await fire(() => setTopic('personal', 'chart'));
@@ -1211,7 +1280,7 @@ describe('a topic branched from another', () => {
     });
 
     it('has its posts among its own, in one read, each run under its name', async () => {
-      assert.deepEqual(shown(), ['Old.', 'Its own PR.', 'Merged.', 'Green.', '— 1 message in other topics —']);
+      assert.deepEqual(shown(), ['Old.', 'Its own PR.', 'Merged.', 'Green.', '— 1 newer in # deps · Show all —']);
       assert.deepEqual(runs(), ['theme', 'chart', 'theme', 'chart']);
       assert.deepEqual(reads, ['chart,theme']);
       assert.deepEqual(texts(chat, '.chat-thread [data-topic]'), [], 'no chip: its run names it');
@@ -1221,7 +1290,7 @@ describe('a topic branched from another', () => {
       await settle();
       assert.deepEqual(
         [store.topic!.slug, shown(), reads.at(-1)],
-        ['chart', ['Its own PR.', 'Green.', '— 1 message in other topics —'], 'chart'],
+        ['chart', ['Its own PR.', 'Green.', '— 1 newer in # deps · Show all —'], 'chart'],
       );
     });
 
@@ -1243,7 +1312,7 @@ describe('a topic branched from another', () => {
         '— 1 message in other topics —',
         'Done.',
         'In.',
-        '— 1 message in other topics —',
+        '— 1 newer in # chart · Show all —',
       ];
       assert.deepEqual(shown(), without, 'at once, before they are read again');
       release();
@@ -1256,7 +1325,7 @@ describe('a topic branched from another', () => {
       older.theme = [];
       older.chart = [TAIL[0]];
       await show(TAIL, PANE);
-      assert.deepEqual(shown(), ['Green.', '— 1 message in other topics —'], 'none older read');
+      assert.deepEqual(shown(), ['Green.', '— 1 newer in # deps · Show all —'], 'none older read');
       const tops: number[] = [];
       Object.defineProperty(chat, 'scrollTop', { configurable: true, get: () => 0, set: (v: number) => tops.push(v) });
       await act(async () => log!.append([at('<!-- topic deps: moved -->\n<!-- parent theme -->\nIn.', 6_000)]));
@@ -1301,14 +1370,14 @@ describe('a topic branched from another', () => {
       assert.deepEqual(shown(), ['Its own PR.', 'Green.', '— 1 message in other topics —', 'New.']);
       await fire(() => setTopic('personal', 'chart'));
       await settle();
-      assert.deepEqual(shown(), ['Its own PR.', 'Green.', '— 2 messages in other topics —']);
+      assert.deepEqual(shown(), ['Its own PR.', 'Green.', '— 2 newer in other topics · Show all —']);
     });
 
     it("goes with a Clear, its parent's posts too, though the new session has a topic of its name", async () => {
       whole = [{ slug: 'chart', summary: 'anew', last: 9_000, workers: [], parent: '' }];
       older = {};
       await show([at('<!-- topic chart: anew -->\nAnew.', 9_000)], PANE);
-      assert.deepEqual(shown(), ['— 1 message in other topics —']);
+      assert.deepEqual(shown(), ['— 1 newer in # chart · Show all —']);
     });
 
     it('takes no chat to its end coming under a topic the bridge had nothing of', async () => {

@@ -335,7 +335,7 @@ export function Composer({
   const shownRepo = useRef(repo);
   shownRepo.current = repo;
   // the topic its chat is filtered to (store.topic), a slug: what is sent says it was written reading it, its line after
-  // the quote (a hint for the Desk: its answer files the message); nothing over the composer shows it
+  // the quote (a hint for the Desk: its answer files the message); only the empty field's placeholder shows it
   const topic = useStore(() =>
     hl && store.topic?.desk === hl && isTopicSlug(store.topic.slug) ? store.topic.slug : '',
   );
@@ -581,7 +581,7 @@ export function Composer({
           id="pane-input"
           ref={input}
           rows={1}
-          placeholder={placeholder}
+          placeholder={topic ? `About # ${topic}…` : placeholder}
           disabled={locked}
           autoCorrect="off"
           autoCapitalize="off"

@@ -202,11 +202,19 @@ function Items({
   // (pane-view.ts); a topic picked or left, the chat goes to its end (pinned there again), and so it does as its older
   // posts first come (read as it was picked: the chat may have had nothing to scroll); read again, the pin follows them
   const mode = topic ?? '';
+  // while filtered, framed in the topic's color (style.css's [data-topic-on]), as the bar over it is filled
+  const color = mode && topicCss(mode); // may change under it: an older topic gets its own with its first post here
+  useLayoutEffect(() => {
+    log.toggleAttribute('data-topic-on', !!color);
+    log.style.setProperty('--topic', color);
+  }, [log, color]);
   const was = useRef(mode);
   const came = useRef(older);
   useLayoutEffect(() => {
-    if (was.current !== mode || (came.current === UNREAD && older.length)) log.scrollTop = log.scrollHeight;
-    else if (came.current === older) return;
+    if (was.current !== mode || (came.current === UNREAD && older.length)) {
+      log.scrollTop = log.scrollHeight;
+      log.dispatchEvent(new Event('moved'));
+    } else if (came.current === older) return;
     was.current = mode;
     came.current = older;
     log.dispatchEvent(new Event('load'));
@@ -305,6 +313,7 @@ function Items({
       out = [];
     };
     items.forEach((it, i) => {
+      if (cut.get(i) === 'mark') return; // drawn as the mark of the item over it: nothing to hide or count
       const waits = tp!.pending.includes(it);
       if (!waits && !asks?.get(i)?.length && !tp!.of.get(it)!.some((s) => family.includes(s))) {
         if (!out.length) from = i;
@@ -321,7 +330,7 @@ function Items({
           </Text>,
         ]);
     });
-    gap();
+    if (out.length) rows.push([null, <Newer key="newer" desk={deskName!} slugs={out.map((r) => r[0])} />]);
   }
   return (
     <>
@@ -413,6 +422,25 @@ function Gap({ n, children }: { n: number; children: ReactNode }) {
         </div>
       )}
     </>
+  );
+}
+
+/** At the end of a chat filtered to a topic: how many items of other topics came after its last (`slugs`: each one's topic,
+ *  Row's), and in which when that is one; a tap shows the whole chat, at its end, where they are. */
+function Newer({ desk, slugs }: { desk: string; slugs: Row[0][] }) {
+  const slug = slugs.every((s) => s === slugs[0]) && slugs[0];
+  return (
+    <UnstyledButton
+      className="flex min-h-9 max-w-full items-center self-center rounded-full border border-(--color-border) bg-(--color-surface-2) px-3.5 whitespace-pre hover:border-(--color-text-dim)"
+      fz={13}
+      data-action="topic-newer"
+      onClick={() => setTopic(desk, null)}
+    >
+      {`${slugs.length} newer in `}
+      {slug ? <Slug slug={slug} /> : 'other topics'}
+      {' · '}
+      <span className="font-semibold text-(--color-accent)">Show all</span>
+    </UnstyledButton>
   );
 }
 

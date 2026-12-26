@@ -327,12 +327,18 @@ span[data-desk-color] {
   line-height: 1.5;
   color: var(--color-text);
 }
+/* a Desk's chat filtered to a topic (chat/ChatLog.tsx): framed in its color under the bar over it. A border: no message
+   scrolls over it, nor is it under a PC's scrollbar; the column stays where it was */
+.chat-log[data-topic-on] { padding-inline: 9px; border: solid var(--topic); border-width: 0 3px 3px; }
 /* the post j or k went to (chat/post-keys.ts): clear but quiet, off the chat's edge as it scrolls in */
 .chat-log :is(.chat-user, .chat-assistant):focus-visible {
   outline: 2px solid color-mix(in srgb, var(--color-accent) 55%, transparent);
   outline-offset: 5px;
   scroll-margin: 10px;
 }
+
+/* a filtered chat's (chat/Composer.tsx), cut to the field however long the topic's name is: it is one line tall */
+#pane-input[placeholder^='About #']::placeholder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* the prose (chat/Markdown.tsx: renderMarkdown's HTML in Mantine's Typography), made compact for the
    chat's 14px: smaller headings, 8px between blocks, a bordered code block (Typography's would vanish
@@ -493,6 +499,7 @@ body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 3
     padding-left: var(--wide-gutter);
     padding-right: var(--wide-gutter);
   }
+  .chat-log[data-topic-on] { padding-inline: calc(var(--wide-gutter) - 3px); }
   /* the chat's scrollbar takes its room off both edges: its column stays centered under the
      composer's, and doesn't shift once the chat overflows */
   .chat-log { scrollbar-gutter: stable both-edges; }

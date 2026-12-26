@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { act } from 'react';
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, onTestFinished, vi } from 'vitest';
 import { fakeAudio } from '../../test/audio.ts';
 import { holdBridge, type Req, sent } from '../../test/bridge.ts';
 import { config, messages, state as recorded, transcript } from '../../test/contract.gen.ts';
@@ -1604,7 +1604,7 @@ describe("a headless orchestrator's Desk", () => {
           : [];
       });
     await desk(compact({ state: 'running', from: 64 }, 'working'));
-    assert.equal($('#screen-pane > [role="status"]').textContent, 'The orchestrator is compacting its conversation.');
+    assert.equal($('#pane-view ~ [role="status"]').textContent, 'The orchestrator is compacting its conversation.');
     const line = (text: string, id?: string) => ({ ...user(text), ...(id && { id }) });
     await chat([
       line('[yoicks] compaction failed: Not enough messages to compact.', 'b1'),
@@ -2564,6 +2564,14 @@ describe("the topic a Desk's message says was read while its chat is filtered to
     ]);
   });
 
+  it('filtered: the empty field says which topic it is about, and is as ever once all shows', async () => {
+    const was = input().placeholder;
+    await fire(() => setTopic('pilot', 'img'));
+    assert.equal(input().placeholder, 'About # img…');
+    await fire(() => setTopic('pilot', null));
+    assert.equal(input().placeholder, was);
+  });
+
   it("filtered to a topic with branches: that topic, a branch's post the latest on show or not", async () => {
     await deskChat([post, { ...post, text: '<!-- topic img-size: 2 MB at most -->\n<!-- parent img -->\nToo big.' }]);
     await fire(() => setTopic('pilot', 'img'));
@@ -2650,6 +2658,42 @@ describe("what a Desk's posts suggest answering them with", () => {
     await fire(() => chip('ui', 'merged').click());
     const said = getToasts().map((t) => t.title);
     assert.deepEqual([posts('send').length, ...said], [2, 'Send failed', 'Answer the question first']);
+  });
+
+  /** The clock a tap is held against what moved before it (pane-view's SETTLE_MS), stopped: the time to add to it. */
+  const stopClock = (): ((ms: number) => void) => {
+    let now = performance.now();
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    onTestFinished(() => clock.mockRestore());
+    return (ms) => {
+      now += ms;
+    };
+  };
+
+  it('sends nothing at a tap right after Show all brought it there: the second of a double tap', async () => {
+    const wait = stopClock();
+    await deskChat(FOUR);
+    await fire(() => setTopic('pilot', 'api'));
+    wait(500); // the pick's own move is over
+    await fire(() => $('[data-action=topic-newer]').click());
+    wait(250);
+    await fire(() => chip('ci', 'merged').click());
+    assert.deepEqual(posts('send'), []);
+    wait(250);
+    await fire(() => chip('ci', 'merged').click());
+    assert.deepEqual(posts('send'), [{ text: reply('ci', 'merged') }]);
+  });
+
+  it("sends a tap as a topic's older posts, read late, turn out to be none: nothing moved", async () => {
+    onTestFinished(() => setTopic('pilot', null));
+    const wait = stopClock();
+    await deskChat(FOUR);
+    await answer('/pilot/topics', { topics: [{ slug: 'api', summary: '', last: 1_000, workers: [], parent: '' }] });
+    await fire(() => setTopic('pilot', 'api'));
+    wait(500);
+    await answer('/pilot/topics/api', { items: [] });
+    await fire(() => chip('api', 'merged').click());
+    assert.deepEqual(posts('send'), [{ text: reply('api', 'merged') }]);
   });
 
   it('the pencil puts the reply into the composer, after the draft, to change first', async () => {

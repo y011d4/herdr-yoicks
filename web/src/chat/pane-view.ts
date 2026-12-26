@@ -267,6 +267,14 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     if (mode === 'chat' && pinned) toEnd();
   };
   chatEl.addEventListener('load', stay, { signal, capture: true });
+  // filtered otherwise, or its older posts come (ChatLog.tsx, which takes it to its end itself)
+  chatEl.addEventListener(
+    'moved',
+    () => {
+      moved = performance.now();
+    },
+    { signal },
+  );
   const resized = new ResizeObserver(stay);
   resized.observe(chatEl);
   signal.addEventListener('abort', () => resized.disconnect());

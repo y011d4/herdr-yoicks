@@ -29,8 +29,11 @@ its rules.
   ones too, in or out of the open view at once. The chat's items, the bar's count, the older posts and the look (`lookAt`)
   all go by it; what is sent from there names the topic picked (a suggestion: its post's).
 - `> Reading: <slug> — <summary>` (`transcript/quotes.ts`'s `topicLine`/`parseTopic`; an older `> Topic:` reads alike)
-  is a hint rules.md has the Desk weigh, never the message's topic: `topicItems` files it by what it quotes (of posts alike, the one in that topic) or its answer. Nothing shows
-  it, not the composer, the sent message, its Reply or its Copy (`withoutTopic`, a `Not sent` one's too).
+  is a hint rules.md has the Desk weigh, never the message's topic: `topicItems` files it by what it quotes (of posts alike, the one in that topic) or its answer. The empty
+  composer says `About # <slug>…`; nothing else shows it, not the sent message, its Reply or its Copy (`withoutTopic`, a `Not sent` one's too).
+- **A filtered chat looks it at a glance**, in words too: the bar filled with the topic's color (AA for its white words:
+  `theme.test.ts`), a frame of it round the chat (style.css's `[data-topic-on]`, set by `ChatLog.tsx`), and at the chat's
+  end, for newer posts it hides, `N newer in # <slug> · Show all` (`Newer`, in place of a `Gap`).
 
 ## The traps
 
@@ -40,7 +43,7 @@ its rules.
   the latest 300; the chat on show's never dropped). One never given (a to-do item's, an older one the bridge listed)
   shows its hash's meanwhile, so those never crowd the kept 300.
 - **`TopicMark` is a square** (round is an agent's status), `aria-hidden`, before the topic's name, never in its place
-  (`data-topic-mark`). In the lists, the bar and a post's head nothing round goes before a name: a status's dot comes
+  (`data-topic-mark`); the bar, filled with the color, has none. In the lists and a post's head nothing round goes before a name: a status's dot comes
   after it, and news is the time's pill (`When`), as a dot of its blue read as working.
 - **The PC's pane** (`#topics-pane`) is a third column of `#app` while the Desk on show runs, its list once its chat is
   on show (no column coming and going as a Desk loads); `inert` under an overlay; the toasts sit left of it. Its width:

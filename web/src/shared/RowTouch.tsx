@@ -19,7 +19,7 @@ import {
 import { type Gesture, gesture, LONG_PRESS, type Point, swipeEnd } from './swipe.ts';
 
 /** One of a row's actions, as its menu and its sheet show them: `away`, it takes the focus elsewhere (Ask: the composer);
- *  `color`, its words' (Stop's). With `panel` (a to-do item's Snooze…: its choices), picking it opens that right under it,
+ *  `color`, its words' (Stop's); `current`, it is what is on show (a sheet's: marked, CURRENT). With `panel` (a to-do item's Snooze…: its choices), picking it opens that right under it,
  *  in the menu or the sheet as it is (`menu` true in the menu: its items are Menu.Items), and picking it again closes it,
  *  in place of `run`. */
 export interface RowAction {
@@ -30,9 +30,15 @@ export interface RowAction {
   disabled?: boolean;
   away?: boolean;
   color?: string;
+  current?: boolean;
   run?: () => void;
   panel?: (menu: boolean) => ReactNode;
 }
+
+/** A list's row of what is on show, by its aria-current: brighter, a bar at its left edge. */
+export const CURRENT = `relative aria-[current=true]:bg-(--color-surface-2)
+  aria-[current=true]:before:absolute aria-[current=true]:before:inset-y-1.5 aria-[current=true]:before:left-0 aria-[current=true]:before:w-[3px]
+  aria-[current=true]:before:rounded-r-[3px] aria-[current=true]:before:bg-(--color-accent) aria-[current=true]:before:content-['']`;
 
 /** Which of a row's actions has its panel out (RowAction's `panel`, one at a time; none again as the menu or sheet closes,
  *  which unmounts it), and the pick of an action: its panel in or out, else `run` (after `before`). */
@@ -276,7 +282,8 @@ export function RowSheet({
                   onClick={() => pick(a, () => close(!a.away))}
                   c={a.color}
                   aria-expanded={a.panel ? out === a.action : undefined}
-                  className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-[16px] hover:bg-(--color-border) active:bg-(--color-border) disabled:cursor-not-allowed disabled:opacity-50"
+                  aria-current={a.current}
+                  className={`${CURRENT} flex min-h-12 w-full items-center gap-3 px-4 text-left text-[16px] hover:bg-(--color-border) active:bg-(--color-border) disabled:cursor-not-allowed disabled:opacity-50`}
                 >
                   {a.icon}
                   <span className="min-w-0 flex-1">
