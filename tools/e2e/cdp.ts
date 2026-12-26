@@ -269,6 +269,7 @@ export function startChrome(
     'google-chrome-stable',
     [
       '--headless=new',
+      '--mute-audio',
       '--remote-debugging-port=0',
       `--user-data-dir=${dir}`,
       ...args,
