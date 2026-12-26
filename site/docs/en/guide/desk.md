@@ -139,19 +139,19 @@ orchestrator, the composer as ever.
   parent has no message in the conversation stands on its own, and so do two that name each other.
 - In the chat, the messages of one topic in a row stand together along a bar of its color, its name, `# <slug>`, on top
   of them; where the topic changes, the next topic's bar and name begin. A tap on the name shows only that topic, its
-  branches' messages with it; a tap on it again, **Show all ×** over the chat or Escape shows everything. A message in no topic (a question about
+  branches' messages with it; a tap on it again, **Show all** over the chat or Escape shows everything. A message in no topic (a question about
   something else, and its answer) stands outside any bar. So does one in two topics or more (a message both answer, a
   message of the orchestrator's about workers of two topics); the orchestrator's then shows a chip on top for each,
   `# <slug>`, a tap on which shows only that topic.
-- Each topic has a color of its own: its bar, and a small square before its name (at the top of its bar, on a chip, in
-  the bar over the chat, in the list of topics and on a to-do item). The first time this browser sees a topic in a
+- Each topic has a color of its own: its bar, and a small square before its name (at the top of its bar, on a chip,
+  in the list of topics and on a to-do item). The first time this browser sees a topic in a
   Desk's chat, it gives it the color fewest of that chat's topics have (ten colors: the topics on show differ up to ten
   of them, but for one named as a topic of another Desk's was before, which keeps the color it got there), and keeps it:
   the topic has that color from then on, in this browser (another browser may give it another).
   A topic this browser has not seen in its Desk's chat yet (a to-do item's, an older one in the list) shows the color its name gives meanwhile.
 - What you send while the chat is filtered says which topic you were reading: the message carries it as a line,
-  `> Reading: <slug> — <its latest summary>`, after any reply line. Neither the composer nor
-  the message once sent shows it, and its Copy (a `Not sent` one's too) leaves it out; to send a message without it,
+  `> Reading: <slug> — <its latest summary>`, after any reply line. The empty composer says so
+  (`About # <slug>…`); the message once sent doesn't show it, and its Copy (a `Not sent` one's too) leaves it out; to send a message without it,
   Show all first. It is a hint,
   not the message's topic: the orchestrator answers under that topic when the message is about that work, under a branch
   of it when it is about the branch's, and under another (or a new one) when it is clearly about something else. The same goes for a message quoting an agent
@@ -166,9 +166,10 @@ orchestrator, the composer as ever.
 - A worker's name (on top of a message, in a `[yoicks]` line, on a to-do item) filters
   the chat to that worker's topic: the one the message is in, else its latest. With the chat filtered to it already, it
   opens the agent itself (in herdr on a PC, its drawer on a phone).
-- While filtered, a bar over the chat says **Showing** `# <slug>`, how many branches it shows with it, its workers (a tap opens one: in herdr on a PC, its
-  drawer on a phone) and how many of the chat's messages it shows; in the chat a line, **N messages in other
-  topics**, stands for each run of the rest, and a tap on it shows them, dimmed. A worker waiting on you keeps its card in view,
+- While filtered, a bar over the chat, filled with the topic's color, says **Only** `# <slug>`, how many branches it shows
+  with it and how many of the chat's messages it shows, with **Show all** at its right; a frame of the same color goes round the chat. In the chat a line, **N messages in other
+  topics**, stands for each run of the rest, and a tap on it shows them, dimmed. Those that came after the topic's last message
+  are named at the chat's end, **N newer in** `# <slug>` (**in other topics** when they are of several); a tap there shows everything. A worker waiting on you keeps its card in view,
   and a jump to a message filtered out (Show in chat, a reply's quote) shows everything first.
 - A topic with branches shows their messages with its own, in the order they came, each run under its own topic's name: a
   tap on a branch's name shows that branch alone. A branch shows only its own messages, and under the bar a link back to
@@ -178,8 +179,8 @@ orchestrator, the composer as ever.
 - On a PC the chat's topics are a pane at the right of it, **Topics**, and on a phone **Topics** at the right of the top bar
   or a tap on the topic in the bar lists them: last updated first, each with its latest summary and, at the right, its time and a dot in the status of each
   of its workers (none for one that is gone; the pane has their names too), a topic's branches under it, indented along a bar of its color (an update of any of them takes them all up). In the pane,
-  **Everything** at the top shows the whole chat and a click on a topic shows only it and its branches (on it again: everything), the
-  one on show marked. Drag its left edge to make it wider or narrower (or focus that edge with Tab and press ← or →; a
+  **Everything** at the top shows the whole chat and a click on a topic shows only it and its branches (on it again: everything). The
+  one on show is marked, on a phone's list too. Drag its left edge to make it wider or narrower (or focus that edge with Tab and press ← or →; a
   double click puts its width back), and **⇥** at its top folds it to a strip at the window's edge, a click on which
   opens it again: while it is folded, **Topics ▾** at the right of the top bar lists the topics instead. This browser
   keeps both. A topic's last update is its latest message, or what the bridge noted of it since (a worker of it started,

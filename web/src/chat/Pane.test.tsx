@@ -865,7 +865,7 @@ describe('Desk', () => {
     s.orchestrators[0].headless.status = 'working';
     return s;
   };
-  const told = () => $('#screen-pane > [role="status"]').textContent;
+  const told = () => $('#pane-view ~ [role="status"]').textContent;
   const escape = (on: EventTarget, repeat = false) =>
     fire(() => on.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, repeat })));
 

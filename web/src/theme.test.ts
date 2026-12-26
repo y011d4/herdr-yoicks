@@ -128,6 +128,13 @@ describe('theme', () => {
       },
     );
 
+    // the bar over a chat filtered to a topic (topics/Topics.tsx's TopicBar): white words on the topic's color, darkened
+    it.each(TOPIC_COLORS)('has white 4.5:1 on the bar filled with %s', (c) => {
+      const [, part] = /color-mix\(in_srgb,var\(--topic\)_(\d+)%,#000\)/.exec(css('src/topics/Topics.tsx'))!;
+      const r = ratio('#ffffff', over(hex(c), +part / 100, '#000000'));
+      assert.ok(r >= 4.5, r.toFixed(2));
+    });
+
     it('has ten, no two alike', () => assert.equal(new Set(TOPIC_COLORS.map(hex)).size, 10));
 
     it.each(TOPIC_COLORS)('has %s 3:1 on white and on each dark surface', (c) => {

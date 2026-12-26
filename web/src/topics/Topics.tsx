@@ -5,23 +5,32 @@
  * first, a topic's branches tied to it by a bar (TopicRow; the family where its newest is), the time of each topic updated
  * since the user last looked in a pill (When; useNews, over activity.ts). A topic's view has its branches' posts too, so
  * no link to them; a branch's has one back under the bar (BranchedFrom).
- * A topic's color, by its slug (shared/topic-colors.ts), is a small square before its name wherever it shows (TopicMark).
+ * A topic's color, by its slug (shared/topic-colors.ts), is a small square before its name wherever it shows (TopicMark), but
+ * on the bar, which is filled with it.
  * Closing a list is that look (markSeen), so the pills stay while it is open; the pane is never closed: the topics on show
  * there are looked at on this device (lookAt), and its head's "n updated" is the look at all of them.
  */
 import { ActionIcon, Box, Button, Indicator, Menu, Text, UnstyledButton } from '@mantine/core';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import {
+  type CSSProperties,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from 'react';
 import { flushSync } from 'react-dom';
-import { openAgentNamed, paneNamed } from '../app/nav.ts';
+import { paneNamed } from '../app/nav.ts';
 import { isOverlay } from '../app/routes.ts';
 import { historySheet, useSheetEscape } from '../app/sheet.ts';
 import { PANELS, ResizeHandle } from '../shared/Resize.tsx';
-import { RowSheet } from '../shared/RowTouch.tsx';
+import { CURRENT, RowSheet } from '../shared/RowTouch.tsx';
 import { icon } from '../shared/rows.tsx';
 import { StatusDot } from '../shared/Status.tsx';
 import { stored } from '../shared/storage.ts';
 import { deskNamed, deskTopics, emit, olderPosts, setTopic, store, type TopicInfo, useStore } from '../shared/store.ts';
-import { topicColor } from '../shared/topic-colors.ts';
+import { topicColor, topicCss } from '../shared/topic-colors.ts';
 import { useWide } from '../theme.ts';
 import { dueLabel } from '../todos/todos.ts';
 import { topicFamily } from '../transcript/topics.ts';
@@ -262,8 +271,12 @@ export function setTopicsFolded(on: boolean): void {
 export const topicList = historySheet('topicSheet');
 const useListOpen = (desk: string): boolean => useSyncExternalStore(topicList.subscribe, topicList.get)?.name === desk;
 
-/** Over Desk `desk`'s chat while it is filtered to a topic: the topic (on a phone it opens the list), how many branches
- *  are shown with it, its workers (each opening the agent itself), how many of the chat's items it shows, and Show all. */
+// the bar's words: two lines, on a PC one while they fit
+const WHAT =
+  'flex h-full min-w-0 flex-1 flex-col justify-center lg:flex-row lg:flex-wrap lg:content-center lg:items-center lg:justify-start lg:gap-x-2.5';
+/** Over Desk `desk`'s chat while it is filtered to a topic, filled with its color (the chat's frame has it too: ChatLog.tsx)
+ *  so that it shows at a glance, dark enough that red reads as a topic, not as an error: Only, the topic (on a phone it opens the list), how many branches are shown with it, how
+ *  many of the chat's items it shows, and Show all. A screen reader hears it come and go. */
 export function TopicBar({ desk }: { desk: string }) {
   const slug = useShown(desk);
   const t = useTopics(desk);
@@ -280,63 +293,68 @@ export function TopicBar({ desk }: { desk: string }) {
     setTopic(desk, null);
   }, [desk]);
   useSheetEscape(slug ? all : null);
+  const used = useRef(false); // nothing to say of a chat never filtered
+  if (slug) used.current = true;
   const older = useStore(() => olderPosts(desk, slug)).length; // the posts the chat's items don't reach
-  if (!slug || !t) return null;
-  const x = t.list.find((i) => i.slug === slug);
+  const said = (
+    <div className="sr-only" role="status">
+      {slug ? `Showing only the topic ${slug}` : used.current && 'Showing the whole chat'}
+    </div>
+  );
+  if (!slug || !t) return said;
   const family = topicFamily(slug, t.list);
   const branches = family.length - 1;
   const shown =
     older + t.items.filter((it) => t.of.get(it)!.some((s) => family.includes(s)) || t.pending.includes(it)).length;
-  const topic = wide ? (
-    <Slug slug={slug} />
-  ) : (
-    <UnstyledButton
-      className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-(--color-surface-2)"
-      fz={13}
-      aria-label={`Topic ${slug}: pick another`}
-      onClick={() => topicList.open(desk)}
-    >
-      <Slug slug={slug} />▾
-    </UnstyledButton>
+  const what = (
+    <>
+      <span className="flex max-w-full items-baseline gap-1.5 leading-5">
+        {'Only '}
+        <span className="min-w-0 truncate text-[15px] font-bold" title={slug}>{`# ${slug}`}</span>
+        {!wide && <span aria-hidden="true">▾</span>}
+      </span>
+      <span className="max-w-full truncate text-[12px] leading-4 tabular-nums">
+        {!!branches && `+ ${branches} branch${branches === 1 ? '' : 'es'} · `}
+        {`${shown} of ${older + t.items.length} messages`}
+      </span>
+    </>
   );
   return (
-    <div
-      className="flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-(--color-accent)/35 bg-(--color-accent)/9 px-3.5 py-1.5 text-[13px] lg:flex-nowrap lg:px-(--wide-gutter)"
-      role="status"
-      data-topic-bar={slug}
-    >
-      <span className="text-(--color-text-dim)">Showing</span>
-      {topic}
-      <span className="order-last flex min-w-0 basis-full items-center gap-2.5 overflow-hidden text-[12.5px] text-(--color-text-dim) lg:order-none lg:basis-auto">
-        {!!branches && <span className="shrink-0">{`+ ${branches} branch${branches === 1 ? '' : 'es'}`}</span>}
-        {x?.workers.map((w) => (
-          <UnstyledButton
-            key={w}
-            className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap underline-offset-2 hover:text-(--color-text) hover:underline"
-            fz="inherit"
-            title={w}
-            data-agent={w}
-            onClick={() => openAgentNamed(w)}
-          >
-            <span className="truncate">{w}</span>
-            <StatusDot status={status(w)} />
-          </UnstyledButton>
-        ))}
-      </span>
-      <span className="ml-auto text-[12px] whitespace-nowrap text-(--color-text-dim) tabular-nums">{`${shown} of ${older + t.items.length}`}</span>
-      <Button
-        variant="default"
-        size="compact-sm"
-        fz={12.5}
-        className="shrink-0"
-        data-action="topic-clear"
-        title="Show the whole chat (Esc)"
-        aria-label="Show all"
-        onClick={() => setTopic(desk, null)}
+    <>
+      {said}
+      <div
+        className="flex h-12 shrink-0 items-center gap-2.5 bg-[color-mix(in_srgb,var(--topic)_55%,#000)] px-3.5 text-[13px] text-white lg:h-10 lg:px-(--wide-gutter)"
+        style={{ '--topic': topicCss(slug) } as CSSProperties}
+        data-topic-bar={slug}
       >
-        {wide ? 'Show all ×' : '×'}
-      </Button>
-    </div>
+        {wide ? (
+          <div className={WHAT}>{what}</div>
+        ) : (
+          <UnstyledButton
+            className={WHAT}
+            fz="inherit"
+            title="Pick another topic"
+            aria-haspopup="dialog"
+            onClick={() => topicList.open(desk)}
+          >
+            {what}
+          </UnstyledButton>
+        )}
+        <Button
+          variant="white"
+          color="dark"
+          size="compact-md"
+          h={32}
+          fz={13}
+          className="shrink-0"
+          data-action="topic-clear"
+          title="Show the whole chat (Esc)"
+          onClick={() => setTopic(desk, null)}
+        >
+          Show all
+        </Button>
+      </div>
+    </>
   );
 }
 
@@ -423,9 +441,7 @@ const Updated = ({ n, children }: { n: number; children: ReactNode }) =>
     </span>
   );
 // a row of the pane: the one picked with a bar at its left edge
-const ROW = `relative block w-full pr-3.5 pl-4 text-left text-[13.5px] hover:bg-(--color-surface-2)/55 aria-[current=true]:bg-(--color-surface-2)
-  aria-[current=true]:before:absolute aria-[current=true]:before:inset-y-1.5 aria-[current=true]:before:left-0 aria-[current=true]:before:w-[3px]
-  aria-[current=true]:before:rounded-r-[3px] aria-[current=true]:before:bg-(--color-accent) aria-[current=true]:before:content-['']`;
+const ROW = `${CURRENT} block w-full pr-3.5 pl-4 text-left text-[13.5px] hover:bg-(--color-surface-2)/55`;
 
 /** Folds the pane (`on`) or opens it, the focus going on to the button that takes the clicked one's place. */
 function foldPane(on: boolean): void {
@@ -570,6 +586,7 @@ export function TopicSheet({ desk }: { desk: string }) {
   const rows = list.map((x) => ({
     action: `topic-${x.slug}`,
     label: <TopicRow x={x} on={x.slug === slug} />,
+    current: x.slug === slug,
     run: () => setTopic(desk, x.slug),
   }));
   const all = slug ? [{ action: 'show-all', label: 'Show everything', run: () => setTopic(desk, null) }] : [];

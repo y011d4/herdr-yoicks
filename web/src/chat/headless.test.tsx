@@ -1604,7 +1604,7 @@ describe("a headless orchestrator's Desk", () => {
           : [];
       });
     await desk(compact({ state: 'running', from: 64 }, 'working'));
-    assert.equal($('#screen-pane > [role="status"]').textContent, 'The orchestrator is compacting its conversation.');
+    assert.equal($('#pane-view ~ [role="status"]').textContent, 'The orchestrator is compacting its conversation.');
     const line = (text: string, id?: string) => ({ ...user(text), ...(id && { id }) });
     await chat([
       line('[yoicks] compaction failed: Not enough messages to compact.', 'b1'),
@@ -2562,6 +2562,14 @@ describe("the topic a Desk's message says was read while its chat is filtered to
       { text: 'hi' },
       { text: '> Reading: img — PR #1 is open\n\nagain' },
     ]);
+  });
+
+  it('filtered: the empty field says which topic it is about, and is as ever once all shows', async () => {
+    const was = input().placeholder;
+    await fire(() => setTopic('pilot', 'img'));
+    assert.equal(input().placeholder, 'About # img…');
+    await fire(() => setTopic('pilot', null));
+    assert.equal(input().placeholder, was);
   });
 
   it("filtered to a topic with branches: that topic, a branch's post the latest on show or not", async () => {
