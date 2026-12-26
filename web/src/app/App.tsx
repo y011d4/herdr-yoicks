@@ -1,7 +1,7 @@
 /**
  * app/App.tsx — the app shell, drawn into #app: on a wide screen the PC sidebar, the rail of Desks (desk/Sidebar.tsx;
  * a phone has them in a drawer, desk/DeskDrawer.tsx), the topbar (the screen on show fills its three slots), the connection dot and the reconnect
- * banner, #screen, a PC's right pane beside it (the Desk's topics: topics/Topics.tsx's TopicsPane), the toasts, the agent
+ * banner, #screen, a phone's row of Desks under it (desk/DeskTabs.tsx), a PC's right pane beside it (the Desk's topics: topics/Topics.tsx's TopicsPane), the toasts, the agent
  * drawer and the modals (portalled into #modal-root). What it shows is shell.ts's, which routing.tsx sets. start()
  * (main.tsx) loads the token, connects, fetches the first State and listens: hashchange, the SW's navigate message,
  * visibilitychange and focus, the viewport.
@@ -10,7 +10,9 @@ import { useMediaQuery } from '@mantine/hooks';
 import { Fragment, type ReactNode, useEffect, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { DeskDrawer } from '../desk/DeskDrawer.tsx';
+import { DeskTabs } from '../desk/DeskTabs.tsx';
 import { apiGet, getToken, hashToken, loadToken, onUnauthorized } from '../shared/api.ts';
+import { DESKTOP_QUERY } from '../shared/composer-keys.ts';
 import { away, dismissNotificationsForPane } from '../shared/notify.ts';
 import { deskNamed, setAppState, store, subscribe, useStore } from '../shared/store.ts';
 import { onWsMessage, wsConnect, wsSendWatch } from '../shared/ws.ts';
@@ -107,6 +109,7 @@ export function App() {
       <main id="screen" inert={under}>
         {slot(node)}
       </main>
+      {!side && kind !== 'token' && <DeskTabs desk={desk} inert={under} />}
       {/* a PC's right pane: the topics of the Desk on show, a third column while it runs */}
       {side && desk && <TopicsPane desk={desk} covered={!!under} />}
       <div id="toast-container" aria-live="assertive" aria-atomic="false">
@@ -142,11 +145,21 @@ export function App() {
 // also gets interactive-widget=resizes-content (index.html); this covers iOS, which ignores that hint.
 // A pinch zoom shrinks visualViewport.height too (the same screen shows fewer CSS px), but not the
 // screen above the keyboard: × scale undoes it, else zooming in leaves the space below #app empty.
+// The root has data-keyboard while the keyboard is up (desk/DeskTabs.tsx hides): well under the tallest the screen has
+// been at this width (turned, it starts over); never on a PC, whose window is only made lower.
 function bindViewportHeight(): void {
   const vv = window.visualViewport;
   if (!vv) return; // older browsers keep the height:100% fallback
+  const root = document.documentElement;
+  let width = 0;
+  let tallest = 0;
   const apply = (): void => {
-    document.documentElement.style.setProperty('--app-height', `${vv.height * vv.scale}px`);
+    const w = Math.round(vv.width * vv.scale);
+    const h = vv.height * vv.scale;
+    tallest = w === width ? Math.max(tallest, h) : h;
+    width = w;
+    root.style.setProperty('--app-height', `${h}px`);
+    root.toggleAttribute('data-keyboard', h < tallest * 0.8 && !matchMedia(DESKTOP_QUERY).matches);
   };
   apply();
   vv.addEventListener('resize', apply);

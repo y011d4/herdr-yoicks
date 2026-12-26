@@ -203,6 +203,9 @@ span[data-desk-color] {
   flex-direction: column;
 }
 
+/* over a phone's row of Desks (desk/DeskTabs.tsx) the screen isn't the bottom: the row is what clears the home indicator */
+:root:not([data-keyboard]) #screen:has(+ #desk-tabs) { --safe-bottom: 0px; }
+
 /* ── Pane detail ── */
 #screen-pane {
   flex: 1;
@@ -263,6 +266,7 @@ span[data-desk-color] {
   scrollbar-width: thin;
 }
 
+#desk-tabs ~ #toast-container { max-height: calc(100vh - var(--safe-top) - var(--safe-bottom) - 184px); } /* the row's 44px too */
 #toast-container[data-overflow] { pointer-events: auto; }
 
 .toast {

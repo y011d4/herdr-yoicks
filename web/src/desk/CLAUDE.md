@@ -14,6 +14,9 @@ row and its menu); each file's header says what it does. The chat itself is `src
   its to-do list), its other agents by urgency, then Other, the agents no Desk's account lists (`deskGroups`).
 - `DeskDrawer.tsx`: a phone's drawer of Desks (below `WIDE_QUERY`; the rail and the column in Mantine's Drawer), opened
   from the topbar's square (`DesksButton`) or Needs you (`NeedsOpen`).
+- `DeskTabs.tsx`: a phone's row of Desks at the bottom (`#desk-tabs`, right after `#screen`, whose `--safe-bottom` it takes
+  over: style.css), from two Desks on; hidden by the root's `data-keyboard` (App.tsx's `bindViewportHeight`), not by the
+  focus: a tap on Send ends that first, and the row would come back under the finger.
 - `AgentRow.tsx`: an agent's row (`AgentRow`, its menu, `StopConfirm`, `waitsOn`), the agents a Desk lists
   (`agentCards`), `useHeldState`, the topbar's ⚙ (`SettingsButton`). What it shares with a to-do item is
   `shared/rows.tsx` (`useRowMenu`, `ROW_TARGET`, `RowIcons`…) and `shared/RowTouch.tsx` (`useRowTouch`, `RowSheet`);

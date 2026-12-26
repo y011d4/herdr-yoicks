@@ -487,4 +487,6 @@ with a line on what a Desk is and **Start**.
   on the rail shows under the drawer, which stays open on that Desk's column. A tap on an agent or a to-do item opens
   its menu there; **Open** shows the agent (closing it goes back to the drawer), **Ask the orchestrator** closes the
   drawer and quotes it in the composer. ✕, a tap on the dimmed chat, Escape and Back close the drawer. Under the top
-  bar, the Desk's status bar has its usage and model and, while it runs, **⋮**, then its warnings.
+  bar, the Desk's status bar has its usage and model and, while it runs, **⋮**, then its warnings. With two or more
+  Desks, a row of them at the bottom, under the composer, opens one with a tap, each with its status dot and what waits
+  on you there; it hides while the keyboard is up, and scrolls sideways when they don't fit.
