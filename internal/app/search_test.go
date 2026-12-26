@@ -211,6 +211,16 @@ func TestSearchMasksSecrets(t *testing.T) {
 		{"│ #token=0123456789 │\n│ abcdef0123456789abcdef │", "abcdef"},
 		{"-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1r\nAAAA\n-----END OPENSSH PRIVATE KEY-----", "b3BlbnNzaC1r"},
 		{"PRIVATE_KEY=\"-----BEGIN PRIVATE KEY-----\nb3BlbnNzaC1r\nAAAA\n-----END PRIVATE KEY-----\"", "b3BlbnNzaC1r"},
+		// lines of a .env: neither a key nor an empty value goes on in a line that begins with the next one's name
+		{"GITHUB_TOKEN = ghp_" + strings.Repeat("x7Y", 12) + "\nAWS_SECRET_ACCESS_KEY = zyxw", "zyxw"},
+		{"#token=" + hex + "\nDB-Password: zyxw", "zyxw"}, {"+API_TOKEN=\n+DB_PASSWORD = zyxw", "zyxw"}, {"API_TOKEN=\nCookie: a=b1; session=zyxw", "zyxw"}, {"Cookie:\n  access_token=a; sid=zyxw", "zyxw"},
+		{"ghp_" + strings.Repeat("x7Y", 12) + "\n" + strings.Repeat("vuts", 5) + ": 401", "vuts"}, {"password:\n  secret123Q==", "123Q"}, // no names
+		{"-----BEGIN OpenSSH PRIVATE KEY-----\nb3BlbnNzaC1r\n", "b3BlbnNzaC1r"},
+		// a private key in a string per line
+		{"privateKey = \"  -----BEGIN PRIVATE KEY-----\\n\" +\n\"b3BlbnNzaC1r\\n\" +\n\"-----END PRIVATE KEY-----\"", "b3BlbnNzaC1r"},
+		{"private_key = (b\"-----BEGIN PRIVATE KEY-----\\n\"\n b\"b3BlbnNzaC1r\\n\"\n b\"-----END PRIVATE KEY-----\")", "b3BlbnNzaC1r"},
+		// a quote in a quoted value, closed or cut off
+		{`password="zyxw\"9876 vuts` + "\n", "vuts"}, {`password='zyxw\'9876 vuts'`, "vuts"}, {`password='zyxw\'9876 vuts` + "\n", "vuts"}, {`password=\'zyxw vuts`, "vuts"},
 	}
 	for i := 1; i < 32; i++ { // wrapped by a screen, anywhere: the longer part
 		for _, before := range []string{"http://100.64.0.1:8390/#token=", "curl -H 'Authorization: Bearer ", "Bearer "} {
@@ -232,9 +242,13 @@ func TestSearchMasksSecrets(t *testing.T) {
 			t.Errorf("%q found by its letters", c.secret)
 		}
 	}
-	plain := "24a00c26 fixed the token count of login-redirect, PR #12 (https://github.com/o/r/pull/12), a bearer token, トークン: 期限切れ, primary key: customer_id"
-	if text, _ := searchRecords(past(plain), searchIn{Post: new(0)}, time.UTC); !strings.Contains(text, plain) {
+	plain := "24a00c26 fixed the token count of login-redirect, PR #12 (https://github.com/o/r/pull/12), a bearer token, トークン: 期限切れ, primary key: customer_id\n" +
+		"A token is read once: see 24a00c26\nNODE_ENV=production\nstatus: it's \"done\", the user's password isn't asked for\nThe -----BEGIN line of a private key is kept"
+	if text := past(plain)[0].text; text != plain {
 		t.Errorf("no key in it: %s", text)
+	}
+	if text, want := mask("API_TOKEN=ghp_"+strings.Repeat("x7Y", 12)+"\nAWS_SECRET_ACCESS_KEY = zyxw\nTLS_KEY=-----BEGIN PRIVATE KEY-----\nb3Bl\n-----END PRIVATE KEY-----\nNODE_ENV=dev"), "API_TOKEN=***\nAWS_SECRET_ACCESS_KEY = ***\nTLS_KEY=***\nNODE_ENV=dev"; text != want {
+		t.Errorf("a .env: got %q, want %q", text, want)
 	}
 }
 

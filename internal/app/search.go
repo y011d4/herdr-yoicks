@@ -169,14 +169,19 @@ func callOf(line []byte, id string) (name, text string) {
 // keyRe is slow, so mask runs it only from the first line with a keyHint or a long hex on: a new shape needs its hint.
 // Not hideSecrets, made for one line of an error: it takes out all after a "key:".
 var (
-	pemRe = `-----BEGIN [A-Z ]*PRIVATE KEY[A-Z ]*-----(?s:.*?)(?:-----END [A-Z ]*PRIVATE KEY[A-Z ]*-----|$)`
+	pemRe = regexp.MustCompile(`(?i)-----BEGIN [A-Z ]*PRIVATE KEY[A-Z ]*-----(?s:.*?)(?:-----END [A-Z ]*PRIVATE KEY[A-Z ]*-----|$)`)
 	tokRe = `(?:gh[pousr]_|github_pat_|sk[-_]|xox[a-z]-|glpat-|npm_|tskey-|AKIA|AIza|eyJ)[\w.-]*(?:[\w.-]{16}|[ \t│]*\n[ \t│]*[\w.-]{16,})+`
-	valRe = `["'\\]*(?:` + pemRe + `|` + tokRe + `|[0-9a-f](?:(?:[ \t│]*\n[ \t│]*)?[0-9a-f]){15,}\b[!-~]*)` // after a name: hex too, a wrapped one whole
+	valRe = `["'\\]*(?:` + tokRe + `|[0-9a-f](?:(?:[ \t│]*\n[ \t│]*)?[0-9a-f]){15,}\b[!-~]*)` // after a name: hex too, a wrapped one whole
+	// a quoted value, to its closing quote or its line's end: \"…\", "…", '…'
+	escRe = `\\"[^"\n]+`
+	dblRe = `"(?:\\.|[^"\\\n])+`
+	sglRe = `'(?:\\.|[^'\\\n])+`
 	keyRe = regexp.MustCompile(`(?i)((?:token|secret|passw(?:or)?d|_pass|(?-i:_KEY)|(?:api|access|private|signing)[_-]?key)(?:[_-][\w-]*)?["'*\\\x60]*\s*[=:：][\s*\x60]*(?:bearer\s+)?)` +
-		`(?:\\"[^"\n]+"|"(?:\\.|[^"\\\n])+"|'[^'\n]+'|` + valRe + `|\\?"[^"\n]+|\\?'[^'\n]+|[!-~]+)` +
-		`|((?:authorization|cookie)["'*\\\x60]*\s*[=:：]\s*)(?:["']?bearer\s+` + valRe + `|[ -~]+)|(bearer\s+)(?:` + valRe + `|[!-~]*[0-9][!-~]*|[!-~]{12,})` +
-		`|(key["'*\\\x60]*[ \t]*[=:：]["'*\\\x60 \t]*)[!-~]{16,}|(://)[^\s/@]+@|(?:\b|\\[nrt])` + tokRe + `|[0-9a-f]{32,}|` + pemRe)
+		`(?:` + escRe + `"|` + dblRe + `"|` + sglRe + `'|` + valRe + `|` + escRe + `|` + dblRe + `|\\?` + sglRe + `|[!-~]+)` +
+		`|((?:authorization|cookie)["'*\\\x60]*\s*[=:：][\s\x00]*)(?:["']?bearer\s+` + valRe + `|[ -~]+)|(bearer\s+)(?:` + valRe + `|[!-~]*[0-9][!-~]*|[!-~]{12,})` +
+		`|(key["'*\\\x60]*[ \t]*[=:：]["'*\\\x60 \t]*)[!-~]{16,}|(://)[^\s/@]+@|(?:\b|\\[nrt])` + tokRe + `|[0-9a-f]{32,}`)
 	keyHints  = strings.Fields("token secret passw _pass key cookie authorization bearer @ ghp_ gho_ ghu_ ghs_ ghr_ github_pat_ sk- sk_ xox glpat- npm_ akia aiza eyj")
+	nextRe    = regexp.MustCompile(`(?i)\n([^\w\n]*[\w.-]*(?:token|secret|passw(?:or)?d|_pass|key|cookie|authorization)(?:[_-][\w-]*)?["'*\\\x60]*\s*[=:：])`) // a line that begins with a secret's name
 	longHexRe = regexp.MustCompile(`[0-9a-fA-F]{32}`)
 )
 
@@ -186,7 +191,8 @@ func mask(text string) string {
 	for line := range strings.SplitAfterSeq(text, "\n") {
 		low := strings.ToLower(line)
 		if longHexRe.MatchString(line) || slices.ContainsFunc(keyHints, func(h string) bool { return strings.Contains(low, h) }) {
-			return text[:at] + keyRe.ReplaceAllString(text[at:], "$1$2$3$4$5***")
+			marked := nextRe.ReplaceAllString(pemRe.ReplaceAllString(text[at:], "\x00***"), "\n\x00$1") // no value goes on past a \x00: into a masked key, or the next one's name
+			return text[:at] + strings.ReplaceAll(keyRe.ReplaceAllString(marked, "$1$2$3$4$5***"), "\x00", "")
 		}
 		at += len(line)
 	}
