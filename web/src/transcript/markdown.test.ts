@@ -89,6 +89,22 @@ describe('renderMarkdown', () => {
       '- a\n  - a1\n  - a2\n- b',
       /<li>a<ul class="chat-ul"><li>a1<\/li><li>a2<\/li><\/ul><\/li><li>b<\/li>/,
     ],
+    // a list cut by a blank line or a code block, or not from 1: numbered as written
+    [
+      'goes on with the numbers after a blank line',
+      '1. a\n\n2. b\n3. c',
+      /^<ol class="chat-ol"><li>a<\/li><\/ol><ol class="chat-ol" start="2"><li>b<\/li><li>c<\/li><\/ol>$/,
+    ],
+    [
+      "goes on with the numbers after an item's code block",
+      '1. a\n   ```\n   x\n   ```\n2. b',
+      /^<ol class="chat-ol"><li>a<\/li><\/ol><div.*<\/div><ol class="chat-ol" start="2"><li>b<\/li><\/ol>$/,
+    ],
+    [
+      'numbers a nested list from its first',
+      '- a\n  3. b',
+      /<li>a<ol class="chat-ol" start="3"><li>b<\/li><\/ol><\/li>/,
+    ],
     // b not swallowed when buildList stops early
     ['does not drop list items when a leading-indented item later dedents', '  - a\n- b', /<li>a<\/li>.*<li>b<\/li>/],
     [
@@ -160,6 +176,62 @@ describe('renderMarkdown', () => {
       /^<ul class="chat-ul"><li>a<ul class="chat-ul"><li>\$` \$&amp; \$'<\/li><\/ul><\/li><\/ul>$/,
     ],
   ])('%s', (_, md, html) => assert.match(renderMarkdown(md), html));
+
+  // the specs' own examples of what a Desk writes (CM: CommonMark 0.31.2's), without the classes; and bold in Japanese,
+  // where CommonMark leaves some of the `**`s next to 「」 or a full-width colon as they are
+  it.each([
+    ['CM 267', '0. ok', '<ol start="0"><li>ok</li></ol>'],
+    ['CM 268', '003. ok', '<ol start="3"><li>ok</li></ol>'],
+    [
+      'CM 294',
+      '- foo\n  - bar\n    - baz\n      - boo',
+      '<ul><li>foo<ul><li>bar<ul><li>baz<ul><li>boo</li></ul></li></ul></li></ul></li></ul>',
+    ],
+    ['CM 296', '10) foo\n    - bar', '<ol start="10"><li>foo<ul><li>bar</li></ul></li></ol>'],
+    ['CM 303', 'Foo\n- bar\n- baz', '<p>Foo</p><ul><li>bar</li><li>baz</li></ul>'],
+    [
+      'CM 305',
+      'The number of windows in my house is\n1.  The number of doors is 6.',
+      '<p>The number of windows in my house is</p><ol><li>The number of doors is 6.</li></ol>',
+    ],
+    ['CM 350', '*foo bar*', '<p><em>foo bar</em></p>'],
+    ['CM 360', 'foo_bar_', '<p>foo_bar_</p>'],
+    ['CM 378', '**foo bar**', '<p><strong>foo bar</strong></p>'],
+    ['CM 381', 'foo**bar**', '<p>foo<strong>bar</strong></p>'],
+    ['CM 410', '*foo **bar** baz*', '<p><em>foo <strong>bar</strong> baz</em></p>'],
+    ['CM 467', '***foo***', '<p><em><strong>foo</strong></em></p>'],
+    ['Japanese', '**「重要」**です', '<p><strong>「重要」</strong>です</p>'],
+    ['Japanese', 'これは**「重要」**です', '<p>これは<strong>「重要」</strong>です</p>'],
+    [
+      'Japanese',
+      '- **期限：**明日（**必須**）',
+      '<ul><li><strong>期限：</strong>明日（<strong>必須</strong>）</li></ul>',
+    ],
+  ])('renders %s: %j', (_, md, html) => assert.equal(renderMarkdown(md).replace(/ class="[^"]*"/g, ''), html));
+
+  // GFM 0.29's examples of tables: their cells, row by row
+  const row = (tr: string): string => [...tr.matchAll(/<(t[hd])\b[^>]*>(.*?)<\/\1>/g)].map((c) => c[2]).join(', ');
+  it.each([
+    ['GFM 198', '| foo | bar |\n| --- | --- |\n| baz | bim |', ['foo, bar', 'baz, bim']],
+    ['GFM 199', '| abc | defghi |\n:-: | -----------:\nbar | baz', ['abc, defghi', 'bar, baz']],
+    [
+      'GFM 200',
+      '| f\\|oo  |\n| ------ |\n| b `\\|` az |\n| b **\\|** im |',
+      ['f|oo', 'b <code>|</code> az', 'b <strong>|</strong> im'],
+    ],
+    ['GFM 201', '| abc | def |\n| --- | --- |\n| bar | baz |\n> bar', ['abc, def', 'bar, baz']],
+    ['GFM 204', '| abc | def |\n| --- | --- |\n| bar |\n| bar | baz | boo |', ['abc, def', 'bar, ', 'bar, baz']],
+    ['GFM 205', '| abc | def |\n| --- | --- |', ['abc, def']],
+  ])('renders the cells of %s: %j', (_, md, want) =>
+    assert.deepEqual(renderMarkdown(md).split('</tr>').slice(0, -1).map(row), want),
+  );
+
+  // a cell for each missing one took a wide table with many short rows seconds: 9 KB of it, 2 million cells
+  it('fills a short row up to its header with one cell', () => {
+    const md = `${'a|'.repeat(300)}\n${'-|'.repeat(300)}\n${'b|\n'.repeat(300)}`;
+    assert.equal(renderMarkdown(md).split('<td').length - 1, 600);
+    assert.match(renderMarkdown('|a|b|c|\n|-|-|-|\n|1|'), /<tr><td>1<\/td><td colspan="2"><\/td><\/tr>/);
+  });
 
   // no table in GFM either (cmark-gfm)
   it.each([

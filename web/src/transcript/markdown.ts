@@ -92,6 +92,7 @@ export const HR_RE = /^ {0,3}([-*_])[ \t]*(\1[ \t]*){2,}$/;
 interface ListItem {
   indent: number;
   ordered: boolean;
+  n: number; // an ordered one's number
   content: string;
 }
 
@@ -102,9 +103,11 @@ function isBlockStart(line: string): boolean {
 
 // Build nested <ul>/<ol> from a flat, indent-tagged item list. Items deeper than
 // the current level go inside the preceding <li>, left open until the next item at this level.
+// An <ol> starts at its first item's number (CommonMark): a list that a blank line or a code block cuts is several
+// here, each going on with the numbers as written.
 function buildList(items: ListItem[], start: number, indent: number): { html: string; next: number } {
-  const ordered = items[start].ordered;
-  let html = ordered ? '<ol class="chat-ol">' : '<ul class="chat-ul">';
+  const { ordered, n } = items[start];
+  let html = ordered ? `<ol class="chat-ol"${n === 1 ? '' : ` start="${n}"`}>` : '<ul class="chat-ul">';
   let i = start;
   while (i < items.length && items[i].indent >= indent) {
     if (items[i].indent > indent) {
@@ -162,7 +165,13 @@ function renderTable(lines: string[], start: number): { html: string; next: numb
   }
   const th = header.map((c, k) => `<th${align[k] ?? ''}>${renderInline(c)}</th>`).join('');
   const body = rows
-    .map((r) => `<tr>${header.map((_c, k) => `<td${align[k] ?? ''}>${renderInline(r[k] ?? '')}</td>`).join('')}</tr>`)
+    .map((r) => {
+      const cells = r.slice(0, header.length).map((c, k) => `<td${align[k] ?? ''}>${renderInline(c)}</td>`);
+      // the empty cells GFM fills a short row up with are one, as wide: it looks the same (a table has no line between
+      // two cells), and one for each took a wide table of many short rows seconds
+      const lacks = header.length - r.length;
+      return `<tr>${cells.join('')}${lacks > 0 ? `<td colspan="${lacks}"></td>` : ''}</tr>`;
+    })
     .join('');
   return {
     html: `<div class="chat-table-wrap"><table class="chat-table"><thead><tr>${th}</tr></thead><tbody>${body}</tbody></table></div>`,
@@ -233,6 +242,7 @@ function renderBlocks(text: string, depth: number): string {
           items.push({
             indent: m[1].replace(/\t/g, '  ').length,
             ordered: /\d/.test(m[2]),
+            n: Number.parseInt(m[2], 10),
             content: renderInline(m[3]),
           });
           i++;
