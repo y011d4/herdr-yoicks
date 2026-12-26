@@ -1,9 +1,9 @@
-/** transcript/topics.ts — a Desk chat's topics (topicItems), the topic each shows under (underParents), and those shown with
- *  one picked (topicFamily). */
+/** transcript/topics.ts — a Desk chat's topics (topicItems), the topic each shows under (underParents), those shown with
+ *  one picked (topicFamily), and the posts that still offer their suggestions (openReplies). */
 import type { TimelineItem } from '../transcript.ts';
 import { COMPACTION, fromTool, isInterrupt, STATUS_NOTICE, splitNotices, WORKER_NOTICE } from './notices.ts';
 import { splitThread } from './posts.ts';
-import { originalLine, parseQuote, parseRepo, parseTopic, quotedWorker, quoteLine } from './quotes.ts';
+import { originalLine, parseQuote, parseRepo, parseTopic, quotedWorker, quoteLine, withoutTopic } from './quotes.ts';
 
 // the bridge's line that names a worker without WORKER_NOTICE's form: a to-do item of its ticked off by the user
 // (`… (<name>, <url>)`)
@@ -42,6 +42,17 @@ const quotesOf = (it: TimelineItem): string[] => {
   ];
 };
 
+/** The item of `before` that a message of the user's quotes, if any: the last with its quote line, but one in the topic the
+ *  message names first (posts of two topics may start in the same words). */
+const quoted = (before: TimelineItem[], of: Topics['of'], body: string): TimelineItem | undefined => {
+  const q = parseQuote(body);
+  if (!q || q.of === 'todo' || q.of === 'agent') return;
+  const line = originalLine(q);
+  const topic = parseTopic(q.body)?.slug ?? '';
+  const alike = before.filter((it) => replyLines(it).includes(line));
+  return alike.filter((it) => of.get(it)!.includes(topic)).at(-1) ?? alike.at(-1);
+};
+
 /** A Desk chat's topics (topicItems): each item's ([]: none, the whole chat's only), the workers each topic has (its tags',
  *  its notices'), the one a topic tag last put each worker under (`now`), and the user's messages no answer has come to yet
  *  (`pending`: a filtered chat shows them at its end). */
@@ -54,8 +65,8 @@ export interface Topics {
 
 /**
  * Which topics each item of a Desk's chat (conversationItems') is in, from the transcript alone (the Desk tags its posts;
- * the user's messages name none: the topic one was sent reading, its `> Reading:` line, is the Desk's hint, and its answer
- * files it). A worker's topic is the one a topic tag last put it under before that item (none yet: the first one after
+ * the user's messages name none: the topic one was sent reading, its `> Reading:` line, is the Desk's hint, and what it
+ * quotes or its answer files it). A worker's topic is the one a topic tag last put it under before that item (none yet: the first one after
  * it), else its own name, so a thread tag's workers are topics as they are. In order:
  * 1. what an item says itself: a tagged post its topic (a thread tag: its workers'); a notice of a worker's its worker's;
  * 2. a turn that says nothing (the user's message, a wake-up): what it quotes (a post or message replied to, a post added
@@ -115,14 +126,7 @@ export function topicItems(items: TimelineItem[]): Topics {
     }
     turn = it;
     if (of.get(it)!.length && !quoting.has(it)) return;
-    const q = parseQuote(splitNotices(it.text).body);
-    const line = q && q.of !== 'todo' && q.of !== 'agent' ? originalLine(q) : null;
-    let ts: string[] = [];
-    for (let j = i - 1; line && j >= 0; j--)
-      if (replyLines(items[j]).includes(line)) {
-        ts = of.get(items[j])!;
-        break;
-      }
+    let ts = of.get(quoted(items.slice(0, i), of, splitNotices(it.text).body)!) ?? [];
     if (!ts.length) for (let j = i + 1; j < items.length && !isTurn(items[j]); j++) ts = [...ts, ...of.get(items[j])!];
     set(it, ts.length ? ts : of.get(it)!);
   });
@@ -164,3 +168,39 @@ export const topicFamily = (slug: string, list: { slug: string; parent?: string 
   slug,
   ...list.filter((x) => x.parent === slug).map((x) => x.slug),
 ];
+
+/**
+ * The posts of a Desk's chat (`items`, filed `of` topicItems) that show their suggestions, each with its quote line and the
+ * one the user answered it with ('': none, they are offered): offered under the newest post of its topic (of those in no
+ * topic, the newest of them all) until a message of the user's in that topic; one answered with a suggestion first keeps it.
+ * From the transcript and the messages on their way to it (`outbox`) alone, so a reload and another device show the same.
+ */
+export function openReplies(
+  items: TimelineItem[],
+  of: Topics['of'],
+  outbox: string[],
+): Map<TimelineItem, { quote: string; picked: string }> {
+  const mine = items.map((it) => (isTurn(it) ? splitNotices(it.text).body : ''));
+  const topicsOf = (it?: TimelineItem): string[] => (it && of.get(it)!.length ? of.get(it)! : ['']);
+  const answers = new Map<TimelineItem, string>(); // each post replied to: the first reply's words
+  const past = new Set<string>(); // the topics of what came after
+  [...mine, ...outbox].forEach((text, i) => {
+    const post = quoted(items.slice(0, i), of, text);
+    if (post && !answers.has(post)) answers.set(post, parseQuote(withoutTopic(text))!.body.trim());
+    if (i >= items.length) for (const t of topicsOf(post)) past.add(t);
+  });
+  const out = new Map<TimelineItem, { quote: string; picked: string }>();
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    if (it.kind !== 'assistant' && !mine[i]) continue;
+    const topics = topicsOf(it);
+    if (it.kind === 'assistant' && it.suggest) {
+      const answer = answers.get(it);
+      const picked = it.suggest.find((s) => `${answer}\n`.startsWith(`${s}\n`)) ?? ''; // (or with one typed after it, joined)
+      if (picked || (answer === undefined && !topics.some((t) => past.has(t))))
+        out.set(it, { quote: replyLines(it)[0], picked });
+    }
+    for (const t of topics) past.add(t);
+  }
+  return out;
+}

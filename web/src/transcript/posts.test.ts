@@ -43,7 +43,7 @@ describe('splitSuggestions', () => {
       { text: 'x', suggestions: ['ok'] },
     ],
     [
-      'offers the last block of a reply split into posts, each block ending at its own -->',
+      'offers the last of several blocks, each ending at its own -->',
       '…first post…\n<!-- suggest\n#258 マージした\n-->\n\n---\n\n…second post…\n<!-- suggest\n直して\nそのままでいい\n-->',
       { text: '…first post…\n\n\n---\n\n…second post…', suggestions: ['直して', 'そのままでいい'] },
     ],

@@ -3,7 +3,6 @@ import { type ReactNode, useEffect, useRef } from 'react';
 import type { Topbar } from '../app/shell.ts';
 import { DeskStatus, deskTopbar, stoppedDeskTopbar } from '../chat/DeskBar.tsx';
 import { InputBar } from '../chat/Pane.tsx';
-import { setSuggestions } from '../chat/pane-state.ts';
 import { NoDesks, StoppedDesk } from '../chat/StoppedDesk.tsx';
 import { createTerminal } from '../chat/terminal.ts';
 import { apiGet } from '../shared/api.ts';
@@ -42,6 +41,13 @@ const firstRun = (s: AppState): AppState => ({
 /** an orchestrator's message leaving the user a pick (Add to to-do's shots) */
 const OPTIONS =
   'Two ways to go:\n\n1. Merge #7 now, and fix the docs in a follow-up\n2. Wait for the review of #8 first';
+/** an orchestrator's message of three posts, each with its suggestions */
+const PICKS = [
+  '<!-- topic login-redirect: PR #12 is open -->\nPR #12 is open.\n\n<!-- suggest\nマージした\n-->',
+  '<!-- topic image-resize: 80% or 90% -->\nThey look alike. Which one?\n\n<!-- suggest\n80%\n90%\nShow me both side by side\n-->',
+  'Shall I start on the docs too?\n\n<!-- suggest\nお願い\nNot now\n-->',
+].join('\n\n---\n\n');
+const PICKED = `${quoteLine('you', 'PR #12 is open.')}\n\nマージした`;
 /** a schedule's wake-up, as the bridge writes it (internal/schedule/schedule.go's message), its instruction of three lines */
 const WAKE = [
   '[yoicks] schedule "Review requests" at 2026-11-30 10:05 UTC: its check found 1 new line',
@@ -247,6 +253,19 @@ export const chatShots: Shot[] = [
       />
     ),
   },
+  // under each topic's latest post, what it suggests answering it with (a tap sends one, its pencil edits it first); one sent
+  {
+    name: 'chat-suggestions',
+    sizes: ['phone', 'narrow-phone'],
+    draw: () => (
+      <Chat
+        desk
+        deskName="personal"
+        items={conversationItems([{ kind: 'assistant', text: PICKS, sidechain: false, ts: null }])}
+        outbox={[{ id: 'a', text: PICKED, images: 0, at: 0, state: 'queued' }]}
+      />
+    ),
+  },
   // an orchestrator's message's menu (a phone's tap, a PC's right click): Reply, Add to to-do, Copy, Show raw text
   {
     name: 'chat-menu',
@@ -386,12 +405,6 @@ export const chatShots: Shot[] = [
     sizes: ['phone', 'pc'],
     draw: () => <InputBar paneId="hl:personal" desk name="personal" locked={false} />,
     act: () => tap('#btn-repo', '[data-repo-picker] [data-repo="/home/u/src/site"]'),
-  },
-  // what the Desk's latest reply suggests sending next, over the composer (a tap sends one, its pencil edits it first)
-  {
-    name: 'composer-suggestions',
-    before: () => setSuggestions('hl:personal', ['マージした', 'お願い', 'Wait for CI first']),
-    draw: () => <InputBar paneId="hl:personal" desk name="personal" locked={false} />,
   },
   { name: 'composer-locked', draw: () => <InputBar paneId="hl:work" desk name="work" locked /> },
   { name: 'composer-pane', draw: () => <InputBar paneId="p3" desk={false} name="" locked={false} /> },

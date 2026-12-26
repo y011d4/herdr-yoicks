@@ -2,11 +2,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import { asking, call, result, said, texts, user } from '../../test/chat.ts';
 import type { TimelineItem } from '../transcript.ts';
-import { askAnswer, conversationItems, latestActivity, latestSuggestions, todoSource } from './conversation.ts';
+import { askAnswer, conversationItems, latestActivity, todoSource } from './conversation.ts';
 import { splitThread } from './posts.ts';
 import { originalLine, parseQuote, quoteLine } from './quotes.ts';
-
-const block = said('PR #7 is ready.\n\n<!-- suggest\nマージした\n- not yet\n-->\n');
 
 describe('conversationItems (desk chat)', () => {
   const stray = result('x', 'out');
@@ -365,24 +363,39 @@ describe('conversationItems (desk chat)', () => {
   describe('a suggestions block', () => {
     const split =
       '…first post…\n<!-- suggest\n#258 マージした\n-->\n\n---\n\n…second post…\n<!-- suggest\n直して\nそのままでいい\n-->';
-    const posts = (text: string): Array<string | false> =>
-      conversationItems([said(text)]).map((i) => i.kind === 'assistant' && i.text);
-
-    it('hides every block of a reply split into posts', () =>
-      assert.deepEqual(posts(split), ['…first post…', '…second post…']));
-
-    it('cuts at a --- whose blank line over it was a block', () =>
-      assert.deepEqual(posts('one\n<!-- suggest\na\n-->\n---\n\ntwo'), ['one', 'two']));
-
-    it("never shows the block in a Desk's chat, nor a message that is only one", () => {
+    it.each([
+      [
+        'is its own post’s, never in its words',
+        split,
+        ['…first post…|#258 マージした', '…second post…|直して|そのままでいい'],
+      ],
+      ['stands for the blank line over a ---', 'one\n<!-- suggest\na\n-->\n---\n\ntwo', ['one|a', 'two']],
+      ['alone at a reply’s end is its last post’s', 'one\n\n---\n\ntwo\n\n<!-- suggest\na\n-->', ['one', 'two|a']],
+      ['alone is no post', '<!-- suggest\nok\n-->', []],
+    ])('%s', (_, text, want) => {
+      const posts = conversationItems([said(text)]) as Extract<TimelineItem, { kind: 'assistant' }>[];
       assert.deepEqual(
-        conversationItems([block, said('<!-- suggest\nok\n-->')]).map((i) => i.kind === 'assistant' && i.text),
-        ['PR #7 is ready.'],
+        posts.map((i) => [i.text, ...(i.suggest ?? [])].join('|')),
+        want,
       );
     });
+  });
 
-    it('offers the last block of a reply split into posts', () =>
-      assert.deepEqual(latestSuggestions([said(split)], []), ['直して', 'そのままでいい']));
+  it("cuts a turn Claude Code joined of several sent messages into them again, the turn's id the last one's", () => {
+    const sent = [
+      'hm',
+      '> Replying to your message: PR #1\n\n> Reading: a — PR #1\n\nmerged\n',
+      '> To-do: look (id t1)\n\ndone',
+      '> Add to to-do: PR #1',
+      'and on',
+      '> Reading: a — PR #1\n\n> not a quote line\nand on',
+    ];
+    const items = conversationItems([{ ...user(sent.join('\n')), id: 'u4' } as TimelineItem]);
+    assert.deepEqual(texts(items), sent);
+    assert.deepEqual(
+      items.filter((i) => 'id' in i && i.id === 'u4'),
+      items.slice(5),
+    );
   });
 });
 
@@ -395,16 +408,4 @@ describe('latestActivity', () => {
     ['is none once it speaks', [said('started w-x')], step, null],
     ['names an MCP tool by its own name', [call('mcp__yoicks__agent_read', 'w-x')], null, 'agent_read w-x'],
   ])('%s', (_, items, shown, want) => assert.equal(latestActivity(items, shown), want));
-});
-
-describe('latestSuggestions', () => {
-  it.each<[string, TimelineItem[], string[], string[]]>([
-    ["offers the latest reply's", [block], [], ['マージした', 'not yet']],
-    ["drops them at the user's message", [block, user('merged')], [], []],
-    ['drops them at a [yoicks] turn', [block, user('[yoicks] w: working → done')], [], []],
-    ['drops them as the turn goes on with a tool', [block, call('overview', '', 't')], [], []],
-    ['offers none from a last reply without any', [block, said('more')], [], []],
-    ["keeps the previous through a subagent's words", [said('x', null, true)], ['a'], ['a']],
-    ['keeps the previous through nothing new', [], ['a'], ['a']],
-  ])('%s', (_, items, prev, want) => assert.deepEqual(latestSuggestions(items, prev), want));
 });

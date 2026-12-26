@@ -9,7 +9,7 @@
  * tests and e2e read (chat-item, chat-user, chat-assistant, chat-result…) stay on their elements.
  */
 import { ActionIcon, Button, Divider, Group, MantineProvider, Paper, Text, UnstyledButton } from '@mantine/core';
-import { type ReactElement, type ReactNode, useContext, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, type ReactElement, type ReactNode, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { paneNamed } from '../app/nav.ts';
@@ -29,20 +29,22 @@ import { theme } from '../theme.ts';
 import { Slug } from '../topics/Topics.tsx';
 import { oneLine } from '../transcript/markdown.ts';
 import { cuts, lastBlocked, splitNotices, WORKER_NOTICE } from '../transcript/notices.ts';
-import { withoutTopic } from '../transcript/quotes.ts';
-import { topicFamily } from '../transcript/topics.ts';
+import { splitThread } from '../transcript/posts.ts';
+import { isTopicSlug, topicLine, withoutTopic } from '../transcript/quotes.ts';
+import { openReplies, topicFamily } from '../transcript/topics.ts';
 import type { TimelineItem } from '../transcript.ts';
 import type { HeadlessCompaction, HeadlessOutgoing } from '../types.ts';
 import { ChatItem } from './ChatItem.tsx';
 import { AddTodo, DeskOf, ReplyTo } from './chat-context.ts';
 import { copyAndSay } from './Markdown.tsx';
 import type { ChatLog, ChatLogOpts } from './pane-view.ts';
+import { SuggestionBar } from './SuggestionBar.tsx';
 import { EndAsks } from './Workers.tsx';
 
 /** A chat log drawn into `el`: pane-view.ts's, which gets it passed in (its `chatLog` option). */
 export function createChatLog(
   el: HTMLElement,
-  { desk = false, reply, todo, undelivered, interrupt, deskName }: ChatLogOpts = {},
+  { desk = false, reply, todo, answer, undelivered, interrupt, deskName }: ChatLogOpts = {},
 ): ChatLog {
   const root = createRoot(el);
   const self = {};
@@ -106,6 +108,7 @@ export function createChatLog(
                   had={had}
                   compacted={compacted}
                   desk={desk}
+                  answer={answer}
                   undelivered={undelivered}
                   interrupt={interrupt}
                   busy={typing !== null}
@@ -169,6 +172,7 @@ function Items({
   had,
   compacted,
   desk,
+  answer,
   undelivered,
   interrupt,
   busy,
@@ -179,11 +183,13 @@ function Items({
   had: Set<string>;
   compacted: Map<string, HeadlessCompaction>;
   desk: boolean;
+  answer?: ChatLogOpts['answer'];
   undelivered?: (id: string, resend: boolean) => void;
   interrupt?: (message?: string) => void;
   busy: boolean;
 }) {
   const deskName = useContext(DeskOf);
+  const reply = useContext(ReplyTo);
   // filtered to a topic (store.topic): its items and its branches', each run under its own topic's name, the rest a line per
   // run (Gap); the whole chat's otherwise
   const picked = useStore(() => store.topic);
@@ -205,8 +211,12 @@ function Items({
     came.current = older;
     log.dispatchEvent(new Event('load'));
   }, [log, mode, older]);
-  // an outbox entry the transcript has (an item with its id) is that item: never drawn twice
-  const sent = outbox.filter((o) => !had.has(o.id));
+  // an outbox entry the transcript has (an item with its id; one of several taken in as one turn, which has the last one's:
+  // its words, those of one typed after it perhaps right behind) is that item: never drawn twice
+  const taken = (o: HeadlessOutgoing): boolean =>
+    o.state === 'taken' &&
+    items.some((it) => it.kind === 'user' && `${it.text}\n`.startsWith(`${o.text}\n`) && (it.ts ?? 0) >= o.at);
+  const sent = outbox.filter((o) => !had.has(o.id) && !taken(o));
   // nothing to show while its orchestrator works (a tail of hidden tool calls, a wake-up's first turn): its bubble alone
   if (!items.length && !sent.length && !older.length) {
     const ends = desk && deskName ? <EndAsks desk={deskName} noticed={[]} /> : null;
@@ -233,21 +243,44 @@ function Items({
           const { before, after } = splitNotices(it.kind === 'user' ? it.text : '');
           return at.flatMap((j) => paneNamed(WORKER_NOTICE.exec([...before, ...after][j])?.[2] ?? '')?.paneId ?? []);
         });
+  // under a post, what it suggests answering it with: sent as its Reply would, with its topic's line (rules.md's
+  // `> Reading:`), so neither the user nor the Desk takes it for another post's; once sent, the words alone
+  const onWay = sent.flatMap((o) => (o.state === 'undelivered' ? [] : o.text));
+  const open = answer && tp?.items === items ? openReplies(items, tp.of, onWay) : null;
   // each drawn by its place in `items` (appended only: a place is an item), with its topic where it has only one (a
   // Desk's chat on show: runs, TopicRun)
   const row = (it: TimelineItem, i: number): Row => {
     const ts = desk && tp?.items === items ? tp.of.get(it)! : [];
+    const slug = ts.length === 1 ? ts[0] : null;
+    const o = open?.get(it);
     return [
-      ts.length === 1 ? ts[0] : null,
-      <ChatItem
-        key={i}
-        item={it}
-        desk={desk}
-        today={today}
-        cut={cut.get(i)}
-        asks={asks?.get(i)}
-        compaction={it.kind === 'user' && it.id ? compacted.get(it.id) : undefined}
-      />,
+      slug,
+      // (always in a fragment: the item stays the same element as they come and go)
+      <Fragment key={i}>
+        <ChatItem
+          item={it}
+          desk={desk}
+          today={today}
+          cut={cut.get(i)}
+          asks={asks?.get(i)}
+          compaction={it.kind === 'user' && it.id ? compacted.get(it.id) : undefined}
+        />
+        {o?.picked && (
+          <Text className="flex min-h-9 items-center self-start wrap-anywhere" fz={12} c="dimmed" data-picked="">
+            {`✓ ${o.picked}`}
+          </Text>
+        )}
+        {o && !o.picked && it.kind === 'assistant' && (
+          <SuggestionBar
+            list={it.suggest!}
+            send={(s) => {
+              const topic = slug && isTopicSlug(slug) ? topicLine(slug, splitThread(it.text).summary) : '';
+              return answer!([o.quote, topic, s].filter(Boolean).join('\n\n'));
+            }}
+            edit={(s) => reply?.(o.quote, s)}
+          />
+        )}
+      </Fragment>,
     ];
   };
   let rows: Row[] = items.map(row);

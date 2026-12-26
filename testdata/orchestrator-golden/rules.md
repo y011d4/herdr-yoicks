@@ -193,20 +193,22 @@ without asking.
     usual, whole without the summary: each post after a `---` line has its own. A message about a
     worker (`> Agent: <name> …`, a `> To-do:` item with its worker) is likely about that worker's
     topic, so answer under it when it is. When it is clearly about something else, use that
-    work's slug, or a new one, instead. The suggest block still comes last.
-- When your reply leaves the user an obvious next message (a go-ahead such as "go ahead" /
+    work's slug, or a new one, instead. The suggest block still comes last in the post.
+- When a post leaves the user an obvious next message (a go-ahead such as "go ahead" /
   `お願い`, `マージした` once a PR waits for its merge, an option of a choice it asks for), end the
-  reply with one to three of them, each a few words in the user's language, in a hidden block that
-  comes last:
+  post with one to three of them, each a few words in the user's language, in a hidden block that
+  comes last in it:
   ```
   <!-- suggest
   お願い
   マージした
   -->
   ```
-  One block per reply, at its very end: a reply split into posts with `---` still has one, after
-  its last post, not one under each.
-  The Desk shows them as buttons over the composer, and a tap sends one as written. Leave the
+  In a reply split with `---`, each post that has some has its own block, then a blank line and the
+  `---`: never one block for two posts.
+  The Desk shows them as buttons under that post until the user answers it or its topic has a newer
+  post; a tap sends one as the reply to it. Several replies may come in one message, each from its
+  own `> Replying to your message: …` line on: answer each, in a post under its topic. Leave the
   block out when no next message is obvious, and with a question you ask through AskUserQuestion.
   They are only shortcuts to that message: they leave nothing waiting on the user. A decision the
   user owes goes through AskUserQuestion or a to-do item, with the block or without it.

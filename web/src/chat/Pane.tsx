@@ -19,9 +19,9 @@ import { showToast } from '../shared/notify.ts';
 import { deskNamed, findPane, store, useAppState } from '../shared/store.ts';
 import { BranchedFrom, TopicBar, TopicSheet } from '../topics/Topics.tsx';
 import { createChatLog } from './ChatLog.tsx';
-import { addToDraft, addToTodo, Composer, inputUrl, interrupt } from './Composer.tsx';
+import { addToDraft, addToTodo, Composer, inputUrl, interrupt, sendAtOnce } from './Composer.tsx';
 import { type DeskActions, DeskStatus } from './DeskBar.tsx';
-import { mountView, paneView, setSuggestions, setToggle, useToggle } from './pane-state.ts';
+import { mountView, paneView, setToggle, useToggle } from './pane-state.ts';
 import { createPaneView, type PanelPrompt, type PaneView } from './pane-view.ts';
 import './post-keys.ts'; // j and k, Escape in a Desk's composer: a PC's keys for the chat on show
 
@@ -66,6 +66,7 @@ export function Pane({
   const [prompt, setPrompt] = useState<PanelPrompt | null>(null); // the answer panel's, while blocked in chat
   const [jump, setJump] = useState<{ unread: boolean } | null>(null); // the chat's ↓, while scrolled up from its end
   const body = useRef<HTMLDivElement>(null);
+  const hl = headlessName(paneId);
   const own = useRef<PaneView | null>(null); // this screen's view (paneView: the one on show, a drawer's over a Desk)
   useEffect(() => {
     const view = createPaneView(body.current!, paneId, {
@@ -74,20 +75,19 @@ export function Pane({
       prompt: setPrompt,
       jump: (away, unread) => setJump(away ? { unread } : null),
       // a Desk's: beside its draft, but not while its question is open (the composer is locked then)
-      reply: (quote) => {
-        const hl = headlessName(paneId);
+      reply: (quote, text) => {
         if (hl && deskNamed(hl)?.headless?.pending) {
           showToast('Answer the question first', 'Replies wait while its question is open.');
           return;
         }
         setQuote(draftKey(paneId, name), quote);
+        if (text) addToDraft(draftKey(paneId, name), text);
       },
       todo: (line) => {
-        void addToTodo(paneId, line);
+        if (hl) void addToTodo(hl, line);
       },
-      suggest: (list) => setSuggestions(paneId, list),
+      answer: async (text) => !!hl && sendAtOnce(hl, text),
       interrupt: (message) => {
-        const hl = headlessName(paneId);
         if (hl) void interrupt(hl, message ? { message } : undefined);
       },
       chatLog: createChatLog,
@@ -106,7 +106,6 @@ export function Pane({
   // view is in chat: a bar showing up later would shrink a terminal already scrolled to its bottom
   // (hiding one grows the chat).
   const readOnly = !desk && mode === 'chat';
-  const hl = headlessName(paneId);
   const headless = hl ? deskNamed(hl, state)?.headless : null;
   const pending = headless?.pending;
   // a compaction running: the typing bubble says "compacting…"; where it cut, or failed, is a divider in the chat (ChatItem.tsx)

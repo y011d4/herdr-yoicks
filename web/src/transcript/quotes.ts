@@ -19,7 +19,17 @@ const QUOTE_HEAD: Record<QuoteOf, string> = {
 const QUOTE_OF = new Map(Object.entries(QUOTE_HEAD).map(([of, head]) => [head, of as QuoteOf]));
 const QUOTE_RE =
   /^> (Replying to your message|Replying to my message|Replying to this notice|To-do|Agent|Add to to-do): (.+)(?:\n\n|\n?$)/;
+// where a message starts in a user turn after another's end, a line break between them: at its quote line, or with none at
+// its topic's or repository's (which a quote line comes before with a blank line between), or after an Add to to-do line,
+// always sent alone
+const NEXT_SENT = new RegExp(
+  `\\n(?=> (?:${Object.values(QUOTE_HEAD).join('|')}): )|(?<!\\n)\\n(?=> (?:Reading|Repository): )|(?<=^> ${QUOTE_HEAD.add}: .*)\\n(?=.)`,
+  'm',
+);
 const EXCERPT = 100; // characters of the quoted message, on one line
+
+/** The messages of a user turn, each as it was sent: Claude Code (2.1.357) joins those sent as it wrote its reply into one. */
+export const splitSent = (text: string): string[] => text.split(NEXT_SENT);
 
 const TODO_WORKER = / \(id \S+, worker ([a-z][a-z0-9_-]{0,31})(?:, \S+)?\)$/; // its last group, todoQuote's
 

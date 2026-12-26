@@ -7,7 +7,7 @@ import { fenceRuns, HR_RE, LIST_RE, oneLine } from './markdown.ts';
 // topics anyway). Markdown's rule there, so where nothing cuts (a pane's chat, an older build) it reads as one. With
 // text right over it, it is a heading's underline (or front matter's end), and stays; `***` and `___` stay rules too.
 const POST_BREAK = /^ {0,3}-{3,}[ \t]*$/;
-const blank = (line: string | undefined): boolean => !line?.trim();
+const blank = (line = ''): boolean => /^\s*(?:-->\s*)?$/.test(line); // or the end of the suggestions' block over it (hidden)
 
 /**
  * An orchestrator's message as its posts: one per topic, each its own message in the Desk's chat (its own Reply,
@@ -26,18 +26,18 @@ export function splitPosts(text: string): string[] {
   return posts.length === 1 ? [text] : posts.map((p) => p.join('\n').trim()).filter(Boolean);
 }
 
-// What the orchestrator suggests the user send next (rules.md): a hidden block at the very end of its message,
-// `<!-- suggest`, then one suggestion a line (a list's `- ` is let pass), then `-->`. A Desk's chat never shows it; the
-// Desk offers them over its composer. At most 3, each one line of at most SUGGESTION_MAX characters. Forgiving where a
-// reply has more than one (a block under each of its posts): each ends at its own first `-->`, every one is hidden, and
-// the last one's are offered, as rules.md has the block come last (a union cut at 3 could halve the pick it ends on).
+// What the orchestrator suggests the user answer a post with (rules.md): a hidden block at the post's very end,
+// `<!-- suggest`, then one suggestion a line (a list's `- ` is let pass), then `-->`. A Desk's chat never shows it; it
+// offers them under the post (openReplies). At most 3, each one line of at most SUGGESTION_MAX characters. Forgiving where
+// a post has more than one: each ends at its own first `-->`, every one is hidden, and the last one's are offered (a union
+// cut at 3 could halve the pick it ends on).
 // One inside a code block is the code's (fenceRuns). The spaces before it are taken from their first ((?<![ \t])):
 // tried from each of a long run, each read to its end, it took seconds.
 const SUGGEST_RE = /(?<![ \t])[ \t]*<!--[ \t]*suggest[ \t]*\n([\s\S]*?)-->[ \t]*/g;
 const NOT_A_SUGGESTION = /^(?:<!--|[-*_=<>!\s]*$)/; // a blank line, a rule (`---`), an arrow, a comment's opening
 const SUGGESTION_MAX = 60;
 
-/** A message's text without its suggestions' blocks, and the last block's suggestions ([]: none). */
+/** A post's text without its suggestions' blocks, and the last block's suggestions ([]: none). */
 export function splitSuggestions(text: string): { text: string; suggestions: string[] } {
   let last: RegExpExecArray | undefined;
   const rest = fenceRuns(text)

@@ -1,5 +1,5 @@
 /** chat/pane-state.ts — what an opened pane's (or Desk's) parts share: the view on show (pane-view.ts's), what it last
- *  reported for its header (useToggle), a Desk's view waiting under a drawer, and each Desk's suggestions (setSuggestions). */
+ *  reported for its header (useToggle), and a Desk's view waiting under a drawer. */
 import { emit, useStore } from '../shared/store.ts';
 import type { PaneView } from './pane-view.ts';
 
@@ -21,17 +21,6 @@ export const setToggle = (paneId: string, t: Partial<Toggle>): void => {
 };
 /** What `paneId`'s view last reported (nothing once it is gone). */
 export const useToggle = (paneId: string): Toggle => useStore(() => toggles.get(paneId) ?? NO_TOGGLE);
-// What each Desk's latest reply suggests the user send next (pane-view's opts.suggest), by its pane: offered over its
-// composer (SuggestionBar) until anything is sent from it.
-const suggested = new Map<string, string[]>();
-const NO_SUGGESTIONS: string[] = [];
-/** Desk `paneId`'s composer now offers `list` ([]: nothing). */
-export function setSuggestions(paneId: string, list: string[]): void {
-  if (list.length) suggested.set(paneId, list);
-  else if (!suggested.delete(paneId)) return;
-  emit();
-}
-export const useSuggestions = (paneId: string): string[] => useStore(() => suggested.get(paneId) ?? NO_SUGGESTIONS);
 
 /** A new State: the answer panel follows the open pane's status. */
 export function paneViewOnState(): void {
@@ -71,7 +60,7 @@ export function resumePaneView(): boolean {
 }
 
 /** Pane.tsx's view of `paneId`, mounted: the one on show. Returns its unmount: it stops, and nothing of it is kept
- *  (its toggle, its suggestions, a wait under a drawer). */
+ *  (its toggle, a wait under a drawer). */
 export function mountView(view: PaneView, paneId: string): () => void {
   paneView = view;
   paneViewPane = paneId;
@@ -83,6 +72,5 @@ export function mountView(view: PaneView, paneId: string): () => void {
       waitingPane = '';
     }
     toggles.delete(paneId);
-    suggested.delete(paneId);
   };
 }

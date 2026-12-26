@@ -1,10 +1,10 @@
 /** transcript/conversation.ts — what a Desk's chat keeps of its transcript (conversationItems), where a to-do item came
- *  from (todoSource), and what the latest reply suggests and the agent does now (latestSuggestions, latestActivity). */
+ *  from (todoSource), and what the agent does now (latestActivity). */
 import type { TimelineItem } from '../transcript.ts';
 import { cut, oneLine } from './markdown.ts';
 import { fromTool, INJECTED_USER_TURN, made } from './notices.ts';
 import { shows, splitPosts, splitSuggestions, splitThread } from './posts.ts';
-import { originalLine, parseQuote, quoteLine } from './quotes.ts';
+import { originalLine, parseQuote, quoteLine, splitSent } from './quotes.ts';
 
 // Claude Code's AskUserQuestion result: `… "<question>"="<answer>", "<question>"="<answer>". …`
 const ASK_ANSWER = /"((?:[^"\\]|\\.)*)"="((?:[^"\\]|\\.)*)"/g;
@@ -52,7 +52,8 @@ function toolNotice(call: ToolUse, text: string): string {
 
 /**
  * The desk (orchestrator) chat shows only the dialogue: the user's and the
- * assistant's own words (a message of several posts as that many: splitPosts),
+ * assistant's own words (a message of several posts as that many: splitPosts,
+ * each with its own suggestions; several of the user's in one turn: splitSent),
  * and its questions (AskUserQuestion) with what the user
  * answered as their own bubble (Chat about this, and one put off: a [yoicks] notice), and what a
  * headless one did to its workers (NOTICE_TOOLS: a start, a task, a worktree removed)
@@ -67,17 +68,19 @@ export function conversationItems(items: TimelineItem[], calls = new Map<string,
     if (it.sidechain) continue;
     const call = it.kind === 'tool_result' && it.forId !== null ? calls.get(it.forId) : undefined;
     if (it.kind === 'assistant') {
-      const said = splitSuggestions(it.text).text; // its suggestions are the composer's, not the chat's
-      // a post that shows nothing (a tag alone, without a summary): none
-      const posts = said.trim()
-        ? splitPosts(said)
-            .filter(shows)
-            .map((text) => afterTodo(text === it.text ? it : { ...it, text }, calls))
-        : [];
-      out.push(...posts);
-    } else if (it.kind === 'user' && (it.images?.length || !INJECTED_USER_TURN.test(it.text)))
-      out.push(it); // an image's caption is the user's
-    else if (it.kind === 'tool_use' && it.name === 'AskUserQuestion' && it.ask?.length) {
+      for (const post of splitPosts(it.text)) {
+        const { text, suggestions } = splitSuggestions(post);
+        if (!text.trim() || !shows(text)) continue; // a tag alone, without a summary: no post
+        const own = suggestions.length ? { suggest: suggestions } : {};
+        out.push(afterTodo(text === it.text ? it : { ...it, text, ...own }, calls));
+      }
+    } else if (it.kind === 'user' && (it.images?.length || !INJECTED_USER_TURN.test(it.text))) {
+      // an image's caption is the user's. Of several sent, the turn's id is the last one's (and the images, if any)
+      const sent = splitSent(it.text);
+      const last = sent.pop()!;
+      for (const text of sent) out.push({ kind: 'user', text, sidechain: false, ts: it.ts });
+      out.push(sent.length ? { ...it, text: last } : it);
+    } else if (it.kind === 'tool_use' && it.name === 'AskUserQuestion' && it.ask?.length) {
       calls.set(it.id, it);
       out.push(it);
     } else if (it.kind === 'tool_use' && NOTICE_TOOLS.has(it.name)) calls.set(it.id, it);
@@ -140,19 +143,6 @@ export function todoSource(items: TimelineItem[], source: string): TodoSource | 
     return { lines: q?.of === 'add' ? [originalLine(q), line] : [line], post };
   }
   return { lines: [line], post };
-}
-
-/** The suggestions of the latest reply, folded over newly arrived items (`prev`: the previous result): an assistant
- *  message's own ([] without a block), and none once anything follows it (a tool call: the turn went on; a user turn:
- *  the user's message, a `[yoicks]` one). */
-export function latestSuggestions(items: TimelineItem[], prev: string[]): string[] {
-  let cur = prev;
-  for (const it of items) {
-    if (it.sidechain) continue;
-    if (it.kind === 'assistant') cur = splitSuggestions(it.text).suggestions;
-    else if (it.kind === 'user' || it.kind === 'tool_use') cur = [];
-  }
-  return cur;
 }
 
 /**

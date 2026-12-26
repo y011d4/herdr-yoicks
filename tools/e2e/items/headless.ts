@@ -975,49 +975,65 @@ export async function h14(c: Ctx) {
   }
 }
 
-/** H15: what a reply suggests sending next. 'suggest' (the fake's reply ends with a hidden block of two) shows them over
- *  the composer, never the block in the chat; a pencil puts one into the composer; a tap on the other sends it as written
- *  (the transcript's user line is just it), and the row goes while the composer keeps what the pencil put there. */
+/** H15: what a Desk's posts suggest answering them with. 'suggest' (the fake's reply: two posts of two topics, a hidden
+ *  block of two at the end of each) shows each post's under it, never a block in the chat; a click as a new post moves the
+ *  chat sends nothing; a pencil puts the reply into the composer; a tap sends one as the reply to its post, a chat scrolled
+ *  up staying where it is, and the post then says what it was answered with, after a reload too. */
 export async function h15(c: Ctx) {
   const { pg } = c;
   await hlDesk(c, 'wc-h1');
-  const chips = `[...document.querySelectorAll('#composer-suggestions [data-suggestion]')].map((e) => e.dataset.suggestion).join('|')`;
-  const chip = (s: string, action: string) =>
-    `document.querySelector('#composer-suggestions [data-suggestion=${js(s)}] [data-action=suggestion-${action}]')`;
+  const offered = `[...document.querySelectorAll('#chat-log [data-suggestion]')].map((e) => e.dataset.suggestion).join('|')`;
+  const chip = (s: string, action = 'send') =>
+    `document.querySelector('#chat-log [data-suggestion=${js(s)}] [data-action=suggestion-${action}]')`;
+  const composed = `document.getElementById('pane-input').value === 'not yet' && document.getElementById('composer-quote')?.textContent.includes('PR #1 waits')`;
+  const REPLY =
+    '> Replying to your message: PR #1 waits for its merge.\n\n> Reading: wc-pr — PR #1 is open\n\nmerge it';
+  const mark = await hlMark(c, 'wc-h1');
+  const sent = async (): Promise<string[]> =>
+    (await hlItemsSince(c, 'wc-h1', mark)).flatMap((i: any) =>
+      i.kind === 'user' && i.text.startsWith('> Replying') ? i.text : [],
+    );
   try {
+    await compose(c, 'tall\n\n'.repeat(30)); // more than a screen over the posts
+    await pg.until(`${CHAT}.includes('echo: tall')`, 5000);
+    // clicks a suggestion as soon as the posts are drawn, the chat just moved to its end
+    await pg.ev(`(() => { const o = new MutationObserver(() => { const b = ${chip('merge it')}; if (b) { o.disconnect(); window.h15 = 1; b.click(); } });
+      delete window.h15; o.observe(document.getElementById('chat-log'), { childList: true, subtree: true }); })()`);
     await compose(c, 'suggest');
-    const shown = await pg.until(
-      `${chips} === 'merge it|not yet' && ${CHAT}.includes('echo: suggest') && !${CHAT}.includes('<!--')`,
-      5000,
-    );
+    const all = `${offered} === 'merge it|not yet|80|90'`;
+    const shown = await pg.until(`window.h15 === 1 && ${all} && !${CHAT}.includes('<!--')`, 5000);
+    await waitFn(async () => (await hlStatus(c, 'wc-h1')) !== 'working', 5000, 100);
+    await sleep(500);
+    const early = (await sent()).length;
     await pg.tapEl(chip('not yet', 'edit'));
-    const edit = await pg.until(
-      `document.getElementById('pane-input').value === 'not yet' && ${chips} === 'merge it|not yet'`,
-      3000,
+    const edit = await pg.until(`${composed} && ${all}`, 3000);
+    await sleep(500); // the composer's quote moved the chat too
+    await pg.ev(`document.getElementById('chat-log').scrollTop -= 90`);
+    await sleep(100);
+    // where it is, as a finger: tapEl would scroll it to the middle first
+    const at = await pg.ev(
+      `(() => { const r = ${chip('merge it')}.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, top: document.getElementById('chat-log').scrollTop }; })()`,
     );
-    const mark = await hlMark(c, 'wc-h1');
-    await pg.tapEl(chip('merge it', 'send'));
-    const sent = await waitFn(
-      async () => (await hlItemsSince(c, 'wc-h1', mark)).some((i: any) => i.kind === 'user' && i.text === 'merge it'),
-      5000,
-      200,
-    );
-    const gone = await pg.until(
-      `!document.getElementById('composer-suggestions') && document.getElementById('pane-input').value === 'not yet'`,
-      3000,
-    );
+    await pg.tap(at.x, at.y);
+    const went = await waitFn(async () => (await sent()).join() === REPLY, 5000, 200);
+    const answered = `document.querySelector('#chat-log [data-picked]')?.textContent === '✓ merge it' && ${offered} === '80|90'`;
+    const gone = await pg.until(`${answered} && ${composed} && ${CHAT}.includes('echo: > Replying')`, 5000);
+    const still = (await pg.ev(`document.getElementById('chat-log').scrollTop`)) - at.top;
+    await loadApp(c, '#/desk/wc-h1');
+    const again = await pg.until(answered, 8000);
     result(
       c,
-      !shown.timeout && !edit.timeout && !sent.timeout && !gone.timeout,
+      !shown.timeout && early === 0 && !edit.timeout && !went.timeout && !gone.timeout && still === 0 && !again.timeout,
       'H15',
-      `shown=${ms(shown)},edit=${ms(edit)},sent=${sent.timeout ? 'timeout' : 'ok'},gone=${ms(gone)}`,
-      "'suggest' on wc-h1: 'merge it' and 'not yet' over the composer within 5s, the reply in the chat without its block; not yet's pencil puts it into the composer " +
-        "within 3s; a tap on merge it sends just that (the transcript) within 5s, and the row goes within 3s with the composer's text kept",
+      `shown=${ms(shown)},early=${early},edit=${ms(edit)},sent=${went.timeout ? 'timeout' : 'ok'},gone=${ms(gone)},still=${still}px,again=${ms(again)}`,
+      "'suggest' on wc-h1: each of its two posts' suggestions under it within 5s, no block in the chat; a click as they come sends nothing; not yet's pencil puts it " +
+        "and its post's quote into the composer within 3s; with the chat scrolled up, a tap on merge it sends it as the reply to its post (the transcript) within 5s, ✓ merge it in " +
+        "their place, the other post's still offered, the composer's text kept and the chat where it was; the same after a reload within 8s",
     );
   } finally {
-    // no draft left for the next check
+    // no draft nor quote left for the next check
     await pg.ev(
-      `(() => { const t = document.getElementById('pane-input'); if (t) { t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); } })()`,
+      `(() => { document.querySelector('#composer-quote button')?.click(); const t = document.getElementById('pane-input'); if (t) { t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); } })()`,
     );
   }
 }
