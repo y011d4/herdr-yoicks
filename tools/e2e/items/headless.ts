@@ -1059,6 +1059,9 @@ export async function h16(c: Ctx) {
       && !!${post(first)}.querySelector('.chat-thread [data-agent=${js(name)}]') && !!${post(second)} && ![${post(first)}, ${post(second)}].some((e) => e.textContent.includes('<!--'))`,
       5000,
     );
+    // its turn over and the typing bubble gone first: that moves the posts 46px, from under a tap on its way
+    await waitFn(async () => (await hlStatus(c, 'wc-h1')) !== 'working', 5000, 100);
+    await pg.until(`!document.querySelector('#chat-log .chat-typing')`, 3000);
     if (!head.timeout) await pg.tapEl(`${post(first)}.querySelector('.chat-thread [data-agent=${js(name)}]')`);
     const filtered = await pg.until(`!!${bar} && !!${post(first)} && !!${post(second)}`, 3000);
     for (const type of ['keyDown', 'keyUp'])
