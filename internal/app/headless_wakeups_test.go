@@ -24,7 +24,7 @@ func addWorker(t *testing.T, b *hlBridge, status string, script func(w *fakeherd
 	t.Helper()
 	standIn := exec.Command("sleep", "600")
 	standIn.Env = []string{"HOME=" + b.home, "PATH=" + os.Getenv("PATH")}
-	if err := standIn.Start(); err != nil {
+	if err := fakeherdr.StartAgent(standIn); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { standIn.Process.Kill(); standIn.Wait() })

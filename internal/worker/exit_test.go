@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/y011d4/herdr-yoicks/internal/model"
+	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
 
 // workerSnap is w1 (a plain checkout: tab t1 with p1 and p2), w2 (a linked worktree
@@ -118,7 +119,7 @@ func TestIsWorker(t *testing.T) {
 	for env, want := range map[string]bool{Mark + "=1": true, Mark + "=10": false, "X" + Mark + "=1": false, "": false} {
 		p := exec.Command("sleep", "30")
 		p.Env = []string{env}
-		if err := p.Start(); err != nil {
+		if err := fakeherdr.StartAgent(p); err != nil {
 			t.Fatal(err)
 		}
 		if got := IsWorker(p.Process.Pid); got != want {

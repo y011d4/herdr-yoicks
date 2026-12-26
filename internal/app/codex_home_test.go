@@ -22,7 +22,7 @@ func standIn(t *testing.T, env ...string) int {
 	t.Helper()
 	cmd := exec.Command("sleep", "600")
 	cmd.Env = append(env, "PATH="+os.Getenv("PATH"))
-	if err := cmd.Start(); err != nil {
+	if err := fakeherdr.StartAgent(cmd); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })
@@ -41,7 +41,7 @@ func TestCodexPaneModel(t *testing.T) {
 		cmd := exec.Command("sh", append([]string{"-c", "read x", "codex"}, args...)...)
 		cmd.Env = []string{"HOME=/nowhere", "PATH=" + os.Getenv("PATH")}
 		in, _ := cmd.StdinPipe()
-		if err := cmd.Start(); err != nil {
+		if err := fakeherdr.StartAgent(cmd); err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { in.Close(); cmd.Process.Kill(); cmd.Wait() })
