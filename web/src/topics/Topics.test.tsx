@@ -15,7 +15,7 @@ import { showTodoSource } from '../chat/Message.tsx';
 import type { ChatLog } from '../chat/pane-view.ts';
 import '../chat/post-keys.ts';
 import { DESKTOP_QUERY } from '../shared/composer-keys.ts';
-import { getToasts } from '../shared/notify.ts';
+import { clearToasts, getToasts } from '../shared/notify.ts';
 import { setAppState, setTopic, store } from '../shared/store.ts';
 import { topicColor, topicCss } from '../shared/topic-colors.ts';
 import { WIDE_QUERY } from '../theme.ts';
@@ -124,6 +124,7 @@ const IMG = { desk: 'personal', slug: 'img' };
 
 beforeEach(async () => {
   fakeMedia(WIDE_QUERY, true);
+  clearToasts(); // an earlier test's would go, 4 s on, in the middle of a later one
   setAppState(withSeen(1));
   events = [];
   seenPosts = [];
@@ -899,11 +900,10 @@ describe('topics older than the part of the chat loaded', () => {
       release = r;
     });
     await act(async () => log!.reset([...TAIL]));
-    const toasts = getToasts().length;
     await fire(() => openTopic('personal', 'old-research'));
     release();
     await settle();
-    assert.deepEqual([store.topic, getToasts().length], [{ desk: 'personal', slug: 'old-research' }, toasts]);
+    assert.deepEqual([store.topic, getToasts()], [{ desk: 'personal', slug: 'old-research' }, []]);
   });
 
   it('takes, of to-do items tapped while the topics are read, the last tap, and none once a topic was picked and left', async () => {
@@ -939,10 +939,9 @@ describe('topics older than the part of the chat loaded', () => {
   });
 
   it('opens an older topic from a to-do item', async () => {
-    const toasts = getToasts().length;
     await fire(() => openTopic('personal', 'old-research'));
     await settle();
-    assert.deepEqual([store.topic, getToasts().length], [{ desk: 'personal', slug: 'old-research' }, toasts]);
+    assert.deepEqual([store.topic, getToasts()], [{ desk: 'personal', slug: 'old-research' }, []]);
     assert.deepEqual(shown(), ['Found.', '— 2 messages in other topics —']);
   });
 });
