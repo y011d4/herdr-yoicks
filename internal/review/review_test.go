@@ -482,21 +482,12 @@ func TestDaemonRestarts(t *testing.T) {
 		t.Errorf("its daemon gone: %d %q, CSP %q, the port's other listener reached %d times", code, page, h.Get("Content-Security-Policy"), hits.Load())
 	}
 	close(back)
-	waitUntil(t, "crit restarts its daemon and the next round waits for Finish Review", func() bool {
-		p, _, _ := strings.Cut(fakeFile(dir, "daemon"), " ")
-		return p != port && critCycles(dir) == 2
-	})
+	waitUntil(t, "crit restarts its daemon and the next round waits for Finish Review", restarted(rv, dir))
 	if code, page, _ := get(t, "GET", srv+path, ck); code != 200 || !strings.Contains(page, "review") || hits.Load() != 0 {
 		t.Errorf("restarted: %d %q, the old port's listener reached %d times", code, page, hits.Load())
 	}
 	if runs := critRuns(dir); len(runs) != 2 || runs[1] != runs[0] { // started again as it first was, not by crit's restart of the session
 		t.Errorf("crit ran as %q", runs)
-	}
-	logs.Lock()
-	logged := logs.String()
-	logs.Unlock()
-	if !regexp.MustCompile(`review ` + rv.ID + `: its crit started again: port \d+, daemon pid \d+`).MatchString(logged) {
-		t.Errorf("logged %q", logged)
 	}
 	select {
 	case <-rv.done:
@@ -511,11 +502,8 @@ func TestDaemonRestartsMidRound(t *testing.T) {
 	got := deliverTo(c, taken)
 	rv, path, ck := opened(t, c, srv, agentJob(repo(t)))
 	waitUntil(t, "the round waits for Finish Review", func() bool { return critCycles(dir) == 1 })
-	port := crash(t, dir)
-	waitUntil(t, "crit restarts its daemon and the round waits for Finish Review", func() bool {
-		p, _, _ := strings.Cut(fakeFile(dir, "daemon"), " ")
-		return p != port && critCycles(dir) == 2
-	})
+	crash(t, dir)
+	waitUntil(t, "crit restarts its daemon and the round waits for Finish Review", restarted(rv, dir))
 	if runs := critRuns(dir); len(runs) != 2 || runs[1] != runs[0] {
 		t.Errorf("crit ran as %q", runs)
 	}
@@ -584,6 +572,17 @@ func crash(t *testing.T, dir string) string {
 	syscall.Kill(n, syscall.SIGKILL)
 	waitUntil(t, "its daemon is gone", func() bool { return syscall.Kill(n, 0) != nil })
 	return port
+}
+
+// restarted is whether rv's crit, started again, waits for Finish Review and the bridge knows where its daemon listens now:
+// its log line, the last of follow, as the fake's files say it runs before the bridge has read where (a 503 till then).
+func restarted(rv *Review, dir string) func() bool {
+	again := regexp.MustCompile(`review ` + rv.ID + `: its crit started again: port \d+, daemon pid \d+`)
+	return func() bool {
+		logs.Lock()
+		defer logs.Unlock()
+		return critCycles(dir) == 2 && again.Match(logs.Bytes())
+	}
 }
 
 // scriptHash is an inline script's CSP hash source.
