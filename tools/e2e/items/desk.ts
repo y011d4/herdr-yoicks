@@ -768,7 +768,8 @@ export async function w4(c: Ctx) {
 /** P20: a phone's drawer of Desks on a narrow phone (320x700): its topbar's square opens it from the left, 88% of the
  *  screen wide (282px), the whole height; a Desk picked on its rail is shown under it (#/desk/<it>), the drawer staying
  *  open on that Desk's column and on its one history entry (the popstate Chrome fires at once for the fragment's
- *  navigation doesn't close it); ✕ then closes it there, and Back goes to the Desk before. */
+ *  navigation doesn't close it); ✕ then closes it there, and Back goes to the Desk before. P20.tabs: the row of Desks at
+ *  the screen's bottom, a tap on one opens it; gone while the screen is as low as over a keyboard. */
 export async function p20(c: Ctx) {
   const { pg } = c;
   const names: string[] = (await api(c, 'GET', '/api/state')).orchestrators.map((o: any) => o.name);
@@ -827,5 +828,24 @@ export async function p20(c: Ctx) {
     got,
     `320px: #/desk/<the first>: its topbar's square opens its drawer of Desks within 3s, from the left, 282px wide (88%), 700px tall; a tap on the second on its rail opens #/desk/<it> within 3s, ` +
       'the drawer still open on its column, on the same history entry (its mark, no new one); ✕ closes it there (no mark left) within 3s, and Back opens #/desk/<the first> within 3s',
+  );
+  const tab = `document.querySelector('#desk-tabs [data-tab=${js(to)}]')`;
+  await pg.goto(`#/desk/${enc(from)}`);
+  const [bottom, tall] = await pg.ev(
+    `(() => { const r = ${tab}.getBoundingClientRect(); return [r.bottom, r.height]; })()`,
+  );
+  await pg.tapEl(tab);
+  const went = await pg.until(`location.hash === ${js(`#/desk/${enc(to)}`)} && ${tab}.ariaCurrent === 'page'`, 3000);
+  await pg.S('Emulation.setDeviceMetricsOverride', { width: 390, height: 500, deviceScaleFactor: 3, mobile: true });
+  const hid = await pg.until(`${tab}.offsetHeight === 0`, 3000);
+  await mobile(pg, true);
+  const shown = await pg.until(`${tab}.offsetHeight === 44`, 3000);
+  await pg.goto(BASE);
+  result(
+    c,
+    bottom === 844 && tall === 44 && !went.timeout && !hid.timeout && !shown.timeout,
+    'P20.tabs',
+    `bottom=${bottom},tall=${tall},went=${ms(went)},hid=${ms(hid)},shown=${ms(shown)}`,
+    '390x844: the row of Desks ends at the bottom, 44px tall; a tap on the second opens it, marked, within 3s; at 390x500 the row is gone within 3s, and back at 844',
   );
 }
