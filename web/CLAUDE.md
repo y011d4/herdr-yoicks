@@ -93,10 +93,11 @@ drawn as its text alone (`ChatItem.tsx`'s `Fallback`), the chat drawn on.
 ## Styles
 
 - `web/app.css` sets the cascade layers (its header: why that order) and imports `reset.css`, Mantine, `style.css` and
-  Tailwind's utilities (no preflight, scanning `web/src` only). `theme.ts` is the look (dark only; 15px text on the
-  body, the root at 16px so rem is unscaled); the five breakpoints are in `theme.ts` and app.css's `@theme`, `lg` =
-  1024px = the PC layout. `theme.test.ts` checks them, the colors against the CSS, the topics' colors (3:1) and the
-  Desks' tints (AA text on every one).
+  Tailwind's utilities (no preflight, scanning `web/src` only). Mantine's CSS is a list, a file per component drawn: a
+  component new to the app needs its file there, in Mantine's order (`TestWebBuild` and `theme.test.ts` fail
+  without). `theme.ts` is the look (dark only; 15px text on the body, the root at 16px so rem is unscaled); the five
+  breakpoints are in `theme.ts` and app.css's `@theme`, `lg` = 1024px = the PC layout. `theme.test.ts` checks them, the
+  colors against the CSS, the topics' colors (3:1) and the Desks' tints (AA text on every one).
 - What is drawn is Mantine's components; where it sits (flex, gaps, overflow, a width's breakpoints) Tailwind classes;
   colors are Mantine props with the theme's names (`dark.N`, `accent`, the statuses) or `var(--color-*)` in a class.
   `style.css` keeps the tokens, index.html's first paint, the engines' DOM (the terminal, `#chat-log`, `.chat-md`), the

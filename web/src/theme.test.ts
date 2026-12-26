@@ -20,6 +20,22 @@ describe('theme', () => {
     assert.deepEqual(tailwind, theme.breakpoints);
   });
 
+  // rules of equal weight go by their order; a component missing from the list is TestWebBuild's (embed_test.go)
+  it("lists Mantine's component CSS in Mantine's own order", () => {
+    const mantine = (file: string): string => css(`../node_modules/@mantine/core/${file}.css`).trim();
+    const files = [...css('app.css').matchAll(/@mantine\/core\/(styles\/[\w-]+)\.layer\.css/g)].map((m) => m[1]);
+    const whole = mantine('styles');
+    const at = (file: string): number => whole.indexOf(mantine(file));
+    assert.deepEqual(
+      files.filter((f) => at(f) < 0),
+      [],
+    );
+    assert.deepEqual(
+      files,
+      [...files].sort((a, b) => at(a) - at(b)),
+    );
+  });
+
   it("has style.css's colors where Mantine's dark scheme reads them", () => {
     const color = vars(css('style.css'), 'color');
     const dark = theme.colors!.dark!;
