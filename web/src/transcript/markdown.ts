@@ -119,23 +119,31 @@ function buildList(items: ListItem[], start: number, indent: number): { html: st
   return { html: `${html}</li>${ordered ? '</ol>' : '</ul>'}`, next: i };
 }
 
+// a `\|` is its cell's, a `|`
 function splitRow(line: string): string[] {
   return line
     .trim()
     .replace(/^\|/, '')
-    .replace(/\|$/, '')
-    .split('|')
-    .map((c) => c.trim());
+    .replace(/(?<!\\)\|$/, '')
+    .split(/(?<!\\)\|/)
+    .map((c) => c.trim().replace(/\\\|/g, '|'));
 }
 
-// A GFM table: header row + `---|:--:` separator + body rows. Returns null if the
-// separator doesn't line up, so the caller falls back to paragraph rendering.
-function renderTable(lines: string[], start: number): { html: string; next: number } | null {
-  const sep = lines[start + 1];
-  // the spaces at its end are its last cell's: never shared with a pattern after it, over a long line
-  if (!/^ {0,3}\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)+(?:\|[ \t]*)?$/.test(sep)) return null;
+// the spaces at its end are its last cell's: never shared with a pattern after it, over a long line
+const TABLE_SEP = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*(?:\|[ \t]*)?$/;
+
+/** Whether a table starts at line `i`, a paragraph's or not, as GFM has it: a header row over a `---|:--:` separator of
+ *  as many cells (`---` alone is a rule), neither of them another block's start. */
+export function startsTable(lines: string[], i: number): boolean {
+  const sep = lines[i + 1] ?? '';
+  if (!TABLE_SEP.test(sep) || !/[|:]/.test(sep) || isBlockStart(sep) || isBlockStart(lines[i])) return false;
+  return splitRow(lines[i]).length === splitRow(sep).length;
+}
+
+// The table that starts there: its header row, separator and body rows.
+function renderTable(lines: string[], start: number): { html: string; next: number } {
   const header = splitRow(lines[start]);
-  const align = splitRow(sep).map((c) => {
+  const align = splitRow(lines[start + 1]).map((c) => {
     const l = c.startsWith(':'),
       r = c.endsWith(':');
     return l && r
@@ -210,13 +218,11 @@ function renderBlocks(text: string, depth: number): string {
       continue;
     }
 
-    if (line.includes('|') && i + 1 < lines.length) {
+    if (startsTable(lines, i)) {
       const table = renderTable(lines, i);
-      if (table) {
-        html += table.html;
-        i = table.next;
-        continue;
-      }
+      html += table.html;
+      i = table.next;
+      continue;
     }
 
     if (LIST_RE.test(line)) {
@@ -252,7 +258,7 @@ function renderBlocks(text: string, depth: number): string {
     // this line at least: one that only looks like a block's start (a heading with a U+2028 in it, which the
     // heading's own pattern doesn't take) would otherwise never be passed
     const para: string[] = [lines[i++]];
-    while (i < lines.length && !/^\s*$/.test(lines[i]) && !isBlockStart(lines[i])) {
+    while (i < lines.length && !/^\s*$/.test(lines[i]) && !isBlockStart(lines[i]) && !startsTable(lines, i)) {
       para.push(lines[i]);
       i++;
     }
