@@ -44,7 +44,7 @@ import { type Ctx, paneOf, result, setup } from './fixtures.ts';
 import { herdrCmd, mutate, type Rec, save, teardown, teardownAll } from './herdr.ts';
 import { p1, p2, p2Round, p3, p4t1, p12, p13, p17 } from './items/app.ts';
 import { p7, p8, p18, p20, w1, w2, w3, w4 } from './items/desk.ts';
-import { h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17 } from './items/headless.ts';
+import { h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18 } from './items/headless.ts';
 import { m1, m2, m3, p6, p10, p14, p15, p19 } from './items/pane.ts';
 import { p16, s1, s2, s3, s4, s5 } from './items/settings.ts';
 import { ASK_PROMPT, ht2, p4t2, p9, p10t2, p11, p15t2, p17t2, sendPrompt } from './items/tier2.ts';
@@ -102,6 +102,7 @@ const ITEMS: Item[] = [
   { id: 'H15', tier: 1, needs: ['hl'], run: h15 },
   { id: 'H16', tier: 1, needs: ['hl'], run: h16 },
   { id: 'H17', tier: 1, needs: ['hl'], run: h17 },
+  { id: 'H18', tier: 1, needs: ['hl'], run: h18 },
   { id: 'W3', tier: 1, needs: ['hl', 'rowstop'], run: w3 }, // wc-h1 running, and setup's workspace for its tab
   { id: 'W4', tier: 1, needs: ['hl', 'rowstop'], run: w4 }, // the same
   { id: 'H7', tier: 1, needs: ['hl'], run: h7 },

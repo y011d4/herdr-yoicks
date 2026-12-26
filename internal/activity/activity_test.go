@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/y011d4/herdr-yoicks/internal/model"
 )
 
 func kinds(evs []Event) []string {
@@ -122,6 +124,24 @@ func TestSee(t *testing.T) {
 	}
 	if l.See("d", 99); l.Mark("d").Seen != 4 {
 		t.Errorf("%+v", l.Mark("d"))
+	}
+}
+
+// How far its chat is read goes up only, a reply's posts one by one, and is kept beside what the log had: a file from before it too.
+func TestReadTo(t *testing.T) {
+	_, _, _, file := testLog(t)
+	os.WriteFile(file, []byte(`{"last":2,"seen":1,"seenAt":5,"events":[]}`), 0o600)
+	l := NewLog(map[string]string{"d": file})
+	if m := l.Mark("d"); m.Read != nil {
+		t.Errorf("%+v", m)
+	}
+	told := 0
+	l.OnChange = func() { told++ }
+	for _, to := range []model.ReadMark{{At: 7, N: 2}, {At: 7, N: 1}, {At: 6, N: 9}, {At: 7, N: 2}, {At: 7, N: 3}, {At: 8, N: 1}} {
+		l.ReadTo("d", to)
+	}
+	if m := NewLog(map[string]string{"d": file}).Mark("d"); told != 3 || m.Last != 2 || m.Seen != 1 || *m.Read != (model.ReadMark{At: 8, N: 1}) {
+		t.Errorf("told %d: %+v", told, m)
 	}
 }
 

@@ -65,6 +65,7 @@ export function Pane({
   const { mode } = useToggle(paneId);
   const [prompt, setPrompt] = useState<PanelPrompt | null>(null); // the answer panel's, while blocked in chat
   const [jump, setJump] = useState<{ unread: boolean } | null>(null); // the chat's ↓, while scrolled up from its end
+  const [above, setAbove] = useState(0); // a Desk's posts unread, their line over what its chat shows
   const body = useRef<HTMLDivElement>(null);
   const hl = headlessName(paneId);
   const own = useRef<PaneView | null>(null); // this screen's view (paneView: the one on show, a drawer's over a Desk)
@@ -74,6 +75,7 @@ export function Pane({
       modeChanged: () => setToggle(paneId, { mode: store.view.paneViewMode }),
       prompt: setPrompt,
       jump: (away, unread) => setJump(away ? { unread } : null),
+      above: setAbove,
       // a Desk's: beside its draft, but not while its question is open (the composer is locked then)
       reply: (quote, text) => {
         if (hl && deskNamed(hl)?.headless?.pending) {
@@ -98,6 +100,7 @@ export function Pane({
       unmount();
       setPrompt(null);
       setJump(null);
+      setAbove(0);
     };
   }, [paneId]);
   // while the orchestrator works: what it does, and its ■, at its chat's end (ChatLog.tsx's Typing)
@@ -120,6 +123,7 @@ export function Pane({
         {desk && <DeskStatus name={name} state={state} actions={actions} />}
         {desk && <TopicBar desk={name} />}
         {desk && <BranchedFrom desk={name} />}
+        {!!above && <UnreadAbove n={above} go={(read) => own.current?.toLine(read)} />}
         {/* the engine's (pane-view.ts): the terminal and the chat (its images and workers' names: chat/ChatItem.tsx, chat/Workers.tsx) */}
         <div id="pane-view" ref={body} style={{ display: 'contents' }}></div>
         {/* over the chat's bottom-right corner, above whatever is under it; with nothing under it (a pane's chat
@@ -189,6 +193,24 @@ export function Pane({
         {desk && <TopicSheet desk={name} />}
       </div>
     </>
+  );
+}
+
+/** Over the top of a Desk's chat scrolled past the line of what is read (read-line.ts): the posts unread, a tap on which goes
+ *  to the line, and ✕, which marks them all as read. */
+export function UnreadAbove({ n, go }: { n: number; go: (read: boolean) => void }) {
+  const look = { variant: 'default', h: 36, radius: 'xl', c: 'var(--color-read)', bd: '1px solid var(--color-read)' };
+  return (
+    <div className="relative z-[1] h-0 shrink-0">
+      <Button.Group className="absolute top-2 left-1/2 -translate-x-1/2 rounded-full shadow-md" data-unread="">
+        <Button {...look} px={14} fz={13} title="Go to where you read up to" onClick={() => go(false)}>
+          {`↑ ${n} new`}
+        </Button>
+        <Button {...look} px={12} aria-label="Mark all as read" title="Mark all as read" onClick={() => go(true)}>
+          ✕
+        </Button>
+      </Button.Group>
+    </div>
   );
 }
 

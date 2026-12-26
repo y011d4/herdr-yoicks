@@ -89,7 +89,8 @@ func contractState() model.ClientState {
 // from its runner (a state message of its own, so the web tests' state stays as it is).
 func withHeadless(state model.ClientState) model.ClientState {
 	const now = 1795478400000
-	v := model.OrchestratorView{Name: "pilot", Label: "Pilot", PaneID: new("hl:pilot"), Agents: []string{"p1", "p3", "p4"}, Schedules: []model.ScheduleView{}}
+	v := model.OrchestratorView{Name: "pilot", Label: "Pilot", PaneID: new("hl:pilot"), Agents: []string{"p1", "p3", "p4"}, Schedules: []model.ScheduleView{},
+		Activity: model.ActivityMark{Last: 12, Seen: 9, SeenAt: new(int64(now)), Read: &model.ReadMark{At: now, N: 2}}}
 	v.Headless = &model.HeadlessView{Status: "blocked", CompletionSeq: 3, Pending: &model.HeadlessPending{ID: "1a2b3c4d", Questions: []model.AskQuestion{{
 		Question: "Which fruit?", Header: "Fruit", Options: []model.AskOption{{Label: "apple", Description: "red"}, {Label: "cherry"}}}}},
 		Deferred: []model.HeadlessPending{},

@@ -38,6 +38,7 @@ import { ChatItem } from './ChatItem.tsx';
 import { AddTodo, DeskOf, ReplyTo } from './chat-context.ts';
 import { copyAndSay } from './Markdown.tsx';
 import type { ChatLog, ChatLogOpts } from './pane-view.ts';
+import { postKeys } from './read-line.ts';
 import { SuggestionBar } from './SuggestionBar.tsx';
 import { EndAsks } from './Workers.tsx';
 
@@ -56,6 +57,7 @@ export function createChatLog(
   let outbox: HeadlessOutgoing[] = [];
   let compacted = new Map<string, HeadlessCompaction>();
   let typing: string | null = null;
+  let line: string | null = null;
   // the ids of the user items it has had, across resets (a capped tail may no longer hold an outbox entry's item)
   const had = new Set<string>();
   const note = (list: TimelineItem[]): number => {
@@ -112,6 +114,7 @@ export function createChatLog(
                   undelivered={undelivered}
                   interrupt={interrupt}
                   busy={typing !== null}
+                  line={line}
                 />
                 {desk && <Typing label={typing} interrupt={interrupt} />}
               </DeskOf>
@@ -156,6 +159,12 @@ export function createChatLog(
         draw();
       }
     },
+    line(key) {
+      if (key !== line) {
+        line = key;
+        draw();
+      }
+    },
     // not during a React render (the pane's unmount calls this): after it
     destroy() {
       clearTimeout(midnight);
@@ -176,6 +185,7 @@ function Items({
   undelivered,
   interrupt,
   busy,
+  line,
 }: {
   log: HTMLElement;
   items: TimelineItem[];
@@ -187,6 +197,7 @@ function Items({
   undelivered?: (id: string, resend: boolean) => void;
   interrupt?: (message?: string) => void;
   busy: boolean;
+  line: string | null;
 }) {
   const deskName = useContext(DeskOf);
   const reply = useContext(ReplyTo);
@@ -255,16 +266,18 @@ function Items({
   // `> Reading:`), so neither the user nor the Desk takes it for another post's; once sent, the words alone
   const onWay = sent.flatMap((o) => (o.state === 'undelivered' ? [] : o.text));
   const open = answer && tp?.items === items ? openReplies(items, tp.of, onWay) : null;
+  const keys = desk ? postKeys(items) : [];
   // each drawn by its place in `items` (appended only: a place is an item), with its topic where it has only one (a
   // Desk's chat on show: runs, TopicRun)
   const row = (it: TimelineItem, i: number): Row => {
     const ts = desk && tp?.items === items ? tp.of.get(it)! : [];
     const slug = ts.length === 1 ? ts[0] : null;
     const o = open?.get(it);
+    // (always in one: the item stays the same element as they come and go) a Desk's post in a box of no layout, for read-line.ts
+    const Post = keys[i] ? 'div' : Fragment;
     return [
       slug,
-      // (always in a fragment: the item stays the same element as they come and go)
-      <Fragment key={i}>
+      <Post key={i} {...(keys[i] && { className: 'contents', 'data-post': keys[i] })}>
         <ChatItem
           item={it}
           desk={desk}
@@ -288,7 +301,7 @@ function Items({
             edit={(s) => reply?.(o.quote, s)}
           />
         )}
-      </Fragment>,
+      </Post>,
     ];
   };
   let rows: Row[] = items.map(row);
@@ -332,6 +345,10 @@ function Items({
     });
     if (out.length) rows.push([null, <Newer key="newer" desk={deskName!} slugs={out.map((r) => r[0])} />]);
   }
+  // over its post, or over that one's topic's name; between two posts of a topic, inside their run
+  const post = line && String(keys.indexOf(line));
+  const at = post ? rows.findIndex((r) => r[1].key === post) : -1;
+  if (at >= 0) rows.splice(at, 0, [rows[at - 1]?.[0] === rows[at][0] ? rows[at][0] : null, <ReadLine key="read" />]);
   return (
     <>
       {runs(rows)}
@@ -392,6 +409,18 @@ function TopicRun({ slug, children }: { slug: string; children: ReactNode }) {
     </div>
   );
 }
+
+/** Where the user read a Desk's chat up to (read-line.ts). It takes no room, so nothing moves as it comes and goes: a rule
+ *  in the gap between two items, its words at the right, where a post's time isn't. */
+const ReadLine = () => (
+  <div className="relative z-[1] -mt-2.5 h-0 self-stretch" data-read-line="">
+    <div className="absolute inset-x-0 top-0 flex items-center gap-2 text-[11px] leading-none font-semibold text-(--color-read)">
+      <span className="h-0.5 flex-1 rounded bg-current" />
+      Read up to here
+      <span className="h-0.5 w-6 rounded bg-current" />
+    </div>
+  </div>
+);
 
 /** In a chat filtered to a topic: a run of `n` items of other topics, as a line saying so; a tap shows them (`children`),
  *  dimmed, under it, another hides them again. */

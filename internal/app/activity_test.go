@@ -114,10 +114,18 @@ func TestHeadlessActivity(t *testing.T) {
 	if v.Activity.Last != last || v.Activity.SeenAt == nil {
 		t.Errorf("%+v", v.Activity)
 	}
+	// how far its chat is read: the State has it, the events seen as they were
+	if status, body := b.post(t, "activity/seen", `{"read":{"at":1795478400000,"n":2}}`); status != 200 {
+		t.Fatalf("%d %s", status, body)
+	}
+	b.waitFor(t, "read", func(v model.OrchestratorView) bool {
+		return v.Activity.Read != nil && *v.Activity.Read == model.ReadMark{At: 1795478400000, N: 2} && v.Activity.Seen == last
+	})
 	for _, c := range []struct {
 		method, path, body string
 		want               int
 	}{{"POST", "activity/seen", `{"id":0}`, 400}, {"POST", "activity/seen", `{"id":1.5}`, 400}, {"POST", "activity/seen", `{}`, 400},
+		{"POST", "activity/seen", `{"read":{"at":1.5,"n":1}}`, 400}, {"POST", "activity/seen", `{"read":{"at":1}}`, 400},
 		{"GET", "activity?before=x", "", 400}, {"GET", "activity/seen", "", 404}, {"POST", "activity", "{}", 404}} {
 		if status, body, _ := b.do(t, c.method, "/api/orchestrators/"+b.name+"/"+c.path, b.token, []byte(c.body)); status != c.want {
 			t.Errorf("%s %s %s: %d %s", c.method, c.path, c.body, status, body)

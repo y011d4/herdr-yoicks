@@ -128,6 +128,7 @@ export function Chat({
   typing = null,
   compactions = [],
   deskName,
+  line = null,
 }: {
   items: TimelineItem[];
   desk?: boolean;
@@ -135,6 +136,7 @@ export function Chat({
   typing?: string | null;
   compactions?: HeadlessCompaction[];
   deskName?: string;
+  line?: string | null;
 }) {
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -151,6 +153,7 @@ export function Chat({
     log.outbox(outbox);
     log.compactions(compactions);
     log.typing(typing);
+    log.line(line);
     return () => log.destroy();
   }, []);
   return <div ref={el} className="chat-log" data-chat="" />;

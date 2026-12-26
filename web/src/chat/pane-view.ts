@@ -20,7 +20,7 @@ import type { ParsedPrompt } from '../questions/prompt.ts';
 import { answerOutcome, parsePrompt, promptIdentity, stripAnsi } from '../questions/prompt.ts';
 import { ansiToHtml } from '../shared/ansi.ts';
 import { apiGet, headlessName, orchestratorPost } from '../shared/api.ts';
-import { showToast } from '../shared/notify.ts';
+import { away, showToast } from '../shared/notify.ts';
 import { findPane, store } from '../shared/store.ts';
 import { onWsMessage, wsSendWatch } from '../shared/ws.ts';
 import type { ToolUse } from '../transcript/conversation.ts';
@@ -34,6 +34,7 @@ import type {
   WsMessage,
   WsTranscriptItemsMessage,
 } from '../types.ts';
+import { createReader } from './read-line.ts';
 import { createTerminal } from './terminal.ts';
 
 const PANE_REFRESH_INTERVAL_MS = 3_000; // polling while pane detail is visible
@@ -51,6 +52,8 @@ interface PaneViewOpts {
   /** the chat's ↓: `away`, the user left its newest item (it no longer follows); `unread`, items came
    *  meanwhile. Told only when either changes. */
   jump(away: boolean, unread: boolean): void;
+  /** a Desk's posts unread, once the first is over what shows; 0: none, or it is in sight. Told only when it changes. */
+  above?(n: number): void;
   /** a Desk's Reply on one of its messages: that message's quote line, for the composer (a suggestion's pencil: its words too) */
   reply?(quote: string, text?: string): void;
   /** a Desk's Add to to-do on one of its orchestrator's messages: that message's Add to to-do line, to send */
@@ -78,6 +81,8 @@ export interface ChatLog {
   taken(items: TimelineItem[]): void;
   /** a Desk's: its orchestrator at work, after everything else (Typing): what it is doing; null: none */
   typing(label: string | null): void;
+  /** a Desk's: the line of how far the user has read, over the post with that key (read-line.ts); null: none */
+  line(key: string | null): void;
   destroy(): void;
 }
 
@@ -125,9 +130,12 @@ export interface PaneView {
   /** the ↓: the chat scrolls to its newest item (smoothly, unless the user asks for reduced motion) and
    *  follows new ones again */
   toBottom(): void;
+  /** the ↑ n new: the chat goes to the line where the user read up to; `read`, its ✕: all of it is read instead */
+  toLine(read?: boolean): void;
   destroy(): void;
 }
 
+const LINE_FROM_TOP = 96; // a chat that goes to its line keeps this much of what was read over it
 const NEAR_BOTTOM_PX = 60; // a chat scrolled this close to its end is on its newest item: it follows again, no ↓
 
 // The view a pane was switched to here, for the app's life (not stored): a pane opens on its chat, but for
@@ -208,8 +216,12 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
   let newest = ''; // the newest item on show (JSON): a reset keeping the reader's place has news when its own differs
   let lastTop = 0;
   let told = { away: false, unread: false };
+  let above = 0;
   const fromBottom = (): number => chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight;
   function reportJump(): void {
+    const n = reader?.above() ?? 0;
+    if (n !== above) opts.above?.(n);
+    above = n;
     const away = mode === 'chat' && !pinned;
     if (!away) unread = false;
     if (away === told.away && unread === told.unread) return;
@@ -222,6 +234,25 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     const was = chatEl.scrollTop;
     chatEl.scrollTop = chatEl.scrollHeight;
     if (chatEl.scrollTop !== was) moved = performance.now();
+  };
+  // to the line where the user read up to; at the chat's end where that shows it, or there is none
+  const toLine = (): void => {
+    toEnd();
+    const line = chatEl.querySelector('[data-read-line]')?.getBoundingClientRect().top;
+    const over = line === undefined ? 0 : chatEl.getBoundingClientRect().top + LINE_FROM_TOP - line;
+    if (over <= 0) return;
+    chatEl.scrollTop -= over;
+    lastTop = chatEl.scrollTop;
+    pinned = fromBottom() < NEAR_BOTTOM_PX; // all of a short chat is on show
+    reader!.release(); // from there on it is read
+  };
+  // a pinned chat has more: to its end; to its line (`start`: the user finds it there) unless posts were unread over it already
+  const follow = (start: boolean): void => {
+    if (start && !above) toLine();
+    else {
+      toEnd();
+      reader?.hold('came', true);
+    }
   };
   // `held`: a card opened in the chat to be answered there (questions/QuestionCard.tsx's `unpin` event) unpinned it, and the chat
   // reaching its end doesn't pin it again (opening may scroll it there, a short chat): what comes in meanwhile would carry the
@@ -241,6 +272,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
       user,
       () => {
         held = false;
+        reader?.release();
       },
       { signal, passive: true },
     );
@@ -248,7 +280,10 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     'scroll',
     () => {
       if (fromBottom() < NEAR_BOTTOM_PX) pinned ||= !held;
-      else if (chatEl.scrollTop < lastTop) pinned = false;
+      else if (chatEl.scrollTop !== lastTop) {
+        if (chatEl.scrollTop < lastTop) pinned = false;
+        reader?.release(); // by a key or the scrollbar too
+      }
       lastTop = chatEl.scrollTop;
       reportJump();
     },
@@ -272,6 +307,11 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     'moved',
     () => {
       moved = performance.now();
+      // other posts on show, at their end (not during React's render)
+      queueMicrotask(() => {
+        reader?.place();
+        reader?.hold('shown', true);
+      });
     },
     { signal },
   );
@@ -304,6 +344,14 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     interrupt: headless ? opts.interrupt : undefined,
     deskName: desk ? (headlessName(paneId) ?? undefined) : undefined,
   });
+  // a Desk's: how far the user has read it
+  const reader =
+    desk && headless
+      ? createReader(chatEl, headlessName(paneId)!, (line) => {
+          chat.line(line);
+          reportJump();
+        })
+      : null;
   // A Desk's messages its transcript doesn't show yet (its State's headless.outbox), drawn after the chat's items: one
   // just sent brings the chat to its end, as the user is looking for it there; but not a suggestion's tap (`answers`),
   // which leaves it where it is read, the next post to answer in reach
@@ -313,16 +361,27 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     const list = headless ? (orchestratorOfPane(store.appState, paneId)?.headless.outbox ?? []) : [];
     const ids = list.map((o) => `${o.id} ${o.state}`);
     if (ids.join() === outbox.join()) return;
-    const added = list.some((o) => !answers.has(o.text) && !outbox.some((was) => was.startsWith(`${o.id} `)));
+    const sent = list.filter((o) => !outbox.some((was) => was.startsWith(`${o.id} `)));
+    const added = sent.some((o) => !answers.has(o.text));
     outbox = ids;
     chat.outbox(list);
+    const from = pinned;
     if (added || pinned) toEnd();
+    if (sent.length) reader?.hold('send', added && !from);
     reportJump();
   }
   showOutbox();
   // what its compactions did to its context (its State's headless.compactions): the chat's dividers say it, a figure that
   // comes after its line (Claude Code is asked once the boundary is written) too
   let compactions = '[]';
+  // its question answered: what the panel covered is in sight, read no more than after a send
+  let asked = false;
+  function showAnswered(): void {
+    const asks = !!(headless && orchestratorOfPane(store.appState, paneId)?.headless.pending);
+    if (asked && !asks) reader?.hold('send', false);
+    asked = asks;
+  }
+  showAnswered();
   function showCompactions(): void {
     const list = headless ? (orchestratorOfPane(store.appState, paneId)?.headless.compactions ?? []) : [];
     const key = JSON.stringify(list);
@@ -471,12 +530,15 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     }
     chat.reset(items);
     const last = JSON.stringify(items.at(-1) ?? null);
-    if (preserveScroll && !pinned) {
-      chatEl.scrollTop = prevTop;
+    const keep = preserveScroll && !pinned;
+    if (preserveScroll) chatEl.scrollTop = prevTop;
+    reader?.items(!keep);
+    if (keep) {
       // items came meanwhile (its cursor also moves over lines never drawn). A reset is a capped tail: what it shows
       // is newer than an item on show that fell out of it, but a Desk's may show nothing (its hidden tools filled it)
       if (items.length && last !== newest) unread = true;
-    } else toEnd();
+    } else if (preserveScroll) follow(true);
+    else toLine();
     newest = last;
     reportJump();
   }
@@ -492,10 +554,11 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     }
     // follow the end only while pinned there — don't yank the user out of history they've scrolled up to read
     chat.append(items);
+    reader?.items(false);
     newest = JSON.stringify(items.at(-1));
     moved = performance.now();
-    if (pinned) toEnd();
-    else unread = true;
+    if (pinned) follow(away());
+    if (!pinned) unread = true;
     reportJump();
   }
 
@@ -749,6 +812,10 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
   document.addEventListener(
     'visibilitychange',
     () => {
+      if (document.hidden && reader) {
+        reader.place(); // left: the next look starts at the line
+        if (pinned) toLine();
+      }
       if (document.hidden || suspended) return;
       if (mode === 'chat') {
         if (!store.wsConnected) void pollChatFallback();
@@ -805,6 +872,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
       showOutbox(); // what came of it under the drawer
       showCompactions();
       showTyping();
+      showAnswered();
       term.setHeld(false);
       view.paneViewMode = mode;
       opts.showToggle(chatAvailable && !headless);
@@ -825,6 +893,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
       showOutbox();
       showCompactions();
       showTyping();
+      showAnswered();
       updatePromptPanel(); // agent may have just become (un)blocked
       settlePendingAnswer(); // ...because a tapped answer landed
     },
@@ -868,8 +937,18 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
       });
       reportJump();
     },
+    toLine(read) {
+      moved = performance.now(); // the ↑ N new goes from under the finger
+      if (read) reader?.readAll();
+      else {
+        reader?.place();
+        toLine();
+      }
+      reportJump();
+    },
     destroy() {
       destroyed = true;
+      reader?.destroy();
       listeners.abort();
       unsubscribe();
       if (paneRefreshTimer) clearInterval(paneRefreshTimer);

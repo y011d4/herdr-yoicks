@@ -1,8 +1,9 @@
 // Package activity is a Desk's activity log, for the app's topics list: what happened on it, noted by the bridge where it
 // happens, much of it nothing its chat shows (a deploy, a snooze, a worker's end, a question answered in the app, a
-// schedule's run that found nothing). Kept in its Desk's state/activity.json with the user's last look at it (seen: one
-// for every device), the newest maxEvents within maxAge. Its lock is taken last (nothing is called under it), so a note
-// can come from under any other lock, and the State it changes goes out on its own (OnChange).
+// schedule's run that found nothing). Kept in its Desk's state/activity.json with the user's last look at it (seen) and the
+// last post of its chat they have read (read), one of each for every device, the newest maxEvents within maxAge. Its lock
+// is taken last (nothing is called under it), so a note can come from under any other lock, and the State it changes goes
+// out on its own (OnChange).
 package activity
 
 import (
@@ -179,6 +180,17 @@ func (l *Log) See(desk string, id int64) {
 			return false
 		}
 		f.Seen, f.SeenAt = id, &now
+		return true
+	})
+}
+
+// ReadTo notes that the user has read desk's chat up to its post to (a later one than before).
+func (l *Log) ReadTo(desk string, to model.ReadMark) {
+	l.update(desk, func(f *deskLog, _ int64) bool {
+		if r := f.Read; r != nil && (to.At < r.At || to.At == r.At && to.N <= r.N) {
+			return false
+		}
+		f.Read = &to
 		return true
 	})
 }

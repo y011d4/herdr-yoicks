@@ -1271,6 +1271,25 @@ describe("a headless orchestrator's Desk", () => {
     });
   });
 
+  it('says how many posts are unread over what its chat shows: a tap goes to them, its ✕ marks them all as read', async () => {
+    // happy-dom lays nothing out: every post is over the chat's top edge
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return new DOMRect(0, this.id === 'chat-log' ? 100 : 0);
+    });
+    onTestFinished(() => void vi.restoreAllMocks());
+    const read = withPilot((p) => {
+      idle(p);
+      p.activity.read = { at: 5, n: 1 };
+    });
+    await deskChat(
+      ['Old.', 'New.\n\n---\n\nNewer.'].map((text, i) => ({ kind: 'assistant', text, sidechain: false, ts: 5 + i })),
+      read,
+    );
+    assert.equal($('[data-unread]').textContent, '↑ 2 new✕');
+    await fire(() => $('[data-unread] button').click());
+    await fire(() => $('[aria-label="Mark all as read"]').click());
+    assert.deepEqual([posts('activity/seen'), $('[data-unread]')], [[{ read: { at: 6, n: 2 } }], null]);
+  });
   it('has ■ on the typing bubble of its chat while it works', async () => {
     await desk(withPilot(working));
     await fire(() => $('#btn-desk-interrupt').click());
