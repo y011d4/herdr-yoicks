@@ -205,6 +205,7 @@ Code's `/model` list switches it between turns, or for its next start) and what 
 
 Its **⋮**, there only while it runs, is the menu of its conversation: **Compact…**, **Reload rules** (only while it
 runs on a [`local.md`](./orchestrators#rules) from before the file changed), **Clear (fresh session)…** and **Stop…**.
+Above them, **HTML pages** opens [the list of pages](#pages).
 
 **Compact…**, between turns, runs Claude Code's `/compact` in place; an optional focus says what the summary should
 keep. The session goes on from the summary: the bubble at the end of the chat says `compacting…`, and where it cut
@@ -444,6 +445,9 @@ What decides what about it:
 For what reads badly as chat (a wide table, a chart, a mock-up), ask the Desk for a page, or it may offer one: a worker
 makes an HTML file, and the Desk's post has its link, which opens in a tab of its own. It is a copy, as the file was
 then, and lasts 30 days (older ones go when the next is made).
+
+To find one again, choose **HTML pages** in a running Desk's **⋮**: a tab with every Desk's pages, the newest first, each
+with its Desk, when it was added and the day it lasts until.
 
 A page is one file of at most 10 MB, to be read only: no JavaScript runs in it and it loads nothing from elsewhere. It
 opens only in a browser where you are signed in to the app: elsewhere its link is a 404

@@ -24,7 +24,7 @@ activity (`activity.go`) internal/activity.
 - `headless.go` — a Desk's runner; its parts beside it, each part's rules pure in its file: `headless_child.go` (the
   process), `headless_outbox.go` (the user's messages), `headless_questions.go`, `headless_wakeups.go` (its workers'
   wake-ups, `deskText`), `headless_stream.go` (pure: a stdout line → status, completionSeq, usage, warnings),
-  `headless_tools.go` (its MCP server), `pages.go` (its `page` tool's HTML pages and their route),
+  `headless_tools.go` (its MCP server), `pages.go` (its `page` tool's HTML pages, their route and their list, `/page/`),
   `claude_versions.go` (the supported list).
 - `tools/fakeclaude` (built as `claude`; `YOICKS_CLAUDE_BIN` points the bridge at it) stands in for Claude Code in tests
   and checks, MCP calls included.
