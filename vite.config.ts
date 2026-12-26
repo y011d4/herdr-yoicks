@@ -22,7 +22,7 @@ export default defineConfig(({ command, mode }) => ({
     cssCodeSplit: false,
     rolldownOptions: { output: { codeSplitting: mode !== 'shots' } },
   },
-  plugins: [react(), tailwindcss(), sw(), precompress()],
+  plugins: [jsxNames(), react(), tailwindcss(), sw(), precompress()],
   server: {
     port: 5174,
     strictPort: true,
@@ -46,6 +46,24 @@ function bridgeProxy() {
     );
   }
   return { '/api': target, '/ws': { target, ws: true } };
+}
+
+// jsxNames() makes each JSX element's call short: react/jsx-runtime is CommonJS, so the bundle called it as
+// (0,x.jsx)(…), over 1,000 times; by its names in an ES module of their own, it's j(…). They are React's own functions,
+// called as before, in no syntax a target browser lacks. Builds only: the dev server and the tests keep React's
+// development runtime with its warnings.
+function jsxNames(): Plugin {
+  const id = '\0yoicks-jsx-names';
+  return {
+    name: 'yoicks-jsx-names',
+    apply: 'build',
+    enforce: 'pre',
+    resolveId: (source, importer) => (source === 'react/jsx-runtime' && importer !== id ? id : undefined),
+    load: (path) =>
+      path === id
+        ? "import * as r from 'react/jsx-runtime'; export const jsx = r.jsx, jsxs = r.jsxs, Fragment = r.Fragment;"
+        : undefined,
+  };
 }
 
 // sw() emits sw.js from web/src/sw.ts with what the build produced: STATIC_ASSETS = every
