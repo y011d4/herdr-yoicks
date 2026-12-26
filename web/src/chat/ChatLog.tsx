@@ -211,8 +211,10 @@ function Items({
   const was = useRef(mode);
   const came = useRef(older);
   useLayoutEffect(() => {
-    if (was.current !== mode || (came.current === UNREAD && older.length)) log.scrollTop = log.scrollHeight;
-    else if (came.current === older) return;
+    if (was.current !== mode || (came.current === UNREAD && older.length)) {
+      log.scrollTop = log.scrollHeight;
+      log.dispatchEvent(new Event('moved'));
+    } else if (came.current === older) return;
     was.current = mode;
     came.current = older;
     log.dispatchEvent(new Event('load'));

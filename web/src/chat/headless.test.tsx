@@ -2660,17 +2660,40 @@ describe("what a Desk's posts suggest answering them with", () => {
     assert.deepEqual([posts('send').length, ...said], [2, 'Send failed', 'Answer the question first']);
   });
 
+  /** The clock a tap is held against what moved before it (pane-view's SETTLE_MS), stopped: the time to add to it. */
+  const stopClock = (): ((ms: number) => void) => {
+    let now = performance.now();
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    onTestFinished(() => clock.mockRestore());
+    return (ms) => {
+      now += ms;
+    };
+  };
+
   it('sends nothing at a tap right after Show all brought it there: the second of a double tap', async () => {
+    const wait = stopClock();
     await deskChat(FOUR);
     await fire(() => setTopic('pilot', 'api'));
+    wait(500); // the pick's own move is over
     await fire(() => $('[data-action=topic-newer]').click());
+    wait(250);
     await fire(() => chip('ci', 'merged').click());
     assert.deepEqual(posts('send'), []);
-    const later = performance.now() + 500;
-    const clock = vi.spyOn(performance, 'now').mockReturnValue(later);
-    onTestFinished(() => clock.mockRestore());
+    wait(250);
     await fire(() => chip('ci', 'merged').click());
     assert.deepEqual(posts('send'), [{ text: reply('ci', 'merged') }]);
+  });
+
+  it("sends a tap as a topic's older posts, read late, turn out to be none: nothing moved", async () => {
+    onTestFinished(() => setTopic('pilot', null));
+    const wait = stopClock();
+    await deskChat(FOUR);
+    await answer('/pilot/topics', { topics: [{ slug: 'api', summary: '', last: 1_000, workers: [], parent: '' }] });
+    await fire(() => setTopic('pilot', 'api'));
+    wait(500);
+    await answer('/pilot/topics/api', { items: [] });
+    await fire(() => chip('api', 'merged').click());
+    assert.deepEqual(posts('send'), [{ text: reply('api', 'merged') }]);
   });
 
   it('the pencil puts the reply into the composer, after the draft, to change first', async () => {
