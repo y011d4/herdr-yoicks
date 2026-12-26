@@ -761,8 +761,8 @@ describe("a Desk's post's tag", () => {
     );
   });
 
-  it('rings a worker the State does not have', () =>
-    assert.ok(heads[0]!.querySelector('[data-agent] .status-dot[data-status="stopped"]')));
+  it('rings a worker the State does not have, after its name', () =>
+    assert.ok(heads[0]!.querySelector('[data-agent] > :not(.status-dot) + .status-dot[data-status="stopped"]')));
 
   it('wraps a summary that is all its post says', () => {
     const only = chatDom([said('<!-- thread w-a: merged and deployed, nothing left to do -->')], true).querySelector(
