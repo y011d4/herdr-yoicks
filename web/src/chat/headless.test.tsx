@@ -2582,74 +2582,83 @@ describe("the topic a Desk's message says was read while its chat is filtered to
   });
 });
 
-describe("what a Desk's latest reply suggests sending next", () => {
-  const reply = {
-    kind: 'assistant' as const,
-    text: 'PR #7 is ready.\n\n<!-- suggest\nマージした\nnot yet\n-->',
-    sidechain: false,
-    ts: null,
-  };
-  const chips = () =>
-    [...container.querySelectorAll<HTMLElement>('#composer-suggestions [data-suggestion]')].map(
-      (e) => e.dataset.suggestion,
+describe("what a Desk's posts suggest answering them with", () => {
+  const said = (text: string) => ({ kind: 'assistant' as const, text, sidechain: false, ts: null });
+  const post = (topic: string, ...s: string[]) =>
+    said(`<!-- topic ${topic}: PR ${topic} is open -->\nMerge ${topic}?\n\n<!-- suggest\n${s.join('\n')}\n-->`);
+  const FOUR = [post('api', 'merged'), post('ui', 'merged', 'not yet'), post('docs', 'go ahead'), post('ci', 'merged')];
+  const reply = (topic: string, words: string) =>
+    `> Replying to your message: Merge ${topic}?\n\n> Reading: ${topic} — PR ${topic} is open\n\n${words}`;
+  // under each topic's post: its buttons, or what it was answered with
+  const under = (): string[] =>
+    [...container.querySelectorAll<HTMLElement>('#chat-log [data-topic-run]')].map(
+      (e) =>
+        `${e.dataset.topicRun}: ${e.querySelector('[data-picked]')?.textContent ?? [...e.querySelectorAll<HTMLElement>('[data-suggestion]')].map((s) => s.dataset.suggestion).join('|')}`,
     );
-  const chip = (s: string, action: 'send' | 'edit') =>
-    $<HTMLButtonElement>(`#composer-suggestions [data-suggestion="${s}"] [data-action=suggestion-${action}]`);
+  const chip = (topic: string, s: string, action: 'send' | 'edit' = 'send') =>
+    $<HTMLButtonElement>(`[data-topic-run=${topic}] [data-suggestion="${s}"] [data-action=suggestion-${action}]`);
+  const outbox = (sent: string[], state: 'queued' | 'taken' | 'undelivered' = 'queued'): Promise<void> =>
+    fire(() => {
+      const s = withPilot(working);
+      const entry = (text: string) => ({ id: text, text, images: 0, at: 0, state });
+      s.orchestrators.at(-1)!.headless!.outbox = sent.map(entry);
+      setAppState(s);
+      paneViewOnState();
+    });
+  const OFFERED = ['api: merged', 'ui: merged|not yet', 'docs: go ahead', 'ci: merged'];
 
-  it('shows them over the composer, never in the chat; a tap sends one as written, after the quote and repository, and they go; the draft stays', async () => {
-    await deskChat([reply]);
-    assert.deepEqual(chips(), ['マージした', 'not yet']);
-    assert.equal($('#chat-log .chat-assistant .chat-md').textContent, 'PR #7 is ready.');
+  it("each topic's under its post; taps in a row, also as it works, send each as the reply to its post, in order; ✓ then, the composer as it was", async () => {
+    await deskChat(FOUR);
+    assert.deepEqual(under(), OFFERED);
     await type(input(), 'a draft');
-    await fire(() => {
-      setQuote(key, '> To-do: review it (id t1)');
-      setRepo(key, '/home/u/site');
-    });
-    await fire(() => chip('マージした', 'send').click());
-    assert.deepEqual(posts('send'), [
-      { text: '> To-do: review it (id t1)\n\n> Repository: /home/u/site\n\nマージした' },
-    ]);
-    assert.ok(chip('not yet', 'send').disabled, 'one at a time');
-    await answer('POST /api/orchestrators/pilot/send', { ok: true });
-    assert.ok(container.querySelector('#composer-suggestions') === null, 'gone once sent');
-    assert.deepEqual([input().value, getQuote(key), getRepo(key)], ['a draft', '', '']);
+    await fire(() => setQuote(key, '> To-do: review it (id t1)'));
+    const drawn = $('#chat-log .chat-assistant');
+    await fire(() => chip('ui', 'not yet').click());
+    assert.ok(chip('ui', 'merged').disabled, 'one answer a post');
+    await outbox([reply('ui', 'not yet')]);
+    await fire(() => chip('api', 'merged').click());
+    const sent = [reply('ui', 'not yet'), reply('api', 'merged')];
+    await outbox(sent);
+    assert.deepEqual(posts('send'), [{ text: sent[0] }, { text: sent[1] }]);
+    const answered = ['api: ✓ merged', 'ui: ✓ not yet', 'docs: go ahead', 'ci: merged'];
+    assert.deepEqual(under(), answered);
+    assert.deepEqual([input().value, getQuote(key)], ['a draft', '> To-do: review it (id t1)']);
+    assert.ok(drawn.isConnected && drawn === $('#chat-log .chat-assistant'), 'the post itself the same element');
+
+    // reloaded once both are taken in, as one turn: two bubbles, each once, no quote line in their words
+    await deskChat([...FOUR, { ...user(sent.join('\n')), id: sent[1] }]);
+    await outbox(sent, 'taken');
+    assert.deepEqual(under().slice(0, 4), answered);
+    const words = [...container.querySelectorAll('#chat-log .chat-user .chat-md')].map((e) => e.textContent);
+    assert.deepEqual(words, ['not yet', 'merged']);
   });
 
-  it('the pencil puts one into the composer after the draft, to change first; a message sent from there takes them away', async () => {
-    await deskChat([reply]);
-    await type(input(), 'first');
-    await fire(() => chip('not yet', 'edit').click());
-    assert.equal(input().value, 'first\n\nnot yet');
-    assert.ok(document.activeElement === input(), 'focused, to change it');
-    assert.deepEqual(chips(), ['マージした', 'not yet'], 'still offered');
-    await fire(() => $('#btn-send-enter').click());
+  it('taken back, or not sent, they are offered again; none goes while its question is open', async () => {
+    await deskChat(FOUR);
+    await fire(() => chip('ui', 'merged').click());
     await answer('POST /api/orchestrators/pilot/send', { ok: true });
-    assert.deepEqual(chips(), []);
-  });
-
-  it('none once anything followed the reply, none while its question is open or it works; a send that failed keeps them', async () => {
-    await deskChat([reply, user('[yoicks] w-a: working → done')]);
-    assert.deepEqual(chips(), []);
-    await deskChat([reply], withPilot()); // its question open
-    assert.deepEqual(chips(), []);
-    await deskChat([reply]);
-    // none while it works (a wake-up's turn: the reply's suggestions would go once its line came, dropping ■ under them)
-    await fire(() => {
-      setAppState(withPilot(working));
-      paneViewOnState();
-    });
-    assert.ok(container.querySelector('#chat-log [data-typing] #btn-desk-interrupt') !== null);
-    assert.deepEqual(chips(), [], 'none while it works');
-    await fire(() => {
-      setAppState(withPilot(idle));
-      paneViewOnState();
-    });
-    assert.deepEqual(chips(), ['マージした', 'not yet'], 'back once it is done, nothing having followed the reply');
-    await fire(() => chip('not yet', 'send').click());
+    assert.ok(chip('ui', 'merged').disabled, 'sent, before the State says so');
+    await outbox([reply('ui', 'merged')]);
+    await outbox([reply('ui', 'merged')], 'undelivered');
+    assert.deepEqual(under(), OFFERED);
+    await outbox([]);
+    assert.deepEqual(under(), OFFERED);
+    await fire(() => chip('ui', 'merged').click());
     await answer('POST /api/orchestrators/pilot/send', { error: { code: 'error', message: 'down' } }, 500);
-    assert.deepEqual(chips(), ['マージした', 'not yet']);
-    assert.ok(!chip('not yet', 'send').disabled);
-    assert.ok(getToasts().some((t) => t.title === 'Send failed'));
+    assert.ok(!chip('ui', 'merged').disabled);
+    await fire(() => setAppState(withPilot())); // its question open
+    await fire(() => chip('ui', 'merged').click());
+    const said = getToasts().map((t) => t.title);
+    assert.deepEqual([posts('send').length, ...said], [2, 'Send failed', 'Answer the question first']);
+  });
+
+  it('the pencil puts the reply into the composer, after the draft, to change first', async () => {
+    await deskChat(FOUR);
+    await type(input(), 'first');
+    await fire(() => chip('docs', 'go ahead', 'edit').click());
+    assert.deepEqual([input().value, getQuote(key)], ['first\n\ngo ahead', '> Replying to your message: Merge docs?']);
+    assert.ok(document.activeElement === input(), 'focused, to change it');
+    assert.deepEqual([under(), posts('send')], [OFFERED, []]);
   });
 });
 

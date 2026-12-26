@@ -24,7 +24,7 @@ import { showToast } from '../shared/notify.ts';
 import { findPane, store } from '../shared/store.ts';
 import { onWsMessage, wsSendWatch } from '../shared/ws.ts';
 import type { ToolUse } from '../transcript/conversation.ts';
-import { conversationItems, latestActivity, latestSuggestions } from '../transcript/conversation.ts';
+import { conversationItems, latestActivity } from '../transcript/conversation.ts';
 import type { TimelineItem } from '../transcript.ts';
 import type {
   HeadlessCompaction,
@@ -38,6 +38,7 @@ import { createTerminal } from './terminal.ts';
 
 const PANE_REFRESH_INTERVAL_MS = 3_000; // polling while pane detail is visible
 const PROMPT_SCREEN_INTERVAL_MS = 1200;
+const SETTLE_MS = 400; // a suggestion tapped this soon after the chat moved: the tap was for what was there before
 const ANSWER_CONFIRM_MS = 10_000; // still on the same prompt this long after the press → say so
 
 interface PaneViewOpts {
@@ -50,12 +51,12 @@ interface PaneViewOpts {
   /** the chat's ↓: `away`, the user left its newest item (it no longer follows); `unread`, items came
    *  meanwhile. Told only when either changes. */
   jump(away: boolean, unread: boolean): void;
-  /** a Desk's Reply on one of its messages: that message's quote line, for the composer */
-  reply?(quote: string): void;
+  /** a Desk's Reply on one of its messages: that message's quote line, for the composer (a suggestion's pencil: its words too) */
+  reply?(quote: string, text?: string): void;
   /** a Desk's Add to to-do on one of its orchestrator's messages: that message's Add to to-do line, to send */
   todo?(line: string): void;
-  /** a Desk's: what its latest reply suggests the user send next ([]: nothing). Told only when it changes. */
-  suggest?(list: string[]): void;
+  /** a Desk's suggestion tapped under its post: the reply to send. False: it didn't go */
+  answer?(text: string): Promise<boolean>;
   /** a Desk's ■, on its typing bubble: interrupts its turn; a waiting post's Take back: takes back that `message` alone */
   interrupt?(message?: string): void;
   /** draws the chat's items into its element: chat/ChatLog.tsx's createChatLog, passed in so this module imports no UI */
@@ -82,13 +83,14 @@ export interface ChatLog {
 
 /** `desk`: an orchestrator's Desk, where its replies are bubbles too (the left ones); `reply`: its messages'
  *  Reply, which gets the message's quote line (transcript/quotes.ts's quoteLine); `todo`: an orchestrator message's Add to to-do,
- *  which gets its Add to to-do line; `undelivered`: an undelivered outbox entry's Resend (resend) and Dismiss;
+ *  which gets its Add to to-do line; `answer`: a suggestion's tap, which gets the reply to send; `undelivered`: an undelivered outbox entry's Resend (resend) and Dismiss;
  *  `interrupt`: the typing bubble's ■, a waiting entry's Take back (its id); `deskName`: the Desk's name, whose chat this is: its items are that Desk's chat on
  *  show (store.ts's setDeskChat), by topic. */
 export interface ChatLogOpts {
   desk?: boolean;
-  reply?: (quote: string) => void;
+  reply?: PaneViewOpts['reply'];
   todo?: (line: string) => void;
+  answer?: PaneViewOpts['answer'];
   undelivered?: (id: string, resend: boolean) => void;
   interrupt?: (message?: string) => void;
   deskName?: string;
@@ -113,8 +115,7 @@ export interface PaneView {
   resume(): void;
   /** a new State: the answer panel follows the pane's status */
   onState(): void;
-  /** after input: re-read the terminal at once (terminal.ts echo); a Desk's: what its last reply suggested is spent (so
-   *  the next reply's, the same words or not, is told) */
+  /** after input: re-read the terminal at once (terminal.ts echo; a Desk has none) */
   echo(): void;
   /** a tapped answer to the prompt `id` is sent (`post`): once it lands and the agent resumes
    *  work, close the drawer (not on a Desk, nor for "Chat about this": `chat`) */
@@ -215,9 +216,12 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     told = { away, unread };
     opts.jump(away, unread);
   }
+  let moved = -SETTLE_MS; // when what is on show last moved: the chat went to its end, or items came (and others' buttons went)
   const toEnd = (): void => {
     pinned = true;
+    const was = chatEl.scrollTop;
     chatEl.scrollTop = chatEl.scrollHeight;
+    if (chatEl.scrollTop !== was) moved = performance.now();
   };
   // `held`: a card opened in the chat to be answered there (questions/QuestionCard.tsx's `unpin` event) unpinned it, and the chat
   // reaching its end doesn't pin it again (opening may scroll it there, a short chat): what comes in meanwhile would carry the
@@ -281,18 +285,27 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     desk,
     reply: desk ? opts.reply : undefined,
     todo: desk ? opts.todo : undefined,
+    answer: desk
+      ? async (text) => {
+          if (performance.now() - moved < SETTLE_MS || !opts.answer) return false;
+          answers.add(text);
+          return opts.answer(text);
+        }
+      : undefined,
     undelivered: headless ? undelivered(headlessName(paneId)!) : undefined,
     interrupt: headless ? opts.interrupt : undefined,
     deskName: desk ? (headlessName(paneId) ?? undefined) : undefined,
   });
   // A Desk's messages its transcript doesn't show yet (its State's headless.outbox), drawn after the chat's items: one
-  // just sent brings the chat to its end, as the user is looking for it there
+  // just sent brings the chat to its end, as the user is looking for it there; but not a suggestion's tap (`answers`),
+  // which leaves it where it is read, the next post to answer in reach
+  const answers = new Set<string>();
   let outbox: string[] = [];
   function showOutbox(): void {
     const list = headless ? (orchestratorOfPane(store.appState, paneId)?.headless.outbox ?? []) : [];
     const ids = list.map((o) => `${o.id} ${o.state}`);
     if (ids.join() === outbox.join()) return;
-    const added = list.some((o) => !outbox.some((was) => was.startsWith(`${o.id} `)));
+    const added = list.some((o) => !answers.has(o.text) && !outbox.some((was) => was.startsWith(`${o.id} `)));
     outbox = ids;
     chat.outbox(list);
     if (added || pinned) toEnd();
@@ -331,11 +344,6 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     stay();
   }
   showTyping();
-  let suggestions: string[] = []; // Desk: its latest reply's suggestions (latestSuggestions)
-  const suggest = (list: string[]): void => {
-    if (list.join('\n') !== suggestions.join('\n')) opts.suggest?.(list);
-    suggestions = list;
-  };
   let calls = new Map<string, ToolUse>(); // Desk: its questions' and yoicks tool calls, by tool_use id, so their results show (conversationItems)
 
   // Pending-prompt panel: when a claude pane is blocked (waiting for input), the
@@ -450,7 +458,6 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     if (desk) {
       activity = latestActivity(items, null);
       showTyping();
-      suggest(latestSuggestions(items, []));
       calls = new Map();
       items = conversationItems(items, calls);
     }
@@ -472,13 +479,13 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     if (desk) {
       activity = latestActivity(items, activity);
       showTyping();
-      suggest(latestSuggestions(items, suggestions));
       items = conversationItems(items, calls);
       if (items.length === 0) return;
     }
     // follow the end only while pinned there — don't yank the user out of history they've scrolled up to read
     chat.append(items);
     newest = JSON.stringify(items.at(-1));
+    moved = performance.now();
     if (pinned) toEnd();
     else unread = true;
     reportJump();
@@ -813,11 +820,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
       updatePromptPanel(); // agent may have just become (un)blocked
       settlePendingAnswer(); // ...because a tapped answer landed
     },
-    echo: headless
-      ? () => {
-          suggestions = [];
-        }
-      : term.echo,
+    echo: headless ? () => {} : term.echo,
     answered(id, chat, post) {
       if (destroyed) return;
       // Tracked before the POST answers: the `working` push can beat its response.

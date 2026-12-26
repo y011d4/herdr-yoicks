@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import { holdBridge, type Req, sent } from '../../test/bridge.ts';
 import { said, user } from '../../test/chat.ts';
 import { read, state, transcript } from '../../test/contract.gen.ts';
+import { fire } from '../../test/render.ts';
 import { promptIdentity } from '../questions/prompt.ts';
 import { clearToasts, getToasts } from '../shared/notify.ts';
 import { setAppState, store } from '../shared/store.ts';
@@ -653,29 +654,56 @@ describe('pane view: answer panel', () => {
   });
 });
 
-describe("pane view: a Desk's suggestions", () => {
-  let told: string[][];
-  async function replied(): Promise<void> {
+describe("pane view: a Desk's suggestions, tapped", () => {
+  const post = (topic: string): TimelineItem => said(`<!-- topic ${topic} -->\n${topic}?\n\n<!-- suggest\nok\n-->`);
+  const sending = (...outbox: string[]): void => {
+    const s = structuredClone(state);
+    const entry = (text: string) => ({ id: text, text, state: 'queued' as const, images: 0, at: 0 });
+    s.orchestrators.find((o) => o.name === 'personal')!.headless.outbox = outbox.map(entry);
+    setAppState(s);
+    view.onState();
+  };
+  let went: string[];
+  const chip = (topic: string) => `[data-topic-run="${topic}"] [data-action="suggestion-send"]`;
+  const tap = (topic: string) => fire(() => chatLog().querySelector<HTMLElement>(chip(topic))!.click());
+  beforeEach(async () => {
+    vi.useFakeTimers();
     store.view.deskMode = true;
-    told = [];
-    open('hl:pilot', { suggest: (l) => told.push(l) });
-    await answer('/transcript', { ...transcript[0], items: [said('Ready.\n\n<!-- suggest\nお願い\n-->')] });
-  }
-  const turn = (list: TimelineItem[], cursor: number) => items('hl:pilot', list, cursor);
-
-  it("tells its latest reply's once they change", async () => {
-    await replied();
-    turn([{ kind: 'thinking', text: 'hm', truncated: false, sidechain: false, ts: null }], 301);
-    assert.deepEqual(told, [['お願い']]);
-    turn([user('[yoicks] w: working → done')], 303);
-    assert.deepEqual(told, [['お願い'], []]);
+    went = [];
+    open('hl:personal', { answer: async (text) => !!went.push(text) });
+    Object.defineProperty(chatLog(), 'scrollHeight', { configurable: true, get: () => 1800 + 100 * drawn() });
+    Object.defineProperty(chatLog(), 'clientHeight', { configurable: true, get: () => 500 });
+    await answer('/transcript', { ...transcript[0], items: [post('a'), post('b')] });
+    vi.advanceTimersByTime(400);
   });
 
-  it("tells the next reply's after a send (echo), even in the same words", async () => {
-    await replied();
-    view.echo(); // the user sent one (the composer took the bar away)
-    turn([user('お願い'), said('Done.\n\n<!-- suggest\nお願い\n-->')], 302);
-    assert.deepEqual(told, [['お願い'], ['お願い']]);
+  it('sends nothing in the 0.4 s after a new post moved the chat, then does', async () => {
+    items('hl:personal', [post('c')], 300);
+    vi.advanceTimersByTime(399);
+    await tap('b');
+    assert.deepEqual(went, []);
+    vi.advanceTimersByTime(1);
+    await tap('b');
+    assert.deepEqual(went, ['> Replying to your message: b?\n\n> Reading: b\n\nok']);
+  });
+
+  it('leaves a chat scrolled up where it is, one after another; a message of the composer’s brings it to its end', async () => {
+    chatLog().dispatchEvent(new Event('scroll'));
+    chatLog().scrollTop = 300;
+    chatLog().dispatchEvent(new Event('scroll'));
+    await tap('a');
+    await tap('b');
+    sending(went[0]);
+    sending(...went);
+    items('hl:personal', [post('c')], 300);
+    await tap('c');
+    assert.equal(went.length, 2, 'a new post may have moved what is on show here too');
+    vi.advanceTimersByTime(400);
+    await tap('c');
+    sending(...went);
+    assert.deepEqual([went.length, chatLog().scrollTop], [3, 300]);
+    sending(...went, 'typed');
+    assert.equal(chatLog().scrollTop, chatLog().scrollHeight);
   });
 });
 

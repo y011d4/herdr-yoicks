@@ -1,5 +1,6 @@
-/** chat/SuggestionBar.tsx — over a Desk's composer, what its latest reply suggests sending next. */
+/** chat/SuggestionBar.tsx — under a Desk's post, what it suggests answering it with. */
 import { Button } from '@mantine/core';
+import { useState } from 'react';
 import { icon } from '../shared/rows.tsx';
 
 // a pencil: a suggestion's Edit first
@@ -10,27 +11,23 @@ const EDIT_ICON = icon(
   </>,
 );
 
-/** Over a Desk's composer: what its latest reply suggests the user send next (rules.md's hidden block, transcript/posts.ts's
- *  splitSuggestions), each a pill of two buttons: its words send it as written (`send`), the pencil puts it into the
- *  composer to change first, after any draft (`edit`). A row that scrolls sideways; off while one is being sent (`busy`). */
+/** Under a Desk's post: what it suggests the user answer it with (rules.md's hidden block, transcript/posts.ts's
+ *  splitSuggestions), each a pill of two buttons: its words send it (`send`; false: it didn't go), the pencil puts it into
+ *  the composer to change first (`edit`). Off once one is sent: the reply, on show, takes their place (ChatLog.tsx). */
 export function SuggestionBar({
   list,
-  busy,
   send,
   edit,
 }: {
   list: string[];
-  busy: boolean;
-  send: (s: string) => void;
+  send: (s: string) => Promise<boolean>;
   edit: (s: string) => void;
 }) {
+  const [busy, setBusy] = useState(false);
   return (
-    <div
-      id="composer-suggestions"
-      className="flex gap-2 overflow-x-auto px-3 pt-2 [scrollbar-width:none] lg:px-(--wide-gutter)"
-    >
+    <div className="flex max-w-full flex-wrap gap-2 self-start">
       {list.map((s) => (
-        <Button.Group key={s} className="shrink-0" data-suggestion={s}>
+        <Button.Group key={s} className="max-w-full" data-suggestion={s}>
           <Button
             variant="outline"
             radius="xl"
@@ -41,7 +38,10 @@ export function SuggestionBar({
             fw={500}
             disabled={busy}
             data-action="suggestion-send"
-            onClick={() => send(s)}
+            onClick={() => {
+              setBusy(true);
+              void send(s).then((went) => setBusy(went));
+            }}
           >
             {s}
           </Button>

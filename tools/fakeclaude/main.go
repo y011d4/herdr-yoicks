@@ -30,7 +30,7 @@
 //	          tool_result, then the reply), the call left open as the bridge never hears of it
 //	tool      call the yoicks overview tool; call <tool> <json args> any one: its text is the reply
 //	deaf      stop reading stdin (what's written to it backs up)
-//	suggest   the reply "echo: suggest", ending with suggestions for the user's next message (rules.md's block)
+//	suggest   a reply of two posts of two topics, each ending with what it suggests answering it with (rules.md's block)
 //	thread [NAME]  an agent_start of worker NAME (default w-thread) as Claude Code writes it (no call: the bridge starts
 //	          nothing), then a reply of two posts tagged for it (an older rules.md's thread line, still read): one with
 //	          a summary, one without
@@ -438,7 +438,8 @@ func (f *fake) turn(q queued) {
 		f.reply(ctx, "tool: "+res)
 		return
 	case "suggest":
-		f.reply(ctx, "echo: suggest\n\n<!-- suggest\nmerge it\nnot yet\n-->")
+		f.reply(ctx, "<!-- topic wc-pr: PR #1 is open -->\nPR #1 waits for its merge.\n\n<!-- suggest\nmerge it\nnot yet\n-->\n\n---\n\n"+
+			"<!-- topic wc-size: 80 or 90 -->\nWhich size?\n\n<!-- suggest\n80\n90\n-->")
 		return
 	case "thread": // a worker started (its call as Claude Code writes it: the bridge starts nothing), then two posts about it
 		name := cmp.Or(arg, "w-thread")

@@ -57,9 +57,8 @@ import {
 } from '../transcript/quotes.ts';
 import type { InterruptResponse } from '../types.ts';
 import { QuoteText } from './Message.tsx';
-import { paneView, setSuggestions, useSuggestions } from './pane-state.ts';
+import { paneView } from './pane-state.ts';
 import { baseName, RepoPicker } from './RepoPicker.tsx';
-import { SuggestionBar } from './SuggestionBar.tsx';
 
 // Each mounted composer's field, by its draft's key (drafts.ts): a Desk's stays mounted under an agent's drawer
 const inputs = new Map<string, HTMLTextAreaElement>();
@@ -128,10 +127,9 @@ const afterSend = (value: string, text: string, latest: boolean): string | null 
 
 /** A composer's send (the Desk's or a pane's): `text`, what its field `t` under draft `key` holds, goes by
  *  `post`. Sent, it is out of the field and the draft, but text typed mid-send is kept (afterSend); cut from the front, so
- *  the caret stays where it is in what is left; a composer opened again meanwhile has a field of its own: that one too;
- *  and what Desk `paneId`'s last reply suggested is spent. Failed, it is kept and said. True: it went. */
+ *  the caret stays where it is in what is left; a composer opened again meanwhile has a field of its own: that one too.
+ *  Failed, it is kept and said. True: it went. */
 async function sendDraft(
-  paneId: string,
   key: string,
   t: HTMLTextAreaElement,
   text: string,
@@ -149,7 +147,6 @@ async function sendDraft(
     }
     const kept = text ? afterSend(getDraft(key), text, latest) : null;
     if (kept !== null) setDraft(key, kept);
-    setSuggestions(paneId, []); // anything sent answers the reply they were for
     paneView?.echo();
     return true;
   } catch (err) {
@@ -253,27 +250,30 @@ const QUOTING: Record<QuoteOf, string> = {
   add: 'Adding to the to-do list', // only as ■ gives one back: Add to to-do sends its line at once
 };
 
-/** A Desk message's Add to to-do: its line sent alone, at once, as a suggestion's tap is (the composer as it is); the
- *  orchestrator puts what the message leaves to the user on the to-do list and says so (rules.md). Not while its question
- *  is open (the bridge would refuse it). */
-export async function addToTodo(paneId: string, line: string): Promise<void> {
-  const hl = headlessName(paneId);
-  if (!hl) return;
+/** Sends `text` to Desk `hl` alone and at once, the composer as it is (a suggestion's tap, Add to to-do). Not while its
+ *  question is open (the bridge would refuse it). False: it didn't go, and says so. */
+export async function sendAtOnce(hl: string, text: string): Promise<boolean> {
   if (deskNamed(hl)?.headless?.pending) {
     showToast('Answer the question first', 'Messages wait while its question is open.');
-    return;
+    return false;
   }
   try {
-    await orchestratorPost(hl, 'send', { text: line });
-    askedToAdd(hl); // the item it adds is the user's own: no sound
-    setSuggestions(paneId, []); // anything sent answers the reply they were for
-    paneView?.echo();
-    showToast('Sent', 'The orchestrator adds it to your to-do list.');
+    await orchestratorPost(hl, 'send', { text });
+    return true;
   } catch (err) {
     if ((err as { code?: string }).code === 'question_pending')
       showToast('Not sent: a question came first', 'Answer it first.');
     else showToast('Send failed', (err as Error).message);
+    return false;
   }
+}
+
+/** A Desk message's Add to to-do: its line sent; the orchestrator puts what the message leaves to the user on the to-do
+ *  list and says so (rules.md). */
+export async function addToTodo(hl: string, line: string): Promise<void> {
+  if (!(await sendAtOnce(hl, line))) return;
+  askedToAdd(hl); // the item it adds is the user's own: no sound
+  showToast('Sent', 'The orchestrator adds it to your to-do list.');
 }
 
 const autoGrow = (t: HTMLTextAreaElement): void => {
@@ -289,9 +289,7 @@ const autoGrow = (t: HTMLTextAreaElement): void => {
 // is written about the question goes from the panel's own field (PromptPanel.tsx's Chat about this).
 // Nothing but a sent message empties the field: a quote is set beside the draft, and text handed over
 // from elsewhere goes after it (addToDraft). A message is its quote, the topic read (topicLine), its repository
-// (repoLine), then its text. No suggestions while it works (`working`): the turn has no settled reply yet, and
-// the bar, gone a moment later as the transcript catches up, would drop the chat's ■ by its height as the thumb
-// reaches for it.
+// (repoLine), then its text. `working`: the Desk's turn runs, which Escape takes the message back from.
 export function Composer({
   paneId,
   desk,
@@ -412,7 +410,7 @@ export function Composer({
     const isClaude = findPane(paneId)?.pane?.agent?.name === 'claude';
     try {
       if (
-        !(await sendDraft(paneId, key, t, text, () =>
+        !(await sendDraft(key, t, text, () =>
           hl
             ? orchestratorPost(hl, 'send', { text: full, ...(sent.length ? { images: sent } : {}) })
             : apiPost(inputUrl(paneId), { text: full, enter: true, ...(isClaude ? { clear: true } : {}) }),
@@ -426,31 +424,6 @@ export function Composer({
     } finally {
       if (sent.length) sendingImages.current = false; // its own: a send without images finishing first leaves it
       onTheWay.delete(id);
-    }
-  };
-
-  // A suggestion's tap: sent as written, after the quote and repository as any message is; the field, its draft and the
-  // images stay as they are. Sent, the suggestions go; one at a time.
-  const suggestions = useSuggestions(paneId);
-  const [suggesting, setSuggesting] = useState(false);
-  const sendSuggestion = async (text: string): Promise<void> => {
-    if (!hl || suggesting || locked) return;
-    const line = q?.line ?? '';
-    setSuggesting(true);
-    try {
-      await orchestratorPost(hl, 'send', {
-        text: [line, topicText(), repo ? repoLine(repo) : '', text].filter(Boolean).join('\n\n'),
-      });
-      setSuggestions(paneId, []);
-      if (line && shownQuote.current === line) setQuote(key, '');
-      if (repo && shownRepo.current === repo) setRepo(key, '');
-      paneView?.echo();
-    } catch (err) {
-      if ((err as { code?: string }).code === 'question_pending')
-        showToast('Not sent: a question came first', 'Answer it first.');
-      else showToast('Send failed', (err as Error).message);
-    } finally {
-      setSuggesting(false);
     }
   };
 
@@ -485,16 +458,6 @@ export function Composer({
 
   return (
     <>
-      {hl && !locked && !working && suggestions.length > 0 && (
-        <SuggestionBar
-          list={suggestions}
-          busy={suggesting}
-          send={(s) => {
-            void sendSuggestion(s);
-          }}
-          edit={(s) => addToDraft(key, s, true)}
-        />
-      )}
       {images.length > 0 && (
         <div id="input-images" className="flex gap-2 overflow-x-auto px-3 pt-2 lg:px-(--wide-gutter)">
           {images.map((a, i) => {

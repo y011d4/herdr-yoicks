@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import { quick, said, user } from '../../test/chat.ts';
 import type { TimelineItem } from '../transcript.ts';
+import { conversationItems } from './conversation.ts';
 import { agentQuote, quoteLine, todoQuote, topicLine } from './quotes.ts';
-import { type Topics, topicItems, underParents } from './topics.ts';
+import { openReplies, type Topics, topicItems, underParents } from './topics.ts';
 
 describe('underParents (the topic each shows under)', () => {
   it.each([
@@ -168,5 +169,47 @@ describe("topicItems (a Desk's chat by topic)", () => {
       const reply = user(`${quoteLine('you', 'PR')}\n\n${topicLine('img', 'plan')}\n\nand the docs?`);
       assert.deepEqual([t(reply).of.get(reply), t(reply).pending], [['flaky'], []]);
     });
+  });
+});
+
+describe('openReplies (the posts that show their suggestions)', () => {
+  // a chat in short: `a1` a post of topic a (`_1`: of none) in the words "1?", suggesting ok and no (`a1.`: nothing);
+  // `a1=ok` the user's reply to it (`x+y`: two in one turn); else the user's words
+  const read = (s: string): TimelineItem => {
+    const [, topic, n, bare] = /^([ab_])(\d)(\.?)$/.exec(s) ?? [];
+    if (n)
+      return said(
+        `${topic === '_' ? '' : `<!-- topic ${topic} -->\n`}${n}?${bare ? '' : '\n\n<!-- suggest\nok\nno\n-->'}`,
+      );
+    const sent = (m: string) =>
+      m.replace(/^(.)(\d)=/, (_, t, d) => `${quoteLine('you', `${d}?`)}\n\n${t === '_' ? '' : `> Reading: ${t}\n\n`}`);
+    return user(s.split('+').map(sent).join('\n'));
+  };
+  it.each<[string, string, string, string]>([
+    ['each topic’s newest, whatever came between', 'a1 a2 yes b3 [yoicks]_w:_working_→_done', '', 'a2? b3?'],
+    ['not once its topic has a newer post', 'a1 b2 a3.', '', 'b2?'],
+    ['answered with one, on its way', 'a1 b2', 'a1=no', 'a1=no b2?'],
+    ['answered, two taken in as one turn', 'a1 b2 a1=no+b2=ok', '', 'a1=no b2=ok'],
+    ['answered with one, then a newer post', 'a1 a1=ok a2', '', 'a1=ok a2?'],
+    [
+      'answered with one first, then in other words, or with more typed after it',
+      'a1 b2 a1=ok a1=later b2=no+hm',
+      '',
+      'a1=ok b2=no',
+    ],
+    ['answered in other words', 'a1 b2 a1=later', '', 'b2?'],
+    ['an older post of its topic answered, on its way', 'a1 a2 b3', 'a1=later', 'b3?'],
+    ['answered with no quote, once the Desk answered under its topic', 'a1 b2 done a3.', '', 'b2?'],
+    ['of the posts in no topic the newest alone', '_1 _2 a3', '', '_2? a3?'],
+    ['none of those once a message is in no topic', '_1 a2 hm', '', 'a2?'],
+    ['of two topics’ posts in the same words, the one of the topic it names', 'a1 b1 a1=ok', '', 'a1=ok b1?'],
+  ])('%s', (_, chat, outbox, want) => {
+    const items = conversationItems(chat.split(' ').map(read));
+    const { of } = topicItems(items);
+    const open = openReplies(items, of, outbox ? [(read(outbox) as { text: string }).text] : []);
+    const shown = [...open]
+      .reverse()
+      .map(([it, o]) => `${of.get(it)![0] ?? '_'}${o.quote.at(-2)}${o.picked ? `=${o.picked}` : '?'}`);
+    assert.equal(shown.join(' '), want);
   });
 });

@@ -29,11 +29,12 @@ internal/activity's `TestReports` checks the bridge reads its tags.
 - Written by the orchestrator (`transcript/posts.ts`): a post per topic, a line of `---` between them with a blank line
   on both sides (`splitPosts`; a `---` right under text is a heading's underline, and `***` and `___` are never a cut);
   a post's hidden first line, `<!-- topic <slug> [(<name>, …)][: <summary>] -->` or an older rules.md's `<!-- thread
-  … -->`, and right under a topic's `<!-- parent <slug> -->` (`splitThread`); the suggestions' hidden block at the
-  reply's end, `<!-- suggest` (`splitSuggestions`).
+  … -->`, and right under a topic's `<!-- parent <slug> -->` (`splitThread`); the suggestions' hidden block at a
+  post's end, `<!-- suggest` (`splitSuggestions`; an older rules.md's one block at the reply's end is its last post's).
 - Sent by the composer (`transcript/quotes.ts`), after a reply's quote: `> Repository: <path>` (`repoLine`/`parseRepo`)
-  and `> Reading: <slug> — <summary>` (`topicLine`; `src/topics/CLAUDE.md`). `> Add to to-do: <excerpt>` is a quote of
-  its own, sent alone and at once (`Composer.tsx`'s `addToTodo`).
+  and `> Reading: <slug> — <summary>` (`topicLine`; `src/topics/CLAUDE.md`). Sent alone and at once (`Composer.tsx`'s
+  `sendAtOnce`): `> Add to to-do: <excerpt>`, a quote of its own, and a suggestion's tap, its post's quote and topic line
+  over it. Claude Code joins those sent as it wrote its reply into one user turn: `splitSent` cuts it again.
 - A Desk's chat is dialogue only (`conversationItems`: tools and injected turns hidden, but questions and worker
   starts). The `[yoicks]` lines at a user turn's ends are notices (`splitNotices`); Claude Code's
   `[Request interrupted by user]` (`isInterrupt`) marks what a turn cut short (`notices.ts`'s pure `cuts`).
@@ -49,8 +50,10 @@ internal/activity's `TestReports` checks the bridge reads its tags.
   result opened past the end unpins it, and `Pane.tsx`'s ↓ shows meanwhile. Anything that grows the chat must tell it
   (a fold's toggle, a card's `load` event; a card being answered unpins it, `unpin`, until the user's own scroll).
 - **What moves under a thumb holds still**: the typing bubble keeps one width (18rem, the label cut short) so ■
-  (`#btn-desk-interrupt`, the turn's only stop) never moves (e2e's H4.place); the suggestions hide while a question is
-  open or the Desk works, as they would drop ■ by the bar's height as the transcript caught up.
+  (`#btn-desk-interrupt`, the turn's only stop) never moves (e2e's H4.place); a suggestion tapped within `SETTLE_MS` of the
+  chat going to its end sends nothing (pane-view's `moved`), and one sent leaves a chat scrolled up where it is.
+- **The suggestions under the posts** (`transcript/topics.ts`'s pure `openReplies`) come from the transcript and the
+  outbox alone, never from a state of this device: a reload and another device show the same.
 - **The interrupt marks** must not draw the eye: the user's message says `interrupted` after its time as CSS content in
   the time's letters (`data-mark`; `data-cut` the hook), the reply `cut off`, both a shade lighter, no badge; a dim
   `interrupted` line only where the item over the cut carries neither mark.

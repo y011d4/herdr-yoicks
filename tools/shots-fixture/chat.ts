@@ -63,7 +63,7 @@ export const transcripts: Record<string, Item[]> = {
     ago(4, { kind: 'user', text: '[yoicks] compacted', id: COMPACTED, sidechain: false, ts: T0 }), // where its conversation was summarized (its State has the figures)
     ago(2, user('[yoicks] review: working → blocked')),
     user('This is the screenshot.', ['/icons/icon-512.png']),
-    // a reply suggesting what to send next (its hidden block: the composer offers them, the chat never shows it)
+    // a reply suggesting what to send next (its hidden block: offered under it)
     said(
       'The toast covers the composer there. I can have **flaky-test** fix it after its PR.\n\n<!-- suggest\nGo ahead\nNot now\n-->',
     ),

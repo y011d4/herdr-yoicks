@@ -142,6 +142,7 @@ export function Chat({
       desk: isDesk,
       reply: isDesk ? noop : undefined,
       todo: isDesk ? noop : undefined,
+      answer: isDesk ? async () => true : undefined,
       undelivered: isDesk ? noop : undefined,
       interrupt: isDesk ? noop : undefined,
       deskName,

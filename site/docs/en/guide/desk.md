@@ -63,13 +63,15 @@ next message, its workers' news and its schedules as ever.
   it as a line, `> Repository: <path>`, after any reply line: the orchestrator does that message's work there. It is
   for that one message: once sent, it is Any again. The chat shows it as a small line over your words. A repository
   of another Claude account is refused by the orchestrator's tools, as any directory of another account is.
-- When a Desk's reply leaves an obvious next message (a go-ahead, "merged" once a PR waits for you), up to
-  three of them show as buttons over the composer. A tap sends that one as written (after any reply line and
-  repository, as a message you type); the pencil beside it puts it into the composer instead, after any draft, to
-  change first. They are for the latest reply only, go once you send anything, and hide while the Desk works. The orchestrator writes
-  them at the end of its reply in a hidden block (`<!-- suggest` …), which the chat never shows: one block for the
-  whole reply, even one shown as several messages (should it write more, the last block's show). It adds none when the
-  next step isn't obvious, nor with a question in the answer panel; one asked in the reply itself has its options there. They are only shortcuts and never
+- When a Desk's message leaves an obvious answer (a go-ahead, "merged" once a PR waits for you), up to
+  three of them show as buttons right under it. A tap sends that one as a **Reply** to that message, the composer left
+  as it is, and `✓` with its words takes the buttons' place; the pencil beside it puts the reply into the composer
+  instead, after any draft, to change first. Each [topic](#topics)'s latest message has its own (of the messages in no
+  topic, the latest of them all), so you can answer several in a row, also while the Desk works; **Take back** brings
+  the buttons back. They go once you answer in that topic, or it has a newer message. A tap leaves a chat you scrolled up where it
+  is, and does nothing in the 0.4 seconds after the chat moved under it (a new message came). The orchestrator writes
+  them at the end of each message in a hidden block (`<!-- suggest` …), which the chat never shows. It adds none when the
+  next step isn't obvious, nor with a question in the answer panel; one asked in the message itself has its options there. They are only shortcuts and never
   count under **Needs you**: a decision the orchestrator needs from you comes as a question or a to-do item.
 - An orchestrator posts one message per topic: two workers' reports, or two questions that have nothing to do
   with each other, arrive as two messages even when it writes them in one turn, so a **Reply** quotes just the

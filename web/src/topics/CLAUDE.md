@@ -27,9 +27,9 @@ its rules.
 - **A picked topic is its family** (`transcript/topics.ts`'s `topicFamily`): its posts and its branches', a branch itself
   alone, always by the list as it is now, never as it was picked, so a post that moves a topic moves its posts, the older
   ones too, in or out of the open view at once. The chat's items, the bar's count, the older posts and the look (`lookAt`)
-  all go by it; what is sent from there names the topic picked.
+  all go by it; what is sent from there names the topic picked (a suggestion: its post's).
 - `> Reading: <slug> — <summary>` (`transcript/quotes.ts`'s `topicLine`/`parseTopic`; an older `> Topic:` reads alike)
-  is a hint rules.md has the Desk weigh, never the message's topic: `topicItems` files it by its answer. Nothing shows
+  is a hint rules.md has the Desk weigh, never the message's topic: `topicItems` files it by what it quotes (of posts alike, the one in that topic) or its answer. Nothing shows
   it, not the composer, the sent message, its Reply or its Copy (`withoutTopic`, a `Not sent` one's too).
 
 ## The traps
