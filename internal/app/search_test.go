@@ -25,8 +25,8 @@ func toolUse(min int, id, name string, input map[string]any) string {
 	return trLine("assistant", min, []any{map[string]any{"type": "tool_use", "id": id, "name": name, "input": input}})
 }
 
-func toolResult(min int, id, text string) string {
-	return trLine("user", min, []any{map[string]any{"type": "tool_result", "tool_use_id": id, "content": []any{map[string]any{"type": "text", "text": text}}}})
+func toolResult(min int, id, text string, failed ...bool) string {
+	return trLine("user", min, []any{map[string]any{"type": "tool_result", "tool_use_id": id, "is_error": len(failed) > 0, "content": []any{map[string]any{"type": "text", "text": text}}}})
 }
 
 // What a Desk's record has: its posts, each with its topic, the user's words, the questions and their answers, what it
@@ -40,7 +40,7 @@ func TestDeskPast(t *testing.T) {
 	os.WriteFile(file, []byte(trLine("user", 1, "make it blue\n[yoicks] w9: working → done\n[Request interrupted by user for tool use]")+
 		toolUse(2, "t1", "mcp__yoicks__agent_start", map[string]any{"name": "w1", "task": "Do it.\nThen stop."})+
 		toolResult(2, "t1", "started w1")+
-		assistantLine("2026-12-21T06:03:00Z", false, "<!-- topic paint (w1): blue -->\nHanded over.\n\n---\n\nAnd a word.")+
+		assistantLine("2026-12-21T06:03:00Z", false, "<!-- topic empty (w1) -->\n\n---\n\n<!-- topic paint (w1): blue -->\nHanded over.\n\n---\n\nAnd a word.")+
 		`{"type":"system","subtype":"compact_boundary","timestamp":"2026-12-21T06:04:00Z"}`+"\n"+string(summary)+"\n"+
 		trLine("user", 5, "[yoicks] w1: working → done")+
 		trLine("user", 5, "<task-notification>x</task-notification>")+
@@ -55,7 +55,9 @@ func TestDeskPast(t *testing.T) {
 		toolUse(9, "t5", "mcp__yoicks__overview", map[string]any{})+
 		toolResult(9, "t5", "an overview")+
 		toolUse(9, "t6", "AskUserQuestion", map[string]any{"questions": []any{}})+
-		toolResult(9, "t6", deferredMessage)+
+		toolResult(9, "t6", deferredMessage, true)+
+		toolUse(9, "t8", "AskUserQuestion", map[string]any{"questions": []any{}})+toolResult(9, "t8", "another question came", true)+
+		toolUse(9, "t9", "AskUserQuestion", map[string]any{"questions": []any{}})+toolResult(9, "t9", clarify(nil, nil), true)+
 		toolUse(9, "t7", "mcp__yoicks__agent_start", map[string]any{"name": "w1", "task": "Other work."})+
 		assistantLine("2026-12-21T06:10:00Z", true, "a subagent's")+
 		strings.TrimSuffix(trLine("user", 11, "half a line"), "\n")), 0o600)
@@ -74,16 +76,12 @@ func TestDeskPast(t *testing.T) {
 		}
 	}
 	want := []string{"01 the user # make it blue", "02 you, to w1 #paint Do it.\nThen stop.",
-		"03 you #paint <!-- topic paint (w1): blue -->\nHanded over.", "03 you # And a word.", "06 w1's screen #paint " + long,
+		"03 you # <!-- topic empty (w1) -->", "03 you #paint <!-- topic paint (w1): blue -->\nHanded over.", "03 you # And a word.", "06 w1's screen #paint " + long,
 		"07 you, to w1 (not delivered) #paint One more:\nthe door.", "07 you #door <!-- topic door (w1): moved on -->\nIt waits.",
-		"08 your question # Paint\nWhich?\n- Matte: no shine\n▒▒", "09 answer to your question # Your answer: Matte", "09 you, to w1 # Other work."}
+		"08 your question # Paint\nWhich?\n- Matte: no shine\n▒▒", "09 answer to your question # Your answer: Matte", "09 answer to your question # " + clarify(nil, nil), "09 you, to w1 # Other work."}
 	check(file, want...)
-	f, err := os.OpenFile(file, os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.WriteString("\n" + trLine("user", 12, "and more"))
-	f.Close()
+	was, _ := os.ReadFile(file)
+	os.WriteFile(file, append(was, "\n"+trLine("user", 12, "and more")...), 0o600)
 	check(file, append(want, "11 the user # half a line", "12 the user # and more")...)
 	cleared := filepath.Join(t.TempDir(), "s2.jsonl")
 	os.WriteFile(cleared, []byte(trLine("user", 20, "hello")), 0o600)
@@ -134,6 +132,9 @@ func TestSearchRecords(t *testing.T) {
 		if strings.Join(got, " ") != c.want {
 			t.Errorf("%+v: got %v, want %s\n%s", c.in, got, c.want, text)
 		}
+	}
+	if text, _ := searchRecords([]record{rec(1, "you", "longest "+strings.Repeat("い", 500)+" csv")}, searchIn{Words: []string{"csv", "longest"}}, time.UTC); !strings.Contains(text, "longest") {
+		t.Errorf("cut around its longest word: %s", text)
 	}
 	text, _ := searchRecords(recs, searchIn{Words: []string{"バッグ"}}, time.UTC)
 	if !strings.Contains(text, "[3] 2026-12-04 12:00 you: …あ") || !strings.Contains(text, "あバッグい") || len([]rune(text)) > 800 {
@@ -202,22 +203,20 @@ func TestSearchMasksSecrets(t *testing.T) {
 		{"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJl", "c2lnbmF0dXJl"},
 		{"git clone https://me:hunter2@example.com/r", "hunter2"},
 		{"https://ghp_abc:x-oauth-basic@example.com/r", "ghp_abc"},
-		{"password: hunter2", "hunter2"},
-		{`{\"password\": \"correct horse battery\"}`, "horse"},
-		{"Cookie: a=b1; session=zyxw", "zyxw"},
-		{"**Token:** zyxw9876", "zyxw"},
-		{"`API_KEY`: `zyxw9876`", "zyxw"},
-		{"password：zyxw9876", "zyxw"},
-		{"redis://:zyxw@cache:6379", "zyxw"},
-		{"export DB_PASS=zyxw", "zyxw"},
+		{"password: hunter2", "hunter2"}, {"password：zyxw9876", "zyxw"}, {"**Token:** zyxw9876", "zyxw"}, {"`API_KEY`: `zyxw9876`", "zyxw"},
+		{`{\"password\": \"correct horse battery\"}`, "horse"}, {`password="zyxw\"9876 vuts"`, "vuts"},
+		{"export DB_PASS=zyxw", "zyxw"}, {"ENCRYPTION_KEY=zyxw9876", "zyxw"}, {"token=Bearer zyxw9876", "zyxw"},
+		{"Cookie: a=b1; session=zyxw", "zyxw"}, {"redis://:zyxw@cache:6379", "zyxw"},
 		{"{\"out\":\"ok\\nghp_" + strings.Repeat("x7Y", 12) + "\"}", "x7Y"},
 		{"Bearer eyJhbGciOiJIUzI1NiJ9eyJ\n  zdWIiOiIxMjM0In0c2lnbmF0", "zdWIi"},
 		{"│ #token=0123456789 │\n│ abcdef0123456789abcdef │", "abcdef"},
 		{"-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1r\nAAAA\n-----END OPENSSH PRIVATE KEY-----", "b3BlbnNzaC1r"},
 		{"PRIVATE_KEY=\"-----BEGIN PRIVATE KEY-----\nb3BlbnNzaC1r\nAAAA\n-----END PRIVATE KEY-----\"", "b3BlbnNzaC1r"},
 	}
-	for i := 4; i < 28; i++ { // wrapped by a screen, anywhere
-		keys = append(keys, key{"http://100.64.0.1:8390/#token=" + hex[:i] + "  \n  " + hex[i:] + " ", hex[i:]}, key{"#token=" + hex[:i] + "\n" + hex[i:], hex[:i]})
+	for i := 1; i < 32; i++ { // wrapped by a screen, anywhere: the longer part
+		for _, before := range []string{"http://100.64.0.1:8390/#token=", "curl -H 'Authorization: Bearer ", "Bearer "} {
+			keys = append(keys, key{before + hex[:i] + "  \n  " + hex[i:] + " ", []string{hex[i:], hex[:i]}[i/17]})
+		}
 	}
 	for p := range strings.FieldsSeq("ghp_ gho_ ghu_ ghs_ ghr_ github_pat_ sk-ant-api03- xoxb- glpat- npm_ tskey-auth- AKIA AIza") {
 		keys = append(keys, key{p + strings.Repeat("x7Y", 12), "x7Yx7Y"})
