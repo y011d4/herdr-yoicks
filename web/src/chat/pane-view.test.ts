@@ -4,13 +4,13 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import { holdBridge, type Req, sent } from '../../test/bridge.ts';
 import { said, user } from '../../test/chat.ts';
-import { read, state, transcript } from '../../test/contract.gen.ts';
+import { messages, read, state, transcript } from '../../test/contract.gen.ts';
 import { fire } from '../../test/render.ts';
 import { promptIdentity } from '../questions/prompt.ts';
 import { clearToasts, getToasts } from '../shared/notify.ts';
-import { setAppState, store } from '../shared/store.ts';
+import { setAppState, setTopic, store } from '../shared/store.ts';
 import type { TimelineItem } from '../transcript.ts';
-import type { AgentStatus, WsMessage } from '../types.ts';
+import type { AgentStatus, OrchestratorView, WsMessage } from '../types.ts';
 import { createChatLog } from './ChatLog.tsx';
 import { createPaneView, type PanelPrompt, type PaneView } from './pane-view.ts';
 
@@ -820,5 +820,259 @@ describe("pane view: a Desk's orchestrator at work", () => {
     await working([tool]);
     at('idle', false, false);
     assert.equal(chatLog().textContent, 'No messages yet.');
+  });
+});
+
+describe("pane view: how far a Desk's chat is read", () => {
+  // the layout happy-dom has none of: the log 500px tall from y 100, its items one under the other, 100px each (a tall one 700px)
+  const all = (): HTMLElement[] => [...chatLog().querySelectorAll<HTMLElement>('.chat-item')];
+  const height = (list: Element[]): number => list.reduce((y, e) => y + (/tall/.test(e.textContent!) ? 700 : 100), 0);
+  const line = (): Element | null => chatLog().querySelector('[data-read-line]');
+  const under = (): number =>
+    all().findIndex((e) => line()!.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING);
+  /** the words of the item under the line; null: no line */
+  const over = (): string | null => line() && all()[under()].textContent;
+  const rect = (e: Element): DOMRect => {
+    if (e === chatLog()) return new DOMRect(0, 100, 300, 500);
+    const at = e === line() ? under() : all().indexOf(e as HTMLElement);
+    return new DOMRect(0, 100 - chatLog().scrollTop + height(all().slice(0, at)), 300, e === line() ? 0 : height([e]));
+  };
+  let sheet: Element | null; // what covers the chat
+  let above: number[];
+  let answered: string[]; // the suggestions sent
+  let hidden: boolean;
+  let t = 1795478400000;
+  /** a reply of posts `from` to `to` (one time), the `after`th message */
+  const reply = (from: number, to: number, after = 0): TimelineItem =>
+    said(Array.from({ length: to - from + 1 }, (_, i) => `p${from + i}`).join('\n\n---\n\n'), t + after);
+  const personal = (edit: (o: OrchestratorView) => void): void => {
+    const s = structuredClone(store.appState!);
+    edit(s.orchestrators.find((o) => o.name === 'personal')!);
+    setAppState(s);
+    view.onState();
+  };
+  const readTo = (n: number, after = 0) => personal((o) => (o.activity.read = { at: t + after, n }));
+  const send = (text = 'typed'): void =>
+    personal((o) => (o.headless.outbox = [{ id: text, text, state: 'queued', images: 0, at: t }]));
+  const come = (...list: TimelineItem[]): void => items('hl:personal', list, 300);
+  /** the marks sent to the bridge */
+  const marks = () => reqs.flatMap((r) => (r.url.endsWith('/personal/activity/seen') ? [r.body.read] : []));
+  /** two seconds with the chat as it is */
+  const look = (): void => {
+    chatLog().dispatchEvent(new Event('scroll'));
+    vi.advanceTimersByTime(2000);
+  };
+  const scroll = (top: number): void => {
+    chatLog().dispatchEvent(new Event('touchmove'));
+    chatLog().scrollTop = top;
+    look();
+  };
+  /** opened on `list`, read up to post `n` of the first reply (undefined: never looked at) */
+  async function opened(n: number | undefined, ...list: TimelineItem[]): Promise<void> {
+    store.view.deskMode = true;
+    open('hl:personal', { above: (k) => above.push(k), answer: async (text) => !!answered.push(text) });
+    if (n) readTo(n);
+    let top = 0;
+    Object.defineProperties(chatLog(), {
+      scrollHeight: { get: () => height(all()) },
+      clientHeight: { get: () => 500 },
+      scrollTop: { get: () => top, set: (y) => (top = Math.max(0, Math.min(y, height(all()) - 500))) },
+    });
+    await answer('/transcript', { ...transcript[0], items: list });
+  }
+  beforeEach(() => {
+    vi.useFakeTimers();
+    t += 1000; // posts of its own: those read are kept for the app's life
+    [sheet, above, answered, hidden] = [null, [], [], false];
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false); // the engine draws at once (flushSync), by timers too
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return rect(this);
+    });
+    vi.spyOn(document, 'elementFromPoint').mockImplementation(
+      (_, y) => sheet ?? all().find((e) => rect(e).top <= y && y < rect(e).bottom) ?? null,
+    );
+    vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+  });
+  afterEach(() => {
+    setTopic('personal', null);
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('takes all there is as read the first time, at its end with no line; what comes later is not', async () => {
+    await opened(undefined, reply(1, 10));
+    assert.deepEqual([marks(), over(), chatLog().scrollTop], [[{ at: t, n: 10 }], null, 500]);
+    hidden = true;
+    come(reply(11, 12, 1));
+    assert.equal(over(), 'p11');
+  });
+
+  it('takes nothing as read on a new Desk, whose first reply may come with the user elsewhere', async () => {
+    await opened(undefined);
+    assert.deepEqual(marks(), [{ at: 1, n: 1 }]);
+  });
+
+  it('opens at the line, over the first post unread, and at its end with none', async () => {
+    await opened(2, reply(1, 10));
+    assert.deepEqual([over(), chatLog().scrollTop], ['p3', 200 - 96]);
+    readTo(10);
+    items('hl:personal', [user('hi', undefined, t), reply(1, 10)], 400, true, 'another session');
+    assert.deepEqual([over(), chatLog().scrollTop], [null, 600]);
+  });
+
+  it('counts the posts whose end stayed in sight a second, up to the first that did not; the line stays under the eyes', async () => {
+    await opened(2, reply(1, 20));
+    chatLog().dispatchEvent(new Event('scroll'));
+    vi.advanceTimersByTime(1000);
+    assert.deepEqual(marks(), []);
+    look();
+    assert.deepEqual([marks(), over(), above], [[{ at: t, n: 6 }], 'p3', []]);
+    scroll(1500); // past p7 to p15
+    assert.deepEqual([marks().at(-1).n, over(), above], [6, 'p7', [14, 9]]);
+    scroll(600);
+    scroll(1000);
+    assert.deepEqual([marks().at(-1), above, over()], [{ at: t, n: 20 }, [14, 9, 0], null]);
+  });
+
+  it('counts nothing a send brought in sight until the user scrolls, a choice tapped there neither', async () => {
+    await opened(2, reply(1, 10));
+    look();
+    send();
+    look();
+    chatLog().dispatchEvent(new Event('pointerdown'));
+    send('a choice');
+    look();
+    assert.deepEqual([marks(), over(), chatLog().scrollTop], [[{ at: t, n: 6 }], 'p7', 600]);
+    scroll(590);
+    assert.deepEqual(marks().at(-1), { at: t, n: 10 });
+  });
+
+  it('nor what a question answered uncovers', async () => {
+    await opened(2, reply(1, 10));
+    const { pending } = messages.flatMap((m) =>
+      m.type === 'state' ? m.state.orchestrators.flatMap((o) => (o.headless.pending ? o.headless : [])) : [],
+    )[0];
+    personal((o) => (o.headless.pending = pending));
+    view.suspend();
+    personal((o) => (o.headless.pending = null));
+    view.resume();
+    look();
+    assert.deepEqual(marks(), []);
+    chatLog().scrollTop = 110; // by a key or the scrollbar: no wheel, no finger
+    look();
+    assert.deepEqual(marks(), [{ at: t, n: 6 }]);
+  });
+
+  it('nor a suggestion tapped alone; one tapped as ↑ N new moved the chat under it is not sent', async () => {
+    const p3 = said('p1\n\n---\n\np2\n\n---\n\n<!-- topic x: p3 -->\np3\n\n<!-- suggest\nyes\n-->', t);
+    await opened(2, p3, reply(4, 10, 1));
+    const tap = async () => {
+      chatLog().querySelector<HTMLElement>('[data-action=suggestion-send]')!.click();
+      await flush();
+    };
+    vi.advanceTimersByTime(900);
+    await tap();
+    personal(
+      (o) => (o.headless.outbox = answered.map((text) => ({ id: text, text, state: 'queued', images: 0, at: t }))),
+    );
+    look();
+    assert.deepEqual([answered.length, marks()], [1, []]);
+    send();
+    personal((o) => (o.headless.outbox = []));
+    vi.advanceTimersByTime(3000);
+    view.toLine();
+    await tap();
+    assert.equal(answered.length, 1);
+  });
+
+  it('counts a short reply that comes under the eyes after a send, not the posts it left behind', async () => {
+    await opened(2, reply(1, 20));
+    send();
+    look();
+    come(reply(21, 22, 1));
+    look();
+    assert.deepEqual([marks(), above.at(-1)], [[], 18]);
+  });
+
+  it('stays at its end as the link comes back, if posts were unread over it; left there, it goes to the line', async () => {
+    await opened(2, reply(1, 20));
+    send();
+    items('hl:personal', [reply(1, 20), user('typed', undefined, t + 1)], 400, true);
+    look();
+    assert.deepEqual([chatLog().scrollTop, marks()], [height(all()) - 500, []]);
+    hidden = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+    assert.equal(chatLog().scrollTop, 104);
+  });
+
+  it('counts nothing covered, nor while the user is away', async () => {
+    await opened(2, reply(1, 10));
+    sheet = document.body;
+    look();
+    [sheet, hidden] = [null, true];
+    look();
+    assert.deepEqual(marks(), []);
+    hidden = false;
+    look();
+    assert.deepEqual(marks(), [{ at: t, n: 6 }]);
+  });
+
+  it('a short reply under the eyes is read with no line; one longer than the screen is not, but by a scroll', async () => {
+    await opened(6, reply(1, 6));
+    come(reply(7, 8, 1));
+    look();
+    assert.deepEqual([marks(), over()], [[{ at: t + 1, n: 2 }], null]);
+    come(reply(9, 15, 2));
+    look();
+    assert.deepEqual([marks().at(-1), over(), above.at(-1)], [{ at: t + 1, n: 2 }, 'p9', 7]);
+    view.toLine();
+    look();
+    assert.deepEqual([chatLog().scrollTop, marks().at(-1)], [704, { at: t + 2, n: 4 }]);
+  });
+
+  it('waits at the line for what came while the user was away, and places it anew as they leave', async () => {
+    await opened(2, reply(1, 4));
+    look();
+    assert.equal(over(), 'p3');
+    hidden = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+    assert.equal(over(), null);
+    come(reply(5, 12, 1));
+    assert.deepEqual([over(), chatLog().scrollTop], ['p5', 304]);
+  });
+
+  it("follows another device's reading, out of sight only", async () => {
+    await opened(2, reply(1, 10));
+    readTo(9);
+    vi.advanceTimersByTime(1000);
+    assert.equal(over(), 'p3');
+    scroll(500);
+    assert.equal(over(), null);
+  });
+
+  it('marks all of it as read at once', async () => {
+    await opened(2, reply(1, 20));
+    send();
+    assert.equal(above.at(-1), 18);
+    view.toLine(true);
+    assert.deepEqual([marks().at(-1), over(), above.at(-1)], [{ at: t, n: 20 }, null, 0]);
+  });
+
+  it("filtered to a topic, reads that topic's posts alone, the line over the first of them unread", async () => {
+    const of = (topic: string, i: number) => said(`<!-- topic ${topic}: ${topic}${i} -->`, t + i);
+    await opened(undefined, of('a', 0));
+    come(...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => of(i % 2 ? 'b' : 'a', i)));
+    readTo(1);
+    const was = marks().length;
+    setTopic('personal', 'a');
+    await flush();
+    look();
+    assert.deepEqual([marks().length, over()], [was, 'a2']);
+    view.toLine(true); // its ✕
+    setTopic('personal', null);
+    await flush();
+    look(); // at the chat's end again: not the user's move
+    assert.deepEqual([marks().length, over(), above.at(-1)], [was, 'b1', 4]);
   });
 });

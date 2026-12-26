@@ -329,6 +329,14 @@ type ActivityMark struct {
 	Last   int64  `json:"last"`   // its newest event's id, 0 before the first: the app reads it again when it changes
 	Seen   int64  `json:"seen"`   // the newest the user has seen (POST …/activity/seen)
 	SeenAt *int64 `json:"seenAt"` // and when (ms); null: never
+	// the last of its chat's posts the user has read, those before it too (POST …/activity/seen {read}); absent: never
+	Read *ReadMark `json:"read,omitempty"`
+}
+
+// ReadMark is a post of a Desk's chat: its time (ms) and its number among the posts of that time (a reply's share one).
+type ReadMark struct {
+	At int64 `json:"at"`
+	N  int64 `json:"n"`
 }
 
 // ── errors and rpc ───────────────────────────────────────────────────────────

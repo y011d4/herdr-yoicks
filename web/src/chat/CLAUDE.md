@@ -10,6 +10,8 @@ readers are `web/src/transcript/`, a question's card and panel `web/src/question
   pane-view owns the chat log, the transcript probe, the pane's WS messages, the 3 s refresh, the screen's prompt
   (`opts.prompt`) and the chat's pin to its end; a Claude pane opens on its chat, on its terminal only once chosen for
   it (`chosenView`, for the app's life). terminal.ts: the buffer, fit and pinch, the wheel forwarding and fling.
+- `read-line.ts`: how far a Desk's chat is read (`createReader`, pane-view's): what counts as read, the line's place, the
+  bridge's mark (`activity.read`). ChatLog draws the line (`ReadLine`), Pane.tsx the ↑ N new (`UnreadAbove`).
 - `Pane.tsx`: the React around `#pane-view` (a Desk's status bar `DeskBar.tsx`, the composer `Composer.tsx`, a pane's
   quick keys `InputBar`, the answer panel); `PaneHeader.tsx` (the drawer's header, its ⋮ `AgentMenu`: Open in herdr
   only at the PC width, `wide`, as on a phone it would switch the PC's herdr out of sight); `StoppedDesk.tsx`.
@@ -49,6 +51,10 @@ internal/activity's `TestReports` checks the bridge reads its tags.
 - **The chat's pin** (pane-view's `pinned`) follows appends, images coming in and a shrinking box; a scroll up or a tool
   result opened past the end unpins it, and `Pane.tsx`'s ↓ shows meanwhile. Anything that grows the chat must tell it
   (a fold's toggle, a card's `load` event; a card being answered unpins it, `unpin`, until the user's own scroll).
+- **Only the user's own scroll reads** what an automatic move brought in sight: a send (a suggestion's too), a question
+  answered, a reply longer than the screen and a topic picked or left hold what is unread by then (the reader's
+  `hold`), until a finger moves, a wheel, any scroll away from the end or going to the line (`release`). A new way for
+  the code to move the chat must hold too, and never move the line in sight (e2e's H18).
 - **What moves under a thumb holds still**: the typing bubble keeps one width (18rem, the label cut short) so ■
   (`#btn-desk-interrupt`, the turn's only stop) never moves (e2e's H4.place); a suggestion tapped within `SETTLE_MS` of the
   chat going to its end, or being filtered otherwise, sends nothing (pane-view's `moved`), and one sent leaves a chat scrolled up where it is.

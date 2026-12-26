@@ -9,6 +9,7 @@
   --color-text:        #e2e4ea;
   --color-text-dim:    #7b8099;
   --color-accent:      #4f8ef7;
+  --color-read:        color-mix(in srgb, var(--color-accent) 60%, var(--color-text)); /* how far a Desk's chat is read: its line, its ↑ n new */
 
   /* agent statuses (shared/Status.tsx's are theme.ts's) */
   --color-idle:        #5a5f72;

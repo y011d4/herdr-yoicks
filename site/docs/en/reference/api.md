@@ -39,8 +39,9 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   `null`: `enabled` is `config.json`'s, `nextAt` is when it runs next, in ms, in the past while it is due and waits (its Desk stopped, the hourly
   limit), `null` when it doesn't (off, a problem, a wake-up on its way); `last` what it did last, `{ at, ok, text }`, `ok`
   `false` for a failure, `null` before its first look; what each schedule is comes from `GET /api/config`), `activity` where
-  its [activity log](#desk-lists) is (`{ last, seen, seenAt }`: `last` its newest event's id, `0` before the first, which the
-  app reads the log again by; `seen` the newest the user has seen, on any device, and `seenAt` when, in ms, `null` for never))
+  its [activity log](#desk-lists) is (`{ last, seen, seenAt, read }`: `last` its newest event's id, `0` before the first, which the
+  app reads the log again by; `seen` the newest the user has seen, on any device, and `seenAt` when, in ms, `null` for never; `read` the last of its
+  chat's posts the user has read, `{ at, n }`: its time in ms and its number among the posts of that time, from 1, absent for never))
   and `claudeCheck`, the last Claude Code check
   (`{ at (ms), version, ok, failed: [items] }`, `null` when none has run), and `purposes` (`{ <paneId>: <one line> }`,
   never `null`: what each worker is for, as an orchestrator's `agent_start` or `agent_prompt` gave it; the
@@ -284,7 +285,8 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   adds none.
 - `POST /api/orchestrators/:name/activity/seen` `{"id": 12}` — the user has seen the Desk's events up to that one: the
   State's `activity.seen` becomes it (never an earlier one, never past `last`) and `seenAt` now. 400 for an `id` that
-  isn't a whole number from 1.
+  isn't a whole number from 1. Or `{"read": {"at": 1795478403000, "n": 2}}`: the user has read the Desk's chat up to
+  that post, and `activity.read` becomes it (never an earlier one). 400 unless both are whole numbers from 1.
 
 ## Configuration and the bridge {#config}
 

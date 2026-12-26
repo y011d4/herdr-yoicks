@@ -950,9 +950,13 @@ export const messages: WsMessage[] = [
      ],
      "schedules": [],
      "activity": {
-      "last": 0,
-      "seen": 0,
-      "seenAt": null
+      "last": 12,
+      "seen": 9,
+      "seenAt": 1795478400000,
+      "read": {
+       "at": 1795478400000,
+       "n": 2
+      }
      }
     }
    ],

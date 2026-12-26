@@ -27,6 +27,15 @@ next message, its workers' news and its schedules as ever.
 - In a chat (a Claude pane's or a Desk's), scrolling up from the newest message shows a
   **↓** at its bottom right, with a dot once new messages arrive; tapping it scrolls back to the
   newest message, and the chat follows new ones again.
+- In a Desk's chat a line, **Read up to here**, shows how far you have read: it is over the first of the orchestrator's
+  messages you have not. A message is read once its end has been on your screen for a second, in the window you are
+  using (a folded one's, down to its **Show more**). Sending a message, replying or tapping a suggestion reads nothing:
+  what the chat jumps past, or shows only because it moved by itself (to its end after you send, to the end of a reply
+  longer than the screen, as an answered question's panel closes), stays unread until you scroll. The line doesn't move
+  while you look at it. The next time you open the Desk, from another one too, the chat starts at the line, or at its
+  newest message where nothing is unread. While the first unread message is above what you see, **↑ N new** at the top
+  goes to the line, and its **✕** marks them as read. The line is the same on every device. In a chat filtered to a
+  [topic](#topics), the messages it leaves out stay unread, whatever you do there.
 - On a PC, **j** goes to the next message of the chat and **k** to the one before, as in Gmail or Zulip, your own
   messages too, each bubble one (a Claude pane's chat too, in its drawer). The first goes to the latest message, and
   from there k goes back to older ones and j on to newer ones. The message gets a thin outline and comes into view, a

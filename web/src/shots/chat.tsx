@@ -2,7 +2,8 @@
 import { type ReactNode, useEffect, useRef } from 'react';
 import type { Topbar } from '../app/shell.ts';
 import { DeskStatus, deskTopbar, stoppedDeskTopbar } from '../chat/DeskBar.tsx';
-import { InputBar } from '../chat/Pane.tsx';
+import { InputBar, UnreadAbove } from '../chat/Pane.tsx';
+import { postKeys } from '../chat/read-line.ts';
 import { NoDesks, StoppedDesk } from '../chat/StoppedDesk.tsx';
 import { createTerminal } from '../chat/terminal.ts';
 import { apiGet } from '../shared/api.ts';
@@ -252,6 +253,21 @@ export const chatShots: Shot[] = [
         typing="agent_read flaky-test"
       />
     ),
+  },
+  // how far the user has read: the line over the first post unread, inside its topic's run; the button over the chat to go there
+  {
+    name: 'chat-read-line',
+    sizes: ['phone', 'pc'],
+    draw: async () => {
+      const items = conversationItems(await transcript('topics-interleaved'));
+      const posts = postKeys(items).flatMap((key) => key ?? []);
+      return (
+        <>
+          <UnreadAbove n={posts.length - 2} go={() => {}} />
+          <Chat desk deskName="personal" items={items} line={posts[2]} />
+        </>
+      );
+    },
   },
   // under each topic's latest post, what it suggests answering it with (a tap sends one, its pencil edits it first); one sent
   {

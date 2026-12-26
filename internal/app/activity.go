@@ -64,7 +64,8 @@ func answersText(qs []model.AskQuestion, answers map[string]any) string {
 }
 
 // activityRoute is GET /api/orchestrators/:name/activity, its events newest first (?before=<id>: those older than that
-// one), and POST …/activity/seen {id}: the user has seen them up to that one.
+// one), and POST …/activity/seen {id}: the user has seen them up to that one, or {read: {at, n}}: has read its chat up to
+// that post.
 func (s *server) activityRoute(w http.ResponseWriter, r *http.Request, m []string) {
 	d, ok := s.deskNamed(m[1])
 	if !ok {
@@ -87,12 +88,26 @@ func (s *server) activityRoute(w http.ResponseWriter, r *http.Request, m []strin
 	if body == nil {
 		return
 	}
-	if id, ok := body["id"].(float64); !ok || id != math.Trunc(id) || id < 1 || id > 1<<53 {
-		httpapi.JSONError(w, http.StatusBadRequest, "invalid_params", "id: an event's id")
-	} else {
-		s.activity.See(d.Name, int64(id))
-		httpapi.JSONOK(w, httpapi.OKWith(struct{}{}))
+	count := func(v any) int64 { // a whole number from 1; 0: none
+		if n, _ := v.(float64); n == math.Trunc(n) && n >= 1 && n <= 1<<53 {
+			return int64(n)
+		}
+		return 0
 	}
+	if read, ok := body["read"].(map[string]any); ok {
+		to := model.ReadMark{At: count(read["at"]), N: count(read["n"])}
+		if to.At == 0 || to.N == 0 {
+			httpapi.JSONError(w, http.StatusBadRequest, "invalid_params", "read: a post's time and number, {at, n}")
+			return
+		}
+		s.activity.ReadTo(d.Name, to)
+	} else if id := count(body["id"]); id > 0 {
+		s.activity.See(d.Name, id)
+	} else {
+		httpapi.JSONError(w, http.StatusBadRequest, "invalid_params", "id: an event's id")
+		return
+	}
+	httpapi.JSONOK(w, httpapi.OKWith(struct{}{}))
 }
 
 // ── what the server notes: of the agents of a Desk's account ────────────────

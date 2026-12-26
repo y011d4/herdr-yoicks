@@ -1134,6 +1134,58 @@ export async function h17(c: Ctx) {
   );
 }
 
+/** H18: how far a Desk's chat is read. A reply of 4 posts came while another screen was shown: the Desk opens at the line
+ *  over the first, and those in sight are read; the rest, which a send's jump to the end shows, are not. The next look, and
+ *  a PC's of its own memory (a reload), has the line over the first of those. */
+export async function h18(c: Ctx) {
+  const { pg } = c;
+  await hlDesk(c, 'wc-h1');
+  await pg.goto(BASE);
+  const name = `wc-r${Date.now().toString(36)}`;
+  const posts = Array.from({ length: 4 }, (_, i) => `${name}-${i + 1}.${'\n\nA line of it.'.repeat(4)}`);
+  const sentAt = Date.now();
+  await api(c, 'POST', '/api/orchestrators/wc-h1/activity/seen', { read: { at: sentAt, n: 1 } }); // the checks' before it
+  await api(c, 'POST', '/api/orchestrators/wc-h1/send', { text: posts.join('\n\n---\n\n') });
+  const came = await waitFn(async () => (await hlStatus(c, 'wc-h1')) === 'done', 10_000, 200);
+  // how many of them are read
+  const mark = async (): Promise<number> => {
+    const read = (await hlView(c, 'wc-h1')).activity.read;
+    return read?.at > sentAt ? read.n : 0;
+  };
+  // the number of the post under the line, 0 where the line isn't on the screen
+  const line = `(() => { const l = document.querySelector('[data-read-line]'), y = l?.getBoundingClientRect().top;
+    const p = l && [...document.querySelectorAll('[data-post]')].find((e) => l.compareDocumentPosition(e) & 4);
+    return y > 0 && y < innerHeight ? +(p?.textContent.split('${name}-')[1]?.split('.')[0] ?? 0) : 0; })()`;
+  await hlDesk(c, 'wc-h1');
+  const opened = await pg.until(`${line} === 1`, 5000);
+  await sleep(2500); // two of the reader's ticks
+  const read = await mark();
+  await compose(c, 'slow 1');
+  const end = `(() => { const e = document.getElementById('chat-log'); return e.scrollHeight - e.scrollTop - e.clientHeight < 60 })()`;
+  const jumped = await pg.until(`${end} && ${CHAT}.includes('echo: slow 1')`, 6000);
+  await sleep(2500);
+  const sent = await mark();
+  await pg.goto(BASE);
+  await hlDesk(c, 'wc-h1');
+  const phone = await pg.until(`${line} === ${read + 1}`, 3000);
+  await pg.goto(BASE); // at once: none of those is read
+  await mobile(pg, false);
+  try {
+    await loadApp(c, '#/desk/wc-h1');
+    const pc = await pg.until(`${line} === ${read + 1}`, 5000);
+    result(
+      c,
+      ![came, opened, jumped, phone, pc].some((r) => r.timeout) && read > 0 && read < 4 && sent === read,
+      'H18',
+      `opened=${ms(opened)},read=${read},sent=${sent},phone=${ms(phone)},pc=${ms(pc)}`,
+      'a reply of 4 posts on wc-h1 while another screen is shown: the Desk opens at the line over the first within 5s; those in sight are read, ' +
+        'those a send that jumps to the end shows are not; opened again, the line is over the first unread within 3s, at 1280px after a reload within 5s',
+    );
+  } finally {
+    await mobile(pg, true);
+  }
+}
+
 /** H7: the preview restarts: wc-h1 comes back on the same session, its chat still there. */
 export async function h7(c: Ctx) {
   const { pg } = c;

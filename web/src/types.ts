@@ -287,6 +287,14 @@ export interface ActivityMark {
   seen: number;
   /** and when (ms); null: never */
   seenAt: number | null;
+  /** the last of its chat's posts the user has read, those before it too (POST …/activity/seen {read}); none: never */
+  read?: ReadMark;
+}
+
+/** A post of a Desk's chat: its time (ms) and its number among the posts of that time (a reply's share one). */
+export interface ReadMark {
+  at: number;
+  n: number;
 }
 
 /** What an activity event is (the docs' API page says what each has). */

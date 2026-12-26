@@ -112,7 +112,9 @@ const statuses = (el: ParentNode, sel: string): string[] =>
   });
 // the chat's rows: a run of one topic's items (data-topic-run) its items, under its name
 const flat = (el: Element): Element[] =>
-  [...el.children].flatMap((e) => (e.hasAttribute('data-topic-run') ? [...e.children].slice(1) : [e]));
+  [...el.children]
+    .flatMap((e) => (e.hasAttribute('data-topic-run') ? [...e.children].slice(1) : [e]))
+    .flatMap((e) => (e.hasAttribute('data-post') ? [...e.children] : [e]));
 // what the chat shows of its items, the lines between them, by their words
 const shown = (): string[] =>
   flat(chat).flatMap((e) =>
@@ -216,7 +218,7 @@ describe("a Desk's chat by topic", () => {
         a('<!-- topic w-docs (w-docs) -->\nDone.'),
       ]),
     );
-    const both = [...chat.children].find((e) => e.matches('.chat-assistant') && e.textContent!.includes('Both.'))!;
+    const both = flat(chat).find((e) => e.matches('.chat-assistant') && e.textContent!.includes('Both.'))!;
     assert.deepEqual(
       [texts(both, '[data-topic]'), [...both.querySelectorAll<HTMLElement>('[data-topic]')].map(mark)],
       [

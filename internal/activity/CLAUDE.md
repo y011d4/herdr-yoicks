@@ -1,7 +1,8 @@
 # internal/activity
 
 A Desk's activity log, which the app's topics list reads (what moved since the user looked; web/src/topics/CLAUDE.md):
-`activity.go`, its Desk's `state/activity.json` with the user's last look (`seen`, one for every device). The events,
+`activity.go`, its Desk's `state/activity.json` with the user's last look (`seen`) and how far they have read its
+chat (`read`; web/src/chat/read-line.ts), one of each for every device. The events,
 their kinds and fields, the State's `activity` and the routes: `reference/api.md#desk-lists`; internal/app's
 `activity.go` has the routes and the server's notes (`buildOf`, `noteBlocked`, `noteEnded`, `noteAnswer`).
 
