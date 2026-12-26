@@ -95,6 +95,21 @@
   command you approved or wrote, even once it changed that command (it can turn it off). An approval names the schedule
   as well as the command.
 
+## HTML pages {#pages}
+
+A [page](../guide/desk#pages) is written by an agent, maybe with text from anywhere, so it is kept from the app and from
+the network:
+
+- **What a Desk can show:** a file of a worker of its own Claude account, in that worker's git checkout or the temp
+  directory, which all accounts share (no `..` or symlink out of them): a regular file of at most 10 MB that starts as HTML and has no `<script>`,
+  `<link>` or `<iframe>`. What was checked is what is copied, into the Desk's directory (0600).
+- **Who can open it:** a browser signed in to the app. `GET /api/state` gives it a cookie made from the token (not the
+  token itself; HttpOnly, SameSite=Lax, Secure over https), sent to `/page/` alone and good for nothing else. It ends
+  with the browser's session or a new token, not with signing out in the app. Without it a page is a 404.
+- **What it can do:** its CSP (`sandbox`, `default-src 'none'`) gives it an origin of its own, so it reaches neither
+  the token nor the API, runs no script, sends no form and loads only what is in the file. A link in it that you tap
+  does open, so mind where one leads, as with any link.
+
 ## crit reviews {#crit}
 
 - A [crit review](../guide/app#crit) is crit's own page, which has no authentication of its own: its port (loopback,

@@ -35,6 +35,7 @@ herdr のプラグインのコマンドの中では、状態のディレクト�
 │   └── <name>/                  Desk ごとに 1 つ (無ければ default)
 │       ├── desk.json            あなた (とアプリ): 表示名、色、リポジトリ、スケジュール、早めの compact
 │       ├── env.json             あなた (とアプリ): 環境変数。秘密も入ります
+│       ├── pages/               yoicks: 投稿からリンクした HTML のページ。30 日で消えます
 │       ├── state/               yoicks: 編集するものではありません
 │       │   ├── session.json     セッション、モデル、使用量
 │       │   ├── mcp.json         その MCP の設定

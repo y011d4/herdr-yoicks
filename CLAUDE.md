@@ -150,7 +150,8 @@ prints (Settings → App version shows them on the phone), or the Desks it gave 
 
 - Every `/api` and `/ws` request needs the bearer token (`subtle.ConstantTimeCompare`); `/healthz` is the only open
   endpoint. A crit review's page, `/crit/<id>/`, takes instead its own cookie, traded for a one-time code that the
-  token-authenticated `POST /api/crit` gave (404 without it); crit's own port stays on loopback.
+  token-authenticated `POST /api/crit` gave (404 without it); crit's own port stays on loopback. A worker's HTML page,
+  `/page/<id>`, takes a cookie made from the token, which `GET /api/state` sets, good for `/page/` alone (404 without it).
 - `TestGoLifecycleCommands` (record-wire) checks the actions' output, bridge.log and the run pane for the token.
 - The bind is loopback-only by default; remote access is Tailscale's job (`tailscale serve`). No outbound request
   unless `notify_url` is set, a schedule's check command reaches out itself, the user reviews a PR in crit (gh, `git
@@ -159,8 +160,10 @@ prints (Settings → App version shows them on the phone), or the Desks it gave 
 - Static file serving keeps its resolve-and-prefix path-traversal guard.
 - Every answer carries `httpapi.Security`: the app's CSP (`script-src 'self'`, `frame-ancestors 'none'`), `nosniff` and
   `Referrer-Policy: no-referrer`, set once, by `httpapi.Secure` at the top of `ServeHTTP`, before anything answers; a
-  review's (`/crit/`) puts only its own CSP over it. So `index.html` keeps no inline script, and a new header goes into
-  that table. The app tests' `headerCheck` (`startBridge`) fails any answer they get without them, or with two values.
+  review's (`/crit/`) puts only its own CSP over it, and a page's (`/page/`) `pagePolicy`: `sandbox`, no script, nothing
+  loaded; loosen neither it nor what `readPage` refuses without a check in a browser (internal/app/pages.go). So
+  `index.html` keeps no inline script, and a new header goes into that table. The app tests' `headerCheck`
+  (`startBridge`) fails any answer they get without them, or with two values.
 - The web UI edits files only through routes that name what they edit, whole, through `fsx.SaveText`, regular files only;
   never where the bridge listens or `notify_url`, never the token, a login, Claude Code's settings, an `.envrc` or
   anything of the user's own setup; an env value is write-only (`internal/desk/CLAUDE.md`).

@@ -439,6 +439,16 @@ What decides what about it:
   then, after a merge too ([Schedules: To-do watch](./schedules#todo-watch)).
 - **After a merge:** a deploy is always your rule (that instruction, or the Desk's `local.md`), never Yoicks's.
 
+## HTML pages {#pages}
+
+For what reads badly as chat (a wide table, a chart, a mock-up), ask the Desk for a page, or it may offer one: a worker
+makes an HTML file, and the Desk's post has its link, which opens in a tab of its own. It is a copy, as the file was
+then, and lasts 30 days (older ones go when the next is made).
+
+A page is one file of at most 10 MB, to be read only: no JavaScript runs in it and it loads nothing from elsewhere. It
+opens only in a browser where you are signed in to the app: elsewhere its link is a 404
+([what keeps it apart](../reference/security#pages)).
+
 ## On a phone and on a PC {#layout}
 
 Opening the app lands on a Desk: the one used last (`#/desk/<name>`), else the first running, else the first

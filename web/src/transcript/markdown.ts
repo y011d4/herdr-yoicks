@@ -5,11 +5,11 @@ function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-// Only http(s) links become anchors; anything else (javascript:, data:, mailto:,
-// relative paths) is left as literal text so a transcript can't smuggle a
+// Only http(s) links and a worker's page (/page/<id>) become anchors; anything else (javascript:, data:, mailto:,
+// other relative paths) is left as literal text so a transcript can't smuggle a
 // script-URL into an href. `url` arrives already HTML-escaped.
 function safeUrl(url: string): string | null {
-  return /^https?:\/\//i.test(url) ? url : null;
+  return /^(https?:\/\/|\/page\/\w+$)/i.test(url) ? url : null;
 }
 
 // A bare http(s) URL in escaped text: printable ASCII except `&` (only as `&amp;`) and `\`,
