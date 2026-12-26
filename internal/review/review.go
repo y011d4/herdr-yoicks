@@ -137,6 +137,7 @@ type Reviews struct {
 	mu           sync.Mutex
 	byID         map[string]*Review
 	byKey        map[string]*Review // by what it reviews (dir, args)
+	unended      []*Review          // every review whose done isn't closed, one off byID but still ending too: StopAll's
 	// review worktrees in use (dir), from a start until removed: one ending isn't taken by a new review of its PR meanwhile
 	wtBusy map[string]bool
 	// the lock reason of the review worktrees this bridge makes (its state dir's): one of another bridge, or the user's, is
@@ -319,6 +320,7 @@ func (c *Reviews) Open(ctx context.Context, j Job) (*Review, error) {
 			codes: map[string]int64{}}
 		rv.ctx, rv.cancel = context.WithCancel(context.Background())
 		c.byKey[key], c.byID[rv.ID] = rv, rv
+		c.unended = append(slices.DeleteFunc(c.unended, (*Review).hasEnded), rv)
 	}
 	c.mu.Unlock()
 	if starting {
@@ -337,6 +339,16 @@ func (rv *Review) Started() bool {
 	select {
 	case <-rv.ready:
 		return rv.err == nil
+	default:
+		return false
+	}
+}
+
+// hasEnded is whether rv is over, its daemon stopped and its worktree released.
+func (rv *Review) hasEnded() bool {
+	select {
+	case <-rv.done:
+		return true
 	default:
 		return false
 	}
@@ -772,13 +784,18 @@ func (c *Reviews) Dismiss(id string) bool {
 	return rv != nil || i >= 0
 }
 
-// StopAll stops every review; the wait (≤ 2.5 s) is the func it returns.
+// StopAll stops every review; the wait (≤ 2.5 s) is the func it returns: for those already ending too, off the list
+// before their daemon is stopped and their worktree removed. Those are waited for once: the bridge's end asks twice
+// (Serve, then the server's close), and has 5 s in all.
 func (c *Reviews) StopAll() (wait func()) {
 	c.mu.Lock()
-	var all []*Review
-	for _, rv := range c.byID {
-		all = append(all, rv)
+	all := slices.Collect(maps.Values(c.byID))
+	for _, rv := range c.unended {
+		if c.byID[rv.ID] == nil {
+			all = append(all, rv)
+		}
 	}
+	c.unended = nil
 	c.mu.Unlock()
 	for _, rv := range all {
 		rv.Stop()
