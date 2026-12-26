@@ -64,13 +64,26 @@ describe('DeskTabs', () => {
     assert.equal(c.childElementCount, 0);
   });
 
-  it("brings the Desk on show into view as it becomes that one, not at a State's push (the user may have scrolled on)", async () => {
+  it("brings the Desk on show into view as it becomes that one and as the row's size changes, not at a State's push (the user may have scrolled on)", async () => {
     const seen: Array<string | undefined> = [];
-    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(async function (this: Element) {
-      seen.push((this as HTMLElement).dataset.tab); // a promise, as a newer browser's
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      seen.push((this as HTMLElement).dataset.tab);
     });
+    let sized = (): void => {};
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        disconnect = (): void => {};
+        observe = (): void => sized();
+        constructor(fn: () => void) {
+          sized = fn;
+        }
+      },
+    );
     await show('work', fresh());
     await fire(() => setAppState(waiting()));
     assert.deepEqual(seen, ['work']);
+    sized();
+    assert.deepEqual(seen, ['work', 'work']);
   });
 });

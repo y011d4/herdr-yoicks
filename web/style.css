@@ -266,7 +266,7 @@ span[data-desk-color] {
   scrollbar-width: thin;
 }
 
-#desk-tabs ~ #toast-container { max-height: calc(100vh - var(--safe-top) - var(--safe-bottom) - 184px); } /* the row's 44px too */
+:root:not([data-keyboard]) #desk-tabs ~ #toast-container { max-height: calc(100vh - var(--safe-top) - var(--safe-bottom) - 184px); } /* the row's 44px too */
 #toast-container[data-overflow] { pointer-events: auto; }
 
 .toast {

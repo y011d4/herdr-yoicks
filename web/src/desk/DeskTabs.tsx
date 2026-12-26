@@ -10,10 +10,13 @@ import { NeedsBadge, needsYou, useActed, useMinute } from '../todos/Todos.tsx';
 import { orchestratorLabel, useHeldState } from './AgentRow.tsx';
 import { deskStatus } from './Sidebar.tsx';
 
-/** The Desk on show brought into the row's view as it becomes that one (a ref: not at each State, the user may have
- *  scrolled on). Its result is dropped: a newer browser's is a promise, which React would take for the ref's cleanup. */
-const inView = (a: HTMLElement | null): void => {
-  a?.scrollIntoView({ inline: 'center', block: 'nearest' });
+/** The Desk on show brought into the row's view as it becomes that one (its ref), and as the row gets another size: the
+ *  phone turned, the keyboard gone. Not at each State: the user may have scrolled on. */
+const inView = (a: HTMLElement | null) => {
+  if (!a) return;
+  const size = new ResizeObserver(() => void a.scrollIntoView({ inline: 'center', block: 'nearest' }));
+  size.observe(a.parentElement!); // its first call comes at once
+  return () => size.disconnect();
 };
 
 export function DeskTabs({ desk, inert }: { desk: string | null; inert?: true }) {

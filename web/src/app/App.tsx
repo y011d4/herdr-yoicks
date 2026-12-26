@@ -146,7 +146,8 @@ export function App() {
 // A pinch zoom shrinks visualViewport.height too (the same screen shows fewer CSS px), but not the
 // screen above the keyboard: × scale undoes it, else zooming in leaves the space below #app empty.
 // The root has data-keyboard while the keyboard is up (desk/DeskTabs.tsx hides): well under the tallest the screen has
-// been at this width (turned, it starts over); never on a PC, whose window is only made lower.
+// been at this width (turned, it starts over: with the keyboard up, from the width it had); never on a PC, whose window
+// is only made lower.
 function bindViewportHeight(): void {
   const vv = window.visualViewport;
   if (!vv) return; // older browsers keep the height:100% fallback
@@ -156,7 +157,7 @@ function bindViewportHeight(): void {
   const apply = (): void => {
     const w = Math.round(vv.width * vv.scale);
     const h = vv.height * vv.scale;
-    tallest = w === width ? Math.max(tallest, h) : h;
+    tallest = Math.max(h, w === width ? tallest : root.hasAttribute('data-keyboard') ? width : 0);
     width = w;
     root.style.setProperty('--app-height', `${h}px`);
     root.toggleAttribute('data-keyboard', h < tallest * 0.8 && !matchMedia(DESKTOP_QUERY).matches);
