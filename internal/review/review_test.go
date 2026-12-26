@@ -676,7 +676,7 @@ func TestStartFails(t *testing.T) {
 func TestIdle(t *testing.T) {
 	idle := 200 * time.Millisecond
 	c, srv, _ := fake(t, func(c *Reviews) { c.idle = idle })
-	_, path, ck := opened(t, c, srv, agentJob(repo(t)))
+	rv, path, ck := opened(t, c, srv, agentJob(repo(t)))
 	req, _ := http.NewRequest("GET", srv+path+"api/events", nil)
 	req.AddCookie(&http.Cookie{Name: critCookie, Value: ck})
 	res, err := http.DefaultClient.Do(req)
@@ -693,6 +693,7 @@ func TestIdle(t *testing.T) {
 	res.Body.Close()
 	// (not by asking for its page: a request is what keeps it)
 	waitUntil(t, "the idle review is stopped", func() bool { c.mu.Lock(); defer c.mu.Unlock(); return len(c.byID) == 0 })
+	<-rv.done // it is forgotten before its daemon is stopped, and the fake's writes into its dir at that
 }
 
 // A PR with no checkout on its branch (two stacked PRs in one worktree, say) is reviewed in a worktree of the bridge's,
