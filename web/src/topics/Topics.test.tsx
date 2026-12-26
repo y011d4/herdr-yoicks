@@ -632,6 +632,7 @@ describe("a PC's right pane of topics", () => {
         '> done',
         '> stopped',
       ]);
+      assert.ok($(p, '[data-pick="img"]')!.textContent!.includes(', w-review doneand the docs'), 'whose it is, said');
     });
 
     it('marks each topic with its color, Everything with none', () =>

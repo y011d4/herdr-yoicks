@@ -60,12 +60,13 @@ export const Slug = ({ slug }: { slug: string }) => (
     </span>
   </span>
 );
-const PILL =
-  'shrink-0 rounded-full bg-(--color-accent)/16 px-2 py-px text-[11px] font-bold whitespace-nowrap text-(--color-accent)';
+const PILL = 'shrink-0 rounded-full bg-(--color-accent)/16 px-2 py-px text-[11px] font-bold whitespace-nowrap';
+// lighter than the count's: AA on a menu and a picked row too (theme.test.ts)
+const NEW = 'leading-4 tabular-nums text-[color-mix(in_srgb,var(--color-accent)_60%,var(--color-text))]';
 /** When topic `x` was last updated: in a pill if that is since the user last looked (no dot: working's is of that blue). */
 const When = ({ x }: { x: News }) =>
   x.fresh ? (
-    <span className={`${PILL} leading-4 tabular-nums`} title="Updated since you last looked" data-topic-new="">
+    <span className={`${PILL} ${NEW}`} title="Updated since you last looked" data-topic-new="">
       {time(x.last)}
       <span className="sr-only">, updated since you last looked</span>
     </span>
@@ -106,7 +107,7 @@ function TopicRow({ x, on, names }: { x: News; on: boolean; names?: boolean }) {
             .map((w) => (
               <span key={w} className="inline-flex">
                 <StatusDot status={status(w)} />
-                <span className="sr-only">{`, ${status(w)}`}</span>
+                <span className="sr-only">{`, ${x.workers.length > 1 ? `${w} ` : ''}${status(w)}`}</span>
               </span>
             ))}
         </span>
@@ -417,7 +418,7 @@ const FOLD = icon(<path d={`${PANEL}M8 9l3 3-3 3`} />, 15);
 const UNFOLD = icon(<path d={`${PANEL}M10 15l-3-3 3-3`} />, 16);
 const Updated = ({ n, children }: { n: number; children: ReactNode }) =>
   !!n && (
-    <span className={PILL} data-topics-new={n}>
+    <span className={`${PILL} text-(--color-accent)`} data-topics-new={n}>
       {children}
     </span>
   );
