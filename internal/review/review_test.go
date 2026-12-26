@@ -696,6 +696,45 @@ func TestIdle(t *testing.T) {
 	<-rv.done // it is forgotten before its daemon is stopped, and the fake's writes into its dir at that
 }
 
+// A review off the list but still ending (here a move of its worktree on its way) is waited for as the bridge stops, so
+// its worktree is gone by then; one that never ends holds the stop no longer than StopAll's wait, and once, as the
+// bridge's end asks twice (Serve, then the server's close).
+func TestStopAllWaitsForEnding(t *testing.T) {
+	c, _, _ := fake(t, nil)
+	r := repo(t)
+	git(t, r, "commit", "-q", "--allow-empty", "-m", "base")
+	git(t, r, "branch", "feat")
+	wt := reviewWorktreeDir(r, "7")
+	ending := func() *Review {
+		t.Helper()
+		rv, err := c.Open(context.Background(), Job{Dir: wt, Args: []string{"--no-open"}, WtRepo: r, PRNum: "7", Branch: "feat", Desk: "h1"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rv.moveMu.Lock()
+		c.Dismiss(rv.ID)
+		waitUntil(t, "it is off the list", func() bool { c.mu.Lock(); defer c.mu.Unlock(); return len(c.byID) == 0 })
+		return rv
+	}
+	rv := ending()
+	time.AfterFunc(200*time.Millisecond, rv.moveMu.Unlock)
+	c.StopAll()()
+	if _, err := os.Stat(wt); !os.IsNotExist(err) {
+		t.Errorf("the bridge stopped with the review's worktree left: %v", err)
+	}
+	<-rv.done
+
+	rv = ending()
+	began := time.Now()
+	c.StopAll()()
+	c.StopAll()()
+	if d := time.Since(began); d < 2*time.Second || d > 4*time.Second {
+		t.Errorf("a review that never ends held the stop for %s", d)
+	}
+	rv.moveMu.Unlock()
+	<-rv.done
+}
+
 // A PR with no checkout on its branch (two stacked PRs in one worktree, say) is reviewed in a worktree of the bridge's,
 // next to its repo's checkout, detached at the branch's latest commit: the local one (a worker's commits, unpushed) unless
 // origin's is ahead; against the PR's base. It moves there again as comments change (a worker's reply) and before each
