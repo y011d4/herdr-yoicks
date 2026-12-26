@@ -201,12 +201,11 @@ func TestSearchMasksSecrets(t *testing.T) {
 		{`"Authorization": "Bearer abcdefghijKLMNOP.qrst"`, "abcdefghijKLMNOP"},
 		{"export API_KEY='zyxw-9876-vuts'", "zyxw-9876"},
 		{"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJl", "c2lnbmF0dXJl"},
-		{"git clone https://me:hunter2@example.com/r", "hunter2"},
-		{"https://ghp_abc:x-oauth-basic@example.com/r", "ghp_abc"},
+		{"git clone https://me:hunter2@example.com/r", "hunter2"}, {"https://ghp_abc:x-oauth-basic@example.com/r", "ghp_abc"},
 		{"password: hunter2", "hunter2"}, {"password：zyxw9876", "zyxw"}, {"**Token:** zyxw9876", "zyxw"}, {"`API_KEY`: `zyxw9876`", "zyxw"},
-		{`{\"password\": \"correct horse battery\"}`, "horse"}, {`password="zyxw\"9876 vuts"`, "vuts"},
-		{"export DB_PASS=zyxw", "zyxw"}, {"ENCRYPTION_KEY=zyxw9876", "zyxw"}, {"token=Bearer zyxw9876", "zyxw"},
-		{"Cookie: a=b1; session=zyxw", "zyxw"}, {"redis://:zyxw@cache:6379", "zyxw"},
+		{`{\"password\": \"correct horse battery\"}`, "horse"}, {`password="zyxw\"9876 vuts"`, "vuts"}, {`password="0123456789abcdef vuts"`, "vuts"},
+		{"export DB_PASS=zyxw", "zyxw"}, {"ENCRYPTION_KEY=zyxw9876", "zyxw"}, {"token=Bearer zyxw9876", "zyxw"}, {"Bearer zyxw9876", "zyxw"},
+		{"Cookie: a=b1; session=zyxw", "zyxw"}, {"#token=" + hex + "\nCookie: a=zyxw", "zyxw"}, {"redis://:zyxw@cache:6379", "zyxw"},
 		{"{\"out\":\"ok\\nghp_" + strings.Repeat("x7Y", 12) + "\"}", "x7Y"},
 		{"Bearer eyJhbGciOiJIUzI1NiJ9eyJ\n  zdWIiOiIxMjM0In0c2lnbmF0", "zdWIi"},
 		{"│ #token=0123456789 │\n│ abcdef0123456789abcdef │", "abcdef"},
@@ -223,6 +222,7 @@ func TestSearchMasksSecrets(t *testing.T) {
 	}
 	for _, c := range keys {
 		recs := past("look " + c.text + " look")
+		recs[0].who, recs[0].worker = "you, to "+c.text, c.text // a worker's name too
 		for _, in := range []searchIn{{Words: []string{"look"}}, {Post: new(0)}} {
 			if text, err := searchRecords(recs, in, time.UTC); err != nil || strings.Contains(text, c.secret) || !strings.Contains(text, "***") || !strings.Contains(text, " look") {
 				t.Errorf("%q: %v %s", c.text, err, text)
@@ -232,7 +232,7 @@ func TestSearchMasksSecrets(t *testing.T) {
 			t.Errorf("%q found by its letters", c.secret)
 		}
 	}
-	plain := "24a00c26 fixed the token count of login-redirect, PR #12 (https://github.com/o/r/pull/12), トークン: 期限切れ, primary key: customer_id"
+	plain := "24a00c26 fixed the token count of login-redirect, PR #12 (https://github.com/o/r/pull/12), a bearer token, トークン: 期限切れ, primary key: customer_id"
 	if text, _ := searchRecords(past(plain), searchIn{Post: new(0)}, time.UTC); !strings.Contains(text, plain) {
 		t.Errorf("no key in it: %s", text)
 	}

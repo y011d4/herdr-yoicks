@@ -171,10 +171,10 @@ func callOf(line []byte, id string) (name, text string) {
 var (
 	pemRe = `-----BEGIN [A-Z ]*PRIVATE KEY[A-Z ]*-----(?s:.*?)(?:-----END [A-Z ]*PRIVATE KEY[A-Z ]*-----|$)`
 	tokRe = `(?:gh[pousr]_|github_pat_|sk[-_]|xox[a-z]-|glpat-|npm_|tskey-|AKIA|AIza|eyJ)[\w.-]*(?:[\w.-]{16}|[ \t│]*\n[ \t│]*[\w.-]{16,})+`
-	valRe = `["'\\]*(?:` + pemRe + `|` + tokRe + `|[0-9a-f](?:(?:[ \t│]*\n[ \t│]*)?[0-9a-f]){15,}[!-~]*)` // after a name: hex too, a wrapped one whole
+	valRe = `["'\\]*(?:` + pemRe + `|` + tokRe + `|[0-9a-f](?:(?:[ \t│]*\n[ \t│]*)?[0-9a-f]){15,}\b[!-~]*)` // after a name: hex too, a wrapped one whole
 	keyRe = regexp.MustCompile(`(?i)((?:token|secret|passw(?:or)?d|_pass|(?-i:_KEY)|(?:api|access|private|signing)[_-]?key)(?:[_-][\w-]*)?["'*\\\x60]*\s*[=:：][\s*\x60]*(?:bearer\s+)?)` +
-		`(?:` + valRe + `|\\"[^"\n]+|"(?:\\.|[^"\\\n])+|\\?'[^'\n]+|[!-~]+)` +
-		`|((?:authorization|cookie)["'*\\\x60]*\s*[=:：]\s*)(?:["']?bearer\s+` + valRe + `|[ -~]+)|(bearer\s+)(?:` + valRe + `|[!-~]{12,})` +
+		`(?:\\"[^"\n]+"|"(?:\\.|[^"\\\n])+"|'[^'\n]+'|` + valRe + `|\\?"[^"\n]+|\\?'[^'\n]+|[!-~]+)` +
+		`|((?:authorization|cookie)["'*\\\x60]*\s*[=:：]\s*)(?:["']?bearer\s+` + valRe + `|[ -~]+)|(bearer\s+)(?:` + valRe + `|[!-~]*[0-9][!-~]*|[!-~]{12,})` +
 		`|(key["'*\\\x60]*[ \t]*[=:：]["'*\\\x60 \t]*)[!-~]{16,}|(://)[^\s/@]+@|(?:\b|\\[nrt])` + tokRe + `|[0-9a-f]{32,}|` + pemRe)
 	keyHints  = strings.Fields("token secret passw _pass key cookie authorization bearer @ ghp_ gho_ ghu_ ghs_ ghr_ github_pat_ sk- sk_ xox glpat- npm_ akia aiza eyj")
 	longHexRe = regexp.MustCompile(`[0-9a-fA-F]{32}`)
