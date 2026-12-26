@@ -266,7 +266,14 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
   const stay = (): void => {
     if (mode === 'chat' && pinned) toEnd();
   };
-  chatEl.addEventListener('load', stay, { signal, capture: true });
+  chatEl.addEventListener(
+    'load',
+    (e) => {
+      if (e.target === chatEl) moved = performance.now(); // the log's own: filtered otherwise (ChatLog.tsx), at its end by itself
+      stay();
+    },
+    { signal, capture: true },
+  );
   const resized = new ResizeObserver(stay);
   resized.observe(chatEl);
   signal.addEventListener('abort', () => resized.disconnect());

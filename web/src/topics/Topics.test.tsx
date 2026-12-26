@@ -379,6 +379,13 @@ describe("a Desk's chat by topic", () => {
     assert.equal(store.topic, null);
   });
 
+  it("counts no interrupt drawn as its message's own mark", async () => {
+    const two = [u('both?'), a('<!-- topic img: x -->\nOne.'), a('<!-- topic w-docs: y -->\nTwo.')];
+    await act(async () => log!.reset([...two, u('[Request interrupted by user]')]));
+    await fire(() => setTopic('personal', 'w-docs'));
+    assert.equal(shown().at(-1), 'Two.');
+  });
+
   it('files a message by its answer once one comes', async () => {
     await fire(() => setTopic('personal', 'w-docs'));
     await act(async () => log!.append([a('<!-- thread w-docs: and its test -->\nAdded.')]));
@@ -870,6 +877,19 @@ describe('topics older than the part of the chat loaded', () => {
     assert.equal(chat.querySelector('[data-topic-run]')?.getAttribute('data-topic-run'), 'old-research');
     assert.deepEqual(texts(chat, '.chat-thread [data-topic]'), [], 'no chip: its run names it');
     assert.equal($(p, '[data-topic-bar]')!.textContent, 'Only # old-research1 of 3 messagesShow all');
+  });
+
+  it('frames the chat in the color an older topic gets with its first post in the tail', async () => {
+    const slug = Array.from({ length: 200 }, (_, i) => `o${i}`).find((s) => topicColor(s) === topicColor('img'))!;
+    const was = topicCss(slug);
+    whole = [{ slug, summary: '', last: 1_000, workers: [], parent: '' }];
+    await act(async () => log!.reset(TAIL));
+    await settle();
+    await fire(() => setTopic('personal', slug));
+    assert.equal(chat.style.getPropertyValue('--topic'), was, "its hash's");
+    await act(async () => log!.append([at(`<!-- topic ${slug}: x -->\nNew.`, 6_000)]));
+    assert.notEqual(topicCss(slug), was);
+    assert.equal(chat.style.getPropertyValue('--topic'), topicCss(slug), "its bar's");
   });
 
   it("shows a topic's posts older than the tail before those in it, none twice", async () => {

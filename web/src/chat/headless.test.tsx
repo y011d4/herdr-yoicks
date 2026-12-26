@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { act } from 'react';
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, onTestFinished, vi } from 'vitest';
 import { fakeAudio } from '../../test/audio.ts';
 import { holdBridge, type Req, sent } from '../../test/bridge.ts';
 import { config, messages, state as recorded, transcript } from '../../test/contract.gen.ts';
@@ -2658,6 +2658,19 @@ describe("what a Desk's posts suggest answering them with", () => {
     await fire(() => chip('ui', 'merged').click());
     const said = getToasts().map((t) => t.title);
     assert.deepEqual([posts('send').length, ...said], [2, 'Send failed', 'Answer the question first']);
+  });
+
+  it('sends nothing at a tap right after Show all brought it there: the second of a double tap', async () => {
+    await deskChat(FOUR);
+    await fire(() => setTopic('pilot', 'api'));
+    await fire(() => $('[data-action=topic-newer]').click());
+    await fire(() => chip('ci', 'merged').click());
+    assert.deepEqual(posts('send'), []);
+    const later = performance.now() + 500;
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(later);
+    onTestFinished(() => clock.mockRestore());
+    await fire(() => chip('ci', 'merged').click());
+    assert.deepEqual(posts('send'), [{ text: reply('ci', 'merged') }]);
   });
 
   it('the pencil puts the reply into the composer, after the draft, to change first', async () => {

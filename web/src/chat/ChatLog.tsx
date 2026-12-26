@@ -203,10 +203,11 @@ function Items({
   // posts first come (read as it was picked: the chat may have had nothing to scroll); read again, the pin follows them
   const mode = topic ?? '';
   // while filtered, framed in the topic's color (style.css's [data-topic-on]), as the bar over it is filled
+  const color = mode && topicCss(mode); // may change under it: an older topic gets its own with its first post here
   useLayoutEffect(() => {
-    log.toggleAttribute('data-topic-on', !!mode);
-    log.style.setProperty('--topic', mode && topicCss(mode));
-  }, [log, mode]);
+    log.toggleAttribute('data-topic-on', !!color);
+    log.style.setProperty('--topic', color);
+  }, [log, color]);
   const was = useRef(mode);
   const came = useRef(older);
   useLayoutEffect(() => {
@@ -310,6 +311,7 @@ function Items({
       out = [];
     };
     items.forEach((it, i) => {
+      if (cut.get(i) === 'mark') return; // drawn as the mark of the item over it: nothing to hide or count
       const waits = tp!.pending.includes(it);
       if (!waits && !asks?.get(i)?.length && !tp!.of.get(it)!.some((s) => family.includes(s))) {
         if (!out.length) from = i;

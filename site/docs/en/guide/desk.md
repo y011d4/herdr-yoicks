@@ -168,8 +168,8 @@ orchestrator, the composer as ever.
   opens the agent itself (in herdr on a PC, its drawer on a phone).
 - While filtered, a bar over the chat, filled with the topic's color, says **Only** `# <slug>`, how many branches it shows
   with it and how many of the chat's messages it shows, with **Show all** at its right; a frame of the same color goes round the chat. In the chat a line, **N messages in other
-  topics**, stands for each run of the rest, and a tap on it shows them, dimmed. Those that came after the topic's last message
-  are named at the chat's end, **N newer in** `# <slug>` (**in other topics** when they are of several); a tap there shows everything. A worker waiting on you keeps its card in view,
+  topics**, stands for each run of the rest, and a tap on it shows them, dimmed. When the chat ends with such a run, it says
+  **N newer in** `# <slug>` instead (**in other topics** when they aren't all of one), and a tap on it shows everything. A worker waiting on you keeps its card in view,
   and a jump to a message filtered out (Show in chat, a reply's quote) shows everything first.
 - A topic with branches shows their messages with its own, in the order they came, each run under its own topic's name: a
   tap on a branch's name shows that branch alone. A branch shows only its own messages, and under the bar a link back to
