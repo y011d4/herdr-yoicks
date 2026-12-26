@@ -259,6 +259,11 @@ describe("foldPost (a long Desk post's first lines)", () => {
       'Done:\nl2\n- a\n- b\n- c\n- d\n- e',
       { head: 'Done:\nl2\n- a', hidden: 4 },
     ],
+    [
+      'a table right under a line: before it',
+      '**Options**\n| | A |\n|---|---|\n| a | 1 |\n| b | 2 |\n| c | 3 |\n| d | 4 |',
+      { head: '**Options**', hidden: 6 },
+    ],
     ['a heading', 'a\nb\n## Next\nc\nd\ne\nf', { head: 'a\nb', hidden: 5 }],
     [
       'no block starting in its first lines: after its third line all the same',

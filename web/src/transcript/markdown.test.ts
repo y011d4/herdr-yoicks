@@ -128,6 +128,17 @@ describe('renderMarkdown', () => {
       '| A | B |\n|---|---|\n| `x` | 2 |',
       /<table class="chat-table"><thead><tr><th>A<\/th><th>B<\/th><\/tr><\/thead><tbody><tr><td><code>x<\/code><\/td><td>2<\/td><\/tr><\/tbody><\/table>/,
     ],
+    [
+      'renders a table right under a line, no blank line between',
+      '**Options**\n| | A | B |\n|---|---|---|\n| cost | 1 | 2 |',
+      /^<p class="chat-p"><strong>Options<\/strong><\/p><div class="chat-table-wrap"><table class="chat-table"><thead><tr><th><\/th><th>A<\/th><th>B<\/th><\/tr><\/thead><tbody><tr><td>cost<\/td>/,
+    ],
+    ['renders a table of one column', 'x\n| A |\n|---|\n| 1 |', /^<p class="chat-p">x<\/p>.*<th>A<\/th>.*<td>1<\/td>/],
+    [
+      'keeps an escaped | in its cell',
+      '| a \\| b | C |\n|---|---|\n| 1 | `x\\|y` |',
+      /<th>a \| b<\/th>.*<code>x\|y<\/code>/,
+    ],
     ['joins wrapped paragraph lines with <br>', 'line one\nline two', /<p class="chat-p">line one<br>line two<\/p>/],
     // safety; the heading's pattern doesn't take a U+2028, the block-start test does: the paragraph takes the line
     [
@@ -149,6 +160,19 @@ describe('renderMarkdown', () => {
       /^<ul class="chat-ul"><li>a<ul class="chat-ul"><li>\$` \$&amp; \$'<\/li><\/ul><\/li><\/ul>$/,
     ],
   ])('%s', (_, md, html) => assert.match(renderMarkdown(md), html));
+
+  // no table in GFM either (cmark-gfm)
+  it.each([
+    ['lines with a | in them', 'x\na | b\nc | d'],
+    ['a row with no separator under it', 'x\n| a | b |\n| 1 | 2 |'],
+    ['a separator of fewer columns', 'x\n| a | b | c |\n|---|---|\n| 1 | 2 | 3 |'],
+    ['a separator of more columns, from the first line', '| a | b |\n|---|---|---|'],
+  ])('leaves %s as text', (_, md) =>
+    assert.equal(renderMarkdown(md), `<p class="chat-p">${md.replace(/\n/g, '<br>')}</p>`),
+  );
+  it.each(['a\n---', '- a | b\n|---|---|'])('renders %j as no table', (md) =>
+    assert.doesNotMatch(renderMarkdown(md), /<table/),
+  );
 
   // crafted text that once made the renderer loop forever or grow a string past its limit
   it('renders text spelling nested placeholders as text', () => {

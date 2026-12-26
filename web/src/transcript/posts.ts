@@ -1,6 +1,6 @@
 /** transcript/posts.ts — an orchestrator's message as its posts (splitPosts), its suggestions (splitSuggestions) and a
  *  post's topic or thread tag (splitThread). */
-import { fenceRuns, HR_RE, LIST_RE, oneLine } from './markdown.ts';
+import { fenceRuns, HR_RE, LIST_RE, oneLine, startsTable } from './markdown.ts';
 
 // a line of `---` alone (three or more) with a blank line (or the message's end) on both sides: where an orchestrator's
 // message ends one post and begins the next (orchestrator/rules.md tells it so, and it is what a model writes between
@@ -140,7 +140,7 @@ export const shows = (post: string): boolean => {
 
 // A Desk's post past FOLD_OVER lines (its non-blank lines as written) folds after its first FOLD_SHOW (chat/ChatItem.tsx:
 // under them a line more fading out, the rest behind Show more), the cut taken back to a line that starts a block
-// (BLOCK_START, or one after a blank line), so it falls between blocks, never inside a code block or a list item. None in
+// (BLOCK_START, a table or one after a blank line), so it falls between blocks, not in a code block or a list item. None in
 // its first lines (a long code block from the first, a paragraph of short lines): its third line all the same. Past the
 // line fading out a fold hides three lines at the least: a post only a line or two longer than the fold shows whole.
 // ponytail: a long paragraph is one line, however many it wraps to; count by its length if such posts go unfolded.
@@ -160,7 +160,7 @@ export function foldPost(body: string): { head: string; hidden: number } | null 
   const shown = lines.flatMap((l, i) => (l.trim() ? [i] : [])); // the non-blank lines
   if (shown.length <= FOLD_OVER) return null;
   const starts = (i: number): boolean =>
-    !code[i] && /^\S/.test(lines[i]) && (!lines[i - 1].trim() || BLOCK_START.test(lines[i]));
+    !code[i] && /^\S/.test(lines[i]) && (!lines[i - 1].trim() || BLOCK_START.test(lines[i]) || startsTable(lines, i));
   let k = FOLD_SHOW; // the first folded line, of `shown`
   while (k > 1 && !starts(shown[k])) k--;
   if (!starts(shown[k])) k = FOLD_SHOW;
