@@ -3,7 +3,7 @@
 Every route below and the WebSocket need the bridge's token, the one in the connect URL ([Security
 model](./security)): as `Authorization: Bearer <token>` (the WebSocket, which a browser can't give that header: as
 the subprotocol `yoicks.token.<token>`, offered beside `yoicks`, the one the bridge answers with). A
-`?token=<token>` in the URL isn't read: access logs keep URLs. Without the token the answer is a 401; `GET /healthz` is the only open route. A page a Desk linked, `GET /page/<id>`, takes a cookie instead, which `GET /api/state` sets (404 without it: [HTML pages](./security#pages)). Bodies are JSON. An error answers its HTTP status with
+`?token=<token>` in the URL isn't read: access logs keep URLs. Without the token the answer is a 401; `GET /healthz` is the only open route. A page a Desk linked, `GET /page/<id>`, and the list of them, `GET /page/`, take a cookie instead, which `GET /api/state` sets (404 without it: [HTML pages](./security#pages)). Bodies are JSON. An error answers its HTTP status with
 `{"error": {"code", "message"}}`, the codes (`conflict`, `invalid_params`…) as each route lists them. Samples of the JSON, written
 from the bridge's code by its tests, are in the repository's `testdata/contract/`.
 

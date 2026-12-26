@@ -2,6 +2,7 @@
 import { AgentRow } from '../desk/AgentRow.tsx';
 import { DeskDrawer, openDeskDrawer } from '../desk/DeskDrawer.tsx';
 import { DeskPanel } from '../desk/DeskPanel.tsx';
+import { DeskTabs } from '../desk/DeskTabs.tsx';
 import { Rail } from '../desk/Sidebar.tsx';
 import type { AppState } from '../types.ts';
 import { $, blur, card, noop, permission, press, type Shot, shown, swipe, tap, withDesk } from './kit.tsx';
@@ -29,6 +30,8 @@ export const deskShots: Shot[] = [
     act: () => shown('[data-desk-drawer] #desk-panel [data-panel=agents]'),
     clip: () => $('.desk-drawer-content'),
   },
+  // a phone's row of Desks, personal on show
+  { name: 'desk-tabs', sizes: ['phone', 'narrow-phone'], draw: () => <DeskTabs desk="personal" /> },
   // an agent row's menu: on a phone Open, Ask, Stop; on a PC Open in herdr and Show here first
   {
     name: 'agent-menu',

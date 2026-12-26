@@ -1495,12 +1495,17 @@ describe("a headless orchestrator's Desk", () => {
     const menu = () => fire(() => $('#btn-desk-menu').click());
     const item = (id: string) => document.querySelector<HTMLButtonElement>(`#hm-${id}`)!;
     await menu();
-    // its conversation alone (its settings are in Settings; a phone's topics are its topbar's Topics); the recorded one runs
-    // on rules from before a save: Reload rules
+    // the list of pages, then its conversation alone (its settings are in Settings; a phone's topics are its topbar's
+    // Topics); the recorded one runs on rules from before a save: Reload rules
     assert.equal(document.querySelector('.mantine-Menu-label')!.textContent, 'Conversation');
     assert.deepEqual(
       [...document.querySelectorAll('[id^=hm-]')].map((e) => e.textContent),
-      ['Compact…', 'Reload rulesrules changed', 'Clear (fresh session)…', 'Stop…'],
+      ['HTML pages', 'Compact…', 'Reload rulesrules changed', 'Clear (fresh session)…', 'Stop…'],
+    );
+    const pages = document.querySelector('#hm-pages')!; // a link, as a page's in the chat
+    assert.deepEqual(
+      [pages.tagName, pages.getAttribute('href'), pages.getAttribute('target')],
+      ['A', '/page/', '_blank'],
     );
     await fire(() => item('reload').click());
     assert.equal(reloaded, 1);

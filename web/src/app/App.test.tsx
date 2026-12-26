@@ -169,7 +169,7 @@ const toastTitles = (): string[] => getToasts().map((t) => t.title);
 
 // The page outside a browser: the visual viewport, a secure context with a service worker
 // (its messages, and the OS notifications it shows), the page's visibility.
-const vv = Object.assign(new EventTarget(), { height: 700, scale: 1 });
+const vv = Object.assign(new EventTarget(), { width: 390, height: 700, scale: 1 });
 Object.defineProperty(window, 'visualViewport', { configurable: true, value: vv });
 Object.defineProperty(window, 'isSecureContext', { configurable: true, value: true });
 const closed: string[] = [];
@@ -262,11 +262,35 @@ describe('App', () => {
     vv.height = 512; // the keyboard
     vv.dispatchEvent(new Event('resize'));
     assert.equal(height(), '512px');
-    Object.assign(vv, { height: 256, scale: 2 }); // zoomed in: the same screen shows half as many CSS px
+    Object.assign(vv, { width: 195, height: 256, scale: 2 }); // zoomed in: the same screen shows half as many CSS px
     vv.dispatchEvent(new Event('resize'));
     assert.equal(height(), '512px');
-    Object.assign(vv, { height: 700, scale: 1 });
+    Object.assign(vv, { width: 390, height: 700, scale: 1 });
     vv.dispatchEvent(new Event('resize'));
+  });
+
+  it("marks the root while a phone's keyboard is up: not for a browser's bar, a turn or a PC's lower window", async () => {
+    const at = (width: number, height: number): boolean => {
+      Object.assign(vv, { width, height });
+      vv.dispatchEvent(new Event('resize'));
+      return document.documentElement.hasAttribute('data-keyboard');
+    };
+    const setPc = fakeMedia(DESKTOP_QUERY, false);
+    assert.deepEqual(
+      [at(390, 640), at(390, 420), at(390, 700), at(700, 390)],
+      [false, true, false, false],
+      'a bar, the keyboard, gone, turned',
+    );
+    at(390, 700);
+    assert.deepEqual(
+      [at(390, 420), at(700, 200), at(620, 200), at(620, 390)],
+      [true, true, true, false],
+      'the keyboard, turned under it, made narrower under it, gone',
+    );
+    at(390, 700);
+    await setPc(true); // as happy-dom has it, for the tests after this one too
+    assert.equal(at(390, 420), false, 'a PC');
+    at(390, 700);
   });
 
   it("opens an orchestrator's pane as its Desk, kept as the Desk used last", async () => {
@@ -1228,6 +1252,22 @@ describe('App', () => {
       watches.slice(watches.lastIndexOf('p1:chat') + 1).filter((w) => w.startsWith('p2:')),
       ['p2:terminal'],
     );
+  });
+
+  it("has a phone's row of Desks right under the screen: a tap opens that Desk, in the same row; out of reach under Settings, none on a PC", async () => {
+    await showDesk('personal');
+    const row = $('#screen + #desk-tabs');
+    const on = (): string | undefined => $('#desk-tabs [aria-current="page"]')?.dataset.tab;
+    assert.deepEqual([on(), row?.inert], ['personal', false]);
+    await click($('#desk-tabs [data-tab="work"]'));
+    assert.deepEqual([...where(), on()], ['#/desk/work', null, 'stopped', 'work']);
+    assert.ok($('#desk-tabs') === row, 'the same element');
+    await gear();
+    assert.ok(row!.inert);
+    await click($('#btn-settings-close'));
+    await setWide(true);
+    assert.ok(!$('#desk-tabs'));
+    await setWide(false);
   });
 
   it("draws the PC sidebar on a wide screen only, before the shell's elements, which stay as it comes and goes", async () => {

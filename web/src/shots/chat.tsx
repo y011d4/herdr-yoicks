@@ -449,7 +449,7 @@ export const chatShots: Shot[] = [
     name: 'home-menu',
     draw: () => <DeskStatus name="personal" state={store.appState} actions={deskActions} />,
     act: () => tap('#btn-desk-menu', '#hm-compact'),
-  }, // its conversation: Compact, Reload rules (its child hasn't read them), Clear, Stop
+  }, // the list of pages; its conversation: Compact, Reload rules (its child hasn't read them), Clear, Stop
 
   // a stopped Desk (its Start), one that has never run (what a Desk is), and the screen with no Desk at all
   { name: 'home-stopped', height: 420, draw: () => <StoppedDesk name="side" /> },
