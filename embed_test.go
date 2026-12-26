@@ -27,12 +27,16 @@ const (
 // the scripts index.html loads: its entry and what it preloads
 var htmlScript = regexp.MustCompile(`(?:src|href)="/(assets/[^"]+\.js)"`)
 
+// a class of Mantine's CSS: m_ and a hash, each component's own, in the JS as in the CSS
+var mantineClass = regexp.MustCompile(`\bm_[0-9a-f]{6,8}\b`)
+
 // TestWebBuild checks the embedded web/dist (pnpm run build:web): the files the app
 // and its SW name, one CSS file and one entry script (index-<hash>.js: scripts/redeploy.sh
 // and tools/e2e read its hash, the app shows it), each JS file in sw.js's list, a filled-in
-// sw.js, each text file's .br and .gz copy (vite.config.ts's precompress), and the size
-// budgets. Without a web build (only embed.go's placeholder) it skips: CI's web job
-// builds the web UI and runs it with YOICKS_REQUIRE_WEB=1, which makes that a failure.
+// sw.js, each text file's .br and .gz copy (vite.config.ts's precompress), the CSS of each
+// Mantine component the JS draws, and the size budgets. Without a web build (only embed.go's
+// placeholder) it skips: CI's web job builds the web UI and runs it with YOICKS_REQUIRE_WEB=1,
+// which makes that a failure.
 func TestWebBuild(t *testing.T) {
 	if _, err := fs.Stat(Web, "web/dist"); err != nil {
 		if os.Getenv("YOICKS_REQUIRE_WEB") != "" {
@@ -74,6 +78,26 @@ func TestWebBuild(t *testing.T) {
 		if !strings.Contains(string(sw), `"/`+name+`"`) {
 			t.Errorf("%s isn't in sw.js's list: offline, it wouldn't load", name)
 		}
+	}
+	// app.css lists Mantine's CSS by component: one in the JS (the lazy chunks too) and not in the list has no style
+	styled, classes := map[string]bool{}, 0
+	for _, name := range css {
+		data, _ := fs.ReadFile(web, name)
+		for _, c := range mantineClass.FindAllString(string(data), -1) {
+			styled[c] = true
+		}
+	}
+	for _, name := range js {
+		data, _ := fs.ReadFile(web, name)
+		for _, c := range mantineClass.FindAllString(string(data), -1) {
+			if classes++; !styled[c] {
+				t.Errorf("%s draws a Mantine component whose CSS isn't in web/app.css's list: add the file that has .%s "+
+					"(grep -l %[2]s node_modules/@mantine/core/styles/*.layer.css)", name, c)
+			}
+		}
+	}
+	if classes == 0 {
+		t.Error("no Mantine class (m_<hash>) in the JS: has Mantine renamed them? The check above needs them")
 	}
 	sent, initialJS, totalJS := 0, 0, 0
 	counted := map[string]bool{}
