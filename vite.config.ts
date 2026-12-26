@@ -20,6 +20,9 @@ export default defineConfig(({ command, mode }) => ({
     // --mode shots: tools/e2e/shots.ts serves the entry under a fixed name, which a chunk
     // importing it by its own would load twice.
     cssCodeSplit: false,
+    // no polyfill of <link rel="modulepreload">: index.html has no such link, and before an import() a browser without
+    // them (Safari 16) gets rel="preload" instead, Vite's own fallback
+    modulePreload: { polyfill: false },
     rolldownOptions: { output: { codeSplitting: mode !== 'shots' } },
   },
   plugins: [jsxNames(), react(), tailwindcss(), sw(), precompress()],
