@@ -198,6 +198,16 @@ orchestrator, the composer as ever.
   you did yourself (an answer, a to-do item ticked off or snoozed) is no update.
 - The filter is the screen's: a reload shows everything again.
 
+### Asking about the past {#search}
+
+Ask the Desk in its chat, as you remember it ("what came of that CSV thing?"). It looks through what was said on it with
+its `search` tool, several times with other words, in your language and in English, then answers under the topic it was
+about, with the date; if it finds nothing, it says which words it tried. It finds its own messages, yours, its questions with your
+answers, what it sent its workers and the workers' screens it read, from before a compaction too: all of its session, so
+nothing from before a **Clear**, nor another Desk's. The first search after the bridge starts takes a few seconds on a
+long conversation, the next ones a fraction of one. What looks like a token or a key shows as `***`
+([Security](../reference/security#search)).
+
 ## Its status bar and ⋮ {#menu}
 
 Its status bar (on a PC its top bar) shows its usage (`5h · 7d · fable · ctx`; then each per-model weekly limit the

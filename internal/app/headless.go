@@ -61,6 +61,7 @@ type headlessRunner struct {
 	todos        *todo.Store                   // the to-do lists: its todo tool writes its own
 	purposes     *worker.PurposeStore          // what each worker is for: agent_start and agent_prompt set it
 	activity     *activity.Log                 // its Desk's activity log: what it learns of is noted there
+	past         deskPast                      // what was said on its Desk, for its search tool
 	leftOpen     *sync.Map                     // the server's: panes the auto-close leaves (agent_start's first task)
 	onChange     func()                        // its view changed
 	onAlert      func(kind, message string)    // a new warning: once per kind and session

@@ -39,9 +39,8 @@ type deskTopic struct {
 }
 
 type topicIndex struct {
-	mu     sync.Mutex
-	file   string
-	off    int64        // where the next read begins: past the last complete line read
+	mu sync.Mutex
+	lineReader
 	topics []*deskTopic // the first to come first
 	puts   []topicPut   // in the file's order
 }
@@ -79,35 +78,53 @@ func lineTags(line []byte) []postTag {
 	return out
 }
 
-// read reads file on from where it stopped (x.mu held); a line still being written is left for the next read.
-func (x *topicIndex) read(file string) {
+// lineReader reads a transcript as it grows, each time on from where it stopped.
+type lineReader struct {
+	file string
+	off  int64 // where the next read begins: past the last complete line read
+}
+
+// lines gives each the lines of file since the last read, with where each begins, but for one still being written; of
+// another file, or one now shorter, all of them, after a call of afresh.
+func (x *lineReader) lines(file string, afresh func(), each func(line []byte, at int64)) error {
 	if file != x.file {
-		x.file, x.off, x.topics, x.puts = file, 0, nil, nil
+		x.file, x.off = file, 0
+		afresh()
 	}
 	f, err := os.Open(file)
 	if err != nil {
-		return
+		return err
 	}
 	defer f.Close()
 	st, err := f.Stat()
 	if err != nil {
-		return
+		return err
 	}
 	if st.Size() < x.off {
-		x.off, x.topics, x.puts = 0, nil, nil
+		x.off = 0
+		afresh()
 	}
 	rd := bufio.NewReaderSize(io.NewSectionReader(f, x.off, st.Size()-x.off), 1<<20)
 	for {
 		line, err := rd.ReadBytes('\n')
-		if err != nil {
-			return
+		if err == io.EOF {
+			return nil
+		} else if err != nil {
+			return err
 		}
 		at := x.off
 		x.off += int64(len(line))
+		each(line, at)
+	}
+}
+
+// read reads file on from where it stopped (x.mu held).
+func (x *topicIndex) read(file string) {
+	x.lines(file, func() { x.topics, x.puts = nil, nil }, func(line []byte, at int64) {
 		for _, t := range lineTags(line) {
 			x.add(t, at)
 		}
-	}
+	})
 }
 
 func (x *topicIndex) add(t postTag, at int64) {

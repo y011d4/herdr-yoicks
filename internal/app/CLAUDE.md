@@ -25,7 +25,7 @@ activity (`activity.go`) internal/activity.
   process), `headless_outbox.go` (the user's messages), `headless_questions.go`, `headless_wakeups.go` (its workers'
   wake-ups, `deskText`), `headless_stream.go` (pure: a stdout line → status, completionSeq, usage, warnings),
   `headless_tools.go` (its MCP server), `pages.go` (its `page` tool's HTML pages, their route and their list, `/page/`),
-  `claude_versions.go` (the supported list).
+  `search.go` (its `search` tool), `claude_versions.go` (the supported list).
 - `tools/fakeclaude` (built as `claude`; `YOICKS_CLAUDE_BIN` points the bridge at it) stands in for Claude Code in tests
   and checks, MCP calls included.
 
@@ -97,6 +97,8 @@ denied unasked (`headless_questions.go`; the answers' contract: api.md; the pane
   a `purpose` (internal/worker's `purpose.go`; the CLI has none, as it can't reach the bridge). `todo`: internal/todo.
   `schedule`: internal/schedule (saved by `saveConfig`, a command it sets waiting for the user's approval).
   `page`: `pages.go`, a worker's HTML file copied into the Desk's `pages/`; why no script, `<link>` or frame: its comments.
+  `search`: `search.go`, the Desk's own transcript (`transcriptFile`, no other) read into memory on from where it stopped
+  (`lineReader`, `topicIndex`'s too), its keys masked as it is read (`mask`).
 - `agent_prompt` watches the worker (herdr's waits on a closable no-deadline connection, `herdr.Client.Wait`) and wakes
   the Desk with `[yoicks] <worker>: <from> → <to>`. A watch outlives the worker's end (until its pane goes, its
   worktree is removed, a newer prompt, Stop or Clear), so a turn it takes up on its own wakes the Desk too

@@ -50,12 +50,12 @@ type AgentDetail struct {
 // commands and their output, `!` shell runs) — not what the agent was asked to do.
 // `<pasted_content>` is the user's own paste, so it counts. (Mirrors the web
 // desk chat's filter in web/src/transcript/conversation.ts; the two builds don't share code.)
-var injectedUserTurn = regexp.MustCompile(`^[` + model.JSSpace + `]*<(task-notification|system-reminder|local-command-[\w-]+|command-(name|message|args)|bash-(input|stdout|stderr))>`)
+var InjectedUserTurn = regexp.MustCompile(`^[` + model.JSSpace + `]*<(task-notification|system-reminder|local-command-[\w-]+|command-(name|message|args)|bash-(input|stdout|stderr))>`)
 
 // isTaskTurn: a request the user actually made (main thread, not a Claude Code
 // injected turn).
 func isTaskTurn(i model.TimelineItem) bool {
-	return i.Kind == "user" && !i.Sidechain && !injectedUserTurn.MatchString(i.Text)
+	return i.Kind == "user" && !i.Sidechain && !InjectedUserTurn.MatchString(i.Text)
 }
 
 var statusOrder = []string{"blocked", "working", "done", "idle", "unknown"}

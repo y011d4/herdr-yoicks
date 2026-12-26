@@ -228,10 +228,9 @@ type Tag struct {
 	Words   bool     // the post has more than these lines
 }
 
-// Tags is each of an orchestrator's message's posts that begins with a topic or thread line that reads.
-// Posts are split as the web's splitPosts splits them: at a `---` line with a blank line on both sides, outside a code
-// fence; a topic or thread line is the post's first, as splitThread reads it.
-func Tags(text string) []Tag {
+// Posts is an orchestrator's message's posts, each its lines, split as the web's splitPosts splits them: at a `---` line
+// with a blank line on both sides, outside a code fence.
+func Posts(text string) [][]string {
 	lines := strings.Split(text, "\n")
 	blank := func(i int) bool { return i < 0 || i >= len(lines) || strings.TrimSpace(lines[i]) == "" }
 	var posts [][]string
@@ -251,8 +250,13 @@ func Tags(text string) []Tag {
 		}
 		post = append(post, line)
 	}
+	return append(posts, post)
+}
+
+// Tags is each of a message's posts that begins with a topic or thread line that reads, as the web's splitThread reads it.
+func Tags(text string) []Tag {
 	var out []Tag
-	for _, p := range append(posts, post) {
+	for _, p := range Posts(text) {
 		body := strings.TrimLeft(strings.Join(p, "\n"), " \t\r\n")
 		first, rest, _ := strings.Cut(body, "\n")
 		loc := threadOpenRe.FindStringSubmatchIndex(first)
