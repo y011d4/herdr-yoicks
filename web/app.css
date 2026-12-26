@@ -7,7 +7,53 @@
 
 @import 'tailwindcss/theme.css' layer(theme);
 @import './reset.css' layer(base);
-@import '@mantine/core/styles.layer.css';
+/* Mantine's CSS, only of the components the app draws: the three shared files, then a file per component, those drawn
+   inside others too (a Modal's ModalBase, Paper…), in Mantine's own order, as of equal rules the later wins
+   (theme.test.ts checks it). A component drawn without its file here fails TestWebBuild (embed_test.go). */
+@import '@mantine/core/styles/baseline.layer.css';
+@import '@mantine/core/styles/default-css-variables.layer.css';
+@import '@mantine/core/styles/global.layer.css';
+@import '@mantine/core/styles/ScrollArea.layer.css';
+@import '@mantine/core/styles/UnstyledButton.layer.css';
+@import '@mantine/core/styles/VisuallyHidden.layer.css';
+@import '@mantine/core/styles/Paper.layer.css';
+@import '@mantine/core/styles/Overlay.layer.css';
+@import '@mantine/core/styles/Popover.layer.css';
+@import '@mantine/core/styles/Loader.layer.css';
+@import '@mantine/core/styles/ActionIcon.layer.css';
+@import '@mantine/core/styles/CloseButton.layer.css';
+@import '@mantine/core/styles/Group.layer.css';
+@import '@mantine/core/styles/ModalBase.layer.css';
+@import '@mantine/core/styles/Input.layer.css';
+@import '@mantine/core/styles/FloatingIndicator.layer.css';
+@import '@mantine/core/styles/Text.layer.css';
+@import '@mantine/core/styles/Anchor.layer.css';
+@import '@mantine/core/styles/Combobox.layer.css';
+@import '@mantine/core/styles/InlineInput.layer.css';
+@import '@mantine/core/styles/CheckboxCard.layer.css';
+@import '@mantine/core/styles/CheckboxIndicator.layer.css';
+@import '@mantine/core/styles/Checkbox.layer.css';
+@import '@mantine/core/styles/Badge.layer.css';
+@import '@mantine/core/styles/Button.layer.css';
+@import '@mantine/core/styles/Center.layer.css';
+@import '@mantine/core/styles/Code.layer.css';
+@import '@mantine/core/styles/Divider.layer.css';
+@import '@mantine/core/styles/Drawer.layer.css';
+@import '@mantine/core/styles/Image.layer.css';
+@import '@mantine/core/styles/Indicator.layer.css';
+@import '@mantine/core/styles/Menu.layer.css';
+@import '@mantine/core/styles/Modal.layer.css';
+@import '@mantine/core/styles/NavLink.layer.css';
+@import '@mantine/core/styles/Notification.layer.css';
+@import '@mantine/core/styles/PasswordInput.layer.css';
+@import '@mantine/core/styles/RadioCard.layer.css';
+@import '@mantine/core/styles/RadioIndicator.layer.css';
+@import '@mantine/core/styles/Radio.layer.css';
+@import '@mantine/core/styles/SegmentedControl.layer.css';
+@import '@mantine/core/styles/Stack.layer.css';
+@import '@mantine/core/styles/Switch.layer.css';
+@import '@mantine/core/styles/Tabs.layer.css';
+@import '@mantine/core/styles/Typography.layer.css';
 @import './style.css' layer(app);
 @import 'tailwindcss/utilities.css' layer(utilities) source('./src');
 /* shots/ (the PR screenshots' components, only in a `--mode shots` build) takes no part: the CSS is the app's in either build */
