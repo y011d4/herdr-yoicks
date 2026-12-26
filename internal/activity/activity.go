@@ -228,12 +228,12 @@ type Tag struct {
 	Words   bool     // the post has more than these lines
 }
 
-// Posts is an orchestrator's message's posts, split as the web's splitPosts splits them: at a `---` line with a blank line
-// on both sides, outside a code fence.
-func Posts(text string) []string {
+// Posts is an orchestrator's message's posts, each its lines, split as the web's splitPosts splits them: at a `---` line
+// with a blank line on both sides, outside a code fence.
+func Posts(text string) [][]string {
 	lines := strings.Split(text, "\n")
 	blank := func(i int) bool { return i < 0 || i >= len(lines) || strings.TrimSpace(lines[i]) == "" }
-	var posts []string
+	var posts [][]string
 	post, fence := []string{}, []string(nil) // a fence open: its indent and its run of ` or ~ (fenceRe's)
 	for i, line := range lines {
 		switch m := fenceRe.FindStringSubmatch(line); {
@@ -245,20 +245,19 @@ func Posts(text string) []string {
 		case m != nil && (m[2][0] == '~' || !strings.Contains(m[3], "`")):
 			fence = m
 		case postBreakRe.MatchString(line) && blank(i-1) && blank(i+1):
-			posts, post = append(posts, strings.Join(post, "\n")), []string{}
+			posts, post = append(posts, post), []string{}
 			continue
 		}
 		post = append(post, line)
 	}
-	return append(posts, strings.Join(post, "\n"))
+	return append(posts, post)
 }
 
-// Tags is each of an orchestrator's message's posts (Posts) that begins with a topic or thread line that reads: the
-// post's first, as the web's splitThread reads it.
+// Tags is each of a message's posts that begins with a topic or thread line that reads, as the web's splitThread reads it.
 func Tags(text string) []Tag {
 	var out []Tag
 	for _, p := range Posts(text) {
-		body := strings.TrimLeft(p, " \t\r\n")
+		body := strings.TrimLeft(strings.Join(p, "\n"), " \t\r\n")
 		first, rest, _ := strings.Cut(body, "\n")
 		loc := threadOpenRe.FindStringSubmatchIndex(first)
 		if loc == nil {

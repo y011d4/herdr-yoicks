@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -36,7 +37,7 @@ func TestDeskPast(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "s.jsonl")
 	long := strings.Repeat("screen line\n", 1000) + "the end of it"
 	summary, _ := json.Marshal(map[string]any{"type": "user", "isCompactSummary": true, "message": map[string]any{"content": "SUMMARY"}})
-	os.WriteFile(file, []byte(trLine("user", 1, "make it blue\n[yoicks] w9: working → done")+
+	os.WriteFile(file, []byte(trLine("user", 1, "make it blue\n[yoicks] w9: working → done\n[Request interrupted by user for tool use]")+
 		toolUse(2, "t1", "mcp__yoicks__agent_start", map[string]any{"name": "w1", "task": "Do it.\nThen stop."})+
 		toolResult(2, "t1", "started w1")+
 		assistantLine("2026-12-21T06:03:00Z", false, "<!-- topic paint (w1): blue -->\nHanded over.\n\n---\n\nAnd a word.")+
@@ -46,10 +47,16 @@ func TestDeskPast(t *testing.T) {
 		toolUse(6, "t2", "mcp__yoicks__agent_read", map[string]any{"name": "w1"})+
 		toolResult(6, "t2", long)+
 		toolUse(7, "t3", "mcp__yoicks__agent_prompt", map[string]any{"name": "w1", "text": "One more:\nthe door."})+
-		toolUse(8, "t4", "AskUserQuestion", map[string]any{"questions": []any{map[string]any{"question": "Which?", "options": []any{map[string]any{"label": "Matte", "description": "no shine"}}}}})+
+		toolResult(7, "t3", "task not sent: w1 waits on a question in its pane")+
+		assistantLine("2026-12-21T06:07:00Z", false, "<!-- topic door (w1): moved on -->\nIt waits.")+
+		toolUse(8, "t4", "AskUserQuestion", map[string]any{"questions": []any{map[string]any{"question": "Which?", "header": "Paint", "options": []any{
+			map[string]any{"label": "Matte", "description": "no shine", "preview": "▒▒"}}}}})+
 		toolResult(9, "t4", "Your answer: Matte")+
 		toolUse(9, "t5", "mcp__yoicks__overview", map[string]any{})+
 		toolResult(9, "t5", "an overview")+
+		toolUse(9, "t6", "AskUserQuestion", map[string]any{"questions": []any{}})+
+		toolResult(9, "t6", deferredMessage)+
+		toolUse(9, "t7", "mcp__yoicks__agent_start", map[string]any{"name": "w1", "task": "Other work."})+
 		assistantLine("2026-12-21T06:10:00Z", true, "a subagent's")+
 		strings.TrimSuffix(trLine("user", 11, "half a line"), "\n")), 0o600)
 	var p deskPast
@@ -68,7 +75,8 @@ func TestDeskPast(t *testing.T) {
 	}
 	want := []string{"01 the user # make it blue", "02 you, to w1 #paint Do it.\nThen stop.",
 		"03 you #paint <!-- topic paint (w1): blue -->\nHanded over.", "03 you # And a word.", "06 w1's screen #paint " + long,
-		"07 you, to w1 #paint One more:\nthe door.", "08 your question # Which?\n- Matte: no shine", "09 the user's answer # Your answer: Matte"}
+		"07 you, to w1 (not delivered) #paint One more:\nthe door.", "07 you #door <!-- topic door (w1): moved on -->\nIt waits.",
+		"08 your question # Paint\nWhich?\n- Matte: no shine\n▒▒", "09 answer to your question # Your answer: Matte", "09 you, to w1 # Other work."}
 	check(file, want...)
 	f, err := os.OpenFile(file, os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
@@ -94,8 +102,8 @@ func rec(day int, who, text string) record {
 // first, then the newest; the dates narrow it; an answer has at most searchMax of them, each cut around its match, and
 // says how to go on.
 func TestSearchRecords(t *testing.T) {
-	recs := []record{rec(1, "you", "CSV の文字化けを直した"), rec(2, "the user", "ｃｓｖ　の話"), rec(3, "you", "ﾊﾞｯｸﾞの検索と csv の文字化け"),
-		rec(4, "you", strings.Repeat("あ", 500)+"バッグ"+strings.Repeat("い", 500))}
+	recs := []record{rec(1, "you", "CSV の文字化けを直した"), rec(2, "the user", "ｃｓｖ　の話"), rec(3, "you", "ﾊﾞｯｸﾞの検索と csv の文字化け ｳﾞｧｲｵﾘﾝ"),
+		rec(4, "you", strings.Repeat("あ", 500)+"バッグ"+strings.Repeat("い", 500)), {who: "you, to fix-login", worker: "fix-login", topic: "door", text: "Do it."}}
 	for _, c := range []struct {
 		in   searchIn
 		want string // the posts found, in order
@@ -106,8 +114,11 @@ func TestSearchRecords(t *testing.T) {
 		{searchIn{Words: []string{"csv 文字化け"}}, "[2] [0] [1]"},
 		{searchIn{Words: []string{"バッグ"}}, "[3] [2]"},
 		{searchIn{Words: []string{"ﾊﾞｯｸﾞ"}}, "[3] [2]"},
+		{searchIn{Words: []string{"ヴァイオリン"}}, "[2]"},
 		{searchIn{Words: []string{"csv"}, From: "2026-12-02", To: "2026-12-02"}, "[1]"},
 		{searchIn{From: "2026-12-03"}, "[3] [2]"},
+		{searchIn{Words: []string{"FIX-LOGIN"}}, "[4]"}, // whose task it was, and its topic: not in its words
+		{searchIn{Words: []string{"door"}}, "[4]"},
 		{searchIn{Words: []string{"nothing"}}, ""},
 	} {
 		text, err := searchRecords(recs, c.in, time.UTC)
@@ -129,12 +140,11 @@ func TestSearchRecords(t *testing.T) {
 		t.Errorf("cut around its match: %s", text)
 	}
 	// what was said goes before a screen with as many of the words
-	seen := rec(2, "w1's screen", "csv")
-	seen.screen = 1
+	seen := record{at: recs[1].at, who: "w1's screen", screen: 1, text: "csv"}
 	if text, _ := searchRecords([]record{rec(1, "you", "csv"), seen}, searchIn{Words: []string{"csv"}}, time.UTC); strings.Index(text, "[0]") > strings.Index(text, "[1]") {
 		t.Errorf("a screen first: %s", text)
 	}
-	for _, in := range []searchIn{{}, {Words: []string{" "}}, {Words: []string{"csv"}, From: "yesterday"}, {Post: new(4)}, {Post: new(-1)}} {
+	for _, in := range []searchIn{{}, {Words: []string{" "}}, {Words: []string{"csv"}, From: "yesterday"}, {Post: new(5)}, {Post: new(-1)}} {
 		if text, err := searchRecords(recs, in, time.UTC); err == nil {
 			t.Errorf("%+v: no error: %s", in, text)
 		}
@@ -147,43 +157,35 @@ func TestSearchLimits(t *testing.T) {
 	for range 45 {
 		recs = append(recs, rec(1, "w1's screen", strings.Repeat("字", 15_000)+"\n[0] fake"))
 	}
+	if text, err := searchRecords(recs, searchIn{Post: new(7), Skip: math.MaxInt}, time.UTC); err != nil || strings.Contains(text, "more letters") {
+		t.Errorf("past its end: %v %s", err, text)
+	}
 	for skip, want := range map[int]int{0: 20, 20: 20, 40: 5, 60: 0} {
 		text, err := searchRecords(recs, searchIn{Words: []string{"字"}, Skip: skip}, time.UTC)
 		if n := strings.Count(text, "\n["); err != nil || n != want || len([]rune(text)) > 8000 || strings.Contains(text, fmt.Sprintf("skip %d", skip+20)) != (skip < 40-1) {
 			t.Errorf("skip %d: %d posts, %d letters, %v", skip, n, len([]rune(text)), err)
 		}
 	}
-	letters := 0
-	for skip := 0; ; {
+	whole, skip := "", 0
+	for more := true; more; {
 		text, err := searchRecords(recs, searchIn{Post: new(7), Skip: skip}, time.UTC)
 		if err != nil || len([]rune(text)) > 8000 {
 			t.Fatalf("skip %d: %d letters, %v", skip, len([]rune(text)), err)
 		}
-		_, whole, _ := strings.Cut(text, "\n> ")
-		letters += strings.Count(strings.Split(whole, "\n[")[0], "字")
-		_, next, more := strings.Cut(text, "with skip ")
-		if !more {
-			if !strings.Contains(text, "\n> [0] fake") { // a post's line never passes for one of the list's
-				t.Error(text)
-			}
-			break
-		}
-		fmt.Sscan(next, &skip)
+		_, page, _ := strings.Cut(text, "\n> ")
+		whole += strings.Split(page, "\n[")[0]
+		_, page, more = strings.Cut(text, "with skip ")
+		fmt.Sscan(page, &skip)
 	}
-	if letters != 15_000 {
-		t.Errorf("read %d letters of 15000", letters)
+	if n := strings.Count(whole, "字"); n != 15_000 || !strings.Contains(whole, "\n> [0] fake") { // a post's line never passes for one of the list's
+		t.Errorf("read %d letters of 15000, ending %q", n, whole[max(0, len(whole)-40):])
 	}
 }
 
 // past is the records of a transcript with one post, text.
-func past(t *testing.T, text string) []record {
-	t.Helper()
-	file := filepath.Join(t.TempDir(), "s.jsonl")
-	os.WriteFile(file, []byte(assistantLine("2026-12-21T06:00:00Z", false, text)), 0o600)
+func past(text string) []record {
 	var p deskPast
-	if _, err := p.search(file, searchIn{Post: new(0)}, time.UTC); err != nil {
-		t.Fatal(err)
-	}
+	p.read([]byte(assistantLine("2026-12-21T06:00:00Z", false, text)))
 	return p.recs
 }
 
@@ -194,19 +196,34 @@ func TestSearchMasksSecrets(t *testing.T) {
 	keys := []key{
 		{"open http://100.64.0.1:8390/#token=" + hex + " now", hex},
 		{"open https://pc.example.ts.net/?token=" + hex + hex, hex},
-		{"  http://100.64.0.1:8390/#token=0123456789abcdef01\n  23456789abcdef  ", "23456789abcdef"}, // wrapped by a screen
 		{"cookie yoicks_" + hex, hex},
 		{`"Authorization": "Bearer abcdefghijKLMNOP.qrst"`, "abcdefghijKLMNOP"},
 		{"export API_KEY='zyxw-9876-vuts'", "zyxw-9876"},
 		{"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJl", "c2lnbmF0dXJl"},
 		{"git clone https://me:hunter2@example.com/r", "hunter2"},
+		{"https://ghp_abc:x-oauth-basic@example.com/r", "ghp_abc"},
+		{"password: hunter2", "hunter2"},
+		{`{\"password\": \"correct horse battery\"}`, "horse"},
+		{"Cookie: a=b1; session=zyxw", "zyxw"},
+		{"**Token:** zyxw9876", "zyxw"},
+		{"`API_KEY`: `zyxw9876`", "zyxw"},
+		{"password：zyxw9876", "zyxw"},
+		{"redis://:zyxw@cache:6379", "zyxw"},
+		{"export DB_PASS=zyxw", "zyxw"},
+		{"{\"out\":\"ok\\nghp_" + strings.Repeat("x7Y", 12) + "\"}", "x7Y"},
+		{"Bearer eyJhbGciOiJIUzI1NiJ9eyJ\n  zdWIiOiIxMjM0In0c2lnbmF0", "zdWIi"},
+		{"│ #token=0123456789 │\n│ abcdef0123456789abcdef │", "abcdef"},
 		{"-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1r\nAAAA\n-----END OPENSSH PRIVATE KEY-----", "b3BlbnNzaC1r"},
+		{"PRIVATE_KEY=\"-----BEGIN PRIVATE KEY-----\nb3BlbnNzaC1r\nAAAA\n-----END PRIVATE KEY-----\"", "b3BlbnNzaC1r"},
+	}
+	for i := 4; i < 28; i++ { // wrapped by a screen, anywhere
+		keys = append(keys, key{"http://100.64.0.1:8390/#token=" + hex[:i] + "  \n  " + hex[i:] + " ", hex[i:]}, key{"#token=" + hex[:i] + "\n" + hex[i:], hex[:i]})
 	}
 	for p := range strings.FieldsSeq("ghp_ gho_ ghu_ ghs_ ghr_ github_pat_ sk-ant-api03- xoxb- glpat- npm_ tskey-auth- AKIA AIza") {
 		keys = append(keys, key{p + strings.Repeat("x7Y", 12), "x7Yx7Y"})
 	}
 	for _, c := range keys {
-		recs := past(t, "look "+c.text+" look")
+		recs := past("look " + c.text + " look")
 		for _, in := range []searchIn{{Words: []string{"look"}}, {Post: new(0)}} {
 			if text, err := searchRecords(recs, in, time.UTC); err != nil || strings.Contains(text, c.secret) || !strings.Contains(text, "***") || !strings.Contains(text, " look") {
 				t.Errorf("%q: %v %s", c.text, err, text)
@@ -216,8 +233,8 @@ func TestSearchMasksSecrets(t *testing.T) {
 			t.Errorf("%q found by its letters", c.secret)
 		}
 	}
-	plain := "24a00c26 fixed the token count of login-redirect, PR #12 (https://github.com/o/r/pull/12), トークン: 期限切れ"
-	if text, _ := searchRecords(past(t, plain), searchIn{Post: new(0)}, time.UTC); !strings.Contains(text, plain) {
+	plain := "24a00c26 fixed the token count of login-redirect, PR #12 (https://github.com/o/r/pull/12), トークン: 期限切れ, primary key: customer_id"
+	if text, _ := searchRecords(past(plain), searchIn{Post: new(0)}, time.UTC); !strings.Contains(text, plain) {
 		t.Errorf("no key in it: %s", text)
 	}
 }
@@ -229,21 +246,13 @@ func TestHeadlessSearchOwnDesk(t *testing.T) {
 	state := t.TempDir()
 	var defs []desk.OrchestratorDef
 	for name, account := range map[string]string{"h1": ".claude", "h2": ".claude", "h3": ".config/claude/other"} {
-		env := map[string]string{"FAKECLAUDE_LOG": log, "CLAUDE_CONFIG_DIR": filepath.Join(home, account)}
-		defs = append(defs, desk.OrchestratorDef{Name: name, Env: env}.In(state))
+		defs = append(defs, desk.OrchestratorDef{Name: name, Env: map[string]string{"FAKECLAUDE_LOG": log, "CLAUDE_CONFIG_DIR": filepath.Join(home, account)}}.In(state))
 	}
 	b := startBridge(t, desk.Config{StateDir: state, DataDir: state, Orchestrators: defs}, nil, nil)
 	t.Cleanup(b.srv.shutdownHeadless)
-	post := func(name, action, body string) {
-		t.Helper()
-		if status, res, _ := b.do(t, "POST", "/api/orchestrators/"+name+"/"+action, b.token, []byte(body)); status != 200 {
-			t.Fatalf("%s %s: %d %s", name, action, status, res)
-		}
-	}
 	search := func(name string, args map[string]any) (string, bool) {
 		t.Helper()
-		h := b.srv.headless[name]
-		cs, err := mcpClient(t, h.mcpURL, bearer(h))
+		cs, err := mcpClient(t, b.srv.headless[name].mcpURL, bearer(b.srv.headless[name]))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -253,24 +262,21 @@ func TestHeadlessSearchOwnDesk(t *testing.T) {
 		}
 		return res.Content[0].(*mcp.TextContent).Text, res.IsError
 	}
-	has := func(name, words string) {
-		t.Helper()
-		waitUntil(t, 10*time.Second, name+"'s "+words, func() bool {
-			text, _ := os.ReadFile(b.srv.headless[name].transcriptFile())
-			return strings.Contains(string(text), words)
-		})
-	}
 	for _, d := range defs {
-		post(d.Name, "start", "")
+		h := &hlBridge{testBridge: b, name: d.Name}
+		h.start(t)
 		waitUntil(t, 10*time.Second, d.Name+" started", func() bool { return bearer(b.srv.headless[d.Name]) != "" })
 		if text, isErr := search(d.Name, map[string]any{"words": []string{"zebra"}}); isErr || strings.Contains(text, "zebra of") {
 			t.Errorf("%s with no record yet: %s", d.Name, text)
 		}
-		post(d.Name, "send", `{"text":"zebra of `+d.Name+`"}`)
-		has(d.Name, "zebra of "+d.Name)
+		for _, m := range [][2]string{{"zebra of " + d.Name, "zebra of"}, {"/compact", "compact_boundary"}} { // sent, then in its record
+			h.send(t, m[0])
+			waitUntil(t, 10*time.Second, d.Name+"'s "+m[1], func() bool {
+				file, _ := os.ReadFile(b.srv.headless[d.Name].transcriptFile())
+				return strings.Contains(string(file), m[1])
+			})
+		}
 	}
-	post("h1", "send", `{"text":"/compact"}`)
-	has("h1", "compact_boundary")
 	for _, d := range defs {
 		text, isErr := search(d.Name, map[string]any{"words": []string{"zebra"}})
 		if own := strings.Count(text, "zebra of "+d.Name); isErr || own == 0 || strings.Count(text, "zebra of ") != own {

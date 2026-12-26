@@ -103,8 +103,8 @@
   its log says that a search ran, never the words.
 - Old messages may hold a connect link with its token. What looks like a token or a key (a long hex string, the value
   after `token=` or `password:`, the well-known prefixes, a private key) is `***` before anything is searched, so it can't
-  be found by its letters either. This goes by shape: a password in a plain sentence stays. The transcript itself
-  is not changed, so rotate a token that may have leaked.
+  be found by its letters either. This goes by shape, so one written otherwise (a password in a plain sentence,
+  say) stays. The transcript itself is not changed, so rotate a token that may have leaked.
 
 ## HTML pages {#pages}
 

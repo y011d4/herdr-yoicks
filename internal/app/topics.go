@@ -84,8 +84,8 @@ type lineReader struct {
 	off  int64 // where the next read begins: past the last complete line read
 }
 
-// lines gives each the lines of file since the last read, with where each begins; a line still being written is left for
-// the next. For another file, or one now shorter, it calls afresh and begins again.
+// lines gives each the lines of file since the last read, with where each begins, but for one still being written; of
+// another file, or one now shorter, all of them, after a call of afresh.
 func (x *lineReader) lines(file string, afresh func(), each func(line []byte, at int64)) error {
 	if file != x.file {
 		x.file, x.off = file, 0
@@ -107,8 +107,10 @@ func (x *lineReader) lines(file string, afresh func(), each func(line []byte, at
 	rd := bufio.NewReaderSize(io.NewSectionReader(f, x.off, st.Size()-x.off), 1<<20)
 	for {
 		line, err := rd.ReadBytes('\n')
-		if err != nil {
+		if err == io.EOF {
 			return nil
+		} else if err != nil {
+			return err
 		}
 		at := x.off
 		x.off += int64(len(line))
