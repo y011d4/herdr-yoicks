@@ -243,7 +243,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     if (over <= 0) return;
     chatEl.scrollTop -= over;
     lastTop = chatEl.scrollTop;
-    pinned = false;
+    pinned = fromBottom() < NEAR_BOTTOM_PX; // all of a short chat is on show
     reader!.release(); // from there on it is read
   };
   // a pinned chat has more: to its end; to its line (`start`: the user finds it there) unless posts were unread over it already

@@ -53,6 +53,7 @@ export function createReader(el: HTMLElement, desk: string, told: (line: string 
   let came = new Set<string>(); // the posts new with the last items
   let held = new Set<string>(); // not read until the user scrolls
   let was: string[] = []; // the unread posts whose end was in sight a second ago
+  let mark = ''; // the bridge's, as last looked at
   const url = `/api/orchestrators/${encodeURIComponent(desk)}/activity/seen`;
   const past = (key: string): boolean => {
     const mark = deskNamed(desk)?.activity.read;
@@ -87,6 +88,9 @@ export function createReader(el: HTMLElement, desk: string, told: (line: string 
     told(line);
   };
   const timer = setInterval(() => {
+    const to = JSON.stringify(deskNamed(desk)?.activity.read);
+    if (to !== mark) save(); // read on another device up to where it was read on here
+    mark = to;
     if (line === null && !keys.some(unread)) return;
     const { top, bottom } = el.getBoundingClientRect();
     const now = away()
@@ -122,7 +126,10 @@ export function createReader(el: HTMLElement, desk: string, told: (line: string 
       place(moved);
     },
     release: () => held.clear(),
-    place: () => place(),
+    place() {
+      was = []; // a page left: a second in sight starts over
+      place();
+    },
     above() {
       const list = left();
       return list.length && list[0].box[held.has(list[0].key) ? 'top' : 'bottom'] < el.getBoundingClientRect().top

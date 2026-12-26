@@ -346,7 +346,8 @@ function Items({
     if (out.length) rows.push([null, <Newer key="newer" desk={deskName!} slugs={out.map((r) => r[0])} />]);
   }
   // over its post, or over that one's topic's name; between two posts of a topic, inside their run
-  const at = line ? rows.findIndex((r) => r[1].key === String(keys.indexOf(line))) : -1;
+  const post = line && String(keys.indexOf(line));
+  const at = post ? rows.findIndex((r) => r[1].key === post) : -1;
   if (at >= 0) rows.splice(at, 0, [rows[at - 1]?.[0] === rows[at][0] ? rows[at][0] : null, <ReadLine key="read" />]);
   return (
     <>

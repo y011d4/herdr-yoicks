@@ -1014,6 +1014,10 @@ describe("pane view: how far a Desk's chat is read", () => {
     look();
     assert.deepEqual(marks(), []);
     hidden = false;
+    vi.advanceTimersByTime(1000);
+    for (hidden of [true, false]) document.dispatchEvent(new Event('visibilitychange')); // a phone's timers stand still meanwhile
+    vi.advanceTimersByTime(1000);
+    assert.deepEqual(marks(), []);
     look();
     assert.deepEqual(marks(), [{ at: t, n: 6 }]);
   });
@@ -1049,6 +1053,20 @@ describe("pane view: how far a Desk's chat is read", () => {
     assert.equal(over(), 'p3');
     scroll(500);
     assert.equal(over(), null);
+    come(reply(11, 20, 1));
+    scroll(1500); // p11 to p15 skipped
+    readTo(5, 1); // there
+    vi.advanceTimersByTime(1000);
+    assert.deepEqual(marks().at(-1), { at: t + 1, n: 10 });
+  });
+
+  it('follows new posts from its line on where all of it is on the screen', async () => {
+    await opened(undefined);
+    hidden = true;
+    come(reply(1, 3));
+    hidden = false;
+    come(reply(4, 10, 1));
+    assert.deepEqual([over(), chatLog().scrollTop], ['p1', 500]);
   });
 
   it('marks all of it as read at once', async () => {
