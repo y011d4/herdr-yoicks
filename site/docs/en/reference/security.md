@@ -95,6 +95,17 @@
   command you approved or wrote, even once it changed that command (it can turn it off). An approval names the schedule
   as well as the command.
 
+## A Desk's past {#search}
+
+- A Desk's `search` tool ([Asking about the past](../guide/desk#search)) reads one file, the transcript of that Desk's
+  own session under its own Claude account. It takes words, days and a record's number, never a Desk, a session or a
+  path, so no call reaches another Desk's or account's. The bridge keeps what it read in memory and writes it nowhere;
+  its log says that a search ran, never the words.
+- Old messages may hold a connect link with its token. What looks like a token or a key (a long hex string, the value
+  after `token=` or `password:`, the well-known prefixes, a private key) is `***` before anything is searched, so it can't
+  be found by its letters either. This goes by shape: a password in a plain sentence stays. The transcript itself
+  is not changed, so rotate a token that may have leaked.
+
 ## HTML pages {#pages}
 
 A [page](../guide/desk#pages) is written by an agent, maybe with text from anywhere, so it is kept from the app and from

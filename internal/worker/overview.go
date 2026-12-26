@@ -52,9 +52,9 @@ type AgentDetail struct {
 // desk chat's filter in web/src/transcript/conversation.ts; the two builds don't share code.)
 var injectedUserTurn = regexp.MustCompile(`^[` + model.JSSpace + `]*<(task-notification|system-reminder|local-command-[\w-]+|command-(name|message|args)|bash-(input|stdout|stderr))>`)
 
-// isTaskTurn: a request the user actually made (main thread, not a Claude Code
+// IsTaskTurn: a request the user actually made (main thread, not a Claude Code
 // injected turn).
-func isTaskTurn(i model.TimelineItem) bool {
+func IsTaskTurn(i model.TimelineItem) bool {
 	return i.Kind == "user" && !i.Sidechain && !injectedUserTurn.MatchString(i.Text)
 }
 
@@ -143,7 +143,7 @@ func formatOverview(agents []OverviewAgent, snapshot OverviewSnapshot, details m
 		lines := []string{joinTruthy("  ", model.FirstNonEmpty(a.Name, a.PaneID), status, where, "("+meta+")")}
 
 		taskText := detail.OlderTask
-		if task := transcript.LastMatch(main, isTaskTurn); task != nil {
+		if task := transcript.LastMatch(main, IsTaskTurn); task != nil {
 			taskText = task.Text
 		}
 		if taskText != "" {
@@ -158,7 +158,7 @@ func formatOverview(agents []OverviewAgent, snapshot OverviewSnapshot, details m
 		// task's notification, a reminder) land mid-turn and don't end it.
 		turn := main
 		for i := len(main) - 1; i >= 0; i-- {
-			if isTaskTurn(main[i]) {
+			if IsTaskTurn(main[i]) {
 				turn = main[i+1:]
 				break
 			}
@@ -237,8 +237,8 @@ func Overview(rpc model.Rpc, own, self string, now int64) (string, error) {
 			if file := transcript.Resolve(s.Value, model.FirstNonEmpty(a.ForegroundCwd, a.Cwd), []string{own}); file != "" {
 				d.Items = transcript.ReadTail(file, 1000).Items
 				// the request scrolled out of the tail window: look further back for it
-				if !slices.ContainsFunc(d.Items, isTaskTurn) {
-					if older := transcript.FindLastItem(file, isTaskTurn, transcript.FindLastItemMaxBytes); older != nil && older.Kind == "user" {
+				if !slices.ContainsFunc(d.Items, IsTaskTurn) {
+					if older := transcript.FindLastItem(file, IsTaskTurn, transcript.FindLastItemMaxBytes); older != nil && older.Kind == "user" {
 						d.OlderTask = older.Text
 					}
 				}
