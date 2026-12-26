@@ -277,9 +277,15 @@ describe('App', () => {
     };
     const setPc = fakeMedia(DESKTOP_QUERY, false);
     assert.deepEqual(
-      [at(390, 640), at(390, 420), at(390, 700), at(700, 390), at(700, 200), at(390, 420), at(390, 700)],
-      [false, true, false, false, true, true, false],
-      'a bar, the keyboard, gone, turned, the keyboard there, turned back under it, gone',
+      [at(390, 640), at(390, 420), at(390, 700), at(700, 390)],
+      [false, true, false, false],
+      'a bar, the keyboard, gone, turned',
+    );
+    at(390, 700);
+    assert.deepEqual(
+      [at(390, 420), at(700, 200), at(620, 200), at(620, 390)],
+      [true, true, true, false],
+      'the keyboard, turned under it, made narrower under it, gone',
     );
     at(390, 700);
     await setPc(true); // as happy-dom has it, for the tests after this one too
