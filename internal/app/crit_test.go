@@ -185,7 +185,7 @@ func defaultAgent(t *testing.T) int {
 			agent.Env = append(agent.Env, kv)
 		}
 	}
-	if err := agent.Start(); err != nil {
+	if err := fakeherdr.StartAgent(agent); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { agent.Process.Kill(); agent.Wait() })

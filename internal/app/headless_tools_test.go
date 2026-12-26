@@ -333,7 +333,7 @@ func TestHeadlessStartWithABlankTask(t *testing.T) {
 	b := startHeadless(t, t.TempDir(), nil, nil)
 	standIn := exec.Command("sleep", "600")
 	standIn.Env = []string{"HOME=" + b.home, "PATH=" + os.Getenv("PATH")}
-	if err := standIn.Start(); err != nil {
+	if err := fakeherdr.StartAgent(standIn); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { standIn.Process.Kill(); standIn.Wait() })

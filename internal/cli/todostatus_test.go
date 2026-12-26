@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/y011d4/herdr-yoicks/internal/desk"
+	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
 
 // todo-status reads its Desk's list, one of config.json's, and asks herdr under that Desk's account (internal/todo has
@@ -74,7 +75,7 @@ func TestRunningAgents(t *testing.T) {
 func standIn(t *testing.T, env ...string) int {
 	cmd := exec.Command("sleep", "600")
 	cmd.Env = append(env, "PATH="+os.Getenv("PATH"))
-	if err := cmd.Start(); err != nil {
+	if err := fakeherdr.StartAgent(cmd); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })

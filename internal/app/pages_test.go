@@ -70,7 +70,7 @@ func TestPage(t *testing.T) {
 	t.Setenv("TMPDIR", tmp)
 	stranger := exec.Command("sleep", "60") // of another account: another HOME's
 	stranger.Env = []string{"HOME=" + outside}
-	if err := stranger.Start(); err != nil {
+	if err := fakeherdr.StartAgent(stranger); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { stranger.Process.Kill(); stranger.Wait() })

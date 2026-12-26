@@ -16,6 +16,7 @@ import (
 	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/gitx"
 	"github.com/y011d4/herdr-yoicks/internal/model"
+	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
 
 // needsAccounts skips a test whose agents' accounts are read from /proc (Linux only).
@@ -31,7 +32,7 @@ func standIn(t *testing.T, env ...string) int {
 	t.Helper()
 	cmd := exec.Command("sleep", "600")
 	cmd.Env = append(env, "PATH="+os.Getenv("PATH"))
-	if err := cmd.Start(); err != nil {
+	if err := fakeherdr.StartAgent(cmd); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })

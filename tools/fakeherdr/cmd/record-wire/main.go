@@ -320,7 +320,7 @@ func setup(tmp string) error {
 func standIn(env []string) (*exec.Cmd, error) {
 	cmd := exec.Command("sleep", "600")
 	cmd.Env = env
-	return cmd, cmd.Start()
+	return cmd, fakeherdr.StartAgent(cmd)
 }
 
 // ── recording ────────────────────────────────────────────────────────────────
