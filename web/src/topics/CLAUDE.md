@@ -2,7 +2,7 @@
 
 A running Desk's chat by topic: `Topics.tsx` (the bar over a filtered chat `TopicBar`, a PC's right pane `TopicsPane`,
 the topbar's Topics ▾ `TopicsMenu`, a phone's sheet `TopicSheet`, a row of all three `TopicRow`, a branch's link back
-`BranchedFrom`, the square `TopicMark`) and `activity.ts` (the Desk's activity log, for the dots). What the user sees is
+`BranchedFrom`, the square `TopicMark`) and `activity.ts` (the Desk's activity log, for the news). What the user sees is
 the docs' (`guide/desk.md#topics`); the tags the chat reads are rules.md's (`src/chat/CLAUDE.md`). Each file's header has
 its rules.
 
@@ -39,14 +39,15 @@ its rules.
   runs before its emit, so it is there before anything draws it), keyed by slug alone, and kept (`herdr_topic_colors`,
   the latest 300; the chat on show's never dropped). One never given (a to-do item's, an older one the bridge listed)
   shows its hash's meanwhile, so those never crowd the kept 300.
-- **`TopicMark` is a square** (round is an agent's status, or news), `aria-hidden`, before the topic's name, never in
-  its place (`data-topic-mark`).
+- **`TopicMark` is a square** (round is an agent's status), `aria-hidden`, before the topic's name, never in its place
+  (`data-topic-mark`). In the lists, the bar and a post's head nothing round goes before a name: a status's dot comes
+  after it, and news is the time's pill (`When`), as a dot of its blue read as working.
 - **The PC's pane** (`#topics-pane`) is a third column of `#app` while the Desk on show runs, its list once its chat is
   on show (no column coming and going as a Desk loads); `inert` under an overlay; the toasts sit left of it. Its width:
   `shared/Resize.tsx`'s `PANELS.topics`, under the right pane's old key `herdr_thread_w`; folded, `herdr_topics_folded`,
   and only then Topics ▾ in the topbar.
-- **The dots**: closing a list is the user's look (`markSeen`, the bridge's mark per Desk), so they stay while it is
-  open; the pane, never closed, has its head's `n updated` for that look, and the topic on show is looked at on this
+- **The news** (`When`'s pills): closing a list is the user's look (`markSeen`, the bridge's mark per Desk), so they
+  stay while it is open; the pane, never closed, has its head's `n updated` for that look, and the topic on show is looked at on this
   device alone, its branches with it (`lookAt`, `herdr_topics_looked`, dropped once the Desk's mark passes it).
   `activity.ts` reads the newest page of events, one read at a time, again whenever the State's `activity.last` changes;
   `topicNews` leaves out the user's own answers and to-do ticks.

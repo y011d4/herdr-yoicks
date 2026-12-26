@@ -88,7 +88,7 @@ function NoticeName({ name }: { name: string }) {
 
 /** On top of a Desk's post about its workers (its thread or topic tag: transcript/posts.ts's splitThread): in a Desk's chat its
  *  topics first where it is in several (TopicChip: a tap filters the chat to one; in one, its run's head names it), then
- *  each worker's status dot and name (a button that opens it, as a notice's), then the summary, the post's headline: on a
+ *  each worker's name (a button that opens it, as a notice's) and status dot, then the summary, the post's headline: on a
  *  line of its own, bold, in the text's color, all of it on as many lines as it takes, never cut (the chat reads by them).
  *  Elsewhere (a pane's chat) a post about one worker without a summary (a small follow-up) has none: it reads as any. */
 export function ThreadHead({ names, summary, topic }: { names: string[]; summary: string; topic?: string }) {
@@ -103,7 +103,7 @@ export function ThreadHead({ names, summary, topic }: { names: string[]; summary
   if (!summary && !slugs && names.length < (desk ? 1 : 2)) return null;
   return (
     <div
-      className="chat-thread mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px]"
+      className="chat-thread mb-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px]"
       data-thread={names.join(' ')}
     >
       {slugs !== '' && slugs.split(' ').map((s) => <TopicChip key={s} desk={desk!} slug={s} />)}
@@ -120,7 +120,7 @@ export function ThreadHead({ names, summary, topic }: { names: string[]; summary
   );
 }
 
-/** A worker's name with its status now (none in the State: ended, a ring), opening it (useWorker); one wider than the
+/** A worker's name, then its status now (none in the State: ended, a ring), opening it (useWorker); one wider than the
  *  heading wraps. */
 function WorkerName({ name }: { name: string }) {
   const { status, open } = useWorker(name);
@@ -131,8 +131,8 @@ function WorkerName({ name }: { name: string }) {
       data-agent={name}
       onClick={open}
     >
-      <StatusDot status={status} />
       <span className="min-w-0 wrap-anywhere">{name}</span>
+      <StatusDot status={status} />
     </UnstyledButton>
   );
 }

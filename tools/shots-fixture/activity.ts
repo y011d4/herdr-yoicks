@@ -1,4 +1,4 @@
-/** The Desks' activity logs (GET /api/orchestrators/:name/activity), which the topics' news dots read. */
+/** The Desks' activity logs (GET /api/orchestrators/:name/activity), which the topics' news reads. */
 import type { ActivityEvent, ActivityResponse } from '../../web/src/types.ts';
 import { at, T0 } from './time.ts';
 

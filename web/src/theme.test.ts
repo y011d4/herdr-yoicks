@@ -116,6 +116,18 @@ describe('theme', () => {
       'a chip on (accent 18% over a reply)': over(color.accent, 0.18, color.surface),
     };
 
+    // the time of a topic updated since the last look (topics/Topics.tsx's When), text on its pill, on each surface of a list
+    it.each(['bg', 'surface', 'surface-2', "a menu's pick (dark.5)"])(
+      "has an updated topic's time 4.5:1 on its pill on %s",
+      (s) => {
+        const src = css('src/topics/Topics.tsx');
+        const [, tint] = /const PILL = .*bg-\(--color-accent\)\/(\d+)/.exec(src)!;
+        const [, own] = /const NEW = .*accent\)_(\d+)%,var\(--color-text\)/.exec(src)!;
+        const c = ratio(over(color.accent, +own / 100, color.text), over(color.accent, +tint / 100, on[s]));
+        assert.ok(c >= 4.5, c.toFixed(2));
+      },
+    );
+
     it('has ten, no two alike', () => assert.equal(new Set(TOPIC_COLORS.map(hex)).size, 10));
 
     it.each(TOPIC_COLORS)('has %s 3:1 on white and on each dark surface', (c) => {

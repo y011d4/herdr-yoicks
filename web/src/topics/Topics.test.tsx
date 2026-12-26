@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // A Desk's chat by topic (topics/Topics.tsx, chat/ChatLog.tsx): a tagged post's chips, the chat filtered to one in place,
-// the bar over it, a PC's right pane (Topics ▾ while it is folded) and a phone's sheet, a dot on the topics updated since
-// the user last looked (the Desk's activity log). The recorded State: personal runs (hl:personal), its account's p3 is
+// the bar over it, a PC's right pane (Topics ▾ while it is folded) and a phone's sheet, a pill on the time of those updated
+// since the user last looked (the Desk's activity log). The recorded State: personal runs (hl:personal), its account's p3 is
 // w-review (done).
 
 import assert from 'node:assert/strict';
@@ -104,6 +104,12 @@ const texts = (el: ParentNode, sel: string): string[] =>
   [...el.querySelectorAll<HTMLElement>(sel)].map((e) => e.textContent!.trim());
 // the color of the topic mark in it (TopicMark)
 const mark = (el: ParentNode): string | undefined => $(el, '[data-topic-mark]')?.dataset.topicMark;
+// each agent's status dot in it, in their order: `<` one with no name before it (sel: what the name is in), else `>`
+const statuses = (el: ParentNode, sel: string): string[] =>
+  [...el.querySelectorAll<HTMLElement>('.status-dot')].map((d) => {
+    const after = [...el.querySelectorAll(sel)].some((n) => n.compareDocumentPosition(d) & 4 /* FOLLOWING */);
+    return `${after ? '>' : '<'} ${d.dataset.status}`;
+  });
 // the chat's rows: a run of one topic's items (data-topic-run) its items, under its name
 const flat = (el: Element): Element[] =>
   [...el.children].flatMap((e) => (e.hasAttribute('data-topic-run') ? [...e.children].slice(1) : [e]));
@@ -303,6 +309,9 @@ describe("a Desk's chat by topic", () => {
         assert.equal($(bar, '[data-topic-bar]')!.textContent, 'Showing# imgw-review5 of 7Show all ×'));
 
       it('marks its topic with its color', () => assert.equal(mark($(bar, '[data-topic-bar]')!), topicColor('img')));
+
+      it("has a worker's status after its name", () =>
+        assert.deepEqual(statuses($(bar, '[data-agent]')!, '.truncate'), ['> done']));
 
       it('shows the whole chat again at Show all', async () => {
         await fire(() => $(bar, '[data-action="topic-clear"]')!.click());
@@ -604,6 +613,27 @@ describe("a PC's right pane of topics", () => {
 
     it('shows each topic with its latest summary and its workers by name', () =>
       assert.ok(['PR #1 is open', 'w-review'].every((w) => $(p, '[data-pick="img"]')!.textContent!.includes(w))));
+
+    it("reads a row's name, its time, if it was updated, then its worker's status, none for one that ended", () => {
+      const row = (slug: string): HTMLElement => $(p, `#topics-pane [data-pick="${slug}"]`)!;
+      assert.match(row('img').textContent!, /^# img[^,]+, updated since you last looked, donePR #1 is openw-review$/);
+      assert.match(row('w-docs').textContent!, /^# w-docs[^,]+found itw-docs$/);
+      assert.deepEqual(
+        ['img', 'w-docs'].map((s) => statuses(row(s), '[data-topic-mark] + *')),
+        [['> done'], []],
+      );
+    });
+
+    it('has the status of each of several workers after its name too, a ring for one that ended', async () => {
+      await act(async () => log!.append([a('<!-- topic img (w-gone): and the docs -->\nOn it.')]));
+      await settle();
+      assert.deepEqual(statuses($(p, '#topics-pane [data-pick="img"]')!, '[title="w-review"] > .truncate'), [
+        '< done', // the row's own, at the end of its first line
+        '> done',
+        '> stopped',
+      ]);
+      assert.ok($(p, '[data-pick="img"]')!.textContent!.includes(', w-review doneand the docs'), 'whose it is, said');
+    });
 
     it('marks each topic with its color, Everything with none', () =>
       assert.deepEqual(
@@ -1078,6 +1108,7 @@ describe('a topic branched from another', () => {
     await fire(() => setTopic('personal', 'chart'));
     await settle();
     assert.deepEqual(dotted(), ['deps', 'theme', 'theme-menu']);
+    assert.match(links()!.textContent!, /^↰# theme.*, updated since you last looked$/, 'its link back says so too');
     await fire(() => setTopic('personal', 'theme'));
     await settle();
     assert.deepEqual(dotted(), ['deps']);

@@ -82,7 +82,7 @@ next message, its workers' news and its schedules as ever.
 - A message the orchestrator posts about particular workers starts with a hidden line naming them by their herdr names,
   `<!-- thread <name>[, <name>…][: <summary>] -->` (or its [topic](#topics) first: `<!-- topic <slug> (<name>, …): … -->`), which the chat never shows. Further down a message, such a line (or
   any other line that is an HTML comment alone, outside a code block) is hidden too, and names no one. With a summary, or naming several
-  workers, the message shows them on top: each worker's name, its dot in its status now (a ring once it is gone; a tap
+  workers, the message shows them on top: each worker's name, then a dot in its status now (a ring once it is gone; a tap
   on the name filters the chat to the worker's [topic](#topics)), then the summary on a line of its own, in bold, as the message's headline, all of it, on as many lines as it takes. A message about one worker without a summary shows that worker's name alone.
   Its bundled rules have the orchestrator write, in its place,
   a topic line on each message about a piece of work, `<!-- topic <slug>[ (<name>, …)]: <summary> -->`: a short English
@@ -172,12 +172,12 @@ orchestrator, the composer as ever.
   and a jump to a message filtered out (Show in chat, a reply's quote) shows everything first.
 - A topic with branches shows their messages with its own, in the order they came, each run under its own topic's name: a
   tap on a branch's name shows that branch alone. A branch shows only its own messages, and under the bar a link back to
-  the topic it came from (↰), with its latest summary, its time and a dot if it was updated. A message that moves a topic
+  the topic it came from (↰), with its latest summary, and its time (in a blue pill if it was updated). A message that moves a topic
   under the one on show, or out of it, brings its messages in or takes them out at once; a topic on show itself stays on
   show wherever it moves.
 - On a PC the chat's topics are a pane at the right of it, **Topics**, and on a phone **Topics** at the right of the top bar
-  or a tap on the topic in the bar lists them: last updated first, each with its workers and its latest summary, a topic's
-  branches under it, indented along a bar of its color (an update of any of them takes them all up). In the pane,
+  or a tap on the topic in the bar lists them: last updated first, each with its latest summary and, at the right, its time and a dot in the status of each
+  of its workers (none for one that is gone; the pane has their names too), a topic's branches under it, indented along a bar of its color (an update of any of them takes them all up). In the pane,
   **Everything** at the top shows the whole chat and a click on a topic shows only it and its branches (on it again: everything), the
   one on show marked. Drag its left edge to make it wider or narrower (or focus that edge with Tab and press ← or →; a
   double click puts its width back), and **⇥** at its top folds it to a strip at the window's edge, a click on which
@@ -188,9 +188,9 @@ orchestrator, the composer as ever.
   bridge: one older than that part is listed too, with its latest summary and workers. Picking it (or its name
   on a to-do item) shows its messages, read from the bridge, above the chat's. So does a topic whose first messages, or
   its branches', are older than that part: those come first. Of such older messages, only the orchestrator's are there, not yours.
-- A dot marks each topic updated since you last looked at that list, and **Topics ▾** has one while any is (on a phone,
-  **Topics** says how many). A branch's dot is its own: its topic gets none for it. What a worker does is news of the topic it was on then: of several whose messages name it (a
-  topic and its branch), the one that named it last. Closing the list is that look, so the dots stay while it is open; the bridge keeps it, one for
+- The time of each topic updated since you last looked at that list is in a blue pill, and **Topics ▾** has a dot while any is (on a phone,
+  **Topics** says how many). A branch's pill is its own: its topic gets none for it. What a worker does is news of the topic it was on then: of several whose messages name it (a
+  topic and its branch), the one that named it last. Closing the list is that look, so the pills stay while it is open; the bridge keeps it, one for
   every device. The pane stays open, so its head counts them (**2 updated**), a click on that count is the look at all
   of them, and a click on a topic the look at that one and its branches, whose messages it shows (at a branch: at it
   alone), on this device alone. Folded, the strip shows the count. What

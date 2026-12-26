@@ -44,7 +44,7 @@ export const topicsShots: Shot[] = [
     ),
   },
   // the same filtered to a topic (a post's chip: work's flaky-test, its thread tags' worker): the bar over it, the topic's items, a
-  // line for each run of the rest; and a PC's right pane of its topics, last updated first, a dot on review's (its event after
+  // line for each run of the rest; and a PC's right pane of its topics, last updated first, a pill on review's (its event after
   // the Desk's mark: the fixture's activity), flaky-test picked; folded, a strip at the window's edge, Topics ▾ open then
   {
     name: 'chat-topic',
@@ -159,7 +159,7 @@ export const topicsShots: Shot[] = [
     clip: () => $('.row-sheet-content'),
   },
   // a topic and its branches (the fixture's topic-family): in the pane, the menu and the sheet the branches tied to it by its
-  // bar, a dot on the one updated alone (another picked in the pane, whose news would be seen); its own view with their posts
+  // bar, a pill on the one updated alone (another picked in the pane, whose news would be seen); its own view with their posts
   // too, each run under its topic's name; a branch's with its own alone and the link back
   {
     name: 'topics-pane-family',

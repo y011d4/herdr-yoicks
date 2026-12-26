@@ -46,7 +46,7 @@ export function StatusCounts({ n }: { n: Record<(typeof COUNTED)[number], number
   );
 }
 
-/** A status's dot before a name (an orchestrator's: its Desk's state). */
+/** A status's dot by a name (an orchestrator's: its Desk's state). */
 export function StatusDot({ status }: { status: string }) {
   const ring = status === 'stopped';
   const s = known(status);
