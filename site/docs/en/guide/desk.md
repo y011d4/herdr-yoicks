@@ -449,7 +449,8 @@ makes an HTML file, and the Desk's post has its link, which opens in a tab of it
 then, and lasts 30 days (older ones go when the next is made).
 
 To find one again, choose **HTML pages** in a running Desk's **⋮**: a tab with every Desk's pages, the newest first, each
-with its Desk, when it was added and the day it lasts until.
+with its Desk, when it was added and the day it lasts until. **← HTML pages**, at the bottom right of a page,
+leads there too.
 
 A page is one file of at most 10 MB, to be read only: no JavaScript runs in it and it loads nothing from elsewhere. It
 opens only in a browser where you are signed in to the app: elsewhere its link is a 404

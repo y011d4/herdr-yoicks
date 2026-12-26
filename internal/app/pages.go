@@ -1,7 +1,8 @@
 package app
 
 // An HTML page a worker made, for the user to read on their phone: a Desk's page tool copies the worker's file into its
-// Desk's pages/ (publish), and /page/<id> serves it (pageRoute) in a tab of its own; /page/ lists them all (pageList).
+// Desk's pages/ (publish), and /page/<id> serves it (pageRoute) in a tab of its own, with a link (pageBack) to /page/, the
+// list of them all (pageList).
 
 import (
 	"errors"
@@ -46,6 +47,19 @@ var (
 	pageTitle  = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title`)
 )
 
+// pageBack is the link to the list a page is served with, at its end: before the doctype it would mean quirks mode. In a
+// shadow tree (no script needed) the !important ones win over the page's CSS. 36px: off an iPhone's home bar, as env() is
+// 0 without viewport-fit=cover; the padding: the page's end scrolls clear of it. A page wider than a phone's screen has it
+// at its own far corner, out of sight at first.
+const pageBack = `
+<style>@media screen { html { padding-bottom: 88px !important } }</style>
+<yoicks-back><template shadowrootmode="open"><style>
+:host { all: initial !important; position: fixed !important; right: 16px !important; bottom: 36px !important; z-index: 2147483647 !important }
+a { display: block; padding: 0 14px; border: 1px solid #8e93aa; border-radius: 23px; background: #1c1f26; color: #fff; font: 15px/44px system-ui, sans-serif; text-decoration: none }
+@media print { :host { display: none !important } }
+</style><a href="/page/" target="_self">← HTML pages</a></template></yoicks-back>
+`
+
 // pageRoute serves /page/<id> to the cookie the app's GET /api/state gave its browser (httpapi.SetPageCookie), as a link
 // carries no token; and /page/, their list.
 func (s *server) pageRoute(w http.ResponseWriter, r *http.Request, pathname string) {
@@ -61,6 +75,7 @@ func (s *server) pageRoute(w http.ResponseWriter, r *http.Request, pathname stri
 			if b, err := os.ReadFile(filepath.Join(d.Desk, "pages", m[1]+".html")); err == nil {
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				w.Write(b)
+				io.WriteString(w, pageBack)
 				return
 			}
 		}

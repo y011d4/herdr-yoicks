@@ -157,15 +157,19 @@ func TestPage(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		body := make([]byte, 1000)
-		n, _ := res.Body.Read(body)
+		body, _ := io.ReadAll(res.Body)
 		res.Body.Close()
-		if res.StatusCode != c.status || (string(body[:n]) == aPage) != (c.status == 200) {
-			t.Errorf("%s: %d %s", c.what, res.StatusCode, body[:n])
+		// the page as it is, its doctype first, then the way back to the list
+		added, isPage := strings.CutPrefix(string(body), aPage)
+		if res.StatusCode != c.status || isPage != (c.status == 200) || strings.Contains(added, `<a href="/page/" target="_self">← HTML pages</a>`) != isPage {
+			t.Errorf("%s: %d %s", c.what, res.StatusCode, body)
 		}
 		if hd := res.Header; c.status != 401 && (hd.Get("Cache-Control") != "no-store" || hd.Get("X-DNS-Prefetch-Control") != "off") {
 			t.Errorf("%s: %v", c.what, hd)
 		}
+	}
+	if b, err := os.ReadFile(file(second)); string(b) != aPage {
+		t.Errorf("the file itself: %s %v", b, err)
 	}
 
 	// those over 30 days old go with the next one
