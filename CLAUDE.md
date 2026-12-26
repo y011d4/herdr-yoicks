@@ -151,7 +151,8 @@ prints (Settings → App version shows them on the phone), or the Desks it gave 
 - Every `/api` and `/ws` request needs the bearer token (`subtle.ConstantTimeCompare`); `/healthz` is the only open
   endpoint. A crit review's page, `/crit/<id>/`, takes instead its own cookie, traded for a one-time code that the
   token-authenticated `POST /api/crit` gave (404 without it); crit's own port stays on loopback. A worker's HTML page,
-  `/page/<id>`, takes a cookie made from the token, which `GET /api/state` sets, good for `/page/` alone (404 without it).
+  `/page/<id>`, and their list, `/page/`, take a cookie made from the token, which `GET /api/state` sets, good for `/page/`
+  alone (404 without it).
 - `TestGoLifecycleCommands` (record-wire) checks the actions' output, bridge.log and the run pane for the token.
 - The bind is loopback-only by default; remote access is Tailscale's job (`tailscale serve`). No outbound request
   unless `notify_url` is set, a schedule's check command reaches out itself, the user reviews a PR in crit (gh, `git

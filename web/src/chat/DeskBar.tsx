@@ -231,7 +231,8 @@ function Usage({ usage, now }: { usage: HeadlessUsage; now: number }) {
 /** From this much of its context in use, the Desk suggests a Compact (the ctx and the button in orange); it never runs one. */
 const COMPACT_HINT_PCT = 70;
 
-// A running Desk's ⋮ (`actions`; a stopped one has none): what is done to its conversation, each through its
+// A running Desk's ⋮ (`actions`; a stopped one has none): the list of every Desk's HTML pages (the bridge's /page/, by
+// the cookie GET /api/state gave, as a page's link), then what is done to its conversation, each through its
 // confirmation. Compact… and Reload rules between turns only, as the bridge allows. ■ is on the chat's typing bubble
 // instead: it only ends the turn. Once the context is COMPACT_HINT_PCT full, a small orange dot on ⋮ and the context on
 // Compact… suggest it.
@@ -260,6 +261,9 @@ function DeskMenu({ name, o, actions }: { name: string; o?: OrchestratorView; ac
           </ActionIcon>
         </Menu.Target>
         <Menu.Dropdown>
+          <Menu.Item id="hm-pages" {...item} component="a" href="/page/" target="_blank">
+            HTML pages
+          </Menu.Item>
           <Menu.Label>Conversation</Menu.Label>
           <Menu.Item
             id="hm-compact"

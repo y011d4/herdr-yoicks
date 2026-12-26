@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
 
@@ -175,6 +177,69 @@ func TestPage(t *testing.T) {
 	for l, there := range map[string]bool{first: false, second: true, third: true, "notes": true} {
 		if _, err := os.Stat(file(l)); (err == nil) != there {
 			t.Errorf("%s: %v, want it there: %v", l, err, there)
+		}
+	}
+}
+
+// /page/ lists every Desk's pages, the newest first, to the browser the app is signed in on; what a page's title says is
+// text in it.
+func TestPageList(t *testing.T) {
+	dir := t.TempDir()
+	defs := []desk.OrchestratorDef{desk.OrchestratorDef{Name: "personal"}.In(dir), desk.OrchestratorDef{Name: "work", Label: "Work <1>"}.In(dir)}
+	b := startBridge(t, desk.Config{StateDir: dir, DataDir: dir, Orchestrators: defs}, nil, nil)
+	get := func(cookie string) (int, string) {
+		t.Helper()
+		req, _ := http.NewRequest("GET", b.http.URL+"/page/", nil)
+		req.Header.Set("Cookie", cookie)
+		res, err := http.DefaultClient.Do(req) // its security headers, pagePolicy's CSP: headerCheck's
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		body, _ := io.ReadAll(res.Body)
+		if hd := res.Header; hd.Get("Cache-Control") != "no-store" || hd.Get("X-DNS-Prefetch-Control") != "off" {
+			t.Errorf("%v", hd)
+		}
+		return res.StatusCode, string(body)
+	}
+	_, _, hd := b.do(t, "GET", "/api/state", b.token, nil)
+	cookie, _, _ := strings.Cut(hd.Get("Set-Cookie"), ";")
+	if code, body := get(cookie); code != 200 || !strings.Contains(body, "No pages.") || strings.Contains(body, "<a ") {
+		t.Errorf("no page yet: %d %s", code, body)
+	}
+
+	now := time.Now()
+	put := func(d int, name, text string, age time.Duration) {
+		p := filepath.Join(defs[d].Desk, "pages", name+".html")
+		os.MkdirAll(filepath.Dir(p), 0o700)
+		os.WriteFile(p, []byte(text), 0o600)
+		os.Chtimes(p, time.Time{}, now.Add(-age))
+	}
+	id := func(c string) string { return strings.Repeat(c, 32) }
+	put(0, id("1"), "<!doctype html><title>oldest</title>", pageKept-time.Hour)
+	put(0, id("2"), "<!doctype html><TITLE lang=en>\n a &lt;script&gt;1&lt;/script&gt;\n <b>b</b> </TITLE>", time.Hour)
+	put(1, id("3"), "<!doctype html><title>"+strings.Repeat("あ", 500)+"</title>", 2*time.Hour)
+	put(1, id("4"), "<!doctype html><title> </title>", time.Minute)
+	put(1, id("5"), "<!doctype html><style>"+strings.Repeat(" ", titleWithin)+"</style><title>too far</title>", 3*time.Hour)
+	put(1, id("6"), "<!doctype html><title>expired</title>", pageKept+time.Hour)
+	put(1, "notes", "<!doctype html><title>not a page</title>", 0)
+	os.WriteFile(filepath.Join(defs[1].Desk, "pages", id("7")), []byte(aPage), 0o600) // no .html: not one either
+	code, body := get(cookie)
+	row := func(c, title, desk string, age time.Duration) string {
+		at := now.Add(-age)
+		return `<a href="/page/` + id(c) + `">` + title + "<small>" + desk + " · added " + at.Format("1/2 15:04") + " · until " + at.Add(pageKept).Format("1/2") + "</small></a>\n"
+	}
+	want := row("4", "Untitled page", "Work &lt;1&gt;", time.Minute) +
+		row("2", "a &lt;script&gt;1&lt;/script&gt; &lt;b&gt;b&lt;/b&gt;", "personal", time.Hour) +
+		row("3", strings.Repeat("あ", maxTitle)+"…", "Work &lt;1&gt;", 2*time.Hour) +
+		row("5", "Untitled page", "Work &lt;1&gt;", 3*time.Hour) +
+		row("1", "oldest", "personal", pageKept-time.Hour)
+	if _, rows, _ := strings.Cut(body, "</h1>\n"); code != 200 || rows != want {
+		t.Errorf("%d\n%s\nwant\n%s", code, rows, want)
+	}
+	for _, c := range []string{"", "yoicks_page=" + b.token} {
+		if code, body := get(c); code != 404 || strings.Contains(body, "oldest") {
+			t.Errorf("cookie %q: %d %s", c, code, body)
 		}
 	}
 }
