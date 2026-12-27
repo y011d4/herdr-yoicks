@@ -206,7 +206,13 @@ export function confirmModal(
 ): Promise<boolean> {
   return new Promise((resolve) => {
     let result = false;
-    showModal(
+    const at = location.hash;
+    // left for another screen, over which it would still act on this one
+    const left = (): void => {
+      if (location.hash !== at) close();
+    };
+    addEventListener('hashchange', left);
+    const close = showModal(
       (close) => (
         <>
           <Title>{title}</Title>
@@ -225,7 +231,10 @@ export function confirmModal(
           />
         </>
       ),
-      () => resolve(result),
+      () => {
+        removeEventListener('hashchange', left);
+        resolve(result);
+      },
     );
   });
 }

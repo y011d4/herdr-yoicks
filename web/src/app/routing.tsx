@@ -484,7 +484,7 @@ async function reloadDeskFlow(name: string, before?: string): Promise<void> {
       return;
     }
     stopHoldingDesk();
-    if (view.deskMode) handleRoute(); // it may have stopped meanwhile: show what the State says
+    if (view.deskMode && !findPane(`hl:${name}`)) handleRoute(); // it stopped meanwhile
   }
 }
 onRulesReload((name) => {

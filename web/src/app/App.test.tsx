@@ -795,6 +795,7 @@ describe('App', () => {
     assert.equal(store.topic, null, 'the chat shows everything');
     assert.deepEqual(watches, ['hl:personal:chat'], 'the chat of its new session, at once');
     assert.ok(toastTitles().includes('Went back'));
+    const field = $('#pane-input');
     await goBack();
     await click($('#modal-root #cf-ok'));
     await answer(
@@ -803,6 +804,11 @@ describe('App', () => {
       409,
     );
     assert.ok(toastTitles().includes('Could not go back'));
+    assert.equal($('#pane-input'), field, 'the same composer: an image attached stays');
+    await goBack();
+    await go('#/desk/work');
+    assert.ok(!$('#modal-root #cf-ok'), 'left for another Desk: the question goes too');
+    await go('#/desk/personal');
     assert.deepEqual(where(), ['#/desk/personal', 'hl:personal', 'desk']);
   });
 
