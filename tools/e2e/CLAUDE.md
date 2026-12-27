@@ -1,6 +1,6 @@
 # tools/e2e
 
-The web UI's end-to-end checks and the PR screenshots: `node tools/e2e/main.ts`, headless Chrome over CDP, no
+The web UI's end-to-end checks, the PR screenshots and recordings: `node tools/e2e/main.ts`, headless Chrome over CDP, no
 dependencies. `main.ts`'s header has the commands, their flags and the modules; the checks are in `items/` by area
 (`app`, `pane`, `desk`, `settings`, `headless`, `tier2`), run in `ITEMS`' order, each with the panes it `needs` set up
 first (`fixtures.ts`). CI runs Tier 1 on every PR and every push to main (`ci.yml`'s e2e jobs; their comments: the
@@ -69,3 +69,32 @@ T=$(mktemp -d) && git worktree add --detach "$T/before" origin/main && (cd "$T/b
 pnpm exec vite build --mode shots --outDir "$T/after" && node tools/e2e/main.ts shots --before "$T/before/web/dist" --after "$T/after" --out "$T/shots"
 git worktree remove --force "$T/before"   # afterwards
 ```
+
+## PR recordings
+
+A video of what a PR changes, in an HTML page for the user's phone (a Desk's `page` tool shows it). Write the script and
+the page in your temp dir (under `/tmp`: the `page` tool takes one from there), then `pnpm run build:web && node
+tools/e2e/main.ts record SCRIPT.ts --out PAGE.html` (`record.ts`; no herdr, no bridge; it needs the PC's ffmpeg):
+
+```ts
+export default {
+  title: 'Escape drops the reply', // the video opens on it
+  about: 'One press does one thing: the draft stays.',
+  pc: true, // a mouse and keys, in a window as narrow as a phone; without it a phone's touch
+  run: async ({ key, type, until }) => {
+    await key('k', 'Select the latest post'); // the caption: over the page now, and in the list under the video
+    await key('r', 'Reply to it');
+    await until(`!!document.querySelector('#composer-quote')`); // else it fails: no video of what didn't happen
+    await type('On it', 'Write a draft');
+    await key('Escape', 'Leave the composer');
+    await key('Escape', 'Drop the reply');
+    await until(`!document.querySelector('#composer-quote')`);
+  },
+};
+```
+
+- It starts on the shots' `personal` chat, over their fixture: a write answers ok and changes nothing, so what needs the
+  bridge to answer (a message sent, a worker's status) can't be shown.
+- `tap(selector, caption)` is a finger (a click with `pc`), `say(caption)` a caption alone, `pg` cdp.ts's `Page` for the
+  rest (`pg.drag`). A last `ms` is how long a step stays. The captions sit at `--rec-top` (228px), a CSS variable of the
+  root: `pg.ev` sets it where they would cover what the script shows.
