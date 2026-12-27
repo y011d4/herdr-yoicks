@@ -36,7 +36,7 @@ export function stoppedReply(items: TimelineItem[]): number {
   for (let i = items.length; i--; ) {
     const it = items[i];
     // (a question or a worker's start is a reply that came through too)
-    if (it.kind !== 'user') return it.kind === 'assistant' && it.refused ? i : -1;
+    if (it.kind !== 'user' || fromTool.has(it)) return it.kind === 'assistant' && it.refused ? i : -1;
     const compacted = !it.images?.length && COMPACTION.exec(it.text);
     if (compacted && !compacted.groups!.failed) return -1;
   }

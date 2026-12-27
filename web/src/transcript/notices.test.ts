@@ -22,6 +22,12 @@ describe('the reply the safeguards stopped (stoppedReply)', () => {
   ])('is %s', (_, items, at) => {
     assert.equal(stoppedReply(items), at);
   });
+
+  it('is none once the model started a worker, with no words yet', () => {
+    const start = [call('mcp__yoicks__agent_start', 'w-a', 't1'), result('t1', 'started w-a (pane w1:p2) in /tmp/w-a')];
+    const items = conversationItems([stopped, user('again'), ...start]);
+    assert.deepEqual([items.length, stoppedReply(items)], [3, -1]);
+  });
 });
 
 describe('what an interrupt cut short (cuts)', () => {
