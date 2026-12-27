@@ -397,6 +397,7 @@ const KEYS = `- \`Ctrl+1…9\` the Desk at that place in the rail
 - \`i\` to the composer, after what is typed there
 - \`1…9\` that answer to the question shown (one of several: tick it)
 - \`Esc\` in a Desk's composer: take back the message just sent, not answered yet; else out of it, for these keys
+- \`Esc\` again, out of the composer: drop the reply over it
 - \`?\` these keys
 - \`Ctrl+W\` \`U\` \`K\` \`A\` \`E\` \`H\` edit in the composer as in a terminal, once Settings turns them on`;
 

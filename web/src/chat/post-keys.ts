@@ -2,12 +2,39 @@
  *  user's, the Desk's, a pane's chat's prose), k the one before, the first the latest; never typed in
  *  a field, nor with a dialog or a menu open. The post gets the focus (style.css draws it), scrolled into view, a
  *  long one from its start, folded as it was. Escape in a Desk's composer leaves it for them, unless the composer took it
- *  (a message to take back); i goes to it.
+ *  (a message to take back); i goes to it; the next Escape drops the reply over it.
  *  r, Enter, 1…9 and ? click what the mouse would: below. */
 
 import { showKeys } from '../app/Modals.tsx';
-import { DESKTOP_QUERY } from '../shared/composer-keys.ts';
+import { ownEscape } from '../app/sheet.ts';
+import { DESKTOP_QUERY, plainKey } from '../shared/composer-keys.ts';
 import { focusEnd } from './Composer.tsx';
+
+// a text field (a radio or a checkbox is none: the drawer's Chat/Term)
+const inField = (t: HTMLElement): boolean =>
+  t.isContentEditable || !!t.closest('textarea, select, input:not([type=radio]):not([type=checkbox])');
+
+// Escape with the focus in no field clicks the × of the quote over the Desk's composer, once a press, with nothing open that
+// the same key closes: a menu, a dialog (a drawer, a sheet), a topic's view. In capture and first of all (the others' are
+// added as they open): by the bubble what the key closed may be gone from the page
+addEventListener(
+  'keydown',
+  (e) => {
+    if (
+      !plainKey(e, 'Escape') ||
+      e.repeat ||
+      !matchMedia(DESKTOP_QUERY).matches ||
+      inField(document.activeElement as HTMLElement) ||
+      ownEscape(e) ||
+      document.querySelector('[role=menu], [role=dialog], [data-topic-on]')
+    )
+      return;
+    const drop = document.querySelector<HTMLElement>('#composer-quote button');
+    if (drop) e.preventDefault();
+    drop?.click();
+  },
+  true,
+);
 
 let entered = false; // by an i maybe still down: its repeats would be typed in the composer
 
@@ -27,14 +54,9 @@ addEventListener('keydown', (e) => {
   const t = e.target as HTMLElement;
   // an agent's drawer's is the drawer's own (it closes: app/AgentDrawer.tsx)
   if (e.key === 'Escape') return void (t.id === 'pane-input' && !t.closest('.agent-drawer') && t.blur());
-  // not in a text field (a radio or a checkbox is none: the drawer's Chat/Term), nor with a menu or a dialog but the
-  // drawer open, the focus in it or lost (a button disabled as it works)
-  if (
-    t.isContentEditable ||
-    t.closest('textarea, select, input:not([type=radio]):not([type=checkbox])') ||
-    document.querySelector('[role=menu], [role=dialog]:not(.agent-drawer-content)')
-  )
-    return;
+  // not in a text field, nor with a menu or a dialog but the drawer open, the focus in it or lost (a button disabled as
+  // it works)
+  if (inField(t) || document.querySelector('[role=menu], [role=dialog]:not(.agent-drawer-content)')) return;
   // r: the post with the focus (j's, or its ⋮) replied to, as its ↩ (the composer focused, the r not typed there); Enter
   // on the post itself: its Show more or less; 1…9, once a press, the Desk on show: that answer (Type something and Chat
   // about this are none) of the question the focus is in (a card, one put off), else of the Desk's own open one, else of
