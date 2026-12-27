@@ -244,6 +244,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     const line = chatEl.querySelector('[data-read-line]')?.getBoundingClientRect().top;
     const over = line === undefined ? 0 : chatEl.getBoundingClientRect().top + LINE_FROM_TOP - line;
     if (over <= 0) return;
+    moved = performance.now();
     chatEl.scrollTop -= over;
     lastTop = chatEl.scrollTop;
     pinned = fromBottom() < NEAR_BOTTOM_PX; // all of a short chat is on show
@@ -351,8 +352,9 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
   // a Desk's: how far the user has read it
   const reader =
     desk && headless
-      ? createReader(chatEl, headlessName(paneId)!, (line) => {
+      ? createReader(chatEl, headlessName(paneId)!, (line, go) => {
           chat.line(line);
+          if (go) toLine();
           reportJump();
         })
       : null;
@@ -817,6 +819,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     'visibilitychange',
     () => {
       if (document.hidden && reader) {
+        reader.sync();
         reader.place(); // left: the next look starts at the line
         if (pinned) toLine();
       }
@@ -893,7 +896,9 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
       } else if (mode === 'terminal') lookAtTerminal();
     },
     onState() {
-      if (destroyed || suspended) return;
+      if (destroyed) return;
+      reader?.sync();
+      if (suspended) return;
       showOutbox();
       showCompactions();
       showTyping();

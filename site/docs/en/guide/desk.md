@@ -42,8 +42,12 @@ safeguards react to may be earlier in the conversation, so ordinary messages can
   longer than the screen, as an answered question's panel closes), stays unread until you scroll. The line doesn't move
   while you look at it. The next time you open the Desk, from another one too, the chat starts at the line, or at its
   newest message where nothing is unread. While the first unread message is above what you see, **↑ N new** at the top
-  goes to the line, and its **✕** marks them as read. The line is the same on every device. In a chat filtered to a
-  [topic](#topics), the messages it leaves out stay unread, whatever you do there.
+  goes to the line, and its **✕** marks them as read. The line is the same on every device. Read on on your phone, and the
+  chat left open on your PC goes to the new place of the line, or to its newest message where nothing is left (the other
+  way round too), as you come back to the app or where you have touched nothing for ten seconds. In a window you are using
+  it waits, until you leave it or touch nothing for two minutes. What you typed and the message you reply to stay. In a chat filtered to a [topic](#topics), the messages it leaves out stay unread,
+  whatever you do there; as the devices share only how far everything is read, what you read past an unread one there
+  shows as read on that device alone until you read that one too.
 - On a PC, **j** goes to the next message of the chat and **k** to the one before, as in Gmail or Zulip, your own
   messages too, each bubble one (a Claude pane's chat too, in its drawer). The first goes to the latest message, and
   from there k goes back to older ones and j on to newer ones. The message gets a thin outline and comes into view, a
