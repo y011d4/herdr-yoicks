@@ -341,7 +341,7 @@ unticked, sending nothing; a held key picks once. They never pick **Type somethi
 first.
 
 Questions put off stay across Stop and a bridge restart, as the session does; **Clear**, a fresh
-session, drops them.
+session, drops them, and so does a start on another Claude account.
 
 ## A worker waiting on you {#worker-asks}
 

@@ -176,7 +176,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   this" で、Claude Code の文言で質問を断ります。その文言には、質問とそれまでに出した回答が並びます。その id が
   保留中のものでなければ 409 を返します。
   `{"id": "…", "defer": true}` は保留中の質問を後回しにします (web UI の Answer later)。その AskUserQuestion を「後回しになった (deferred)」という
-  メッセージで断るので、ターンは回答なしで先に進み、質問は `headless.deferred` に移ります (古い順。Stop や再起動をまたいで残り、clear で消えます)。
+  メッセージで断るので、ターンは回答なしで先に進み、質問は `headless.deferred` に移ります (古い順。Stop や再起動をまたいで残り、clear と別の Claude アカウントでの起動で消えます)。
   orchestrator を起こす知らせが、出てから 1 分以上たった質問の後ろで待っているときは、ブリッジが自分で同じことをします。
   `headless.deferred` にある id に `answers` を送ると、回答をユーザーのメッセージとして送ります (質問ごとに `> Question: <question>`、空行、回答。
   send と同じ条件で断ります: 別の質問が開いている間は 409 `question_pending`、止まっていれば `not_running`。そのとき質問は残ります)。

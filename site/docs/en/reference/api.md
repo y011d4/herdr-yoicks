@@ -191,7 +191,7 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   isn't the one pending.
   `{"id": "…", "defer": true}` puts the pending question off (the web UI's Answer later): its AskUserQuestion is
   refused with a message saying it is deferred, so the turn goes on without the answer, and the question moves to
-  `headless.deferred` (oldest first; kept across Stop and restarts, dropped by clear). The bridge does the same by
+  `headless.deferred` (oldest first; kept across Stop and restarts, dropped by clear and by a start on another Claude account). The bridge does the same by
   itself when a wake-up finds a question that has been open for a minute or more. For an id in `headless.deferred`, `answers`
   sends them as a user message (per question `> Question: <question>`, a blank line, the answer; refused as a send
   is: 409 `question_pending` while another question is open, `not_running` when stopped, and the question then
