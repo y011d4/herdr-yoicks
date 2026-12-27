@@ -11,6 +11,7 @@ import { apiDelete, apiPost, headlessName, orchestratorPost } from '../shared/ap
 import { showToast } from '../shared/notify.ts';
 import { store } from '../shared/store.ts';
 import type { RenameResponse } from '../types.ts';
+import { lazyScreen } from './lazy.tsx';
 import { back, closeOverlay, drawerShows } from './nav.ts';
 import { focused } from './sheet.ts';
 
@@ -239,50 +240,13 @@ export function confirmModal(
   });
 }
 
+const ClearBody = lazyScreen(() => import('./ClearBody.tsx').then((m) => m.ClearBody));
+
 /** A Desk's Clear, wherever it was asked for (its ⋮, a warning, a stopped reply, /clear typed): what goes, first, what stays, and
  *  whether its workers and topics are handed over. What POST …/clear takes; null: cancelled. */
 export async function confirmClear(): Promise<{ handover: boolean } | null> {
-  let handover = true;
-  const ok = await confirmModal(
-    'Clear this conversation?',
-    <>
-      <Text fw={600} c="blocked">
-        Gone from the app:
-      </Text>
-      <ul className="mb-3 list-disc pl-5 text-(--color-text)">
-        <li>all messages and topics, for search too</li>
-        <li>what the orchestrator remembers</li>
-        <li>questions you put off</li>
-      </ul>
-      <Text fw={600}>Stays:</Text>
-      <ul className="mb-3 list-disc pl-5">
-        <li>to-dos, schedules and running agents</li>
-        <li>a record on the PC, not shown in the app; Claude Code deletes it after 30 days by default</li>
-      </ul>
-      {/* the browser's own checkbox: Mantine's would bring 7 KB into the cold open's JS, over its budget */}
-      <label className="mb-3 flex cursor-pointer items-start gap-2.5">
-        <input
-          type="checkbox"
-          className="mt-0.5 size-5 shrink-0 accent-(--mantine-color-accent-filled)"
-          data-field="handover"
-          defaultChecked
-          onChange={(e) => {
-            handover = e.currentTarget.checked;
-          }}
-        />
-        <span>
-          <b className="text-(--color-text)">Hand over agents and recent topics</b>
-          <br />
-          The new conversation starts with a short list of them, no messages, and hears when those agents finish. Untick
-          it if replies keep being stopped: it then starts from nothing, and won’t hear of those agents.
-        </span>
-      </label>
-      To keep more: <b>Compact…</b> in ⋮ goes on from a summary.
-    </>,
-    'Clear',
-    true,
-  );
-  return ok ? { handover } : null;
+  const asked = { handover: true };
+  return (await confirmModal('Clear this conversation?', <ClearBody asked={asked} />, 'Clear', true)) ? asked : null;
 }
 
 // ── Stop and Rename (a pane's ⋮, chat/PaneHeader.tsx's AgentMenu) ─────────────────────

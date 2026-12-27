@@ -41,13 +41,10 @@ func handoverText(workers []hlWatch, purposes map[string]string, topics []activi
 		"the records, that you have them. The user's to-do list is in `todo`; `search` finds nothing from before."
 	size := utf8.RuneCountInString(text)
 	list := func(head string, records []string, most, upTo int) {
-		if len(records) == 0 {
-			return
-		}
 		n := 0
 		for i, l := range append([]string{head}, records...) {
 			l = "\n" + handoverRecord + model.Clip(model.OneLine(l), handoverLineMax)
-			if size += utf8.RuneCountInString(l); i > most || size+len(handoverMore) > upTo {
+			if size += utf8.RuneCountInString(l); len(records) == 0 || i > most || size+len(handoverMore) > upTo {
 				break
 			}
 			text, n = text+l, i
