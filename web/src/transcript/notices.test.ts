@@ -15,6 +15,7 @@ describe('the reply the safeguards stopped (stoppedReply)', () => {
     ['still, after an image whose caption reads as one', [stopped, user('[yoicks] compacted', [PNG])], 0],
     ['the latest of several', [stopped, user('again'), stopped], 2],
     ['none once a reply came through', [stopped, user('again'), said('OK')], -1],
+    ['none once the model asked something', [stopped, user('again'), asking('Which?'), user('a')], -1],
     ['none once a compaction worked', [stopped, user('[yoicks] compacted'), user('again')], -1],
     ['none for another API error', [user('go'), said('API Error: the safeguards flagged this message')], -1],
     ['none in an empty chat', [], -1],
