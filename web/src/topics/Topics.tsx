@@ -26,6 +26,7 @@ import { flushSync } from 'react-dom';
 import { paneNamed } from '../app/nav.ts';
 import { isOverlay } from '../app/routes.ts';
 import { historySheet, useSheetEscape } from '../app/sheet.ts';
+import { PageRows, PagesPane, usePages } from '../pages/Pages.tsx';
 import { PANELS, ResizeHandle } from '../shared/Resize.tsx';
 import { CURRENT, panelMark, RowSheet } from '../shared/RowTouch.tsx';
 import { icon } from '../shared/rows.tsx';
@@ -550,79 +551,83 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
       className="relative flex h-full min-h-0 flex-col border-l border-(--color-border) bg-(--color-bg)"
     >
       <ResizeHandle panel={PANELS.topics} className="-left-1" />
-      <header className="flex h-[52px] shrink-0 items-center gap-2 border-b border-(--color-border) pr-3 pl-4">
-        <Text fw={700} fz={15}>
-          Topics
-        </Text>
-        <Text span fz={12} c="dimmed" className="tabular-nums">
-          {t?.list.length}
-        </Text>
-        {!!fresh && (
-          <UnstyledButton
-            data-action="topics-seen"
-            title="Updated since you last looked: mark them all as looked at"
-            onClick={() => markSeen(desk)}
-          >
-            <Updated n={fresh}>{`${fresh} updated`}</Updated>
-          </UnstyledButton>
-        )}
-        <ActionIcon
-          variant="subtle"
-          color="gray"
-          size={26}
-          className="ml-auto"
-          data-action="topics-fold"
-          aria-label="Hide the topics"
-          title="Hide the topics (the chat takes their room)"
-          onClick={() => foldPane(true)}
-        >
-          {FOLD}
-        </ActionIcon>
-      </header>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-1.5 pb-5">
-        <UnstyledButton
-          className={ROW}
-          aria-current={!slug}
-          data-pick=""
-          title="Show the whole chat (Esc)"
-          onClick={() => setTopic(desk, null)}
-        >
-          <span className="flex items-center gap-2 py-2">
-            <span className="min-w-0 flex-1 truncate font-semibold">Everything</span>
-            <Text span fz={11} c="dimmed" className="shrink-0 tabular-nums">
-              {t && `${t.items.length} ${t.items.length === 1 ? 'item' : 'items'}`}
-            </Text>
-          </span>
-        </UnstyledButton>
-        <div className="mx-4 my-1 h-px bg-(--color-border)" />
-        {rows.map((x) => (
-          <Fragment key={x.slug}>
-            <UnstyledButton
-              ref={passFocus}
-              className={ROW}
-              aria-current={x.slug === slug}
-              data-pick={x.slug}
-              title={`Show only # ${x.slug} in the chat`}
-              onClick={() => setTopic(desk, x.slug === slug ? null : x.slug)}
-            >
-              <TopicRow x={x} on={x.slug === slug} names />
-            </UnstyledButton>
-            {x.fold && <UnstyledButton className={ROW} {...x.fold} />}
-          </Fragment>
-        ))}
-        {t && (
-          <Text fz={12} c="dimmed" px={16} pt={10}>
-            {t.list.length
-              ? `${t.none} ${t.none === 1 ? 'item is' : 'items are'} in no topic.`
-              : 'No topics yet: the Desk tags its posts with them.'}
+      <section className="flex max-h-max min-h-0 flex-1 flex-col">
+        <header className="flex h-[52px] shrink-0 items-center gap-2 border-b border-(--color-border) pr-3 pl-4">
+          <Text fw={700} fz={15}>
+            Topics
           </Text>
-        )}
-      </div>
+          <Text span fz={12} c="dimmed" className="tabular-nums">
+            {t?.list.length}
+          </Text>
+          {!!fresh && (
+            <UnstyledButton
+              data-action="topics-seen"
+              title="Updated since you last looked: mark them all as looked at"
+              onClick={() => markSeen(desk)}
+            >
+              <Updated n={fresh}>{`${fresh} updated`}</Updated>
+            </UnstyledButton>
+          )}
+          <ActionIcon
+            variant="subtle"
+            color="gray"
+            size={26}
+            className="ml-auto"
+            data-action="topics-fold"
+            aria-label="Hide the topics"
+            title="Hide the topics (the chat takes their room)"
+            onClick={() => foldPane(true)}
+          >
+            {FOLD}
+          </ActionIcon>
+        </header>
+        <div className="min-h-0 flex-auto overflow-y-auto overscroll-contain pt-1.5 pb-5">
+          <UnstyledButton
+            className={ROW}
+            aria-current={!slug}
+            data-pick=""
+            title="Show the whole chat (Esc)"
+            onClick={() => setTopic(desk, null)}
+          >
+            <span className="flex items-center gap-2 py-2">
+              <span className="min-w-0 flex-1 truncate font-semibold">Everything</span>
+              <Text span fz={11} c="dimmed" className="shrink-0 tabular-nums">
+                {t && `${t.items.length} ${t.items.length === 1 ? 'item' : 'items'}`}
+              </Text>
+            </span>
+          </UnstyledButton>
+          <div className="mx-4 my-1 h-px bg-(--color-border)" />
+          {rows.map((x) => (
+            <Fragment key={x.slug}>
+              <UnstyledButton
+                ref={passFocus}
+                className={ROW}
+                aria-current={x.slug === slug}
+                data-pick={x.slug}
+                title={`Show only # ${x.slug} in the chat`}
+                onClick={() => setTopic(desk, x.slug === slug ? null : x.slug)}
+              >
+                <TopicRow x={x} on={x.slug === slug} names />
+              </UnstyledButton>
+              {x.fold && <UnstyledButton className={ROW} {...x.fold} />}
+            </Fragment>
+          ))}
+          {t && (
+            <Text fz={12} c="dimmed" px={16} pt={10}>
+              {t.list.length
+                ? `${t.none} ${t.none === 1 ? 'item is' : 'items are'} in no topic.`
+                : 'No topics yet: the Desk tags its posts with them.'}
+            </Text>
+          )}
+        </div>
+      </section>
+      <PagesPane desk={desk} />
     </aside>
   );
 }
 
-/** A phone's list of Desk `desk`'s topics (topicList), a sheet from the bottom: a pick filters the chat to it. */
+/** A phone's list of Desk `desk`'s topics (topicList), a sheet from the bottom: a pick filters the chat to it. Its other tab
+ *  has the Desk's pages (pages/Pages.tsx); it opens on the topics. */
 export function TopicSheet({ desk }: { desk: string }) {
   const open = useListOpen(desk);
   useEffect(
@@ -633,8 +638,14 @@ export function TopicSheet({ desk }: { desk: string }) {
   ); // gone with its Desk: not open again on the next one (another Desk's list, which a Back is just showing, stays)
   const t = useTopics(desk);
   const { slug, rows: topics } = useRows(desk);
+  const pages = usePages(desk, open);
+  const [onPages, setOnPages] = useState(false);
   useEffect(() => {
-    if (open) return () => markSeen(desk);
+    if (!open) return;
+    return () => {
+      markSeen(desk);
+      setOnPages(false);
+    };
   }, [open, desk]); // closed: looked at
   if (!open || !t) return null;
   const rows = topics.flatMap((x) => [
@@ -648,20 +659,48 @@ export function TopicSheet({ desk }: { desk: string }) {
       ? [{ action: `branches-${x.slug}`, label: x.fold.children, open: x.fold['aria-expanded'], run: x.fold.onClick }]
       : []),
   ]);
+  const tab = (name: string, n: number | undefined, on: boolean) => (
+    <UnstyledButton
+      role="tab"
+      aria-selected={on}
+      data-n={n}
+      className="h-11 flex-1 border-b-2 border-transparent text-center text-(--color-text-dim) aria-selected:border-(--color-accent) aria-selected:text-(--color-text)"
+      onClick={(e) => {
+        e.currentTarget.closest('[data-topic-sheet]')!.scrollTop = 0; // the other list from its top
+        setOnPages(name === 'Pages');
+      }}
+    >
+      {name} {n}
+    </UnstyledButton>
+  );
   const all = slug ? [{ action: 'show-all', label: 'Show everything', run: () => setTopic(desk, null) }] : [];
   return (
     <RowSheet
-      title="Topics"
+      title={
+        <div
+          role="tablist"
+          className="sticky top-0 z-1 mb-1.5 flex border-b border-(--color-border) bg-(--color-surface) pt-1.5 outline-none"
+          tabIndex={-1}
+          data-autofocus
+        >
+          {tab('Topics', t.list.length, !onPages)}
+          {tab('Pages', pages?.length, onPages)}
+        </div>
+      }
       note={
-        t.list.length
-          ? `${t.none} ${t.none === 1 ? 'item is' : 'items are'} in no topic.`
-          : 'No topics yet: the Desk tags its posts with them.'
+        onPages
+          ? null
+          : t.list.length
+            ? `${t.none} ${t.none === 1 ? 'item is' : 'items are'} in no topic.`
+            : 'No topics yet: the Desk tags its posts with them.'
       }
       label="Topics"
       hook={{ 'data-topic-sheet': '' }}
-      groups={[rows, all].filter((g) => g.length)}
+      groups={onPages ? [] : [rows, all].filter((g) => g.length)}
       close={() => topicList.close(false)}
-    />
+    >
+      {onPages && pages && <PageRows pages={pages} />}
+    </RowSheet>
   );
 }
 

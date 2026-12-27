@@ -11,7 +11,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
 ## State {#state}
 
 - `GET /api/state` — 正規化したワークスペース / タブ / ペイン / エージェントのツリーと、`orchestrators`
-  (`[{ name, label, color, paneId, agents, headless, todos, schedules, activity }]`、config の順) を返します。`color` はアプリでのその Desk の色で、いまの `desk.json` のものです (毎分と保存のあとに読みます。色なしは `""`)。`paneId` は、その orchestrator の
+  (`[{ name, label, color, paneId, agents, headless, todos, schedules, activity, pages }]`、config の順) を返します。`color` はアプリでのその Desk の色で、いまの `desk.json` のものです (毎分と保存のあとに読みます。色なしは `""`)。`paneId` は、その orchestrator の
   ためにブリッジが動かす `claude -p` が動いている間は `"hl:<name>"` で、それ以外は `null` です。`agents` はその orchestrator が
   動く Claude アカウントのエージェントのペインで、`null` にはなりません。`headless` はその状態で、`null` にはなりません (止まっているときも):
   `{ status: stopped|idle|working|blocked|done|error, completionSeq, pending: { id, questions } | null, deferred: [{ id, questions }],
@@ -33,6 +33,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   (`{ last, seen, seenAt, read }`。`last` はいちばん新しい出来事の id で、まだ無ければ `0`。アプリはこれが変わるとログを読み直します。
   `seen` は利用者が見たいちばん新しいもの (どの端末で見たものでも)、`seenAt` はそのときの時刻 (ms) で、まだ一度も見ていなければ `null` です。
   `read` は利用者がチャットで読んだ最後の投稿 `{ at, n }` (時刻 (ms) と、同じ時刻の投稿の中での 1 からの番号) で、まだなければ入りません)。
+  `pages` は、その Desk の HTML のページが作られるか、更新されるか、消されると変わる数です。アプリはこれが変わると[ページの一覧](#desk-lists)を読み直します。
   ほかに `claudeCheck` (最後の Claude Code の確認。
   `{ at (ms), version, ok, failed: [items] }`、一度も実行されていなければ `null`)、`purposes` (`{ <paneId>: <one line> }`、
   `null` にはなりません。各ワーカーの目的で、orchestrator の `agent_start` か `agent_prompt` が渡したものです。
@@ -263,6 +264,8 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
 - `GET /api/orchestrators/:name/topics/:slug[,:slug…]` — その話題の投稿です。複数を挙げると (話題とその枝)、合わせて返します。
   `{ items: [{ kind: "assistant", text, sidechain, ts }] }` で、投稿された順です。チャットが Desk 自身の投稿を出すときと同じく
   1 投稿ずつ (話題の行から) で、合わせて新しいメッセージ 300 件分です。無い話題のものは入りません。
+- `GET /api/orchestrators/:name/pages` — その Desk の [HTML のページ](../guide/desk#pages)を、最後に更新した順に返します (30 日を過ぎたものは入りません):
+  `{ pages: [{ id, title, at }] }`。`at` は最後の更新の時刻 (ms) で、`/page/<id>` でそのページが開きます。
 - `POST /api/orchestrators/:name/activity/seen` `{"id": 12}` — 利用者がその Desk の出来事をそこまで見たことにします。State の
   `activity.seen` をそれにし (前より古くはせず、`last` は越えません)、`seenAt` を今にします。`id` が 1 以上の整数でなければ 400 です。
   `{"read": {"at": 1795478403000, "n": 2}}` なら、その Desk のチャットをその投稿まで読んだことにし、`activity.read` をそれにします

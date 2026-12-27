@@ -10,7 +10,7 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
 ## State {#state}
 
 - `GET /api/state` — normalized workspaces/tabs/panes/agents tree, plus `orchestrators`
-  (`[{ name, label, color, paneId, agents, headless, todos, schedules, activity }]` in config order; `color` its color in the app, its `desk.json`'s as it is now (read each minute and after a save), `""` for none; `paneId` is `"hl:<name>"` while the
+  (`[{ name, label, color, paneId, agents, headless, todos, schedules, activity, pages }]` in config order; `color` its color in the app, its `desk.json`'s as it is now (read each minute and after a save), `""` for none; `paneId` is `"hl:<name>"` while the
   bridge's `claude -p` for it runs, else `null`; `agents` the agent panes of the Claude account it runs under, never
   `null`; `headless` its state, never `null` (a stopped one's too): `{ status: stopped|idle|working|blocked|done|error, completionSeq, pending: { id, questions } | null, deferred: [{ id, questions }],
   usage: { fiveHour, sevenDay: { utilization (0–1), resetsAt (ms) } | null, scoped: [{ name, utilization, resetsAt }] | null, contextPct | null, at } | null,
@@ -41,7 +41,8 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   `false` for a failure, `null` before its first look; what each schedule is comes from `GET /api/config`), `activity` where
   its [activity log](#desk-lists) is (`{ last, seen, seenAt, read }`: `last` its newest event's id, `0` before the first, which the
   app reads the log again by; `seen` the newest the user has seen, on any device, and `seenAt` when, in ms, `null` for never; `read` the last of its
-  chat's posts the user has read, `{ at, n }`: its time in ms and its number among the posts of that time, from 1, absent for never))
+  chat's posts the user has read, `{ at, n }`: its time in ms and its number among the posts of that time, from 1, absent for never), `pages` a number that moves as one of its HTML pages is made, updated or
+  deleted: the app then reads [their list](#desk-lists) again)
   and `claudeCheck`, the last Claude Code check
   (`{ at (ms), version, ok, failed: [items] }`, `null` when none has run), and `purposes` (`{ <paneId>: <one line> }`,
   never `null`: what each worker is for, as an orchestrator's `agent_start` or `agent_prompt` gave it; the
@@ -284,6 +285,8 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   branches), `{ items: [{ kind: "assistant", text, sidechain, ts }] }`, in the order they were posted: each post as the
   chat shows the Desk's own (its topic line first), those of their newest 300 messages together. A topic it doesn't have
   adds none.
+- `GET /api/orchestrators/:name/pages` — the Desk's [HTML pages](../guide/desk#pages), the last updated first, but those
+  past their 30 days: `{ pages: [{ id, title, at }] }`, `at` the last update in ms; `/page/<id>` opens one.
 - `POST /api/orchestrators/:name/activity/seen` `{"id": 12}` — the user has seen the Desk's events up to that one: the
   State's `activity.seen` becomes it (never an earlier one, never past `last`) and `seenAt` now. 400 for an `id` that
   isn't a whole number from 1. Or `{"read": {"at": 1795478403000, "n": 2}}`: the user has read the Desk's chat up to

@@ -259,6 +259,20 @@ export interface OrchestratorView {
   schedules: ScheduleView[];
   /** where its activity log is (GET /api/orchestrators/:name/activity reads it again when `last` changes) */
   activity: ActivityMark;
+  /** moves as one of its HTML pages is made, updated or deleted (GET /api/orchestrators/:name/pages reads them again) */
+  pages: number;
+}
+
+/** GET /api/orchestrators/:name/pages: the Desk's HTML pages, the last updated first. */
+export interface PagesResponse {
+  pages: DeskPage[];
+}
+/** /page/<id> opens it. */
+export interface DeskPage {
+  id: string;
+  title: string;
+  /** ms: its last update */
+  at: number;
 }
 
 /** A schedule's state: when it runs next and what it did last. */

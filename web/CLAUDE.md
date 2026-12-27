@@ -5,7 +5,7 @@ the binary embeds. This note has the shell (`app/`), what the features share (`s
 checks. What the user sees is in the docs (`site/docs/en/guide/desk.md`, `app.md`, `phone.md`; the contract
 `reference/api.md`); each file's own rules are in its header comment. The features have a note each: `src/chat/` (the
 pane view and its engines), `src/desk/` (the Desk's frame, the rail, the column, the rows), `src/questions/`,
-`src/todos/`, `src/topics/`, `src/settings/`, `src/schedules/`; the review page (`review/`) is internal/review's, the
+`src/todos/`, `src/topics/`, `src/settings/`, `src/schedules/`; a Desk's HTML pages (`pages/`) are listed beside its topics; the review page (`review/`) is internal/review's, the
 PR screenshots' components (`shots/`) tools/e2e's.
 
 ## Files

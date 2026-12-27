@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -64,6 +65,7 @@ type headlessRunner struct {
 	past         deskPast                      // what was said on its Desk, for its search tool
 	leftOpen     *sync.Map                     // the server's: panes the auto-close leaves (agent_start's first task)
 	onChange     func()                        // its view changed
+	pages        atomic.Int64                  // moves as its HTML pages change (pages.go)
 	onAlert      func(kind, message string)    // a new warning: once per kind and session
 	onStatus     func(from, to string)         // it went done or blocked
 	// queued wake-ups just written to its child, as message id; then how the turn given it ended (givenOver). r.mu held

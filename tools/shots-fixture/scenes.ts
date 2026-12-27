@@ -8,6 +8,8 @@ const items = (scope: string) =>
 /** the Desk on show has given its chat's topics: a phone's topbar Topics, a PC's topics pane listing one */
 const topics =
   '!!document.querySelector(\'[data-action="topics-sheet"], #topics-pane [data-pick]:not([data-pick=""])\')';
+/** a PC's right pane has read the Desk's pages (none in a build before it listed them, nor on a phone) */
+const paged = '(!document.querySelector("[data-pages-pane]") || !!document.querySelector("[data-pages-pane] a"))';
 /** a PC's sidebar showing personal's blocked review (p1) has read its screen: its question on its row (none on a phone, whose drawer is shut) */
 const asked =
   '(!document.querySelector(\'#sidebar .agent-row[data-pane-id="p1"]\') || !!document.querySelector(\'#sidebar [data-row-prompt="p1"]\'))';
@@ -27,7 +29,7 @@ export interface Scene {
 /** Named screen-*, so no component's name is one of theirs. */
 export const scenes: Scene[] = [
   // a running Desk: its topbar, status bar, chat and composer; a PC's rail and panel beside it
-  { name: 'screen-home', hash: '#/desk/personal', ready: `${items('')} && ${asked} && ${chatAsked}` },
+  { name: 'screen-home', hash: '#/desk/personal', ready: `${items('')} && ${asked} && ${chatAsked} && ${paged}` },
   // a pane over the Desk it was opened from: a PC's in the middle, the rail beside it, the Desk and its panel dimmed
   // around it. The drawer opens once the Desk has given its topics: it suspends the Desk's view, which then drops a
   // transcript read still on its way (no topics)
@@ -35,14 +37,14 @@ export const scenes: Scene[] = [
     name: 'screen-pane',
     hash: '#/desk/personal',
     sizes: ['pc'],
-    ready: `${items('#screen')} && ${topics} && (${items('.agent-drawer')} || void (location.hash = '#/pane/p5')) && ${asked}`,
+    ready: `${items('#screen')} && ${topics} && (${items('.agent-drawer')} || void (location.hash = '#/pane/p5')) && ${asked} && ${paged}`,
   },
   // Settings over the Desk: a PC's dialog
   {
     name: 'screen-settings',
     hash: '#/desk/personal',
     sizes: ['pc'],
-    ready: `${items('#screen')} && (!!document.querySelector('#screen-settings [data-desk-editor]') || void (location.hash = '#/settings')) && ${asked} && ${chatAsked}`,
+    ready: `${items('#screen')} && (!!document.querySelector('#screen-settings [data-desk-editor]') || void (location.hash = '#/settings')) && ${asked} && ${chatAsked} && ${paged}`,
   },
   // the landing's: a phone's drawer of Desks open over the running Desk, personal's column with what waits there
   {

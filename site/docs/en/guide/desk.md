@@ -249,7 +249,7 @@ Code's `/model` list switches it between turns, or for its next start) and what 
 
 Its **⋮**, there only while it runs, is the menu of its conversation: **Compact…**, **Reload rules** (only while it
 runs on a [`local.md`](./orchestrators#rules) from before the file changed), **Clear (fresh session)…** and **Stop…**.
-Above them, **HTML pages** opens [the list of pages](#pages).
+Above them, **HTML pages** opens [the list of every Desk's pages](#pages).
 
 **Compact…**, between turns, runs Claude Code's `/compact` in place; an optional focus says what the summary should
 keep. The session goes on from the summary: the bubble at the end of the chat says `compacting…`, and where it cut
@@ -507,7 +507,12 @@ Ask for a change to a page and the Desk updates it: the same link, an old post's
 a page has two versions, a button at the bottom right says which one you see and its day (`v3 · 12/27`), and a tap on
 it lists them all to open: **(old)**, in amber, is one that isn't the latest. The newest 10 stay, and go with their page.
 
-To find one again, choose **HTML pages** in a running Desk's **⋮**: a tab with every Desk's pages, the last updated first, each
+To find one again, look beside the chat of the running Desk that made it: on a PC, **Pages** is under the [topics](#topics) in the pane
+at the right; on a phone, it is the second tab of the list that **Topics** opens. It has that Desk's own pages, the last
+updated first, each with the time of that update, and a click opens one in a tab of its own (close it to come back). In the pane, topics and pages
+take at most half the height each, unless the other needs less, and scroll apart; **⇥** folds both away.
+
+Every Desk's pages are in one list too, which also has their older versions and deletes them: **HTML pages** in a running Desk's **⋮**, a tab with the last updated first, each
 with its Desk, when it was added or last updated, its versions if it has more than one and the day it lasts until. **← HTML pages**, at the bottom right of a page,
 leads there too.
 
@@ -545,7 +550,7 @@ with a line on what a Desk is and **Start**.
   other agents (with their counts: working, done, idle), and last **Other**, the agents no Desk's account has, blocked
   first (a click on one opens its menu, **Open in herdr** first). A Desk's top bar is its own: its status, then, while
   it runs, its usage and model, and **⋮** (and **Topics ▾** while its [topics](#topics) pane is folded); its status bar
-  keeps only its warnings. At the right of a running Desk's chat, the pane of its [topics](#topics).
+  keeps only its warnings. At the right of a running Desk's chat, the pane of its [topics](#topics) and, under them, its [pages](#pages).
   Drag the edge between the Desk's column and the chat to make the column wider or narrower (or focus that edge with Tab
   and press ← or →); a double click puts its width back. This browser keeps the width, the same for every Desk.
   **Ctrl+1** to **Ctrl+9** open the first to the ninth Desk in the rail's order, from anywhere, typing in the composer

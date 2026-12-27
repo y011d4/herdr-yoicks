@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -426,6 +428,9 @@ func TestPageVersions(t *testing.T) {
 			t.Fatalf("update: %s", out)
 		}
 	}
+	if got := pagesMarks(t, b.testBridge); !slices.Equal(got, []int64{2}) {
+		t.Errorf("the State's pages after two updates: %v", got)
+	}
 	for path, want := range map[string][]string{
 		link:        {text("three"), "<summary>v3 · ", `/2" target="_self">v2 · `, `<a href="` + link + `" target="_self" aria-current="page">v3 · `},
 		link + "/1": {text("one"), `<summary class="old">v1 (old) · ` + was + " ▴<", `<a href="` + link + `" target="_self">v3 · `, ` · latest</a>`},
@@ -590,6 +595,73 @@ func TestPageList(t *testing.T) {
 			t.Errorf("cookie %q: %d %s", c, code, body)
 		}
 	}
+}
+
+// The app's list: a Desk's own pages alone, by their last update, those past their time not among them; the token's, no
+// cookie's. The State says as one is deleted (TestPageVersions: as one is made or updated).
+func TestPagesRoute(t *testing.T) {
+	dir := t.TempDir()
+	defs := []desk.OrchestratorDef{desk.OrchestratorDef{Name: "personal"}.In(dir), desk.OrchestratorDef{Name: "work"}.In(dir)}
+	b := startBridge(t, desk.Config{StateDir: dir, DataDir: dir, Orchestrators: defs}, nil, nil)
+	get := func(name, want string) {
+		t.Helper()
+		if code, body, _ := b.do(t, "GET", "/api/orchestrators/"+name+"/pages", b.token, nil); code != 200 || strings.TrimSpace(string(body)) != want {
+			t.Errorf("%s: %d %s, want %s", name, code, body, want)
+		}
+	}
+	get("personal", `{"pages":[]}`)
+
+	now, id := time.Now().Truncate(time.Millisecond), func(c string) string { return strings.Repeat(c, 32) }
+	put := func(d int, name, title string, age time.Duration) {
+		p := filepath.Join(defs[d].Desk, "pages", name+".html")
+		os.MkdirAll(filepath.Dir(p), 0o700)
+		os.WriteFile(p, []byte("<!doctype html><title>"+title+"</title>"), 0o600)
+		os.Chtimes(p, time.Time{}, now.Add(-age))
+	}
+	put(0, id("1"), "older &amp; so on", 2*time.Hour)
+	put(0, id("2")+".000001", "before", time.Minute)
+	put(0, id("2"), "since", time.Hour)
+	put(0, id("3"), "expired", pageKept+time.Hour)
+	put(0, "notes", "not a page", 0)
+	put(1, id("4"), "another Desk's", 0)
+	row := func(c, title string, age time.Duration) string {
+		return fmt.Sprintf(`{"id":"%s","title":"%s","at":%d}`, id(c), title, now.Add(-age).UnixMilli())
+	}
+	get("personal", `{"pages":[`+row("2", "since", time.Hour)+","+row("1", "older & so on", 2*time.Hour)+"]}")
+	get("work", `{"pages":[`+row("4", "another Desk's", 0)+"]}")
+	if code, body, _ := b.do(t, "GET", "/api/orchestrators/x/pages", b.token, nil); code != 404 {
+		t.Errorf("no such Desk: %d %s", code, body)
+	}
+	cookie := pageCookie(t, b)
+	req, _ := http.NewRequest("GET", b.http.URL+"/api/orchestrators/personal/pages", nil)
+	req.Header.Set("Cookie", cookie)
+	if res, err := http.DefaultClient.Do(req); err != nil || res.StatusCode != 401 {
+		t.Errorf("the pages' cookie: %v %v", res, err)
+	}
+
+	req, _ = http.NewRequest("POST", b.http.URL+"/page/", strings.NewReader("sure=1&id="+id("2")))
+	req.Header = http.Header{"Content-Type": {"application/x-www-form-urlencoded"}, "Cookie": {cookie}, "Origin": {b.http.URL}}
+	if _, err := http.DefaultClient.Do(req); err != nil {
+		t.Fatal(err)
+	}
+	if got := pagesMarks(t, b); !slices.Equal(got, []int64{1, 0}) {
+		t.Errorf("the State's pages after a deletion: %v", got)
+	}
+	get("personal", `{"pages":[`+row("1", "older & so on", 2*time.Hour)+"]}")
+}
+
+// pagesMarks is each Desk's `pages` in b's State.
+func pagesMarks(t *testing.T, b *testBridge) (marks []int64) {
+	t.Helper()
+	_, body, _ := b.do(t, "GET", "/api/state", b.token, nil)
+	var st struct{ Orchestrators []struct{ Pages int64 } }
+	if err := json.Unmarshal([]byte(body), &st); err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range st.Orchestrators {
+		marks = append(marks, o.Pages)
+	}
+	return marks
 }
 
 // The list's form deletes the pages ticked in it, every version, once asked and sure; and nothing else does: no GET, no

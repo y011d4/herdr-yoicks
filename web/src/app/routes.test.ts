@@ -29,6 +29,7 @@ const orch = (name: string, pane: string | null): OrchestratorView => ({
   },
   schedules: [],
   activity: { last: 0, seen: 0, seenAt: null },
+  pages: 0,
 });
 const state = (...orchestrators: OrchestratorView[]): AppState => ({
   connected: true,

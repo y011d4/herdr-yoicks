@@ -3,9 +3,10 @@ package app
 // An HTML page a worker made, for the user to read on their phone: a Desk's page tool copies the worker's file into its
 // Desk's pages/ (publish), as a new page or a new version of one, and /page/<id> serves the latest (pageRoute) in a tab of
 // its own, /page/<id>/<n> an older one, with a link (pageBack) to /page/, the list of them all (pageList), where the user
-// deletes them.
+// deletes them. The app lists a Desk's own (pagesRoute).
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"html"
@@ -268,12 +269,16 @@ func (s *server) pageList(w http.ResponseWriter, r *http.Request) {
 			}
 			if sure { // past its time since it was ticked, too; one that can't go is still in the list
 				p.drop(len(p.Versions))
+				s.headless[d.Name].pages.Add(1)
 			} else if time.Now().Before(p.Until()) {
 				rows = append(rows, row{p, titleOf(p.Latest().path), model.FirstNonEmpty(d.Label, d.Name)})
 			}
 		}
 	}
 	pagesMu.Unlock()
+	if sure {
+		s.broadcastState()
+	}
 	if post && len(rows) == 0 { // deleted, or none ticked
 		http.Redirect(w, r, "/page/", http.StatusSeeOther)
 		return
@@ -291,6 +296,35 @@ func (s *server) pageList(w http.ResponseWriter, r *http.Request) {
 		Ask  string
 		Rows []row
 	}{ask, rows})
+}
+
+// deskPage is a page as the app lists it: At (ms) is its last update.
+type deskPage struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	At    int64  `json:"at"`
+}
+
+// pagesRoute is GET /api/orchestrators/:name/pages: that Desk's pages, the last updated first, but those past their time.
+// The app reads them again as the State's `pages` moves.
+func (s *server) pagesRoute(w http.ResponseWriter, _ *http.Request, m []string) {
+	d, ok := s.deskNamed(m[1])
+	if !ok {
+		httpapi.JSONError(w, http.StatusNotFound, "not_found", "no such orchestrator")
+		return
+	}
+	pages := []deskPage{}
+	pagesMu.Lock()
+	for _, p := range pagesIn(filepath.Join(d.Desk, "pages")) {
+		if time.Now().Before(p.Until()) {
+			pages = append(pages, deskPage{p.ID, titleOf(p.Latest().path), p.Latest().At.UnixMilli()})
+		}
+	}
+	pagesMu.Unlock()
+	slices.SortFunc(pages, func(a, b deskPage) int { return cmp.Compare(b.At, a.At) })
+	httpapi.JSONOK(w, struct {
+		Pages []deskPage `json:"pages"`
+	}{pages})
 }
 
 // fromList reports whether r, a POST, was sent by a page of the app's own origin, as the list's form is. The cookie alone
@@ -413,6 +447,8 @@ func (r *headlessRunner) publish(name, file, update string) (string, error) {
 			p.drop(max(0, len(p.Versions)-keptVersions))
 		}
 	}
+	r.pages.Add(1)
+	r.onChange()
 	return "/page/" + id, nil
 }
 
