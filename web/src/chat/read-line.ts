@@ -59,6 +59,7 @@ export function createReader(el: HTMLElement, desk: string, told: (line: string 
   let was: string[] = []; // the unread posts whose end was in sight a second ago
   const marked = (m = deskNamed(desk)?.activity?.read): string => (m ? `${m.at}.${m.n}` : '');
   let mark = marked(); // the bridge's, as last looked at
+  let sent = '0.0'; // this device's own
   let opens = store.wsOpens; // the socket it came on
   let used = Date.now(); // the user's last touch of this window, or their return to it
   let back = false; // returned, and not touched it yet
@@ -76,10 +77,9 @@ export function createReader(el: HTMLElement, desk: string, told: (line: string 
   const signs = ['pointerdown', 'touchmove', 'wheel', 'keydown', 'focus', 'visibilitychange']; // a mouse moves as a PC wakes too
   for (const sign of signs) addEventListener(sign, touched, { signal: listeners.signal, capture: true, passive: true });
   const url = `/api/orchestrators/${encodeURIComponent(desk)}/activity/seen`;
-  const past = (key: string): boolean => {
-    const mark = deskNamed(desk)?.activity.read;
+  const past = (key: string, than = deskNamed(desk)?.activity.read): boolean => {
     const { at, n } = markOf(key);
-    return !mark || at > mark.at || (at === mark.at && n > mark.n);
+    return !than || at > than.at || (at === than.at && n > than.n);
   };
   const unread = (key: string): boolean => past(key) && !seen.has(`${desk} ${key}`);
   // those on show: neither what a topic's view leaves out nor its Gap's dimmed peek
@@ -89,7 +89,10 @@ export function createReader(el: HTMLElement, desk: string, told: (line: string 
       const post = p.firstElementChild!;
       return unread(key) && !p.closest('[data-topic-peek]') ? { key, post, box: post.getBoundingClientRect() } : [];
     });
-  const send = (key: string): void => void apiPost(url, { read: markOf(key) }).catch(() => {});
+  const send = (key: string): void => {
+    sent = key;
+    apiPost(url, { read: markOf(key) }).catch(() => {});
+  };
   const save = (): void => {
     const first = keys.findIndex(unread);
     const to = first < 0 ? keys.at(-1) : keys[first - 1];
@@ -112,8 +115,8 @@ export function createReader(el: HTMLElement, desk: string, told: (line: string 
   const sync = (): void => {
     const to = marked();
     const anew = opens !== store.wsOpens;
+    const news = !!mark && to !== mark && past(to, markOf(sent)); // read on another device
     if (to !== mark || anew) save(); // read on there up to where it was here, or here with the link down
-    const news = !!mark && to !== mark && !seen.has(`${desk} ${to}`); // read on another device
     [mark, opens] = [to, store.wsOpens];
     behind ||= news;
     const idle = Date.now() - used;

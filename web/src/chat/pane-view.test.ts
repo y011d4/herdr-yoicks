@@ -1188,6 +1188,37 @@ describe("pane view: how far a Desk's chat is read", () => {
       assert.deepEqual(place(), [null, 1500]);
     });
 
+    it('goes there over posts passed by here, those after them read here already', async () => {
+      await opened(2, reply(1, 20));
+      scroll(1500);
+      look();
+      scroll(1200);
+      assert.deepEqual([over(), marks().length], ['p3', 0]);
+      hidden = true;
+      readTo(20);
+      assert.deepEqual(place(), [null, 1500]);
+      readTo(20);
+      hidden = false;
+      come(reply(21, 40, 1));
+      view.toLine();
+      look();
+      scroll(1700);
+      hidden = true;
+      readTo(marks().at(-1)!.n, 1); // its own, told back
+      assert.equal(chatLog().scrollTop, 1700);
+    });
+
+    it('tells again what was read with the link down though it came back under a drawer', async () => {
+      await opened(2, reply(1, 10));
+      look();
+      view.suspend();
+      store.wsOpens++;
+      look();
+      assert.equal(marks().length, 1);
+      view.resume();
+      assert.equal(marks().length, 2);
+    });
+
     it('stays where the user, just back, reads: what comes then says nothing of where they were', async () => {
       await opened(10, reply(1, 10));
       look();

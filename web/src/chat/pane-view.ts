@@ -876,7 +876,8 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     resume() {
       if (destroyed || !suspended) return;
       suspended = false;
-      showOutbox(); // what came of it under the drawer
+      reader?.sync(); // no State reached it under the drawer
+      showOutbox(); // what came of it there
       showCompactions();
       showTyping();
       showAnswered();
@@ -896,9 +897,8 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
       } else if (mode === 'terminal') lookAtTerminal();
     },
     onState() {
-      if (destroyed) return;
+      if (destroyed || suspended) return;
       reader?.sync();
-      if (suspended) return;
       showOutbox();
       showCompactions();
       showTyping();
