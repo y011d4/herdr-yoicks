@@ -161,6 +161,13 @@ describe('the list with older versions and deleting', () => {
   const rows = (): string[] => [...list()!.querySelectorAll('[data-page]')].map((r) => r.getAttribute('data-page')!);
   const tick = (id: string): Promise<void> => fire(() => $(`[data-page="${id}"] input`)!.click());
   const press = (action: string): Promise<void> => fire(() => $(`[data-action="${action}"]`)!.click());
+  /** Delete, with what it asks read: pressed half a second after it asked */
+  const sure = async (): Promise<void> => {
+    const now = performance.now() + 500;
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(now);
+    await press('pages-delete');
+    clock.mockRestore();
+  };
   /** what Delete says, and whether it can be pressed */
   const del = (): [string, boolean] => {
     const b = $<HTMLButtonElement>('[data-action="pages-delete"]')!;
@@ -234,9 +241,7 @@ describe('the list with older versions and deleting', () => {
     assert.deepEqual(del(), ['Delete 1 page…', true]);
     await tick('e5');
     await press('pages-delete');
-    await fire(() =>
-      $('[data-action="pages-delete"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })),
-    ); // a double click
+    await press('pages-delete'); // a double tap's second
     assert.deepEqual([rows(), deleted], [['b2', 'e5'], []]); // asked first, of those alone
     assert.match(list()!.textContent!, /Three layouts3 versions.*Every version goes for good/);
     assert.ok(document.activeElement === list()); // the button that had the focus went
@@ -244,7 +249,7 @@ describe('the list with older versions and deleting', () => {
     assert.deepEqual([rows(), $<HTMLInputElement>('[data-page="e5"] input')!.checked], [['b2', 'a1', 'e5'], true]);
     await press('pages-delete');
     assert.deepEqual(del(), ['Delete 2 pages', true]);
-    await press('pages-delete');
+    await sure();
     await settle();
     assert.deepEqual([deleted, rows()], [['personal b2', 'personal e5'], ['a1']]);
     assert.deepEqual(del(), ['Delete…', false]);
@@ -257,7 +262,7 @@ describe('the list with older versions and deleting', () => {
     await tick('a1');
     await tick('e5');
     await press('pages-delete');
-    await press('pages-delete');
+    await sure();
     await settle();
     assert.deepEqual([rows(), said.mock.calls], [['b2', 'a1'], [['Could not delete 1 of 2 pages', 'a full disk']]]);
     assert.equal($<HTMLInputElement>('[data-page="a1"] input')!.checked, false);
@@ -275,7 +280,7 @@ describe('the list with older versions and deleting', () => {
     await tick('b2');
     assert.deepEqual(del(), ['Delete 1 page…', true]); // not asked yet
     await press('pages-delete');
-    await press('pages-delete');
+    await sure();
     await settle();
     assert.ok(!list()); // the last one gone
     shelf.personal = [page('f6', 'Just made')];
@@ -294,7 +299,7 @@ describe('the list with older versions and deleting', () => {
     assert.deepEqual([rows(), !!$('[data-page-list] [aria-label="Close"]')], [['c3'], false]);
     await tick('c3');
     await press('pages-delete');
-    await press('pages-delete');
+    await sure();
     await settle();
     assert.deepEqual([deleted, rows()], [['work c3'], []]);
     assert.match(list()!.textContent!, /^No pages yet/);

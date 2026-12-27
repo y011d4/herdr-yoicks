@@ -11,6 +11,8 @@ import { dueLabel } from '../todos/todos.ts';
 import type { DeskPage } from '../types.ts';
 import { PageRows } from './Pages.tsx';
 
+const READ_MS = 400; // Delete pressed this soon after it asked: a double tap's second, with nothing read
+
 const day = (at: number): string => dueLabel(at, Date.now()).text;
 const count = (n: number): string => `${n} page${n === 1 ? '' : 's'}`;
 
@@ -21,9 +23,11 @@ export function PageList({ desk, pages, close }: { desk: string; pages: DeskPage
   const [step, setStep] = useState<'tick' | 'sure' | 'deleting'>('tick');
   const picked = pages.filter((p) => ticked.includes(p.id)); // not one gone meanwhile
   const ask = step !== 'tick' && !!picked.length;
+  const asked = useRef(0); // when it did
   // the button that had the focus goes: the list keeps it, and Escape with it
   const go = (to: typeof step): void => {
     setStep(to);
+    asked.current = performance.now();
     top.current?.focus();
   };
   const drop = async (): Promise<void> => {
@@ -118,8 +122,10 @@ export function PageList({ desk, pages, close }: { desk: string; pages: DeskPage
             color="red"
             data-action="pages-delete"
             disabled={!picked.length || (ask && step === 'deleting')}
-            // the second click of a double click hasn't read what it asks
-            onClick={(e) => (ask ? e.detail < 2 && void drop() : go('sure'))}
+            onClick={() => {
+              if (!ask) go('sure');
+              else if (performance.now() - asked.current >= READ_MS) void drop();
+            }}
           >
             {picked.length ? `Delete ${count(picked.length)}` : 'Delete'}
             {!ask && '…'}
