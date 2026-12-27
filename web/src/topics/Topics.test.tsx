@@ -545,7 +545,7 @@ describe("a phone's topbar Topics and its sheet", () => {
 
   it('counts on its corner those updated since the last look', () => {
     assert.equal($(bar, '[data-topics-new]')!.textContent, '1');
-    assert.equal(button()!.getAttribute('aria-label'), 'Topics, 1 updated since you last looked');
+    assert.equal(button()!.getAttribute('aria-label'), 'Topics and pages, 1 updated since you last looked');
   });
 
   it('dots on its sheet those updated since the last look', async () => {
@@ -583,7 +583,7 @@ describe("a phone's topbar Topics and its sheet", () => {
 
   it('counts nothing once nothing is new', async () => {
     await fire(() => setAppState(withSeen(3)));
-    assert.ok($(bar, '[data-topics-new]') === null && button()!.getAttribute('aria-label') === 'Topics');
+    assert.ok($(bar, '[data-topics-new]') === null && button()!.getAttribute('aria-label') === 'Topics and pages');
   });
 
   it("isn't there on a PC, whose pane has them", async () => {
