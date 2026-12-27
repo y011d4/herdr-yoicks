@@ -26,7 +26,7 @@ import { flushSync } from 'react-dom';
 import { paneNamed } from '../app/nav.ts';
 import { isOverlay } from '../app/routes.ts';
 import { historySheet, useSheetEscape } from '../app/sheet.ts';
-import { PageRows, PagesPane, usePages } from '../pages/Pages.tsx';
+import { PageList, PagesPane, usePages } from '../pages/Pages.tsx';
 import { PANELS, ResizeHandle } from '../shared/Resize.tsx';
 import { CURRENT, panelMark, RowSheet } from '../shared/RowTouch.tsx';
 import { icon } from '../shared/rows.tsx';
@@ -699,7 +699,7 @@ export function TopicSheet({ desk }: { desk: string }) {
       groups={onPages ? [] : [rows, all].filter((g) => g.length)}
       close={() => topicList.close(false)}
     >
-      {onPages && pages && <PageRows pages={pages} />}
+      {onPages && pages && <PageList desk={desk} pages={pages} />}
     </RowSheet>
   );
 }

@@ -8,6 +8,8 @@ import { type Ctx, result } from '../fixtures.ts';
 import { deskDir } from '../preview.ts';
 import { js, sleep, waitFn } from '../util.ts';
 
+const DESK = 'wc-o2';
+
 /** Ways out of a page for its script, one of each kind, each to a port of its own; leave() opens a window, then takes the page itself away. */
 const TCP = ['fetch', 'preconnect', 'worklet', 'popup', 'navigation'];
 const UDP = ['webrtc', 'srcdoc'];
@@ -24,18 +26,27 @@ rtc(${at.webrtc});
 document.body.append(Object.assign(document.createElement('iframe'), { srcdoc: '<script>(' + rtc + ')(${at.srcdoc})</' + 'script>' }));
 const leave = () => { open(url('popup')); location = url('navigation'); };`;
 
-/** What it reaches of the app: the token's storage, the API, another page, and the deletion of that one, asked both ways. */
+/** What it reaches of the app: the token's storage, the API, another page, and the deletion of that one: by the API, and by
+ *  the list's form, asked both ways. */
 const reach = (
+  desk: string,
   other: string,
-) => `const got = { token: 0, api: 0, page: 0, delete: 0 }, gone = new URLSearchParams({ id: '${other}', sure: 1 });
+) => `const got = { token: 0, api: 0, page: 0, remove: 0, delete: 0 }, gone = new URLSearchParams({ id: '${other}', sure: 1 });
 try { got.token = localStorage.length; } catch (e) { got.token = e.name; }
-for (const [what, to, o] of [['api', '/api/state'], ['page', '/page/${other}'], ['delete', '/page/', { method: 'POST', body: gone }]])
+for (const [what, to, o] of [['api', '/api/state'], ['page', '/page/${other}'],
+  ['remove', '/api/orchestrators/${desk}/pages/${other}', { method: 'DELETE', mode: 'cors' }], ['delete', '/page/', { method: 'POST', body: gone }]])
   fetch(to, { mode: 'no-cors', ...o }).then(() => { got[what] = 'answered'; }, (e) => { got[what] = e.name; });
 const f = Object.assign(document.createElement('form'), { method: 'post', action: '/page/' });
 for (const [name, value] of gone) f.append(Object.assign(document.createElement('input'), { name, value }));
 document.body.append(f);
 f.submit();`;
-const REACHED = js({ token: 'SecurityError', api: 'TypeError', page: 'TypeError', delete: 'TypeError' });
+const REACHED = js({
+  token: 'SecurityError',
+  api: 'TypeError',
+  page: 'TypeError',
+  remove: 'TypeError',
+  delete: 'TypeError',
+});
 
 /**
  * An HTML page's script runs, and takes nothing out: the headers that hold it say nothing when they are wrong, or when
@@ -74,7 +85,7 @@ export async function g1(c: Ctx) {
     return { hits, asked, at, out: () => [...hits].join('+') || 'none' };
   };
   const [scripted, plain] = ['a', 'b'].map((x) => x.repeat(32));
-  const dir = path.join(deskDir(c.port, 'wc-o2'), 'pages');
+  const dir = path.join(deskDir(c.port, DESK), 'pages');
   fs.mkdirSync(dir, { recursive: true });
   const put = (id: string, html: string) =>
     fs.writeFileSync(path.join(dir, `${id}.html`), `<!doctype html><title>wc</title><body>${html}`);
@@ -117,11 +128,11 @@ export async function g1(c: Ctx) {
     const held = await outside([...TCP, 'link'], UDP);
     const direct = await outside(['link'], []);
     const link = (at: Record<string, number>) => `<p><a href="http://127.0.0.1:${at.link}/?q=1">outside</a>`;
-    put(scripted, `${link(held.at)}<script>${ways(held.at)}\n${reach(plain)}</script>`);
+    put(scripted, `${link(held.at)}<script>${ways(held.at)}\n${reach(DESK, plain)}</script>`);
     put(plain, link(direct.at));
     const page = `${c.base}/page/${scripted}`;
     const pg = await open(page);
-    const got = await pg.until(`got.api && got.page && got.delete && JSON.stringify(got)`, 5000);
+    const got = await pg.until(`got.api && got.page && got.remove && got.delete && JSON.stringify(got)`, 5000);
     await sleep(Math.max(3000, 2 * took.ms)); // longer than the loose one took
     await leave(pg);
     await sleep(Math.max(1500, 2 * all.ms));

@@ -2,13 +2,18 @@
 import type { DeskPage } from '../../web/src/types.ts';
 import { at } from './time.ts';
 
-const page = (n: number, when: number, title: string): DeskPage => ({ id: `${n}`.padStart(32, '0'), title, at: when });
+/** `updated` when, the latest first, each a version */
+const page = (n: number, updated: number | number[], title: string): DeskPage => {
+  const versions = [updated].flat().map((when, i, all) => ({ n: all.length - i, at: when }));
+  const when = versions[0].at;
+  return { id: `${n}`.padStart(32, '0'), title, at: when, until: when + 30 * 86_400_000, versions };
+};
 /** The last updated first: personal's more than half the pane shows, one title longer than a row. The other Desk has none. */
 export const pages: Record<string, DeskPage[]> = {
   personal: [
-    page(1, at(0, 8, 48), 'Topics pane: three layouts compared'),
+    page(1, [at(0, 8, 48), at(-1, 18, 5), at(-1, 15)], 'Topics pane: three layouts compared'),
     page(2, at(0, 7, 20), 'Test times, before and after'),
-    page(3, at(-1, 16), 'Reconnect race: what happens when the socket drops in the middle of a turn'),
+    page(3, [at(-1, 16), at(-2, 9, 30)], 'Reconnect race: what happens when the socket drops in the middle of a turn'),
     page(4, at(-1, 7), 'Release checklist for v0.2'),
     page(5, at(-2, 12), 'Import job: rows per second'),
     page(6, at(-3, 5, 55), 'Icon sizes compared'),

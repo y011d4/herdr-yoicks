@@ -279,7 +279,7 @@ func TestEveryAPIRouteAndTheWSNeedTheToken(t *testing.T) {
 	b := startBridge(t, desk.Config{}, nil, nil)
 	n := len(b.fake.Requests())
 	wrong := strings.Repeat("0", len(b.token))
-	fill := strings.NewReplacer(`([^/]+)`, "x", `(\w+)`, "read", `([0-9a-f]{16})`, "0123456789abcdef", "^", "", "$", "")
+	fill := strings.NewReplacer(`([^/]+)`, "x", `(\w+)`, "read", `([0-9a-f]{16})`, "0123456789abcdef", `([0-9a-f]{32})`, strings.Repeat("a", 32), "^", "", "$", "")
 	for _, r := range slices.Concat(routes, []route{{"GET", "/api/nope", nil, nil}}) {
 		path := r.path
 		if r.pattern != nil {

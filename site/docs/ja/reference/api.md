@@ -265,7 +265,9 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   `{ items: [{ kind: "assistant", text, sidechain, ts }] }` で、投稿された順です。チャットが Desk 自身の投稿を出すときと同じく
   1 投稿ずつ (話題の行から) で、合わせて新しいメッセージ 300 件分です。無い話題のものは入りません。
 - `GET /api/orchestrators/:name/pages` — その Desk の [HTML のページ](../guide/desk#pages)を、最後に更新した順に返します (30 日を過ぎたものは入りません):
-  `{ pages: [{ id, title, at }] }`。`at` は最後の更新の時刻 (ms) で、`/page/<id>` でそのページが開きます。
+  `{ pages: [{ id, title, at, until, versions: [{ n, at }] }] }`。`at` は最後の更新、`until` は消える時刻 (ms) で、`/page/<id>` でそのページが開きます。`versions` は新しい順で、前の版は `/page/<id>/<n>` で開きます。
+- `DELETE /api/orchestrators/:name/pages/:id` — その Desk のページを、すべての版ごと消します。元には戻せません。
+  `{ "ok": true }` を返します (もう無いときも同じです)。`id` が 16 進 32 桁でなければ 404、ファイルを消せなければ 500 `failed` です。
 - `POST /api/orchestrators/:name/activity/seen` `{"id": 12}` — 利用者がその Desk の出来事をそこまで見たことにします。State の
   `activity.seen` をそれにし (前より古くはせず、`last` は越えません)、`seenAt` を今にします。`id` が 1 以上の整数でなければ 400 です。
   `{"read": {"at": 1795478403000, "n": 2}}` なら、その Desk のチャットをその投稿まで読んだことにし、`activity.read` をそれにします

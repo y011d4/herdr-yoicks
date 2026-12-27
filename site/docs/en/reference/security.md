@@ -130,8 +130,9 @@ the network:
 - **A link in a page whose script runs** shows its whole address first, and opens when you tap it there: the script may have
   written it, with what the page says in it. Your browser's own menu (Open in new tab) doesn't ask. Nor is another app that
   a tap opens (an Android `intent:` link) covered by the header: say no if a page you don't trust brings one up.
-- **Who can delete one:** you, by the form of the list (`POST /page/`, with the same cookie). The list is written by the
-  bridge, runs no script either, and unlike a page has the app's own origin. The bridge takes the form only from that
+- **Who can delete one:** you, in the app or by the form of the list. The app asks with the token (`DELETE` in the
+  [API](./api#desk-lists)), which no other site and no page has: the cookie is refused there. The form (`POST /page/`) goes by
+  the cookie. That list is written by the bridge, runs no script either, and unlike a page has the app's own origin. The bridge takes the form only from that
   origin (`Sec-Fetch-Site`, `Origin`), so neither another site nor a page a worker wrote can delete one, its script
   neither. The ids it gets are only looked for among the pages there are: none is ever made into a path.
 

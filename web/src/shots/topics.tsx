@@ -1,4 +1,5 @@
 /** A Desk's topics: the chat filtered to one, the PC's pane and menu, a phone's sheet. */
+import { PageList, usePages } from '../pages/Pages.tsx';
 import { setDeskChat, setTopic } from '../shared/store.ts';
 import {
   BranchedFrom,
@@ -35,6 +36,29 @@ const familyShot = (name: string, slug: string, sizes: Shot['sizes'], ready: str
     </>
   ),
 });
+
+function Listed() {
+  const pages = usePages('personal');
+  return pages && <PageList desk="personal" pages={pages} close={() => {}} />;
+}
+/** ticks the pages' first and third */
+const tickTwo = async (): Promise<void> => {
+  await shown('[data-page-list] [data-page]');
+  for (const n of [1, 3]) $(`[data-page-list] [data-page]:nth-child(${n}) input`)!.click();
+  await shown('[data-action="pages-delete"]');
+};
+const askDelete = async (): Promise<void> => {
+  await tickTwo();
+  await tap('[data-action="pages-delete"]', '[data-action="pages-back"]');
+};
+const pagesSheet = async () => {
+  setDeskChat({}, { desk: 'personal', items: conversationItems(await transcript('topics-interleaved')) });
+  return <TopicSheet desk="personal" />;
+};
+const pagesTab = async (): Promise<void> => {
+  await shown(PAGED);
+  await tap(PAGES_TAB, '[data-topic-sheet] a');
+};
 
 export const topicsShots: Shot[] = [
   // a Desk's chat of five topics interleaved (the fixture's topics-interleaved): each run of one topic along its color's
@@ -218,13 +242,38 @@ export const topicsShots: Shot[] = [
     name: 'pages-sheet',
     sizes: ['narrow-phone', 'phone'],
     before: () => topicList.open('personal'),
-    draw: async () => {
-      setDeskChat({}, { desk: 'personal', items: conversationItems(await transcript('topics-interleaved')) });
-      return <TopicSheet desk="personal" />;
-    },
+    draw: pagesSheet,
+    act: pagesTab,
+    clip: () => $('.row-sheet-content'),
+  },
+  // the list with older versions and deleting, as Manage floats it: two ticked, then what it asks before they go; and
+  // that in a phone's sheet
+  ...(
+    [
+      ['pages-list', tickTwo],
+      ['pages-delete', askDelete],
+    ] as const
+  ).map(
+    ([name, act]): Shot => ({
+      name,
+      sizes: ['pc'],
+      pc: 520,
+      act,
+      draw: () => (
+        <div style={{ display: 'flex', flexDirection: 'column', height: 480 }}>
+          <Listed />
+        </div>
+      ),
+    }),
+  ),
+  {
+    name: 'pages-sheet-delete',
+    sizes: ['phone'],
+    before: () => topicList.open('personal'),
+    draw: pagesSheet,
     act: async () => {
-      await shown(PAGED);
-      await tap(PAGES_TAB, '[data-topic-sheet] a');
+      await pagesTab();
+      await askDelete();
     },
     clip: () => $('.row-sheet-content'),
   },

@@ -1,11 +1,13 @@
 /**
- * pages/Pages.tsx — a Desk's HTML pages (a worker's, shown by the Desk's page tool: internal/app/pages.go), a line each
- * (PageRows), its title and its last update, opened in a tab of its own: on a PC the right pane's lower part, under the
- * topics (PagesPane), on a phone the second list of the topics' sheet (topics/Topics.tsx's TopicSheet). Older versions
- * and deleting are at /page/, the bridge's own list of every Desk's (DeskBar.tsx's ⋮).
+ * pages/Pages.tsx — a Desk's HTML pages (a worker's, shown by the Desk's page tool: internal/app/pages.go), opened in a
+ * tab of its own. On a PC a line each (PageRows) in the right pane's lower part, under the topics (PagesPane), whose Manage
+ * (ManagePages) floats the list with older versions and deleting (PageList.tsx) over the chat; that list itself is the
+ * second one of a phone's topics' sheet (topics/Topics.tsx's TopicSheet). Every Desk's are at /page/, the bridge's own list
+ * (DeskBar.tsx's ⋮).
  */
-import { Text } from '@mantine/core';
-import { useEffect, useState } from 'react';
+import { Button, Popover, Text } from '@mantine/core';
+import { type ReactElement, type ReactNode, useEffect, useState } from 'react';
+import { lazyScreen } from '../app/lazy.tsx';
 import { apiGet } from '../shared/api.ts';
 import { deskNamed, store, useStore } from '../shared/store.ts';
 import { dueLabel } from '../todos/todos.ts';
@@ -54,27 +56,93 @@ export const PageRows = ({ pages }: { pages: DeskPage[] }) =>
     </Text>
   );
 
+/** Older versions and deleting too. */
+export const PageList = lazyScreen(() => import('./PageList.tsx').then((m) => m.PageList));
+
+/** Manage, and the list it floats (PageList) beside what `children` draws around it: all there is to move when the button
+ *  goes somewhere else. No button without pages. Escape in the list is its own: a filtered chat's would show it whole. */
+function ManagePages({
+  desk,
+  pages,
+  children,
+}: {
+  desk: string;
+  pages: DeskPage[] | null;
+  children: (button: ReactNode) => ReactElement;
+}) {
+  const [open, setOpen] = useState(false);
+  const some = !!pages?.length;
+  return (
+    <Popover
+      opened={open && some}
+      onChange={setOpen}
+      position="left-end"
+      offset={8}
+      width={520}
+      radius="md"
+      trapFocus
+      returnFocus
+      withRoles={false}
+    >
+      <Popover.Target>
+        {children(
+          some && (
+            <Button
+              variant="subtle"
+              color="gray"
+              size="compact-xs"
+              fz={12}
+              c="dimmed"
+              className="ml-auto"
+              data-action="pages-manage"
+              aria-expanded={open}
+              title="Older versions, and deleting"
+              onClick={() => setOpen(!open)}
+            >
+              Manage
+            </Button>
+          ),
+        )}
+      </Popover.Target>
+      <Popover.Dropdown
+        role="dialog"
+        aria-label="Pages"
+        data-own-escape=""
+        p={0}
+        className="flex max-h-[min(640px,80vh)] flex-col overflow-hidden"
+      >
+        <PageList desk={desk} pages={pages ?? []} close={() => setOpen(false)} />
+      </Popover.Dropdown>
+    </Popover>
+  );
+}
+
 /** The right pane's lower part, Desk `desk`'s pages: at most half of it, and the topics' too, each scrolling on its own;
  *  what one doesn't fill is the other's (max-h-max: no taller than what is in it). */
 export function PagesPane({ desk }: { desk: string }) {
   const pages = usePages(desk);
   return (
-    <section
-      className="mt-auto flex max-h-max min-h-0 flex-1 flex-col border-t border-(--color-border)"
-      aria-label="Pages"
-      data-pages-pane=""
-    >
-      <header className="flex h-11 shrink-0 items-center gap-2 pr-3 pl-4">
-        <Text fw={700} fz={15}>
-          Pages
-        </Text>
-        <Text span fz={12} c="dimmed" className="tabular-nums">
-          {pages?.length}
-        </Text>
-      </header>
-      <div className="min-h-0 flex-auto overflow-y-auto overscroll-contain pb-2">
-        {pages && <PageRows pages={pages} />}
-      </div>
-    </section>
+    <ManagePages key={desk} desk={desk} pages={pages}>
+      {(manage) => (
+        <section
+          className="mt-auto flex max-h-max min-h-0 flex-1 flex-col border-t border-(--color-border)"
+          aria-label="Pages"
+          data-pages-pane=""
+        >
+          <header className="flex h-11 shrink-0 items-center gap-2 pr-3 pl-4">
+            <Text fw={700} fz={15}>
+              Pages
+            </Text>
+            <Text span fz={12} c="dimmed" className="tabular-nums">
+              {pages?.length}
+            </Text>
+            {manage}
+          </header>
+          <div className="min-h-0 flex-auto overflow-y-auto overscroll-contain pb-2">
+            {pages && <PageRows pages={pages} />}
+          </div>
+        </section>
+      )}
+    </ManagePages>
   );
 }

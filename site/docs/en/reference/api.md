@@ -286,7 +286,10 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   chat shows the Desk's own (its topic line first), those of their newest 300 messages together. A topic it doesn't have
   adds none.
 - `GET /api/orchestrators/:name/pages` — the Desk's [HTML pages](../guide/desk#pages), the last updated first, but those
-  past their 30 days: `{ pages: [{ id, title, at }] }`, `at` the last update in ms; `/page/<id>` opens one.
+  past their 30 days: `{ pages: [{ id, title, at, until, versions: [{ n, at }] }] }`, `at` the last update and `until` when
+  it goes, in ms; `/page/<id>` opens one. `versions` are the latest first; `/page/<id>/<n>` opens an older one.
+- `DELETE /api/orchestrators/:name/pages/:id` — deletes that page of the Desk's, every version, for good:
+  `{ "ok": true }`, for one that isn't there too. 404 for an `id` that isn't 32 hex digits. 500 `failed`: its file can't be deleted.
 - `POST /api/orchestrators/:name/activity/seen` `{"id": 12}` — the user has seen the Desk's events up to that one: the
   State's `activity.seen` becomes it (never an earlier one, never past `last`) and `seenAt` now. 400 for an `id` that
   isn't a whole number from 1. Or `{"read": {"at": 1795478403000, "n": 2}}`: the user has read the Desk's chat up to

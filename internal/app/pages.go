@@ -3,7 +3,7 @@ package app
 // An HTML page a worker made, for the user to read on their phone: a Desk's page tool copies the worker's file into its
 // Desk's pages/ (publish), as a new page or a new version of one, and /page/<id> serves the latest (pageRoute) in a tab of
 // its own, /page/<id>/<n> an older one, with a link (pageBack) to /page/, the list of them all (pageList), where the user
-// deletes them. The app lists a Desk's own (pagesRoute).
+// deletes them. The app lists a Desk's own (pagesRoute), and deletes them too (pageDeleteRoute).
 
 import (
 	"cmp"
@@ -298,11 +298,18 @@ func (s *server) pageList(w http.ResponseWriter, r *http.Request) {
 	}{ask, rows})
 }
 
-// deskPage is a page as the app lists it: At (ms) is its last update.
+// deskPage is a page as the app lists it (times in ms): At is its last update, Versions the latest first.
 type deskPage struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
-	At    int64  `json:"at"`
+	ID       string            `json:"id"`
+	Title    string            `json:"title"`
+	At       int64             `json:"at"`
+	Until    int64             `json:"until"`
+	Versions []deskPageVersion `json:"versions"`
+}
+
+type deskPageVersion struct {
+	N  int   `json:"n"`
+	At int64 `json:"at"`
 }
 
 // pagesRoute is GET /api/orchestrators/:name/pages: that Desk's pages, the last updated first, but those past their time.
@@ -317,7 +324,11 @@ func (s *server) pagesRoute(w http.ResponseWriter, _ *http.Request, m []string) 
 	pagesMu.Lock()
 	for _, p := range pagesIn(filepath.Join(d.Desk, "pages")) {
 		if time.Now().Before(p.Until()) {
-			pages = append(pages, deskPage{p.ID, titleOf(p.Latest().path), p.Latest().At.UnixMilli()})
+			v := deskPage{p.ID, titleOf(p.Latest().path), p.Latest().At.UnixMilli(), p.Until().UnixMilli(), nil}
+			for _, x := range slices.Backward(p.Versions) {
+				v.Versions = append(v.Versions, deskPageVersion{x.N, x.At.UnixMilli()})
+			}
+			pages = append(pages, v)
 		}
 	}
 	pagesMu.Unlock()
@@ -325,6 +336,30 @@ func (s *server) pagesRoute(w http.ResponseWriter, _ *http.Request, m []string) 
 	httpapi.JSONOK(w, struct {
 		Pages []deskPage `json:"pages"`
 	}{pages})
+}
+
+// pageDeleteRoute is DELETE /api/orchestrators/:name/pages/:id: that page of the Desk's goes, every version (ok too for one
+// that isn't there: it went meanwhile). Only the user does it: the page tool can't, and it takes the token, which neither a
+// page (its sandbox gives it an origin of its own) nor another site has; the pages' cookie is no good for it.
+func (s *server) pageDeleteRoute(w http.ResponseWriter, _ *http.Request, m []string) {
+	d, ok := s.deskNamed(m[1])
+	if !ok {
+		httpapi.JSONError(w, http.StatusNotFound, "not_found", "no such orchestrator")
+		return
+	}
+	dir := filepath.Join(d.Desk, "pages")
+	pagesMu.Lock()
+	p := pageIn(dir, m[2])
+	p.drop(len(p.Versions))
+	left := pageIn(dir, m[2])
+	pagesMu.Unlock()
+	s.headless[d.Name].pages.Add(1)
+	s.broadcastState()
+	if len(left.Versions) > 0 {
+		httpapi.JSONError(w, http.StatusInternalServerError, "failed", "the bridge couldn't delete its file")
+		return
+	}
+	httpapi.JSONOK(w, map[string]bool{"ok": true})
 }
 
 // fromList reports whether r, a POST, was sent by a page of the app's own origin, as the list's form is. The cookie alone

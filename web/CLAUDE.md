@@ -5,7 +5,7 @@ the binary embeds. This note has the shell (`app/`), what the features share (`s
 checks. What the user sees is in the docs (`site/docs/en/guide/desk.md`, `app.md`, `phone.md`; the contract
 `reference/api.md`); each file's own rules are in its header comment. The features have a note each: `src/chat/` (the
 pane view and its engines), `src/desk/` (the Desk's frame, the rail, the column, the rows), `src/questions/`,
-`src/todos/`, `src/topics/`, `src/settings/`, `src/schedules/`; a Desk's HTML pages (`pages/`) are listed beside its topics; the review page (`review/`) is internal/review's, the
+`src/todos/`, `src/topics/`, `src/settings/`, `src/schedules/`; a Desk's HTML pages (`pages/`) are listed beside its topics, and `ManagePages` (`Pages.tsx`) floats the list with older versions and deleting (`PageList.tsx`); the review page (`review/`) is internal/review's, the
 PR screenshots' components (`shots/`) tools/e2e's.
 
 ## Files
@@ -77,7 +77,7 @@ drawn as its text alone (`ChatItem.tsx`'s `Fallback`), the chat drawn on.
 
 - `web/dist` (`//go:embed all:web/dist*`): one CSS file and the JS under `assets/`, named by content hash: the entry
   (`index-<hash>.js`, whose hash is the app's BUILD) and a chunk per rarely opened screen (`app/lazy.tsx`: Settings'
-  body, a Desk's Rules and Schedules, what its Clear asks; none in `--mode shots`). Trap: an open page that outlives a
+  body, a Desk's Rules and Schedules, what its Clear asks, its list of pages; none in `--mode shots`). Trap: an open page that outlives a
   deploy can't fetch an old chunk from the new bridge, so `main.tsx` loads them all on idle and the SW precaches each.
 - The pattern also matches the committed `web/dist-placeholder.txt`, so the Go code builds, vets and tests without a
   web build (CI's bridge jobs have no Node): such a binary has no UI and `Serve` refuses to start (a redeploy of it
@@ -86,6 +86,8 @@ drawn as its text alone (`ChatItem.tsx`'s `Fallback`), the chat drawn on.
 - The caching (`assets/*` immutable, `index.html` and `sw.js` `no-cache`) and the brotli and gzip copies
   (`vite.config.ts`'s `precompress()`, after `sw()`; each encoding its own ETag): `internal/httpapi/static.go`.
   `embed_test.go` checks the build, the copies and the budgets.
+- Mantine's `displayName`s are dropped at build (`vite.config.ts`'s `noDisplayNames()`), so no component may go by one: the
+  build fails, a new Mantine's too, once a part that is drawn does (Card, Persona and Stat would).
 - The service worker: `vite.config.ts`'s `sw()` writes its `CACHE_VERSION` (a hash over every built file) and asset
   list (never edit them by hand), so any change to a served file renames the cache and phones pick the build up.
   Settings → App version shows `<version> (<BUILD>) cache <8 hex>` (`dev` for a source build).

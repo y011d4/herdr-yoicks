@@ -292,7 +292,8 @@ import type { TimelineItem } from '../src/transcript.ts';
 		}{[]model.TimelineItem{{Kind: "assistant", Text: "<!-- topic img-paste (w-api): PR #14 is open -->\nIt waits for CI.", TS: new(int64(1795478400000))}}})},
 		{"pages", "PagesResponse", contractJSON(t, struct {
 			Pages []deskPage `json:"pages"`
-		}{[]deskPage{{ID: "0123456789abcdef0123456789abcdef", Title: "Three layouts compared", At: 1795478400000}}})},
+		}{[]deskPage{{ID: "0123456789abcdef0123456789abcdef", Title: "Three layouts compared", At: 1795478400000, Until: 1798070400000,
+			Versions: []deskPageVersion{{N: 2, At: 1795478400000}, {N: 1, At: 1795392000000}}}}})},
 		{"question", "QuestionResponse", contractJSON(t, PaneQuestion{ID: "toolu_03", Questions: contractItems()[6].Ask})},
 		{"noQuestion", "QuestionResponse", contractJSON(t, PaneQuestion{})},
 		{"answerConflict", "AnswerConflict", contractJSON(t, askConflictBody(2, "the dialog moved on without this answer (answered on the PC?)"))},

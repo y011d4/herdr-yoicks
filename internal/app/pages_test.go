@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -12,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -597,57 +597,51 @@ func TestPageList(t *testing.T) {
 	}
 }
 
-// The app's list: a Desk's own pages alone, by their last update, those past their time not among them; the token's, no
-// cookie's. The State says as one is deleted (TestPageVersions: as one is made or updated).
+// The app's list: a Desk's own pages with their versions, by their last update, those past their time not among them; what a
+// title says is its text, on one line, cut at maxTitle. It is the token's, no cookie's.
 func TestPagesRoute(t *testing.T) {
 	dir := t.TempDir()
 	defs := []desk.OrchestratorDef{desk.OrchestratorDef{Name: "personal"}.In(dir), desk.OrchestratorDef{Name: "work"}.In(dir)}
 	b := startBridge(t, desk.Config{StateDir: dir, DataDir: dir, Orchestrators: defs}, nil, nil)
-	get := func(name, want string) {
+	get := func(name string, want ...deskPage) {
 		t.Helper()
-		if code, body, _ := b.do(t, "GET", "/api/orchestrators/"+name+"/pages", b.token, nil); code != 200 || strings.TrimSpace(string(body)) != want {
-			t.Errorf("%s: %d %s, want %s", name, code, body, want)
+		code, body, _ := b.do(t, "GET", "/api/orchestrators/"+name+"/pages", b.token, nil)
+		var got struct{ Pages []deskPage }
+		if err := json.Unmarshal([]byte(body), &got); code != 200 || err != nil || !reflect.DeepEqual(got.Pages, append([]deskPage{}, want...)) {
+			t.Errorf("%s: %d %s, want %+v", name, code, body, want)
 		}
 	}
-	get("personal", `{"pages":[]}`)
+	get("personal")
 
 	now, id := time.Now().Truncate(time.Millisecond), func(c string) string { return strings.Repeat(c, 32) }
-	put := func(d int, name, title string, age time.Duration) {
-		p := filepath.Join(defs[d].Desk, "pages", name+".html")
+	put := func(d int, name, html string, age time.Duration) {
+		p := filepath.Join(defs[d].Desk, "pages", name)
 		os.MkdirAll(filepath.Dir(p), 0o700)
-		os.WriteFile(p, []byte("<!doctype html><title>"+title+"</title>"), 0o600)
+		os.WriteFile(p, []byte("<!doctype html>"+html), 0o600)
 		os.Chtimes(p, time.Time{}, now.Add(-age))
 	}
-	put(0, id("1"), "older &amp; so on", 2*time.Hour)
-	put(0, id("2")+".000001", "before", time.Minute)
-	put(0, id("2"), "since", time.Hour)
-	put(0, id("3"), "expired", pageKept+time.Hour)
-	put(0, "notes", "not a page", 0)
-	put(1, id("4"), "another Desk's", 0)
-	row := func(c, title string, age time.Duration) string {
-		return fmt.Sprintf(`{"id":"%s","title":"%s","at":%d}`, id(c), title, now.Add(-age).UnixMilli())
+	put(0, id("1")+".html", "<TITLE lang=en>\n a &lt;script&gt;1&lt;/script&gt;\n <b>b</b> </TITLE>", 2*time.Hour)
+	put(0, id("2")+".000001.html", "<title>before</title>", pageKept+time.Hour)
+	put(0, id("2")+".000004.html", "<title>before</title>", time.Minute)
+	put(0, id("2")+".html", "<title>since</title>", time.Hour)
+	put(0, id("3")+".html", "<title>expired</title>", pageKept+time.Hour)
+	put(0, id("4")+".html", "<title>"+strings.Repeat("あ", 500)+"</title>", 3*time.Hour)
+	put(0, id("5")+".html", "<title> </title>", 4*time.Hour)
+	put(0, id("6")+".html", "<style>"+strings.Repeat(" ", titleWithin)+"</style><title>too far</title>", pageKept-time.Hour)
+	put(0, "notes.html", "<title>not a page</title>", 0)
+	put(0, id("7"), "<title>not one either</title>", 0)
+	put(1, id("8")+".html", "<title>another Desk's</title>", 0)
+	v := func(n int, age time.Duration) deskPageVersion { return deskPageVersion{n, now.Add(-age).UnixMilli()} }
+	row := func(c, title string, versions ...deskPageVersion) deskPage {
+		return deskPage{id(c), title, versions[0].At, versions[0].At + pageKept.Milliseconds(), versions}
 	}
-	get("personal", `{"pages":[`+row("2", "since", time.Hour)+","+row("1", "older & so on", 2*time.Hour)+"]}")
-	get("work", `{"pages":[`+row("4", "another Desk's", 0)+"]}")
+	get("personal", row("2", "since", v(5, time.Hour), v(4, time.Minute), v(1, pageKept+time.Hour)),
+		row("1", "a <script>1</script> <b>b</b>", v(1, 2*time.Hour)), row("4", strings.Repeat("あ", maxTitle)+"…", v(1, 3*time.Hour)),
+		row("5", "Untitled page", v(1, 4*time.Hour)), row("6", "Untitled page", v(1, pageKept-time.Hour)))
+	get("work", row("8", "another Desk's", v(1, 0)))
 	if code, body, _ := b.do(t, "GET", "/api/orchestrators/x/pages", b.token, nil); code != 404 {
 		t.Errorf("no such Desk: %d %s", code, body)
 	}
-	cookie := pageCookie(t, b)
-	req, _ := http.NewRequest("GET", b.http.URL+"/api/orchestrators/personal/pages", nil)
-	req.Header.Set("Cookie", cookie)
-	if res, err := http.DefaultClient.Do(req); err != nil || res.StatusCode != 401 {
-		t.Errorf("the pages' cookie: %v %v", res, err)
-	}
-
-	req, _ = http.NewRequest("POST", b.http.URL+"/page/", strings.NewReader("sure=1&id="+id("2")))
-	req.Header = http.Header{"Content-Type": {"application/x-www-form-urlencoded"}, "Cookie": {cookie}, "Origin": {b.http.URL}}
-	if _, err := http.DefaultClient.Do(req); err != nil {
-		t.Fatal(err)
-	}
-	if got := pagesMarks(t, b); !slices.Equal(got, []int64{1, 0}) {
-		t.Errorf("the State's pages after a deletion: %v", got)
-	}
-	get("personal", `{"pages":[`+row("1", "older & so on", 2*time.Hour)+"]}")
 }
 
 // pagesMarks is each Desk's `pages` in b's State.
@@ -662,6 +656,108 @@ func pagesMarks(t *testing.T, b *testBridge) (marks []int64) {
 		marks = append(marks, o.Pages)
 	}
 	return marks
+}
+
+// The token deletes a page, every version, whether its time is past or not, and the State says so. Nothing else does: no
+// cookie, whoever sends it (a worker's page, another site, the app's own origin), nor what isn't the id of that Desk's page.
+func TestPageDeleteRoute(t *testing.T) {
+	dir := t.TempDir()
+	defs := []desk.OrchestratorDef{desk.OrchestratorDef{Name: "personal"}.In(dir), desk.OrchestratorDef{Name: "work"}.In(dir)}
+	b := startBridge(t, desk.Config{StateDir: dir, DataDir: dir, Orchestrators: defs}, nil, nil)
+	cookie, id := pageCookie(t, b), func(c string) string { return strings.Repeat(c, 32) }
+	files := func() (out []string) {
+		for _, d := range defs {
+			made, _ := filepath.Glob(filepath.Join(d.Desk, "pages", "*"))
+			for _, p := range made {
+				out = append(out, strings.TrimSuffix(filepath.Base(p), ".html"))
+			}
+		}
+		return out
+	}
+	for d, names := range [][]string{{id("1"), id("2") + ".000001", id("2") + ".000002", id("2"), "notes"}, {id("3"), id("4")}} {
+		pages := filepath.Join(defs[d].Desk, "pages")
+		os.MkdirAll(pages, 0o700)
+		for _, n := range names {
+			os.WriteFile(filepath.Join(pages, n+".html"), []byte(aPage), 0o600)
+		}
+	}
+	all, one := files(), "/api/orchestrators/personal/pages/"
+	send := func(method, path string, headers ...string) (int, string) {
+		t.Helper()
+		req, _ := http.NewRequest(method, b.http.URL+path, nil)
+		for i := 0; i < len(headers); i += 2 {
+			req.Header.Set(headers[i], headers[i+1])
+		}
+		res, err := http.DefaultClient.Do(req) // its security headers: headerCheck's
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		for k := range res.Header {
+			if strings.HasPrefix(k, "Access-Control-") { // it would let another site's request, or its Authorization, through
+				t.Errorf("%s %s: %s", method, path, k)
+			}
+		}
+		body, _ := io.ReadAll(res.Body)
+		return res.StatusCode, string(body)
+	}
+	token := []string{"Authorization", "Bearer " + b.token}
+	for _, c := range []struct {
+		what, method, path string
+		headers            []string
+		status             int
+	}{
+		{"the app's own origin, by the cookie", "DELETE", one + id("1"), []string{"Cookie", cookie, "Origin", b.http.URL, "Sec-Fetch-Site", "same-origin"}, 401},
+		{"a worker's page, were its script let out", "DELETE", one + id("1"), []string{"Cookie", cookie, "Origin", "null", "Sec-Fetch-Site", "cross-site"}, 401},
+		{"another site", "DELETE", one + id("1"), []string{"Cookie", cookie, "Origin", "https://a.example", "Sec-Fetch-Site", "cross-site"}, 401},
+		{"another site asking first", "OPTIONS", one + id("1"), []string{"Origin", "https://a.example", "Access-Control-Request-Method", "DELETE", "Access-Control-Request-Headers", "authorization"}, 401},
+		{"nobody", "DELETE", one + id("1"), nil, 401},
+		{"another token", "DELETE", one + id("1"), []string{"Authorization", "Bearer " + strings.Repeat("0", len(b.token))}, 401},
+		{"the token in the address", "DELETE", one + id("1") + "?token=" + b.token, nil, 401},
+		{"the token as a cookie", "DELETE", one + id("1"), []string{"Cookie", "yoicks_page=" + b.token}, 401},
+		{"the cookie's value as the token", "DELETE", one + id("1"), []string{"Authorization", "Bearer " + strings.TrimPrefix(cookie, "yoicks_page=")}, 401},
+		{"a page's own address", "DELETE", "/page/" + id("1"), []string{"Cookie", cookie, "Origin", b.http.URL}, 200},
+		{"another method", "POST", one + id("1"), token, 404},
+		{"another Desk's page", "DELETE", one + id("3"), token, 200},
+		{"a page that isn't there", "DELETE", one + id("0"), token, 200},
+		{"no such Desk", "DELETE", "/api/orchestrators/x/pages/" + id("1"), token, 404},
+		{"a file that is no page", "DELETE", one + "notes", token, 404},
+		{"one version", "DELETE", one + id("2") + ".000001", token, 404},
+		{"a path", "DELETE", one + "..%2fpages%2f" + id("1"), token, 404},
+		{"no id", "DELETE", one, token, 404},
+	} {
+		if code, body := send(c.method, c.path, c.headers...); code != c.status {
+			t.Errorf("%s: %d %s", c.what, code, body)
+		}
+		if left := files(); !slices.Equal(left, all) {
+			t.Fatalf("%s deleted: %v left", c.what, left)
+		}
+	}
+	was := pagesMarks(t, b)
+	if code, body := send("DELETE", one+id("2"), token...); code != 200 {
+		t.Errorf("%d %s", code, body)
+	}
+	if left := files(); !slices.Equal(left, []string{id("1"), "notes", id("3"), id("4")}) {
+		t.Errorf("left: %v", left)
+	}
+	if got := pagesMarks(t, b); got[0] == was[0] || got[1] != was[1] {
+		t.Errorf("the State's pages: %v, then %v", was, got)
+	}
+	if code, body := send("GET", "/page/"+id("2"), "Cookie", cookie); code != 404 || !strings.Contains(body, "No such page") {
+		t.Errorf("the deleted page: %d %s", code, body)
+	}
+	last := filepath.Join(defs[1].Desk, "pages", id("4")+".html")
+	os.Chtimes(last, time.Time{}, time.Now().Add(-pageKept-time.Hour))
+	if code, _ := send("DELETE", "/api/orchestrators/work/pages/"+id("4"), token...); code != 200 || slices.Contains(files(), id("4")) {
+		t.Errorf("one past its time: %d, %v left", code, files())
+	}
+	if os.Getuid() != 0 { // root deletes from any dir
+		os.Chmod(filepath.Dir(last), 0o500)
+		defer os.Chmod(filepath.Dir(last), 0o700)
+		if code, body := send("DELETE", "/api/orchestrators/work/pages/"+id("3"), token...); code != 500 || !slices.Contains(files(), id("3")) {
+			t.Errorf("one that can't go: %d %s", code, body)
+		}
+	}
 }
 
 // The list's form deletes the pages ticked in it, every version, once asked and sure; and nothing else does: no GET, no
