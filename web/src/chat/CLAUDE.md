@@ -57,6 +57,12 @@ internal/activity's `TestReports` checks the bridge reads its tags.
   answered, and a reply or a topic picked or left that doesn't fit the screen hold what is unread by then (the reader's
   `hold`), until a finger moves, a wheel, any scroll away from the end or going to the line (`release`). A new way for
   the code to move the chat must hold too, and never move the line in sight (e2e's H18).
+- **Read on on another device**, the chat goes to the line's new place as if opened anew (`read-line.ts`'s `sync`), never
+  under the user's eyes: only in a page hidden, just come back to, or untouched (no key, finger or wheel) for `LEFT_MS`;
+  else it is `behind` until then, minutes untouched where the window has the focus, or the user's own scroll here. Traps: a
+  screen left open in front reads what comes by itself, so a post read elsewhere as it came says nothing of where the user
+  is; one the chat went to with nobody there would read on, and drag the other device along (`alone`: it reads nothing until
+  touched); and just back, on a dead link, the old line's posts are read before the State comes (`on`, `anew`).
 - **What moves under a thumb holds still**: the typing bubble keeps one width (18rem, the label cut short) so ■
   (`#btn-desk-interrupt`, the turn's only stop) never moves (e2e's H4.place); a suggestion tapped within `SETTLE_MS` of the
   chat going to its end, or being filtered otherwise, sends nothing (pane-view's `moved`), and one sent leaves a chat scrolled up where it is.

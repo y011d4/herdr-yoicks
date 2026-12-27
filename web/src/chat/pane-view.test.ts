@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import assert from 'node:assert/strict';
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, onTestFinished, vi } from 'vitest';
 import { holdBridge, type Req, sent } from '../../test/bridge.ts';
 import { said, user } from '../../test/chat.ts';
 import { messages, read, state, transcript } from '../../test/contract.gen.ts';
@@ -1081,6 +1081,220 @@ describe("pane view: how far a Desk's chat is read", () => {
     assert.equal(above.at(-1), 18);
     view.toLine(true);
     assert.deepEqual([marks().at(-1), over(), above.at(-1)], [{ at: t, n: 20 }, null, 0]);
+  });
+
+  describe('read on on another device, where this one shows an older line', () => {
+    const place = () => [over(), chatLog().scrollTop];
+    const at = (n: number) => [`p${n}`, (n - 1) * 100 - 96];
+    const back = (): void => {
+      for (hidden of [true, false]) document.dispatchEvent(new Event('visibilitychange'));
+    };
+
+    it('goes to its line at once while the user is away, and to its end with all of it read', async () => {
+      await opened(2, reply(1, 20));
+      hidden = true;
+      readTo(8);
+      assert.deepEqual(place(), at(9));
+      readTo(20);
+      assert.deepEqual(place(), [null, 1500]);
+    });
+
+    it('goes there once untouched for a while, and reads nothing it shows so until the user is back', async () => {
+      await opened(2, reply(1, 20));
+      look();
+      vi.advanceTimersByTime(10_000);
+      readTo(8);
+      assert.deepEqual(place(), at(9));
+      const was = marks().length;
+      look();
+      assert.equal(marks().length, was);
+      dispatchEvent(new Event('keydown'));
+      look();
+      assert.deepEqual(marks().at(-1), { at: t, n: 12 });
+    });
+
+    it('nor what the link, back again, then brings', async () => {
+      await opened(2, reply(1, 10));
+      look();
+      vi.advanceTimersByTime(10_000);
+      const was = marks().length;
+      store.wsOpens++;
+      readTo(10);
+      items('hl:personal', [reply(1, 10), reply(11, 14, 1)], 400, true);
+      vi.advanceTimersByTime(5000);
+      assert.deepEqual([over(), marks().length], ['p11', was]);
+    });
+
+    it('goes to what it never had: it came and was read there with the link down here, the user up in the history', async () => {
+      await opened(10, reply(1, 10));
+      look();
+      scroll(100);
+      back();
+      readTo(2, 1);
+      items('hl:personal', [reply(1, 10), reply(11, 14, 1)], 400, true);
+      assert.deepEqual(place(), ['p13', 900]);
+      look();
+      scroll(100);
+      back(); // the link back alone moves nothing
+      store.wsOpens++;
+      look();
+      assert.deepEqual(place(), [null, 100]);
+    });
+
+    it('never moves in use, nor for what only just came: a screen left open reads that by itself', async () => {
+      await opened(2, reply(1, 20));
+      vi.advanceTimersByTime(10_000);
+      dispatchEvent(new Event('keydown'));
+      readTo(8);
+      vi.advanceTimersByTime(60_000);
+      assert.deepEqual(place(), at(3));
+      readTo(20);
+      look();
+      scroll(300);
+      back();
+      vi.advanceTimersByTime(60_000);
+      const now = Date.now() - t;
+      come(reply(21, 22, now));
+      vi.advanceTimersByTime(1000);
+      readTo(2, now);
+      vi.advanceTimersByTime(1000);
+      assert.deepEqual(place(), [null, 300]);
+    });
+
+    it('goes there as the user is back on the page and the link tells, but not under a finger', async () => {
+      await opened(2, reply(1, 20));
+      back();
+      readTo(8);
+      assert.deepEqual(place(), at(9));
+      back();
+      dispatchEvent(new Event('pointerdown'));
+      readTo(10);
+      look();
+      assert.deepEqual(place(), at(9));
+    });
+
+    it('goes there though this one read on by itself before its link was back, not where it was read on the link', async () => {
+      await opened(2, reply(1, 20));
+      back();
+      look();
+      assert.deepEqual(marks().at(-1), { at: t, n: 6 });
+      readTo(8); // read there before, told now that this one's reads join the two
+      assert.deepEqual(place(), at(3));
+      back();
+      look();
+      store.wsOpens++;
+      look(); // the socket open, its State on the way
+      readTo(20);
+      assert.deepEqual(place(), [null, 1500]);
+    });
+
+    it('goes there over posts passed by here, those after them read here already', async () => {
+      await opened(2, reply(1, 20));
+      scroll(1500);
+      look();
+      scroll(1200);
+      assert.deepEqual([over(), marks().length], ['p3', 0]);
+      hidden = true;
+      readTo(20);
+      assert.deepEqual(place(), [null, 1500]);
+      readTo(20);
+      hidden = false;
+      come(reply(21, 40, 1));
+      view.toLine();
+      look();
+      scroll(1700);
+      hidden = true;
+      readTo(marks().at(-1)!.n, 1); // its own, told back
+      assert.equal(chatLog().scrollTop, 1700);
+    });
+
+    it('tells again what was read with the link down though it came back under a drawer', async () => {
+      await opened(2, reply(1, 10));
+      look();
+      view.suspend();
+      store.wsOpens++;
+      look();
+      assert.equal(marks().length, 1);
+      view.resume();
+      assert.equal(marks().length, 2);
+    });
+
+    it('stays where the user, just back, reads: what comes then says nothing of where they were', async () => {
+      await opened(10, reply(1, 10));
+      look();
+      vi.advanceTimersByTime(60_000);
+      scroll(100);
+      back();
+      vi.advanceTimersByTime(4000);
+      const now = Date.now() - t;
+      come(reply(11, 12, now));
+      readTo(2, now);
+      look();
+      assert.deepEqual(place(), [null, 100]);
+    });
+
+    it("stays in a PC's window without the focus while it is scrolled", async () => {
+      const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+      onTestFinished(() => focus.mockRestore());
+      vi.stubGlobal('matchMedia', (q: string) => ({ matches: !q.includes('reduced-motion') })); // a PC
+      await opened(2, reply(1, 20));
+      vi.advanceTimersByTime(11_000);
+      chatLog().dispatchEvent(new Event('wheel', { bubbles: true }));
+      readTo(8);
+      assert.deepEqual(place(), at(3));
+      vi.advanceTimersByTime(11_000);
+      assert.deepEqual(place(), at(9));
+    });
+
+    it('goes there later where it could not at once: the page left, or untouched for minutes', async () => {
+      await opened(2, reply(1, 20));
+      readTo(8);
+      look();
+      assert.deepEqual(place(), at(3));
+      back();
+      assert.deepEqual(place(), at(9));
+      dispatchEvent(new Event('keydown'));
+      readTo(14);
+      dispatchEvent(new Event('keydown')); // a draft typed on
+      vi.advanceTimersByTime(100_000);
+      assert.deepEqual(place(), at(9));
+      vi.advanceTimersByTime(22_000);
+      assert.deepEqual(place(), at(15));
+      dispatchEvent(new Event('keydown'));
+      readTo(16);
+      chatLog().dispatchEvent(new Event('wheel')); // gone on with here: the place is the user's
+      back();
+      assert.deepEqual(place(), ['p17', at(15)[1]]);
+    });
+  });
+
+  it('takes the line of what was read here away once the window is left a while, one in front only after minutes', async () => {
+    await opened(2, reply(1, 6));
+    look();
+    vi.advanceTimersByTime(60_000);
+    assert.equal(over(), 'p3');
+    vi.advanceTimersByTime(60_000);
+    assert.equal(over(), null);
+    come(reply(7, 20, 1));
+    view.toLine();
+    dispatchEvent(new Event('keydown'));
+    look();
+    assert.equal(over(), 'p7');
+    hidden = true;
+    vi.advanceTimersByTime(11_000);
+    assert.equal(over(), 'p11');
+  });
+
+  it('tells the bridge again what was read here while the link was down', async () => {
+    await opened(2, reply(1, 10));
+    look();
+    assert.deepEqual(marks(), [{ at: t, n: 6 }]);
+    store.wsOpens++;
+    readTo(2); // its first State
+    assert.deepEqual(marks(), [
+      { at: t, n: 6 },
+      { at: t, n: 6 },
+    ]);
   });
 
   it("filtered to a topic, reads that topic's posts alone, the line over the first of them unread", async () => {
