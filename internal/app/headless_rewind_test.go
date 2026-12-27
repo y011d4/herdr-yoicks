@@ -61,6 +61,7 @@ func (b *hlBridge) rewind(t *testing.T, text string) (int, string) {
 }
 
 func TestHeadlessRewind(t *testing.T) {
+	needsAccounts(t)
 	b, w := workerBridge(t, "idle", func(w *fakeherdr.World, pane string) { w.Set(pane, "working") })
 	h := b.srv.headless[b.name]
 	putOff := func(script string) string {
