@@ -25,7 +25,7 @@ export default defineConfig(({ command, mode }) => ({
     modulePreload: { polyfill: false },
     rolldownOptions: { output: { codeSplitting: mode !== 'shots' } },
   },
-  plugins: [jsxNames(), react(), tailwindcss(), sw(), precompress()],
+  plugins: [jsxNames(), noDisplayNames(), react(), tailwindcss(), sw(), precompress()],
   server: {
     port: 5174,
     strictPort: true,
@@ -67,6 +67,27 @@ function jsxNames(): Plugin {
       path === id
         ? "import * as r from 'react/jsx-runtime'; export const jsx = r.jsx, jsxs = r.jsxs, Fragment = r.Fragment;"
         : undefined,
+  };
+}
+
+// noDisplayNames() drops the name each Mantine component carries for React's tools and warnings (X.displayName =
+// '@mantine/core/X'), over 5 kB that no user sees. A few of Mantine's parts find their children by it (Card, Persona,
+// Stat in 9.9): the build fails once one that is drawn does, or once a name is written so that this overlooks it.
+function noDisplayNames(): Plugin {
+  const ours = (id: string) => id.includes('/node_modules/@mantine/');
+  return {
+    name: 'yoicks-no-display-names',
+    apply: 'build',
+    transform: (code, id) =>
+      ours(id) ? { code: code.replace(/^\s*[\w.]+\.displayName = .*;$/gm, ''), map: null } : undefined,
+    generateBundle(_options, bundle) {
+      for (const out of Object.values(bundle)) {
+        for (const [id, m] of Object.entries(out.type === 'chunk' ? out.modules : {})) {
+          if (ours(id) && m.code?.includes('displayName'))
+            this.error(`${id} goes by displayName: see noDisplayNames()`);
+        }
+      }
+    },
   };
 }
 
