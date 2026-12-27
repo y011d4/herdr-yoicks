@@ -34,9 +34,11 @@ const (
 	// pagePolicy is a page's CSP. An agent wrote it, maybe with text from anywhere, and it is in the app's own origin, so it
 	// is sandboxed: an origin of its own (no token, no API) and no script; and it loads nothing but what is in the file (with
 	// refusedTag's help). Scripts stay off: allowed, one can still send the page's text out (it navigates itself, or WebRTC,
-	// which no CSP covers; checked in Chrome 159). Its links work as the user taps them, in a tab of their own too.
+	// which no CSP covers; checked in Chrome 159). A video in the file plays once tapped (the sandbox stops autoplay); a
+	// playlist in its place (HLS, whose parts are elsewhere) doesn't, nor is anything fetched for it (Chrome 159 on a PC).
+	// Its links work as the user taps them, in a tab of their own too.
 	pagePolicy = "sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; style-src 'unsafe-inline'; " +
-		"img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		"img-src data:; media-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
 
 var (

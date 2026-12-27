@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -58,6 +59,22 @@ func TestReadPage(t *testing.T) {
 		if c.why == "" && (err != nil || len(page) == 0) || c.why != "" && (err == nil || page != nil || !strings.Contains(err.Error(), c.why)) {
 			t.Errorf("%s: %d bytes, %v; want %q", c.path, len(page), err, c.why)
 		}
+	}
+}
+
+// A page's video or sound plays from the file alone (data:), and nothing else is let in: no script, no way out of the sandbox.
+func TestPagePolicy(t *testing.T) {
+	got := map[string]string{}
+	for d := range strings.SplitSeq(pagePolicy, "; ") {
+		k, v, _ := strings.Cut(d, " ")
+		got[k] = v
+	}
+	if want := map[string]string{
+		"sandbox": "allow-popups allow-popups-to-escape-sandbox", "default-src": "'none'", "style-src": "'unsafe-inline'",
+		"img-src": "data:", "media-src": "data:", "font-src": "data:",
+		"base-uri": "'none'", "form-action": "'none'", "frame-ancestors": "'none'",
+	}; !maps.Equal(got, want) {
+		t.Errorf("%v, want %v", got, want)
 	}
 }
 

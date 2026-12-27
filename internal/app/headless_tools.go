@@ -383,7 +383,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 			return textResult(text, false), nil, nil
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "page", Description: "Show the user an HTML page one of your account's agents made: it is copied and kept for 30 days, and you get its link. " +
-		"One file, at most 10 MB, with everything in it (styles inline, images as data: URLs): no script runs in it and it loads nothing."},
+		"One file, at most 10 MB, with everything in it (styles inline, images and videos as data: URLs): no script runs in it and it loads nothing."},
 		func(ctx context.Context, req *mcp.CallToolRequest, in pageIn) (*mcp.CallToolResult, any, error) {
 			r.log("tool page %s", in.Name)
 			link, err := r.publish(in.Name, in.Path)

@@ -499,9 +499,9 @@ To find one again, choose **HTML pages** in a running Desk's **⋮**: a tab with
 with its Desk, when it was added and the day it lasts until. **← HTML pages**, at the bottom right of a page,
 leads there too.
 
-A page is one file of at most 10 MB, to be read only: no JavaScript runs in it and it loads nothing from elsewhere. It
-opens only in a browser where you are signed in to the app: elsewhere its link is a 404
-([what keeps it apart](../reference/security#pages)).
+A page is one file of at most 10 MB, its images and videos in it (a video starts when you tap it), to be read only: no
+JavaScript runs in it and it loads nothing from elsewhere. It opens only in a browser where you are
+signed in to the app: elsewhere its link is a 404 ([what keeps it apart](../reference/security#pages)).
 
 ## On a phone and on a PC {#layout}
 
