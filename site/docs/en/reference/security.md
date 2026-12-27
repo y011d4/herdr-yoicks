@@ -122,6 +122,11 @@ the network:
   it reaches neither the token nor the API, runs no script, sends no form and loads only what is in the file (its images,
   videos and sounds too: `data:` alone). A link in it that you tap does open, so mind where one leads, as with any link.
 
+- **Who can delete one:** you, by the form of the list (`POST /page/`, with the same cookie). The list is written by the
+  bridge, runs no script either, and unlike a page has the app's own origin. The bridge takes the form only from that
+  origin (`Sec-Fetch-Site`, `Origin`), so neither another site nor a page a worker wrote can delete one, even if a script
+  ran in it. The ids it gets are only looked for among the pages there are: none is ever made into a path.
+
 ## crit reviews {#crit}
 
 - A [crit review](../guide/app#crit) is crit's own page, which has no authentication of its own: its port (loopback,

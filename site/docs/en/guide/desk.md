@@ -503,6 +503,10 @@ To find one again, choose **HTML pages** in a running Desk's **⋮**: a tab with
 with its Desk, when it was added or last updated, its versions if it has more than one and the day it lasts until. **← HTML pages**, at the bottom right of a page,
 leads there too.
 
+To delete pages you no longer need, tick them in that list and press **Delete…**, at the bottom: it shows their titles
+and how many they are, and **Delete** there deletes them for good, every version. A deleted page's link is a 404, and the
+Desk can't update it. Only you can delete one; a Desk can't.
+
 A page is one file of at most 10 MB, its images and videos in it (a video starts when you tap it), to be read only: no
 JavaScript runs in it and it loads nothing from elsewhere. It opens only in a browser where you are
 signed in to the app: elsewhere its link is a 404 ([what keeps it apart](../reference/security#pages)).

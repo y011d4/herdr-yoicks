@@ -335,6 +335,24 @@ func TestPageVersions(t *testing.T) {
 	os.Remove(filepath.Join(pages, id("e")+".000001.html"))
 	os.Remove(filepath.Join(pages, id("e")+".html"))
 
+	// one the user deleted is no page to update
+	put(pages, id("d"), "deleted", time.Hour)
+	req, _ := http.NewRequest("POST", b.http.URL+"/page/", strings.NewReader("sure=1&id="+id("d")))
+	for k, v := range map[string]string{"Content-Type": "application/x-www-form-urlencoded", "Cookie": cookie, "Origin": b.http.URL} {
+		req.Header.Set(k, v)
+	}
+	if res, err := http.DefaultClient.Do(req); err != nil || res.StatusCode != 200 { // the list, by its redirect
+		t.Errorf("delete: %v %v", res, err)
+	} else {
+		res.Body.Close()
+	}
+	if out, isErr := call("new", id("d")); !isErr || !strings.Contains(out, "you have no page") {
+		t.Errorf("an update of a deleted page: %v %s", isErr, out)
+	}
+	if code, body := get("/page/" + id("d")); code != 404 || !strings.Contains(body, "No such page") {
+		t.Errorf("a deleted page: %d %s", code, body)
+	}
+
 	// the oldest go over keptVersions, their numbers kept; an expired page goes with all its versions
 	for i := 4; i <= keptVersions+2; i++ {
 		if out, isErr := call("v"+strconv.Itoa(i), id("a")); isErr {
@@ -363,7 +381,7 @@ func TestPageList(t *testing.T) {
 		t.Helper()
 		req, _ := http.NewRequest("GET", b.http.URL+"/page/", nil)
 		req.Header.Set("Cookie", cookie)
-		res, err := http.DefaultClient.Do(req) // its security headers, pagePolicy's CSP: headerCheck's
+		res, err := http.DefaultClient.Do(req) // its security headers, listPolicy's CSP: headerCheck's
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -397,7 +415,7 @@ func TestPageList(t *testing.T) {
 	os.WriteFile(filepath.Join(defs[1].Desk, "pages", id("7")), []byte(aPage), 0o600) // no .html: not one either
 	row := func(c, title, desk string, age time.Duration) string {
 		at := now.Add(-age)
-		return `<a href="/page/` + id(c) + `">` + title + "<small>" + desk + " · added " + at.Format("1/2 15:04") + " · until " + at.Add(pageKept).Format("1/2") + "</small></a>\n"
+		return `<div><label><input type="checkbox" name="id" value="` + id(c) + `" aria-label="Select ` + title + `"></label><a href="/page/` + id(c) + `">` + title + "<small>" + desk + " · added " + at.Format("1/2 15:04") + " · until " + at.Add(pageKept).Format("1/2") + "</small></a></div>\n"
 	}
 	// one updated since: one row, by its last update and its latest title
 	put(0, id("8")+".000001", "<!doctype html><title>before</title>", pageKept+time.Hour)
@@ -410,12 +428,107 @@ func TestPageList(t *testing.T) {
 		row("3", strings.Repeat("あ", maxTitle)+"…", "Work &lt;1&gt;", 2*time.Hour) +
 		row("5", "Untitled page", "Work &lt;1&gt;", 3*time.Hour) +
 		row("1", "oldest", "personal", pageKept-time.Hour)
-	if _, rows, _ := strings.Cut(body, "</h1>\n"); code != 200 || rows != want {
+	_, rows, _ := strings.Cut(body, "<form method=\"post\" action=\"/page/\" autocomplete=\"off\">\n")
+	if rows, _, _ := strings.Cut(rows, "<p"); code != 200 || rows != want {
 		t.Errorf("%d\n%s\nwant\n%s", code, rows, want)
 	}
 	for _, c := range []string{"", "yoicks_page=" + b.token} {
 		if code, body := get(c); code != 404 || strings.Contains(body, "oldest") {
 			t.Errorf("cookie %q: %d %s", c, code, body)
 		}
+	}
+}
+
+// The list's form deletes the pages ticked in it, every version, once asked and sure; and nothing else does: no GET, no
+// request of another origin (a worker's page is one, "null"), none without the cookie, no id that isn't a page's.
+func TestPageDelete(t *testing.T) {
+	dir := t.TempDir()
+	defs := []desk.OrchestratorDef{desk.OrchestratorDef{Name: "personal"}.In(dir), desk.OrchestratorDef{Name: "work"}.In(dir)}
+	b := startBridge(t, desk.Config{StateDir: dir, DataDir: dir, Orchestrators: defs}, nil, nil)
+	cookie, id := pageCookie(t, b), func(c string) string { return strings.Repeat(c, 32) }
+	files := func() (out []string) {
+		for _, d := range defs {
+			made, _ := filepath.Glob(filepath.Join(d.Desk, "pages", "*"))
+			for _, p := range made {
+				out = append(out, strings.TrimSuffix(filepath.Base(p), ".html"))
+			}
+		}
+		return out
+	}
+	for d, names := range [][]string{{id("1"), id("2") + ".000001", id("2") + ".000002", id("2"), "notes"}, {id("3"), id("4")}} {
+		pages := filepath.Join(defs[d].Desk, "pages")
+		os.MkdirAll(pages, 0o700)
+		for _, n := range names {
+			os.WriteFile(filepath.Join(pages, n+".html"), []byte("<!doctype html><title>the "+n[:1]+" &amp; so on</title>"), 0o600)
+		}
+	}
+	all := files()
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	send := func(method, query, body string, headers ...string) (int, string) {
+		t.Helper()
+		req, _ := http.NewRequest(method, b.http.URL+"/page/"+query, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Cookie", cookie)
+		for i := 0; i < len(headers); i += 2 {
+			req.Header.Set(headers[i], headers[i+1])
+		}
+		res, err := client.Do(req) // its security headers: headerCheck's
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		out, _ := io.ReadAll(res.Body)
+		return res.StatusCode, string(out)
+	}
+	own := []string{"Origin", b.http.URL, "Sec-Fetch-Site", "same-origin"}
+	sure := "id=" + id("1") + "&id=" + id("2") + "&id=" + id("3") + "&sure=1"
+
+	for _, c := range []struct {
+		what, method, query, body string
+		headers                   []string
+		status                    int
+	}{
+		{"a GET", "GET", "?" + sure, "", own, 200},
+		{"a GET with a body", "GET", "", sure, own, 200},
+		{"another method", "DELETE", "?" + sure, sure, own, 200},
+		{"the ids in the address", "POST", "?" + sure, "", own, 303},
+		{"a worker's page, were scripts to run in it", "POST", "", sure, []string{"Origin", "null", "Sec-Fetch-Site", "cross-site"}, 403},
+		{"the same, over plain http", "POST", "", sure, []string{"Origin", "null"}, 403},
+		{"another site", "POST", "", sure, []string{"Origin", "https://a.example", "Sec-Fetch-Site", "cross-site"}, 403},
+		{"another port or tailnet machine", "POST", "", sure, []string{"Origin", "http://127.0.0.1:1", "Sec-Fetch-Site", "same-site"}, 403},
+		{"the same, over plain http", "POST", "", sure, []string{"Origin", "http://127.0.0.1:1"}, 403},
+		{"no origin told", "POST", "", sure, nil, 403},
+		{"another cookie", "POST", "", sure, append([]string{"Cookie", "yoicks_page=" + b.token}, own...), 404},
+		{"the token alone", "POST", "", sure, append([]string{"Cookie", "", "Authorization", "Bearer " + b.token}, own...), 404},
+		{"no page's id", "POST", "", "id=notes&id=../pages/" + id("1") + "&id=" + id("2") + ".000001&id=" + id("0") + "&id=&id=*&sure=1", own, 303},
+		{"none ticked", "POST", "", "", own, 303},
+		{"not sure yet", "POST", "", strings.TrimSuffix(sure, "&sure=1"), own, 200},
+	} {
+		if code, body := send(c.method, c.query, c.body, c.headers...); code != c.status {
+			t.Errorf("%s: %d %s", c.what, code, body)
+		}
+		if left := files(); !slices.Equal(left, all) {
+			t.Fatalf("%s deleted: %v left", c.what, left)
+		}
+	}
+
+	// it asks, with the count and each title
+	_, body := send("POST", "", "id="+id("2")+"&id="+id("3"), own...)
+	for _, w := range []string{"<h1>Delete 2 pages?</h1>", `<input type="hidden" name="id" value="` + id("2") + `"><a>the 2 &amp; so on<small>personal · 3 versions`, `value="` + id("3") + `"><a>the 3 &amp; so on`, `name="sure" value="1">Delete 2 pages</button><a href="/page/">Cancel</a>`} {
+		if !strings.Contains(body, w) {
+			t.Errorf("no %s in %s", w, body)
+		}
+	}
+	if strings.Contains(body, id("1")) || strings.Contains(body, id("4")) {
+		t.Errorf("it asks about one not ticked: %s", body)
+	}
+	if _, body := send("POST", "", "id="+id("1"), own...); !strings.Contains(body, "Delete 1 page?") {
+		t.Errorf("one page: %s", body)
+	}
+	if code, body := send("POST", "", sure, "Origin", b.http.URL); code != 303 { // over plain http: no Sec-Fetch-Site
+		t.Errorf("sure: %d %s", code, body)
+	}
+	if left := files(); !slices.Equal(left, []string{"notes", id("4")}) {
+		t.Errorf("left: %v", left)
 	}
 }
