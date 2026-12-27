@@ -100,7 +100,8 @@ export function PageList({ desk, pages, close }: { desk: string; pages: DeskPage
           );
         })}
       </div>
-      {!!picked.length && (
+      {!!pages.length && (
+        // there with none ticked too: coming with the first tick, it moved the rows from under the next one;
         // in a phone's sheet, over its Cancel (shared/RowTouch.tsx's RowSheet), which is as tall
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-(--color-border) bg-(--color-surface) px-4 py-2.5 in-data-topic-sheet:sticky in-data-topic-sheet:bottom-[calc(var(--safe-bottom)+60px)]">
           {ask && (
@@ -116,10 +117,11 @@ export function PageList({ desk, pages, close }: { desk: string; pages: DeskPage
           <Button
             color="red"
             data-action="pages-delete"
-            disabled={ask && step === 'deleting'}
-            onClick={() => (ask ? void drop() : go('sure'))}
+            disabled={!picked.length || (ask && step === 'deleting')}
+            // the second click of a double click hasn't read what it asks
+            onClick={(e) => (ask ? e.detail < 2 && void drop() : go('sure'))}
           >
-            Delete {count(picked.length)}
+            {picked.length ? `Delete ${count(picked.length)}` : 'Delete'}
             {!ask && '…'}
           </Button>
         </div>

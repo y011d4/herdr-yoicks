@@ -161,6 +161,11 @@ describe('the list with older versions and deleting', () => {
   const rows = (): string[] => [...list()!.querySelectorAll('[data-page]')].map((r) => r.getAttribute('data-page')!);
   const tick = (id: string): Promise<void> => fire(() => $(`[data-page="${id}"] input`)!.click());
   const press = (action: string): Promise<void> => fire(() => $(`[data-action="${action}"]`)!.click());
+  /** what Delete says, and whether it can be pressed */
+  const del = (): [string, boolean] => {
+    const b = $<HTMLButtonElement>('[data-action="pages-delete"]')!;
+    return [b.textContent!, !b.disabled];
+  };
   const manage = async (): Promise<void> => {
     fakeMedia(WIDE_QUERY, true);
     ({ unmount } = await render(<TopicsPane desk="personal" covered={false} />));
@@ -224,22 +229,25 @@ describe('the list with older versions and deleting', () => {
 
   it('deletes those ticked, once asked with their titles and versions, and sure', async () => {
     await manage();
-    assert.ok(!$('[data-action="pages-delete"]')); // none ticked
+    assert.deepEqual(del(), ['Delete…', false]); // none ticked: there all the same, or the first tick would move the rows
     await tick('b2');
-    assert.equal($('[data-action="pages-delete"]')!.textContent, 'Delete 1 page…');
+    assert.deepEqual(del(), ['Delete 1 page…', true]);
     await tick('e5');
     await press('pages-delete');
+    await fire(() =>
+      $('[data-action="pages-delete"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })),
+    ); // a double click
     assert.deepEqual([rows(), deleted], [['b2', 'e5'], []]); // asked first, of those alone
     assert.match(list()!.textContent!, /Three layouts3 versions.*Every version goes for good/);
     assert.ok(document.activeElement === list()); // the button that had the focus went
     await press('pages-back');
     assert.deepEqual([rows(), $<HTMLInputElement>('[data-page="e5"] input')!.checked], [['b2', 'a1', 'e5'], true]);
     await press('pages-delete');
-    assert.equal($('[data-action="pages-delete"]')!.textContent, 'Delete 2 pages');
+    assert.deepEqual(del(), ['Delete 2 pages', true]);
     await press('pages-delete');
     await settle();
     assert.deepEqual([deleted, rows()], [['personal b2', 'personal e5'], ['a1']]);
-    assert.ok(!$('[data-action="pages-delete"]'));
+    assert.deepEqual(del(), ['Delete…', false]);
   });
 
   it('says which could not be deleted, and keeps it', async () => {
@@ -263,9 +271,9 @@ describe('the list with older versions and deleting', () => {
     shelf.personal = shelf.personal.slice(0, 1);
     await fire(() => setAppState(changed(5))); // not 1: the deletion below says that
     await settle();
-    assert.deepEqual([rows(), !!$('[data-action="pages-delete"]')], [['b2'], false]);
+    assert.deepEqual([rows(), del()], [['b2'], ['Delete…', false]]);
     await tick('b2');
-    assert.equal($('[data-action="pages-delete"]')!.textContent, 'Delete 1 page…'); // not asked yet
+    assert.deepEqual(del(), ['Delete 1 page…', true]); // not asked yet
     await press('pages-delete');
     await press('pages-delete');
     await settle();
