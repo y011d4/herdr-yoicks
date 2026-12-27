@@ -333,8 +333,8 @@ func (r *headlessRunner) start(resume bool) error {
 	r.wanted, r.mcpBearer = true, bearer
 	r.rulesRead, r.rulesNow = rules, rules
 	if on := r.account(); r.ranOn != on {
-		if r.ranOn != "" { // its env changed: the other account's workers and topics are not this one's to hear of
-			r.saved, r.wakes, r.topicsFrom = nil, nil, model.NowMs()
+		if r.ranOn != "" { // its env changed: the other account's workers, questions and topics are not this one's to hear of
+			r.saved, r.wakes, r.deferred, r.topicsFrom = nil, nil, nil, model.NowMs()
 		}
 		r.ranOn = on
 	}

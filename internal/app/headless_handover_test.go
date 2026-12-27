@@ -154,6 +154,13 @@ func TestHeadlessClearHandsOver(t *testing.T) {
 		t.Fatalf("clear: %d %s", status, body)
 	}
 	os.Remove(settings)
+	hook := h.startedHook
+	h.startedHook = func() { // news as it starts: its timer is armed before the handover's
+		h.queueSchedule("[yoicks] to-do done by the user: x")
+		if hook != nil {
+			hook()
+		}
+	}
 	b.ok(t, "clear", `{"handover":true}`)
 	b.waitStdin(t, "handover from") // at once: no clock moved
 	b.waitStatus(t, "done")
@@ -182,7 +189,8 @@ func TestHeadlessClearHandsOver(t *testing.T) {
 	}
 }
 
-// A Clear while queued wake-ups are being written: the old child got them, so they aren't written to the fresh one again.
+// A Clear while the queue is being written: the old child got what was written, so the fresh one isn't told it again (and a
+// schedule of it knows it went); a handover it was written is one the fresh session still has to get.
 func TestHandoverAfterAWriteOnItsWay(t *testing.T) {
 	r, clock := newHeadlessRunner(desk.OrchestratorDef{Name: "h1"}.In(t.TempDir()), ""), fakeherdr.NewFakeClock()
 	r.clock, r.purposes, r.activity = clock, &worker.PurposeStore{}, activity.NewLog(nil)
@@ -193,18 +201,26 @@ func TestHandoverAfterAWriteOnItsWay(t *testing.T) {
 	defer out.Close()
 	defer stdin.Close()
 	r.child = &hlChild{stdin: stdin, wlock: make(chan struct{}, 1)}
+	r.saved = []hlWatch{{Name: "w1", Status: "done"}}
 	r.onChange = func() { // written, and not taken off the queue yet: the Clear comes in between
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		r.disown()
-		r.saved = []hlWatch{{Name: "w1", Status: "done"}}
 		r.handOver()
 	}
-	r.wakes = []string{"[yoicks] w1: working → done"}
-	r.scheduleWakes()
-	clock.Advance(wakeCoalesce)
-	if len(r.wakes) != 1 || !strings.HasPrefix(r.wakes[0], handoverHead) {
-		t.Errorf("queued for the fresh session: %q", r.wakes)
+	var woke []string
+	r.onWoke = func(_ string, written []string) { woke = append(woke, written...) }
+	news := "[yoicks] w1: working → done"
+	r.wakes = []string{news}
+	for i, want := range []string{news, ""} { // then a second Clear, as the first one's handover is written
+		r.scheduleWakes()
+		clock.Advance(wakeCoalesce)
+		if len(r.wakes) != 1 || !strings.HasPrefix(r.wakes[0], handoverHead) {
+			t.Errorf("Clear %d: queued for the fresh session: %q", i+1, r.wakes)
+		}
+		if want != "" && !slices.Equal(woke, []string{want}) {
+			t.Errorf("told written: %q", woke)
+		}
 	}
 }
 
@@ -223,6 +239,7 @@ func TestHandoverStaysInItsAccount(t *testing.T) {
 		h.ranOn = ranOn
 		h.saved = []hlWatch{{Pane: "w1p", Name: "w1", Cwd: b.home, Status: "working"}}
 		h.wakes = []string{"[yoicks] w1: working → done"}
+		h.deferred = []model.HeadlessPending{{}}
 		h.persist()
 		again := newHeadlessRunner(h.def, "")
 		return fmt.Sprint(again.ranOn, len(again.saved), len(again.wakes))
@@ -236,7 +253,7 @@ func TestHandoverStaysInItsAccount(t *testing.T) {
 			t.Errorf("read back: %s, want %s", got, want)
 		}
 		b.start(t)
-		if n := b.watches(); n != c.kept || b.queuedWakes() != c.kept || h.topicsFrom != 0 != (c.kept == 0) || h.ranOn != mine {
+		if n := b.watches(); n != c.kept || b.queuedWakes() != c.kept || len(h.deferred) != c.kept || h.topicsFrom != 0 != (c.kept == 0) || h.ranOn != mine {
 			t.Errorf("last on %q: %d watches, %d wakes, topics from %d, now on %q", c.ranOn, n, b.queuedWakes(), h.topicsFrom, h.ranOn)
 		}
 	}

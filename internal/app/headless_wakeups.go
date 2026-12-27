@@ -509,7 +509,7 @@ func (r *headlessRunner) forgetWorkers() {
 
 // disown cuts off its child, about to be stopped for good: its bearer and epoch go (its calls are refused, and register
 // nothing), and the queued wake-ups wait for the next one, with a new generation that a write of them on its way to it
-// finds changed (it takes none off the queue); r.mu held.
+// finds changed (it takes off only what it wrote, never a handover); r.mu held.
 func (r *headlessRunner) disown() {
 	r.gen++
 	r.mcpBearer = ""
