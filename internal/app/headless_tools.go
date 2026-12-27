@@ -389,6 +389,8 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 		func(ctx context.Context, req *mcp.CallToolRequest, in pageArgs) (*mcp.CallToolResult, any, error) {
 			r.log("tool page %s", in.Name)
 			if in == (pageArgs{}) {
+				pagesMu.Lock()
+				defer pagesMu.Unlock()
 				return textResult(r.ownPages(), false), nil, nil
 			}
 			link, err := r.publish(in.Name, in.Path, in.Update)

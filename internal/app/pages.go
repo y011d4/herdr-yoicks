@@ -83,10 +83,12 @@ func (p page) Latest() (v pageVersion) {
 
 func (p page) Until() time.Time { return p.Latest().At.Add(pageKept) }
 
-// drop deletes the n oldest versions: the oldest first, so what a failure leaves is still a page.
+// drop deletes the n oldest versions, the oldest first, up to one that can't go: what is left is still the page.
 func (p page) drop(n int) {
 	for _, v := range p.Versions[:n] {
-		os.Remove(v.path)
+		if os.Remove(v.path) != nil {
+			return
+		}
 	}
 }
 
@@ -198,24 +200,24 @@ func (s *server) pageList(w http.ResponseWriter, r *http.Request) {
 		page
 		Title, Desk string
 	}
-	post, ask := r.Method == http.MethodPost, ""
+	post := r.Method == http.MethodPost
 	if post && (!fromList(r) || r.ParseForm() != nil) {
 		http.Error(w, "Refused: a page is deleted from the list of pages only.", http.StatusForbidden)
 		return
 	}
+	sure := post && r.PostForm.Has("sure")
 	var rows []row
 	pagesMu.Lock()
 	for _, d := range s.cfg.Orchestrators {
 		for _, p := range pagesIn(filepath.Join(d.Desk, "pages")) {
-			// an id sent is only looked for among the pages there: it names no path
-			if !time.Now().Before(p.Until()) || post && !slices.Contains(r.PostForm["id"], p.ID) {
+			if post && !slices.Contains(r.PostForm["id"], p.ID) { // an id sent names no path: it is looked for among those there
 				continue
 			}
-			if post && r.PostForm.Has("sure") {
-				p.drop(len(p.Versions)) // one that can't go is still in the list
-				continue
+			if sure { // past its time since it was ticked, too; one that can't go is still in the list
+				p.drop(len(p.Versions))
+			} else if time.Now().Before(p.Until()) {
+				rows = append(rows, row{p, titleOf(p.Latest().path), model.FirstNonEmpty(d.Label, d.Name)})
 			}
-			rows = append(rows, row{p, titleOf(p.Latest().path), model.FirstNonEmpty(d.Label, d.Name)})
 		}
 	}
 	pagesMu.Unlock()
@@ -223,6 +225,7 @@ func (s *server) pageList(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/page/", http.StatusSeeOther)
 		return
 	}
+	ask := ""
 	if post {
 		ask = strconv.Itoa(len(rows)) + " page"
 		if len(rows) > 1 {
@@ -261,13 +264,23 @@ func titleOf(path string) string {
 	return model.FirstNonEmpty(title, "Untitled page")
 }
 
-// pagesIn is the pages in dir, a Desk's pages/, and no other file there.
+// pagesIn is the pages in dir, a Desk's pages/, and no other file there. None when a look at them fails: a page seen in
+// part would have its latest version written over, or be deleted, as an older one.
 func pagesIn(dir string) (pages []page) {
-	files, _ := os.ReadDir(dir) // by name: a page's versions together, the oldest first, <id>.html last
+	files, err := os.ReadDir(dir) // by name: a page's versions together, the oldest first, <id>.html last
+	if err != nil {
+		return nil
+	}
 	for _, e := range files {
 		m := pageFile.FindStringSubmatch(e.Name())
+		if m == nil {
+			continue
+		}
 		info, err := e.Info()
-		if m == nil || err != nil || !info.Mode().IsRegular() {
+		if err != nil {
+			return nil
+		}
+		if !info.Mode().IsRegular() {
 			continue
 		}
 		if len(pages) == 0 || pages[len(pages)-1].ID != m[1] {

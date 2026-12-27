@@ -230,6 +230,7 @@ func TestPageVersions(t *testing.T) {
 	tool, cookie := pageTool(t, b), pageCookie(t, b.testBridge)
 	pages := filepath.Join(b.srv.headless["h1"].def.Desk, "pages")
 	text := func(v string) string { return "<!doctype html><title>" + v + "</title>" }
+	start := time.Now()
 	call := func(v, update string) (string, bool) {
 		t.Helper()
 		file := filepath.Join(tmp, "r.html")
@@ -262,7 +263,7 @@ func TestPageVersions(t *testing.T) {
 		if err := os.WriteFile(p, []byte(text(v)), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		os.Chtimes(p, time.Time{}, time.Now().Add(-age))
+		os.Chtimes(p, time.Time{}, start.Add(-age))
 	}
 	id := func(c string) string { return strings.Repeat(c, 32) }
 
@@ -271,7 +272,7 @@ func TestPageVersions(t *testing.T) {
 	if code, body := get(link); code != 200 || !strings.HasPrefix(body, text("one")) || strings.Contains(body, "<details") {
 		t.Errorf("one version: %d %s", code, body)
 	}
-	was := time.Now().Add(-29 * 24 * time.Hour).Format("1/2")
+	was := start.Add(-29 * 24 * time.Hour).Format("1/2")
 	for i, update := range []string{id("a"), link} { // by its id or its link
 		if out, isErr := call([]string{"two", "three"}[i], update); isErr || !strings.Contains(out, "]("+link+")") {
 			t.Fatalf("update: %s", out)
@@ -317,7 +318,7 @@ func TestPageVersions(t *testing.T) {
 	}
 
 	// a Desk that forgot the id asks for its pages
-	if out, isErr := tool(map[string]any{}); isErr || !strings.Contains(out, id("a")+" "+time.Now().Format("2006-01-02")) || !strings.HasSuffix(out, " three") || strings.Contains(out, id("c")) {
+	if out, isErr := tool(map[string]any{}); isErr || !regexp.MustCompile(`\n`+id("a")+` \d{4}-\d\d-\d\d \d\d:\d\d three$`).MatchString(out) || strings.Contains(out, id("c")) {
 		t.Errorf("its pages: %v %s", isErr, out)
 	}
 
@@ -514,7 +515,8 @@ func TestPageDelete(t *testing.T) {
 
 	// it asks, with the count and each title
 	_, body := send("POST", "", "id="+id("2")+"&id="+id("3"), own...)
-	for _, w := range []string{"<h1>Delete 2 pages?</h1>", `<input type="hidden" name="id" value="` + id("2") + `"><a>the 2 &amp; so on<small>personal · 3 versions`, `value="` + id("3") + `"><a>the 3 &amp; so on`, `name="sure" value="1">Delete 2 pages</button><a href="/page/">Cancel</a>`} {
+	// the meta: without it a browser sends the form with "Origin: null" (seen in Chrome 159), refused
+	for _, w := range []string{"<h1>Delete 2 pages?</h1>", `<meta name="referrer" content="same-origin">`, `<input type="hidden" name="id" value="` + id("2") + `"><a>the 2 &amp; so on<small>personal · 3 versions`, `value="` + id("3") + `"><a>the 3 &amp; so on`, `name="sure" value="1">Delete 2 pages</button><a href="/page/">Cancel</a>`} {
 		if !strings.Contains(body, w) {
 			t.Errorf("no %s in %s", w, body)
 		}
@@ -529,6 +531,24 @@ func TestPageDelete(t *testing.T) {
 		t.Errorf("sure: %d %s", code, body)
 	}
 	if left := files(); !slices.Equal(left, []string{"notes", id("4")}) {
+		t.Errorf("left: %v", left)
+	}
+
+	// one whose time ran out while it asked goes too; one with a version that can't go stays, its latest as it was
+	pages := filepath.Join(defs[1].Desk, "pages")
+	os.Chtimes(filepath.Join(pages, id("4")+".html"), time.Time{}, time.Now().Add(-pageKept-time.Hour))
+	os.WriteFile(filepath.Join(pages, id("5")+".000001.html"), []byte(aPage), 0o600)
+	os.WriteFile(filepath.Join(pages, id("5")+".html"), []byte(aPage), 0o600)
+	if os.Geteuid() != 0 { // root deletes there all the same
+		os.Chmod(pages, 0o500)
+		send("POST", "", "sure=1&id="+id("5"), own...)
+		os.Chmod(pages, 0o700)
+		if left := files(); !slices.Equal(left, []string{"notes", id("4"), id("5") + ".000001", id("5")}) {
+			t.Errorf("one that can't go: %v left", left)
+		}
+	}
+	send("POST", "", "sure=1&id="+id("4")+"&id="+id("5"), own...)
+	if left := files(); !slices.Equal(left, []string{"notes"}) {
 		t.Errorf("left: %v", left)
 	}
 }
