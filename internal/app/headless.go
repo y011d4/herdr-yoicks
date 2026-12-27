@@ -797,15 +797,20 @@ func (r *headlessRunner) Clear() error {
 	r.sessionID, r.interrupted = "", false // saved now: a refused start leaves a fresh session to come
 	r.deferred = nil                       // the questions the old session put off: the fresh one never asked them
 	r.alerted = map[string]bool{}
-	// the account's limits stay (its next rate_limit_event may be a while); the old session's context goes
+	r.forgetContext()
+	r.persist()
+	r.mu.Unlock()
+	return r.start(false)
+}
+
+// forgetContext drops what its model has of the old session; the account's limits stay (its next rate_limit_event may
+// be a while). r.mu held.
+func (r *headlessRunner) forgetContext() {
 	var limits *model.HeadlessUsage
 	if u := r.model.Usage; u != nil && u.At != 0 {
 		limits = &model.HeadlessUsage{FiveHour: u.FiveHour, SevenDay: u.SevenDay, Scoped: u.Scoped, At: u.At}
 	}
 	r.model = hlModel{Status: r.model.Status, CompletionSeq: r.model.CompletionSeq, check: r.model.check, models: r.model.models, Usage: limits}
-	r.persist()
-	r.mu.Unlock()
-	return r.start(false)
 }
 
 // reloadQuiet is how long its child must have said nothing before a Reload ends it: a message
@@ -824,11 +829,21 @@ const reloadQuiet = 500 * time.Millisecond
 func (r *headlessRunner) Reload() error {
 	r.op.Lock()
 	defer r.op.Unlock()
+	if err := r.stopBetweenTurns("reload its rules"); err != nil {
+		return err
+	}
+	r.log("reloading its rules")
+	return r.start(true)
+}
+
+// stopBetweenTurns stops its child for what, or refuses while a turn runs, a question waits, or one may be about to
+// begin (reloadQuiet); r.op held.
+func (r *headlessRunner) stopBetweenTurns(what string) error {
 	// its child between turns (r.mu held)
 	idle := func() (*hlChild, error) {
 		c, err := r.running()
 		if err == nil && (r.model.Status == "working" || r.model.Status == "blocked" || r.pending != nil) {
-			err = &model.LifecycleError{Status: 409, Code: "busy", Message: "it is working: reload its rules once its turn has ended"}
+			err = &model.LifecycleError{Status: 409, Code: "busy", Message: "it is working: " + what + " once its turn has ended"}
 		}
 		return c, err
 	}
@@ -846,18 +861,14 @@ func (r *headlessRunner) Reload() error {
 	r.mu.Lock()
 	c, err := idle()
 	if err == nil && r.clock.Now().Sub(r.lastEvent) < reloadQuiet {
-		err = &model.LifecycleError{Status: 409, Code: "busy", Message: "its turn has only just ended: reload its rules in a moment"}
+		err = &model.LifecycleError{Status: 409, Code: "busy", Message: "its turn has only just ended: " + what + " in a moment"}
 	}
 	r.mu.Unlock()
 	if err == nil {
 		r.stopChild(c)
 	}
 	r.gate.Unlock()
-	if err != nil {
-		return err
-	}
-	r.log("reloading its rules")
-	return r.start(true)
+	return err
 }
 
 // noteRules looks at its own rules (local.md) again: view tells when they aren't the ones its

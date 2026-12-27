@@ -225,6 +225,15 @@ export function confirmModal(title: string, message: string, confirmLabel: strin
   });
 }
 
+/** A message's Go back to before this… (chat/Message.tsx). */
+export const confirmGoBack = (): Promise<boolean> =>
+  confirmModal(
+    'Go back to before this message?',
+    'This message and everything after it leave the conversation, other topics too. What was done meanwhile stays: running agents, to-dos, schedules. The old conversation stays recorded on the PC, but no longer shows in the app.',
+    'Go back',
+    true,
+  );
+
 // ── Stop and Rename (a pane's ⋮, chat/PaneHeader.tsx's AgentMenu) ─────────────────────
 
 /** Stop agent…, after a confirm: a pane's ⋮ (in its drawer, on a Desk) and an agent row's menu (AgentRow.tsx). A

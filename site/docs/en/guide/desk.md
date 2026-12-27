@@ -29,7 +29,9 @@ When it was the model's safeguards that stopped the reply, the chat says so unde
 safeguards react to may be earlier in the conversation, so ordinary messages can keep being stopped.
 
 - **Compact** puts a summary in the place of the conversation. The safeguards can stop it too: the chat then says
-  `Compaction failed: …`, and Clear is what is left.
+  `Compaction failed: …`.
+- **[Go back to before this…](#go-back)**, in the menu of your message that set them off, is what to try next: the
+  conversation goes on from right before it, without it and everything after it.
 - **Clear** begins a new conversation. The chat, its topics and what [search](#search) finds begin empty; the
   orchestrator knows nothing of the old one, the questions put off go, and the workers it had started no longer wake it.
   The to-do list, the schedules, the running agents and the HTML pages stay. The old conversation stays on the PC as
@@ -72,6 +74,7 @@ safeguards react to may be earlier in the conversation, so ordinary messages can
   (`> Add to to-do: …`) right away, and the orchestrator puts what the message leaves to you (a pick among the options it
   gave, a PR to merge) on the [to-do list](#todos), with its link or worker, and says what it added, or that there is nothing.
   Its bubble shows that message on top, as a reply's does.
+  On your own it also has **[Go back to before this…](#go-back)**.
   On a phone a long press selects words as anywhere else (on a PC the mouse), and the browser's Copy copies them as
   shown, plain sentences. To copy a part as Markdown, choose **Show raw text** in the message's menu: its Markdown as
   written takes the place of its formatting, wrapped, to select and copy as usual; **Show formatted** there puts the
@@ -228,6 +231,25 @@ answers, what it sent its workers and the workers' screens it read, from before 
 nothing from before a **Clear**, nor another Desk's. The first search after the bridge starts takes a few seconds on a
 long conversation, the next ones a fraction of one. What looks like a token or a key shows as `***`
 ([Security](../reference/security#search)).
+
+### Going back to before a message {#go-back}
+
+**Go back to before this…**, in the menu of a message of your own, takes the Desk back to right before that message, after a
+confirmation. As Compact, it waits for the turn's end.
+
+- That message and everything after it leave the conversation, what was said on other topics too: the orchestrator no
+  longer knows it, and the chat, the topics and [search](#search) no longer have it. Of the questions put off, those
+  asked after that point go.
+- What was done meanwhile isn't undone. The workers run on and still wake the Desk as they finish, those started after
+  that point too (it finds them in its overview); the to-do list, the schedules and the files stay as they are.
+- The Desk goes on in a new conversation, a copy of the old one up to there. The old one stays on the PC as
+  [Claude Code's transcript](../reference/files#claude-accounts); the app no longer shows it and has no way back to it.
+- Your message isn't sent again nor put into the composer.
+- When it can't go back (nothing was said before that message: **Clear** is for that; Claude Code doesn't take the copy), the Desk stays
+  in the conversation it had, and a notice says why.
+
+Messages Claude Code took in together, as one turn, leave together: the first of them has it. A message still waiting, an
+image sent alone and an answer to a question have none.
 
 ## Its status bar and ⋮ {#menu}
 

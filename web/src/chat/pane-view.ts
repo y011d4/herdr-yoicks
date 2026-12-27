@@ -64,6 +64,8 @@ interface PaneViewOpts {
   interrupt?(message?: string): void;
   /** a Desk's Clear, through its confirmation: offered under a reply the model's safeguards stopped */
   clear?(): void;
+  /** a Desk's Go back to before this…, through its confirmation: the user's message it goes on from before, by its line's id */
+  goBack?(id: string): void;
   /** draws the chat's items into its element: chat/ChatLog.tsx's createChatLog, passed in so this module imports no UI */
   chatLog(el: HTMLElement, opts: ChatLogOpts): ChatLog;
 }
@@ -91,7 +93,7 @@ export interface ChatLog {
 /** `desk`: an orchestrator's Desk, where its replies are bubbles too (the left ones); `reply`: its messages'
  *  Reply, which gets the message's quote line (transcript/quotes.ts's quoteLine); `todo`: an orchestrator message's Add to to-do,
  *  which gets its Add to to-do line; `answer`: a suggestion's tap, which gets the reply to send; `undelivered`: an undelivered outbox entry's Resend (resend) and Dismiss;
- *  `interrupt`: the typing bubble's ■, a waiting entry's Take back (its id); `clear`: the Desk's Clear, under a stopped reply; `deskName`: the Desk's name, whose chat this is: its items are that Desk's chat on
+ *  `interrupt`: the typing bubble's ■, a waiting entry's Take back (its id); `clear`: the Desk's Clear, under a stopped reply; `goBack`: a message of the user's own's Go back to before this…; `deskName`: the Desk's name, whose chat this is: its items are that Desk's chat on
  *  show (store.ts's setDeskChat), by topic. */
 export interface ChatLogOpts {
   desk?: boolean;
@@ -101,6 +103,7 @@ export interface ChatLogOpts {
   undelivered?: (id: string, resend: boolean) => void;
   interrupt?: (message?: string) => void;
   clear?: () => void;
+  goBack?: (id: string) => void;
   deskName?: string;
 }
 
@@ -346,6 +349,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     undelivered: headless ? undelivered(headlessName(paneId)!) : undefined,
     interrupt: headless ? opts.interrupt : undefined,
     clear: headless ? opts.clear : undefined,
+    goBack: headless ? opts.goBack : undefined,
     deskName: desk ? (headlessName(paneId) ?? undefined) : undefined,
   });
   // a Desk's: how far the user has read it

@@ -194,6 +194,11 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   です。最後の出力から 0.5 秒以内に頼まれたときは、先にその残りを待ちます (ターンの後ろで待っていたメッセージは、そのターンが終わった瞬間に始まるためです)。
   待っている間に出力があったときも 409 `busy` で、少し待ってもう一度頼みます。
   止まっているときは 409 `not_running` を返します。
+- `POST /api/orchestrators/:name/rewind` `{"message": "<その id>"}` — ユーザーのメッセージの 1 つ (トランスクリプトの `user` の項目の `id`) の
+  直前から続けます。orchestrator を止め、そこまでのトランスクリプトを写した新しいセッションで起動します。元のセッションのファイルは読むだけです。
+  追っているワーカーはそのまま続きます。`headless.deferred` には、そのメッセージより前に聞かれた質問だけが残ります。Claude Code が写しを再開してから答えます。
+  `reload` と同じくターンの合間だけです (409 `busy`、`not_running`)。メッセージがトランスクリプトに無い、その前に何も無い、Claude Code が写しを再開しない、の
+  どれかなら 409 `rewind_failed` で、理由が message に入ります。そのときは元のセッションで続きます。
 - `POST /api/orchestrators/:name/undelivered` `{"id": "…", "resend": true}` または `{"id": "…", "dismiss": true}` —
   `headless.outbox` の `undelivered` のメッセージを再送するか (send と同じく画像も送ります。send と同じ条件で断り、そのときは残ります。
   書き込めたら outbox の新しいメッセージになります)、消します。`undelivered` でない id は 404 です。

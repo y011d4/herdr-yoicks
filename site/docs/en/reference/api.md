@@ -209,6 +209,12 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   while a turn runs or a question waits. Asked for within half a second of its last output, it waits that out first (a
   message queued behind a turn starts right as that turn ends), and anything it says during that wait is a 409 `busy`
   too, to be asked again in a moment. 409 `not_running` when stopped.
+- `POST /api/orchestrators/:name/rewind` `{"message": "<its id>"}` — go on from right before one of the user's messages
+  (the `id` of its transcript `user` item): the orchestrator is stopped and started on a new session, a copy of its transcript up to there; the
+  old session's file is only read. The workers it follows go on; of `headless.deferred`, the questions asked before the message
+  stay. It answers once Claude Code has resumed the copy. Between turns only, as `reload` (409 `busy`, `not_running`); 409 `rewind_failed`, its
+  message saying why, when the message isn't in the transcript, nothing was said before it, or Claude Code doesn't resume the
+  copy, and then the old session goes on.
 - `POST /api/orchestrators/:name/undelivered` `{"id": "…", "resend": true}` or `{"id": "…", "dismiss": true}` — a message
   of `headless.outbox` that is `undelivered`: resend it (as a send, its images too: refused as one is, and then it
   stays; once written it is a new message of the outbox) or drop it. 404 for an id that isn't an undelivered one.

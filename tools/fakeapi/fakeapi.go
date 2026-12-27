@@ -16,6 +16,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -124,6 +125,8 @@ type part struct {
 var (
 	justWord = regexp.MustCompile(`just the word (\w[\w-]*)`)
 	codeWord = regexp.MustCompile(`ZEBRA-\d+`)
+	startW1  = regexp.MustCompile(`Start w1 in (\S+)`)
+	countTo  = regexp.MustCompile(`numbers from 1 to (\d+)`)
 )
 
 // decide is the main loop's answer to msgs, and whether to stream it slowly (an interrupt's turn).
@@ -174,13 +177,16 @@ func decide(msgs []message) ([]part, bool) {
 		}}}}, false
 	case strings.Contains(prompt, "mcp__yoicks__overview"):
 		return []part{{tool: "mcp__yoicks__overview", input: map[string]any{}}}, false
+	case startW1.MatchString(prompt):
+		return []part{{tool: "mcp__yoicks__agent_start", input: map[string]any{"name": "w1", "cwd": startW1.FindStringSubmatch(prompt)[1], "task": "do the thing"}}}, false
 	case strings.Contains(prompt, "Fail this request"): // (and any after it: Claude Code sends them in one message)
 		return []part{{fail: "fakeapi: failed as asked"}}, false
 	case strings.Contains(prompt, "Refuse this request"):
 		return []part{{refuse: true}}, false
-	case strings.Contains(prompt, "1 to 2000"):
+	case countTo.MatchString(prompt):
+		n, _ := strconv.Atoi(countTo.FindStringSubmatch(prompt)[1])
 		var b strings.Builder
-		for i := 1; i <= 2000; i++ {
+		for i := 1; i <= n; i++ {
 			fmt.Fprintf(&b, "number %d\n", i)
 		}
 		return text(b.String()), true
@@ -299,7 +305,7 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request) {
 			}
 			for _, c := range chunks {
 				if ok = ok && event("content_block_delta", map[string]any{"index": i, "delta": map[string]any{"type": "text_delta", "text": c}}); ok && slow {
-					time.Sleep(50 * time.Millisecond) // 2000 lines in 100 s: the interrupt comes long before the end
+					time.Sleep(50 * time.Millisecond) // 2000 lines in 100 s: an interrupt comes long before the end
 				}
 			}
 		}

@@ -16,11 +16,11 @@ readers are `web/src/transcript/`, a question's card and panel `web/src/question
   quick keys `InputBar`, the answer panel); `PaneHeader.tsx` (the drawer's header, its ⋮ `AgentMenu`: Open in herdr
   only at the PC width, `wide`, as on a phone it would switch the PC's herdr out of sight); `StoppedDesk.tsx`.
 - `ChatLog.tsx` (the items, the outbox's bubbles, the typing bubble `Typing` with ■, the topic runs `TopicRun`,
-  `Stopped` under a reply the model's safeguards stopped: a refused compaction has no mark but its words, so it names Clear
-  as what is left from the start),
-  `ChatItem.tsx` (one item: a notice, a schedule's `Instruction`, the interrupt marks, `Folding`, `Compaction`,
-  `Fallback`), `Message.tsx` (a message's menu: Reply, Copy, Show raw text, Add to to-do; `showTodoSource`, a to-do
-  item's Show in chat), `Markdown.tsx`, `chat-context.ts`, `Workers.tsx` (a notice's worker `Notice`, a post's head
+  `Stopped` under a reply the model's safeguards stopped: a refused compaction has no mark but its words, so it names
+  what is left from the start: going back to before a message, then Clear), `ChatItem.tsx` (one item: a notice, a
+  schedule's `Instruction`, the interrupt marks, `Folding`, `Compaction`, `Fallback`), `Message.tsx` (a message's menu:
+  Reply, Copy, Show raw text, Add to to-do, the user's own's Go back to before this…; `showTodoSource`, a to-do item's
+  Show in chat), `Markdown.tsx`, `chat-context.ts`, `Workers.tsx` (a notice's worker `Notice`, a post's head
   `ThreadHead`, a blocked worker's card `WorkerAsks`/`EndAsks`), `RepoPicker.tsx`, `SuggestionBar.tsx`, `pane-state.ts`
   (per pane), `post-keys.ts` (a PC's keys).
 
@@ -37,8 +37,9 @@ internal/activity's `TestReports` checks the bridge reads its tags.
   post's end, `<!-- suggest` (`splitSuggestions`; an older rules.md's one block at the reply's end is its last post's).
 - Sent by the composer (`transcript/quotes.ts`), after a reply's quote: `> Repository: <path>` (`repoLine`/`parseRepo`)
   and `> Reading: <slug> — <summary>` (`topicLine`; `src/topics/CLAUDE.md`). Sent alone and at once (`Composer.tsx`'s
-  `sendAtOnce`): `> Add to to-do: <excerpt>`, a quote of its own, and a suggestion's tap, its post's quote and topic line
-  over it. Claude Code joins those sent as it wrote its reply into one user turn: `splitSent` cuts it again.
+  `sendAtOnce`): `> Add to to-do: <excerpt>`, a quote of its own, and a suggestion's tap, its post's quote and topic
+  line over it. Claude Code joins those sent as it wrote its reply into one user turn: `splitSent` cuts it again. The
+  turn is one line of the transcript, so only its first message has Go back to before this… (the item's `from`).
 - A Desk's chat is dialogue only (`conversationItems`: tools and injected turns hidden, but questions and worker
   starts). The `[yoicks]` lines at a user turn's ends are notices (`splitNotices`); Claude Code's
   `[Request interrupted by user]` (`isInterrupt`) marks what a turn cut short (`notices.ts`'s pure `cuts`).

@@ -78,8 +78,10 @@ export function conversationItems(items: TimelineItem[], calls = new Map<string,
       // an image's caption is the user's. Of several sent, the turn's id is the last one's (and the images, if any)
       const sent = splitSent(it.text);
       const last = sent.pop()!;
-      for (const text of sent) out.push({ kind: 'user', text, sidechain: false, ts: it.ts });
-      out.push(sent.length ? { ...it, text: last } : it);
+      // the first has it as `from`: the turn's line begins with it, what Go back to before this… cuts at
+      for (const [i, text] of sent.entries())
+        out.push({ kind: 'user', text, from: i ? undefined : it.id, sidechain: false, ts: it.ts });
+      out.push(sent.length ? { ...it, text: last, from: '' } : it);
     } else if (it.kind === 'tool_use' && it.name === 'AskUserQuestion' && it.ask?.length) {
       calls.set(it.id, it);
       out.push(it);

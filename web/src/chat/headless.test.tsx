@@ -1917,6 +1917,37 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     document.querySelector('#modal-root')?.remove();
   });
 
+  it("goes back to before a message of the user's own the transcript has, between turns only", async () => {
+    const back: string[] = [];
+    const actions = { ...ACTIONS, goBack: (id: string) => void back.push(id) };
+    const joined =
+      '> Replying to your message: The PR is ready\n\nship it\n> Replying to your message: 80 or 90?\n\n80';
+    const list = [
+      { ...mine, id: 'u1' },
+      said,
+      mine,
+      { ...user(joined), id: 'u2' },
+      { ...user('[yoicks] w1: working → done'), id: 'u3' },
+    ];
+    const back1 = () => document.querySelector<HTMLButtonElement>('#modal-root [data-action="go-back"]');
+    const offered: (string | undefined)[] = [];
+    for (let i = 0; i < 6; i++) {
+      await desk(withPilot(idle), actions); // each menu in a Desk drawn anew: none left closing
+      await chat(list);
+      await menu(container.querySelectorAll('#chat-log [data-quote]')[i]);
+      if (back1()) await choose('go-back');
+      offered.push(back1() ? back.at(-1) : undefined);
+    }
+    // the first of two sent in one turn, whose line both are; not the orchestrator's, one with no id, the second, a notice
+    assert.deepEqual(offered, ['u1', undefined, undefined, 'u2', undefined, undefined]);
+    assert.deepEqual(back, ['u1', 'u2']);
+    await desk(withPilot(working), actions);
+    await chat(list);
+    await menu($('#chat-log .chat-user'));
+    assert.match(back1()!.textContent, /^Go back to before this…after this turn$/);
+    assert.equal(back1()!.disabled, true);
+  });
+
   it("on a phone a long press is the OS's (its text selection), and a tap opens the menu; not on a link, nor a tap ending a selection", async () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
     await deskChat([said]);

@@ -93,6 +93,7 @@ export function Pane({
         if (hl) void interrupt(hl, message ? { message } : undefined);
       },
       clear: actions?.clear,
+      goBack: actions?.goBack,
       chatLog: createChatLog,
     });
     own.current = view;

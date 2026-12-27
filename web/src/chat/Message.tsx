@@ -17,11 +17,11 @@ import { isOverlay } from '../app/routes.ts';
 import { DESKTOP_QUERY } from '../shared/composer-keys.ts';
 import { showToast } from '../shared/notify.ts';
 import { icon } from '../shared/rows.tsx';
-import { setTopic, store } from '../shared/store.ts';
+import { deskNamed, setTopic, store, useStore } from '../shared/store.ts';
 import type { TodoSource } from '../transcript/conversation.ts';
 import type { Cut } from '../transcript/notices.ts';
 import { originalLine, type Quote, type QuoteOf, quoteLine } from '../transcript/quotes.ts';
-import { AddTodo, Raw, ReplyTo } from './chat-context.ts';
+import { AddTodo, DeskOf, Raw, ReplyTo } from './chat-context.ts';
 import { copyAndSay } from './Markdown.tsx';
 
 const REPLY_ICON = icon(
@@ -49,7 +49,8 @@ const MORE_ICON = (
  *  phone there for a screen reader only. On a link or a button, or with its text selected, a right click gives the
  *  browser's own menu instead. A phone's long press is the OS's: it selects words, with the OS's handles and Copy
  *  (Menu.ContextMenu would take it: no selection, no callout); a mouse selects as anywhere. Their Copy gives the text as
- *  shown. Its data-quote is that quote line: a reply's QuoteRef finds it by it. `cut` and `mark`: what an interrupt did
+ *  shown. Its data-quote is that quote line: a reply's QuoteRef finds it by it. `goBack`: the user's own on a Desk, its Go
+ *  back to before this…. `cut` and `mark`: what an interrupt did
  *  to it, and the words for it after its time (its data-cut and data-mark). */
 /** How many messages' menus are open: the agent drawer's Escape closes the drawer only while none is (app/AgentDrawer.tsx). */
 export let messageMenusOpen = 0;
@@ -62,6 +63,7 @@ export function Repliable({
   time,
   cut,
   mark,
+  goBack,
   children,
 }: {
   className: string;
@@ -71,6 +73,7 @@ export function Repliable({
   time?: string;
   cut?: Cut;
   mark?: string;
+  goBack?: () => void;
   children: ReactNode;
 }) {
   const reply = useContext(ReplyTo);
@@ -185,8 +188,25 @@ export function Repliable({
             {raw ? 'Show formatted' : 'Show raw text'}
           </Menu.Item>
         )}
+        {goBack && <GoBack run={goBack} />}
       </Menu.Dropdown>
     </Menu>
+  );
+}
+
+/** The user's own message's last item: the Desk goes on from before it, through its confirmation; between turns only, as ⋮'s Compact…. */
+function GoBack({ run }: { run: () => void }) {
+  const desk = useContext(DeskOf);
+  const busy = useStore(() => ['working', 'blocked'].includes(deskNamed(desk)?.headless?.status ?? ''));
+  return (
+    <Menu.Item className="min-h-11" fz="md" data-action="go-back" disabled={busy} onClick={run}>
+      Go back to before this…
+      {busy && (
+        <Text fz={12} c="dimmed">
+          after this turn
+        </Text>
+      )}
+    </Menu.Item>
   );
 }
 

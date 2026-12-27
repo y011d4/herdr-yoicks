@@ -129,6 +129,7 @@ export function Chat({
   compactions = [],
   deskName,
   line = null,
+  goBack,
 }: {
   items: TimelineItem[];
   desk?: boolean;
@@ -137,6 +138,7 @@ export function Chat({
   compactions?: HeadlessCompaction[];
   deskName?: string;
   line?: string | null;
+  goBack?: () => void;
 }) {
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -148,6 +150,7 @@ export function Chat({
       undelivered: isDesk ? noop : undefined,
       interrupt: isDesk ? noop : undefined,
       clear: isDesk ? noop : undefined,
+      goBack,
       deskName,
     });
     log.reset(items);

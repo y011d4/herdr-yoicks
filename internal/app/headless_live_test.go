@@ -22,8 +22,11 @@ package app
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"maps"
 	"net/http/httptest"
 	"os"
@@ -40,6 +43,7 @@ import (
 	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 	"github.com/y011d4/herdr-yoicks/tools/fakeapi"
+	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
 
 // liveRules is its Desk's rules.md: rules_loaded looks for its mark in what the fake API is sent.
@@ -515,6 +519,78 @@ func TestClaudeLive(t *testing.T) {
 		}), "status %s, completions %d → %d, warnings %+v", v.Status, seq, v.CompletionSeq, v.Warnings)
 		_, body, _ := b.do(t, "GET", "/api/panes/hl:live/transcript", b.token, nil)
 		item("failed_not_refused", strings.Count(body, `"refused":true`) == 1, "the replies marked refused: %d, the refused one alone", strings.Count(body, `"refused":true`))
+	}
+
+	// going back to before a message, further each time (fake only, as its API shows what the model is sent): past what the
+	// safeguards stopped, messages joined into one turn, a worker's start, an image, the compaction, a message written into
+	// a turn. The model is sent what came before (kept), nothing of it or after it (gone); the old file stays as it was
+	if api != nil && !late("rewind") {
+		lastMain := func() string { m := api.Mains(); return string(m[len(m)-1]) }
+		goBack := func(name, text, kept string, gone ...string) {
+			file, old, word := h.transcriptFile(), h.session(), strings.ToUpper(strings.ReplaceAll(name, "_", "-"))
+			was, _ := os.ReadFile(file)
+			code, body := b.post(t, "rewind", `{"message":"`+b.sentID(t, text)+`"}`)
+			answered := turn("Reply with just the word "+word+".", 60*time.Second) && resultWith(word)
+			now, _ := os.ReadFile(file)
+			added, whole := bytes.CutPrefix(now, was)
+			kinds := []string{} // what its child wrote as it ended, as at any Stop
+			for line := range bytes.Lines(added) {
+				var l struct{ Type string }
+				json.Unmarshal(line, &l)
+				kinds = append(kinds, l.Type)
+			}
+			sent := lastMain()
+			gone = slices.DeleteFunc(append(gone, text), func(s string) bool { return !strings.Contains(sent, s) })
+			item(name, code == 200 && h.session() != old && len(was) > 0 && whole && !slices.Contains(kinds, "user") && !slices.Contains(kinds, "assistant") && answered && strings.Contains(sent, kept) && len(gone) == 0,
+				"rewind: %d %s; a new session: %v, the old file's %d bytes as they were: %v, its child's last lines after them: %v; answered: %v; the model was sent %q: %v, still sent: %q",
+				code, body, h.session() != old, len(was), whole, kinds, answered, kept, strings.Contains(sent, kept), gone)
+		}
+		goBack("rewind_refused", "Refuse this request", "This session is being continued", "Fail this request")
+
+		const picture = `"type":"image"`
+		var pic bytes.Buffer
+		png.Encode(&pic, image.NewGray(image.Rect(0, 0, 8, 8)))
+		b.ok(t, "send", `{"text":"Reply with just the word IMAGO.","images":[{"mediaType":"image/png","data":"`+base64.StdEncoding.EncodeToString(pic.Bytes())+`"}]}`)
+		pictured := poll(60*time.Second, func() bool { return resultWith("IMAGO") && status() == "done" }) && strings.Contains(lastMain(), picture)
+		b.home = account.Home()
+		w := addWorker(t, b, "idle", func(w *fakeherdr.World, pane string) { w.Set(pane, "working") })
+		h.slowRPC = func(method string, params map[string]any) (json.RawMessage, error) { // herdr for the start (TestHeadlessStartEndsOnItsFirstTask)
+			switch method {
+			case "session.snapshot":
+				return json.RawMessage(`{"snapshot":{"workspaces":[],"panes":[]}}`), nil
+			case "workspace.create":
+				return json.RawMessage(`{"root_pane":{"pane_id":"w1p"}}`), nil
+			case "agent.start":
+				return json.RawMessage(`{"agent":{"pane_id":"w1p","agent":"claude"}}`), nil
+			}
+			return b.srv.rpc(method, params)
+		}
+		worker := turn("Start w1 in "+gitRepo(t)+" with mcp__yoicks__agent_start.", 60*time.Second) && b.watches() == 1
+		n := count(isResult)
+		b.send(t, "Write the numbers from 1 to 40 in English words.")
+		poll(30*time.Second, func() bool { return status() == "working" })
+		b.send(t, "Reply with just the word FIRSTLY.")
+		b.send(t, "Reply with just the word SECONDLY.")
+		joined := poll(60*time.Second, func() bool { return count(isResult) >= n+2 && status() == "done" }) && b.sentID(t, "FIRSTLY") == b.sentID(t, "SECONDLY")
+		item("rewind_setup", pictured && worker && joined, "an image sent: %v; a worker started: %v; two messages joined: %v", pictured, worker, joined)
+
+		goBack("rewind_joined", "SECONDLY", "numbers from 1 to 40", "FIRSTLY")
+		goBack("rewind_worker", "Start w1", "IMAGO", "do the thing", "numbers from 1 to 40")
+		w.Set("w1p", "done")
+		woken := poll(60*time.Second, func() bool {
+			return strings.Contains(lastMain(), "[yoicks] w1: working → done") && status() == "done"
+		})
+		item("rewind_wakes", woken && !strings.Contains(lastMain(), "do the thing"), "the end of the worker started after that message told: %v", woken)
+		goBack("rewind_image", "IMAGO", "This session is being continued", picture)
+		goBack("rewind_compacted", "PELICAN", "ZEBRA-17", "HERON", "This session is being continued")
+		goBack("rewind_mid_turn", "KUMQUAT", "ZEBRA-17", "PELICAN")
+		session := h.session()
+		b.post(t, "stop", "")
+		b.post(t, "start", "")
+		poll(60*time.Second, func() bool { return status() == "idle" })
+		turn("What was the code word I asked you to remember? Reply with just the code word.", 60*time.Second)
+		item("rewind_restarted", h.session() == session && strings.Contains(lastMain(), "ZEBRA-17") && strings.Contains(lastMain(), "REWIND-MID-TURN") && !strings.Contains(lastMain(), "KUMQUAT"),
+			"started again on session %s (it was %s)", h.session(), session)
 	}
 
 	// what Claude Code did with each message written with a uuid (command_lifecycle): each one ended, the last maybe only

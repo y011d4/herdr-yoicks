@@ -1,5 +1,6 @@
 /** A chat's items (a pane's, a Desk's), the composer, a Desk's bar and topbar, a stopped Desk, a terminal. */
 import { type ReactNode, useEffect, useRef } from 'react';
+import { confirmGoBack, Modals } from '../app/Modals.tsx';
 import type { Topbar } from '../app/shell.ts';
 import { DeskStatus, deskTopbar, stoppedDeskTopbar } from '../chat/DeskBar.tsx';
 import { InputBar, UnreadAbove } from '../chat/Pane.tsx';
@@ -16,7 +17,7 @@ import { COMPACTION, isInterrupt } from '../transcript/notices.ts';
 import { parseQuote, quoteLine, repoLine } from '../transcript/quotes.ts';
 import type { TimelineItem } from '../transcript.ts';
 import type { AppState, ReadResponse } from '../types.ts';
-import { $, Chat, desk, deskActions, deskChat, type Shot, shown, tap, transcript, until } from './kit.tsx';
+import { $, blur, Chat, desk, deskActions, deskChat, noop, type Shot, shown, tap, transcript, until } from './kit.tsx';
 
 /** a first open of the app: nothing configured, so the bridge's one Desk, `default`, which has never run; no agents yet */
 const firstRun = (s: AppState): AppState => ({
@@ -76,15 +77,27 @@ const LONG_POST: TimelineItem = {
     'Nothing else waits on you.',
   ].join('\n'),
 };
-/** the menu of OPTIONS's message, from a phone's tap or a PC's right click */
-const openMenu = async (): Promise<void> => {
-  const msg = await shown('[data-chat] .chat-assistant');
+/** a message's menu (OPTIONS's, `of` whose), up to `item`, from a phone's tap or a PC's right click */
+const openMenu = async (of = 'assistant', item = 'todo'): Promise<void> => {
+  const msg = await shown(`[data-chat] .chat-${of}`);
   const { left, top } = msg.getBoundingClientRect();
   const at = { bubbles: true, cancelable: true, clientX: left + 40, clientY: top + 24 };
   msg.dispatchEvent(new Event('touchstart', { bubbles: true }));
   msg.dispatchEvent(new MouseEvent(matchMedia(DESKTOP_QUERY).matches ? 'contextmenu' : 'click', at));
-  await shown('[data-action="todo"]');
+  await shown(`[data-action="${item}"]`);
 };
+/** a dialog alone, opened by `ask` */
+const dialog = (name: string, ask: () => unknown): Shot => ({
+  name,
+  sizes: ['phone', 'pc'],
+  draw: () => <Modals />,
+  act: async () => {
+    ask();
+    await shown('#cf-ok');
+    blur();
+  },
+  clip: () => $('.mantine-Modal-content'),
+});
 const chat = async (paneId: string, pick: (items: TimelineItem[]) => TimelineItem[]): Promise<ReactNode> => (
   <Chat items={pick(await transcript(paneId))} />
 );
@@ -307,8 +320,22 @@ export const chatShots: Shot[] = [
     name: 'chat-menu',
     sizes: ['phone', 'pc'],
     draw: () => <Chat desk items={[{ kind: 'assistant', text: OPTIONS, sidechain: false, ts: null }]} />,
-    act: openMenu,
+    act: () => openMenu(),
   },
+  // a message of the user's own: Go back to before this…, and what it asks first
+  {
+    name: 'chat-menu-own',
+    sizes: ['phone', 'pc'],
+    draw: () => (
+      <Chat
+        desk
+        goBack={noop}
+        items={[{ kind: 'user', text: 'Look at the flaky test first.', id: 'u1', sidechain: false, ts: null }]}
+      />
+    ),
+    act: () => openMenu('user', 'go-back'),
+  },
+  dialog('go-back-confirm', confirmGoBack),
   // its Show raw text chosen: its Markdown as written, for an ordinary selection and copy
   {
     name: 'chat-raw',

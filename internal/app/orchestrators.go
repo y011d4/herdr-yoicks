@@ -140,6 +140,17 @@ func (s *server) headlessRoute(w http.ResponseWriter, r *http.Request, m []strin
 		err = h.Stop()
 	case "reload":
 		err = h.Reload()
+	case "rewind": // {message: the id of one of the user's in its transcript}
+		body := httpapi.ReadBody(w, r)
+		if body == nil {
+			return
+		}
+		id, _ := body["message"].(string)
+		if id == "" {
+			httpapi.JSONError(w, http.StatusBadRequest, "invalid_params", "message must be a message's id")
+			return
+		}
+		err = h.Rewind(id)
 	case "undelivered": // {id, resend: true} sends a message its child never took in again; {id, dismiss: true} drops it
 		body := httpapi.ReadBody(w, r)
 		if body == nil {

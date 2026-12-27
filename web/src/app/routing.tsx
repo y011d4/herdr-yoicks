@@ -26,7 +26,7 @@ import { findPane, lastDesk, markPaneSeen, STORAGE_DESK, setAppState, store } fr
 import { wsConnect, wsSendWatch } from '../shared/ws.ts';
 import { addedTodos } from '../todos/todos.ts';
 import type { AppState, ClearResponse, WsMessage } from '../types.ts';
-import { confirmModal, openRename, stopAgentFlow } from './Modals.tsx';
+import { confirmGoBack, confirmModal, openRename, stopAgentFlow } from './Modals.tsx';
 import { closeOverlay, drawerShows, focusInHerdr, showAgent } from './nav.ts';
 import { deskHash, deskOf, nextOverlayBase, nextOverlayOverBase, resolveRoute } from './routes.ts';
 import { BARE, closeSheet, openSheet, setSettingsOpen, sheet, show, shown, view } from './shell.ts';
@@ -460,18 +460,22 @@ async function clearAgentFlow(paneId: string): Promise<void> {
 }
 
 // A Desk's Reload (its ⋮'s Reload rules, its Rules sheet's Reload now): its child starts again on the same session and reads its rules as
-// they are now. The gap in between is held as a Clear's (the same hl:<name> comes back; its chat goes on). A failure
+// they are now; or, for a message's Go back to before this…, on a new one that ends right `before` it. The gap in
+// between is held as a Clear's (the same hl:<name> comes back; its chat goes on). A failure
 // touches the screen only while that Desk is still the one on show (another Desk opened meanwhile has its own state)
 // and no Clear or Reload was begun since (that one holds the Desk now).
-async function reloadDeskFlow(name: string): Promise<void> {
+async function reloadDeskFlow(name: string, before?: string): Promise<void> {
+  if (before && !(await confirmGoBack())) return;
   const mine = ++deskReplacing;
   deskClearing = true;
   try {
-    await orchestratorPost(name, 'reload');
-    showToast('Rules reloaded', 'The orchestrator started again on its session');
+    await orchestratorPost(name, before ? 'rewind' : 'reload', { message: before });
+    if (before) showToast('Went back', 'The orchestrator goes on from before it');
+    else showToast('Rules reloaded', 'The orchestrator started again on its session');
+    wsSendWatch(); // the chat of the session it runs on now, at once
     if (mine === deskReplacing && deskClearing) holdHomeForReplacement(); // bounds the flag, as a Clear's; one begun since has its own
   } catch (err) {
-    showToast('Reload failed', (err as Error).message);
+    showToast(before ? 'Could not go back' : 'Reload failed', (err as Error).message);
     if (mine !== deskReplacing) return; // a Clear or a Reload begun since holds the Desk now
     if (location.hash !== deskHash(name)) {
       if (deskClearing) holdHomeForReplacement();
@@ -509,6 +513,9 @@ function showDesk(name: string, paneId: string | null, hash: string): void {
       },
       reload: () => {
         void reloadDeskFlow(name);
+      },
+      goBack: (id: string) => {
+        void reloadDeskFlow(name, id);
       },
     };
     show('pane', <Pane paneId={paneId} desk actions={actions} name={name} />, deskTopbar(paneId, name, actions), hash);

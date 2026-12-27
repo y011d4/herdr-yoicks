@@ -43,7 +43,7 @@ var routes = []route{
 	{"POST", "/api/bridge/restart", nil, (*server).restartRoute},
 	{"GET", "", rulesPath, (*server).rulesRoute},
 	{"PUT", "", rulesPath, (*server).rulesRoute},
-	{"POST", "", regexp.MustCompile(`^/api/orchestrators/([^/]+)/(start|send|answer|interrupt|clear|stop|model|compact|reload|undelivered)$`), (*server).headlessRoute},
+	{"POST", "", regexp.MustCompile(`^/api/orchestrators/([^/]+)/(start|send|answer|interrupt|clear|stop|model|compact|reload|rewind|undelivered)$`), (*server).headlessRoute},
 	{"POST", "/api/crit", nil, (*server).critRoute},
 	{"DELETE", "", regexp.MustCompile(`^/api/crit/([0-9a-f]{16})$`), (*server).critDeleteRoute},
 	{"POST", "/api/agents", nil, (*server).startAgentRoute},

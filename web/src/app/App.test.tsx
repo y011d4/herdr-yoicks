@@ -720,6 +720,52 @@ describe('App', () => {
     assert.ok(!$('#screen-settings') && location.hash === '#/desk/personal', "then Escape is Settings'");
   });
 
+  it("a message's Go back to before this… asks first, then holds the Desk through the gap; a refusal says why", async () => {
+    const s = fresh();
+    await showDesk('personal', s);
+    const said = (text: string, id: string) => ({ kind: 'user', text, id, sidechain: false, ts: null });
+    await answer('/api/panes/hl%3Apersonal/transcript', {
+      ...transcript[0],
+      items: [said('one', 'u1'), said('two', 'u2')],
+    });
+    const goBack = async (): Promise<void> => {
+      await act(async () => {
+        const el = [...document.querySelectorAll('#chat-log .chat-user')].at(-1)!;
+        el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+      });
+      await click($('#modal-root [data-action=go-back]'));
+    };
+    const asked = () => reqs.filter((q) => q.url.endsWith('/rewind')).map((q) => q.body);
+    await goBack();
+    assert.match(
+      $('#modal-root')!.textContent!,
+      /everything after it leave the conversation.*stays recorded on the PC/,
+    );
+    await click($('#modal-root #cf-cancel'));
+    assert.deepEqual(asked(), []);
+    await goBack();
+    await click($('#modal-root #cf-ok'));
+    assert.deepEqual(asked(), [{ message: 'u2' }]);
+    s.orchestrators[0].paneId = null;
+    await pushState(s);
+    assert.deepEqual(where(), ['#/desk/personal', 'hl:personal', 'desk'], 'held through the gap');
+    s.orchestrators[0].paneId = 'hl:personal';
+    await pushSettled(s);
+    watches.length = 0;
+    await answer('POST /api/orchestrators/personal/rewind', { ok: true });
+    assert.deepEqual(watches, ['hl:personal:chat'], 'the chat of its new session, at once');
+    assert.ok(toastTitles().includes('Went back'));
+    await goBack();
+    await click($('#modal-root #cf-ok'));
+    await answer(
+      'POST /api/orchestrators/personal/rewind',
+      { error: { code: 'rewind_failed', message: 'nothing was said before that message' } },
+      409,
+    );
+    assert.ok(toastTitles().includes('Could not go back'));
+    assert.deepEqual(where(), ['#/desk/personal', 'hl:personal', 'desk']);
+  });
+
   it("Settings opens a Desk's Rules sheet, whose Reload holds the Desk through the gap, as a Clear; ⋮'s Reload rules too, and a refusal says so", async () => {
     const s = fresh();
     s.orchestrators[0].headless.rulesStale = true; // its child runs on rules from before a save

@@ -47,7 +47,7 @@ import { EndAsks } from './Workers.tsx';
 /** A chat log drawn into `el`: pane-view.ts's, which gets it passed in (its `chatLog` option). */
 export function createChatLog(
   el: HTMLElement,
-  { desk = false, reply, todo, answer, undelivered, interrupt, clear, deskName }: ChatLogOpts = {},
+  { desk = false, reply, todo, answer, undelivered, interrupt, clear, goBack, deskName }: ChatLogOpts = {},
 ): ChatLog {
   const root = createRoot(el);
   const self = {};
@@ -116,6 +116,7 @@ export function createChatLog(
                   undelivered={undelivered}
                   interrupt={interrupt}
                   clear={clear}
+                  goBack={goBack}
                   busy={typing !== null}
                   line={line}
                 />
@@ -188,6 +189,7 @@ function Items({
   undelivered,
   interrupt,
   clear,
+  goBack,
   busy,
   line,
 }: {
@@ -201,6 +203,7 @@ function Items({
   undelivered?: (id: string, resend: boolean) => void;
   interrupt?: (message?: string) => void;
   clear?: () => void;
+  goBack?: (id: string) => void;
   busy: boolean;
   line: string | null;
 }) {
@@ -291,6 +294,7 @@ function Items({
           cut={cut.get(i)}
           asks={asks?.get(i)}
           compaction={it.kind === 'user' && it.id ? compacted.get(it.id) : undefined}
+          goBack={goBack}
         />
         {o?.picked && (
           <Text className="flex min-h-9 items-center self-start wrap-anywhere" fz={12} c="dimmed" data-picked="">
@@ -380,7 +384,8 @@ function Stopped({ desk, clear }: { desk: string; clear: () => void }) {
       </Text>
       <Text fz={13} mt={6}>
         If ordinary messages keep being stopped, try <b>Compact</b>: the conversation goes on from a summary of it. If
-        that fails or doesn’t help, <b>Clear</b> starts a new one.
+        that fails or doesn’t help, <b>Go back to before this…</b>, in the menu of your message that set them off, drops
+        it and all after it. <b>Clear</b> starts a new one.
       </Text>
       <Text fz={12} mt={6} c="dimmed">
         After a Clear, this conversation is no longer in the chat, its topics or the Desk’s search, and the orchestrator

@@ -31,7 +31,7 @@ import { interrupt } from './Composer.tsx';
 import { DeskState, PaneTitle } from './PaneHeader.tsx';
 
 /** A running Desk's Clear and Stop (app/routing.tsx's confirm flows) and its Reload, in its status bar's ⋮ (DeskMenu). */
-export type DeskActions = { clear: () => void; stop: () => void; reload: () => void };
+export type DeskActions = { clear: () => void; stop: () => void; reload: () => void; goBack?: (id: string) => void };
 
 // A Desk's topbar title: on a PC the Desk's own state (the sidebar beside it lists the Desks, and its column has the
 // Desk's name); on a phone its name, then that state (the Desks are in its drawer: desk/DeskDrawer.tsx)

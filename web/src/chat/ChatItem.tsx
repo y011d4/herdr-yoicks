@@ -75,7 +75,8 @@ const ToolName = ({ children }: { children: string }) => (
  *  "interrupted", unless the message over it says so; `cut`: what an interrupt did to this item), the assistant's words (on a Desk, a
  *  bubble too), a thinking block, a tool call (a question, a to-do list) or its result. `waiting`: an outbox entry Claude Code
  *  holds yet (Outgoing), its bubble darker. `compaction`: what the compaction this item marks did to the context. `asks`:
- *  its notices (by position: splitNotices' before, then after) a worker's card of what it waits on goes under (WorkerAsks).
+ *  its notices (by position: splitNotices' before, then after) a worker's card of what it waits on goes under (WorkerAsks). `goBack`:
+ *  its Go back to before this…, given its transcript line's id.
  *  A worker's name in it filters the chat to the topic it is in here (ItemOf). */
 export const ChatItem = memo(function ChatItem(props: ItemProps) {
   return (
@@ -115,9 +116,10 @@ interface ItemProps {
   waiting?: boolean;
   compaction?: HeadlessCompaction;
   asks?: number[];
+  goBack?: (id: string) => void;
 }
 
-function ItemBody({ item, desk = false, today, cut, note, waiting = false, compaction, asks }: ItemProps) {
+function ItemBody({ item, desk = false, today, cut, note, waiting = false, compaction, asks, goBack }: ItemProps) {
   const sub = item.sidechain ? SIDECHAIN : ''; // after a space: Tailwind never finds a class written right before ${…}
   const tag = item.sidechain ? <SubTag /> : null;
   const time = desk && item.ts !== null ? chatTime(item.ts, today) : undefined;
@@ -180,6 +182,7 @@ function ItemBody({ item, desk = false, today, cut, note, waiting = false, compa
       }
       // the user's turn: its time (and its mark) under its images, else under its words
       const [own, ownMark] = images ? [] : [time, mark];
+      const from = item.from ?? item.id;
       const bubble = (t: string): ReactNode => {
         const q = parseQuote(t); // a reply: what it quotes on top, then its words
         const tp = parseTopic(q ? q.body : t); // the topic it was sent reading: never shown nor copied, a hint to the Desk alone
@@ -196,6 +199,7 @@ function ItemBody({ item, desk = false, today, cut, note, waiting = false, compa
             time={own}
             cut={ownMark ? cut : undefined}
             mark={ownMark}
+            goBack={goBack && from ? () => goBack(from) : undefined}
           >
             {tag}
             <Paper

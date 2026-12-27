@@ -22,10 +22,11 @@ activity (`activity.go`) internal/activity.
   `ws.go` — WS (state pushes, per-client pane + transcript watch); `serve.go` — the bridge process (`Version`, set by
   `scripts/release.sh`; `ConnectHint`, the CLI's too). A pane's `pane.get` and screen read: internal/herdr's `pane.go`.
 - `headless.go` — a Desk's runner; its parts beside it, each part's rules pure in its file: `headless_child.go` (the
-  process), `headless_outbox.go` (the user's messages), `headless_questions.go`, `headless_wakeups.go` (its workers'
-  wake-ups, `deskText`), `headless_stream.go` (pure: a stdout line → status, completionSeq, usage, warnings),
-  `headless_tools.go` (its MCP server), `pages.go` (its `page` tool's HTML pages, their route and their list, `/page/`),
-  `search.go` (its `search` tool), `claude_versions.go` (the supported list).
+  process), `headless_outbox.go` (the user's messages), `headless_rewind.go` (going back to before one of them),
+  `headless_questions.go`, `headless_wakeups.go` (its workers' wake-ups, `deskText`), `headless_stream.go` (pure: a
+  stdout line → status, completionSeq, usage, warnings), `headless_tools.go` (its MCP server), `pages.go` (its `page`
+  tool's HTML pages, their route and their list, `/page/`), `search.go` (its `search` tool), `claude_versions.go` (the
+  supported list).
 - `tools/fakeclaude` (built as `claude`; `YOICKS_CLAUDE_BIN` points the bridge at it) stands in for Claude Code in tests
   and checks, MCP calls included.
 
@@ -56,6 +57,11 @@ follows is what crosses files, or bites.
 - **Interrupt** is a `control_request`, no answer in 2 s → kill + `--resume`. It gives back the user's last message
   (`restore`) only while its turn hasn't ended (`lastSent`); one that waits is first cancelled out of Claude
   Code's queue (`cancel`). Nothing is ever taken out of the session: no request that rewinds it (2.1.348 cut answered turns).
+- **Going back** (`Rewind`, a message's Go back to before this…) resumes a copy of the transcript's lines before the
+  message's (`before`: matched by the uuid it was written with), in a new session beside the old one, whose file is only
+  read. No flag of Claude Code's: `--resume-session-at` is undocumented, and its fork has no file until its first
+  message. It has resumed the copy once it answers `get_settings` (it exits on one it can't, before any answer); else
+  the old session is started again. Keeps the watches and the workers' generation, as Reload.
 - **The outbox** (`headless_outbox.go`): a message is written with a uuid and followed by Claude Code's
   `command_lifecycle` (from `lifecycleSince`, decided at the child's start from `--version`); one never taken in is
   `undelivered` (`outboxEnd`), saved until `POST …/undelivered`. The chat draws them (`ChatLog.tsx`'s `Outgoing`). A

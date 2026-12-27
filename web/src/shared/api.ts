@@ -104,7 +104,18 @@ export const headlessName = (paneId: string): string | null => (paneId.startsWit
 /** A Desk's action: it has no herdr pane, so its actions go to POST /api/orchestrators/:name/<action>. */
 export const orchestratorPost = <T = unknown>(
   name: string,
-  action: 'start' | 'send' | 'answer' | 'interrupt' | 'clear' | 'stop' | 'model' | 'compact' | 'reload' | 'undelivered',
+  action:
+    | 'start'
+    | 'send'
+    | 'answer'
+    | 'interrupt'
+    | 'clear'
+    | 'stop'
+    | 'model'
+    | 'compact'
+    | 'reload'
+    | 'rewind'
+    | 'undelivered',
   body: Record<string, unknown> = {},
 ): Promise<T> => apiPost<T>(`/api/orchestrators/${encodeURIComponent(name)}/${action}`, body);
 
