@@ -62,6 +62,8 @@ interface PaneViewOpts {
   answer?(text: string): Promise<boolean>;
   /** a Desk's ■, on its typing bubble: interrupts its turn; a waiting post's Take back: takes back that `message` alone */
   interrupt?(message?: string): void;
+  /** a Desk's Clear, through its confirmation: offered under a reply the model's safeguards stopped */
+  clear?(): void;
   /** draws the chat's items into its element: chat/ChatLog.tsx's createChatLog, passed in so this module imports no UI */
   chatLog(el: HTMLElement, opts: ChatLogOpts): ChatLog;
 }
@@ -89,7 +91,7 @@ export interface ChatLog {
 /** `desk`: an orchestrator's Desk, where its replies are bubbles too (the left ones); `reply`: its messages'
  *  Reply, which gets the message's quote line (transcript/quotes.ts's quoteLine); `todo`: an orchestrator message's Add to to-do,
  *  which gets its Add to to-do line; `answer`: a suggestion's tap, which gets the reply to send; `undelivered`: an undelivered outbox entry's Resend (resend) and Dismiss;
- *  `interrupt`: the typing bubble's ■, a waiting entry's Take back (its id); `deskName`: the Desk's name, whose chat this is: its items are that Desk's chat on
+ *  `interrupt`: the typing bubble's ■, a waiting entry's Take back (its id); `clear`: the Desk's Clear, under a stopped reply; `deskName`: the Desk's name, whose chat this is: its items are that Desk's chat on
  *  show (store.ts's setDeskChat), by topic. */
 export interface ChatLogOpts {
   desk?: boolean;
@@ -98,6 +100,7 @@ export interface ChatLogOpts {
   answer?: PaneViewOpts['answer'];
   undelivered?: (id: string, resend: boolean) => void;
   interrupt?: (message?: string) => void;
+  clear?: () => void;
   deskName?: string;
 }
 
@@ -342,6 +345,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
       : undefined,
     undelivered: headless ? undelivered(headlessName(paneId)!) : undefined,
     interrupt: headless ? opts.interrupt : undefined,
+    clear: headless ? opts.clear : undefined,
     deskName: desk ? (headlessName(paneId) ?? undefined) : undefined,
   });
   // a Desk's: how far the user has read it

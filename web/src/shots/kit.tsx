@@ -147,6 +147,7 @@ export function Chat({
       answer: isDesk ? async () => true : undefined,
       undelivered: isDesk ? noop : undefined,
       interrupt: isDesk ? noop : undefined,
+      clear: isDesk ? noop : undefined,
       deskName,
     });
     log.reset(items);

@@ -1124,6 +1124,25 @@ func TestHeadlessNotifications(t *testing.T) {
 	}
 }
 
+// A reply the model's safeguards stopped is marked in the chat's items, another API error isn't; its events are known ones.
+func TestHeadlessRefused(t *testing.T) {
+	b := startHeadless(t, t.TempDir(), nil, nil)
+	b.start(t)
+	b.waitStatus(t, "idle")
+	for i, text := range []string{"refuse", "fail API Error: 529, a safeguards flagged page"} {
+		b.send(t, text)
+		b.waitFor(t, "its failure", func(v model.OrchestratorView) bool {
+			return v.Headless.Status == "error" && len(v.Headless.Outbox) == 0 && len(v.Headless.Warnings) == 1 && v.Headless.Warnings[0].Kind == "turn_failed"
+		})
+		_, body, _ := b.do(t, "GET", "/api/panes/hl:"+b.name+"/transcript", b.token, nil)
+		var tr struct{ Items []map[string]any }
+		json.Unmarshal([]byte(body), &tr)
+		if len(tr.Items) != 2*i+2 || (tr.Items[2*i+1]["refused"] == true) != (text == "refuse") {
+			t.Errorf("%s: %s", text, body)
+		}
+	}
+}
+
 // A turn that failed shows as an error with Claude Code's words, told once until a turn ends well, never as done; and
 // nothing waits on it: its child runs on, so its messages, its wake-ups and its schedules go as after any turn.
 func TestHeadlessTurnFails(t *testing.T) {

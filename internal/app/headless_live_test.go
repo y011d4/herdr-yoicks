@@ -489,6 +489,21 @@ func TestClaudeLive(t *testing.T) {
 	})
 	item("compact", compacted, "compact: %d %s; its state %s", code, body, compact)
 
+	// a reply the model's safeguards stop (an API answer that says so, fake only) is known by its marks in the transcript
+	if api != nil {
+		ended := turn("Refuse this request.", 60*time.Second)
+		_, body, _ := b.do(t, "GET", "/api/panes/hl:live/transcript", b.token, nil)
+		var tr struct{ Items []map[string]any }
+		json.Unmarshal([]byte(body), &tr)
+		var marked []any
+		for _, it := range tr.Items {
+			if it["refused"] == true {
+				marked = append(marked, it["text"])
+			}
+		}
+		item("refused", ended && status() == "error" && len(marked) == 1 && tr.Items[len(tr.Items)-1]["refused"] == true, "status %s, the replies marked: %q", status(), marked)
+	}
+
 	// a turn whose API request fails is an error with Claude Code's words, not done (fake only; the last turn: a message
 	// after it would go to the API with it)
 	if api != nil {
@@ -498,6 +513,8 @@ func TestClaudeLive(t *testing.T) {
 		item("turn_failed", ended && v.Status == "error" && v.CompletionSeq == seq && slices.ContainsFunc(v.Warnings, func(w model.HeadlessWarning) bool {
 			return w.Kind == "turn_failed" && strings.Contains(w.Message, "failed as asked")
 		}), "status %s, completions %d → %d, warnings %+v", v.Status, seq, v.CompletionSeq, v.Warnings)
+		_, body, _ := b.do(t, "GET", "/api/panes/hl:live/transcript", b.token, nil)
+		item("failed_not_refused", strings.Count(body, `"refused":true`) == 1, "the replies marked refused: %d, the refused one alone", strings.Count(body, `"refused":true`))
 	}
 
 	// what Claude Code did with each message written with a uuid (command_lifecycle): each one ended, the last maybe only

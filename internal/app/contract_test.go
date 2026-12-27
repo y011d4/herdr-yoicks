@@ -178,6 +178,7 @@ func contractItems() []model.TimelineItem {
 				Options: []model.AskOption{{Label: "apple", Description: "red", Preview: "<apple> & \"core\"\n  seeds"}, {Label: "cherry", Description: ""}}}}},
 		{Kind: "tool_result", ForID: &forID, Text: "ok", TS: &ts},
 		{Kind: "tool_result", Text: "boom", Truncated: true, IsError: true},
+		{Kind: "assistant", Text: "API Error: the safeguards flagged this message.", Refused: true, TS: &ts},
 	}
 }
 

@@ -70,7 +70,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   `recent`)
 - `GET /api/panes/:paneId/transcript` — Claude Code のチャット表示用です。ペインの JSONL の
   セッション transcript を、正規化した `items` (`user`/`assistant`/`thinking`/
-  `tool_use`/`tool_result`。画像のある `user` の項目は `images` を data: URL として持ちます。行の uuid がある `user` の項目は、それを `id` として持ちます (orchestrator の `headless.outbox` の項目と同じもの)) と、`sessionId`、バイト単位の `cursor` で返します。
+  `tool_use`/`tool_result`。画像のある `user` の項目は `images` を data: URL として持ちます。行の uuid がある `user` の項目は、それを `id` として持ちます (orchestrator の `headless.outbox` の項目と同じもの)。モデルのセーフガードが止めた `assistant` の項目には `refused: true` が付き、本文は Claude Code の説明です) と、`sessionId`、バイト単位の `cursor` で返します。
   ペインが claude のセッションでないか、その transcript がこのホストに無ければ
   `{"available": false}` を返します。`?session=<id>&after=<cursor>` を付けると、そのセッションの
   cursor より後の項目だけを取得します (差分のポーリング用)。

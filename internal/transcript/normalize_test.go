@@ -119,6 +119,11 @@ func TestNormalizeLine(t *testing.T) {
 		{"a resume's synthetic filler hidden, another synthetic line not", lines(
 			assistant("<synthetic>", obj{"type": "text", "text": "No response requested."}), assistant("<synthetic>", obj{"type": "text", "text": "API Error: Connection lost"})),
 			`[{"kind":"assistant","text":"API Error: Connection lost"}]`},
+		{"a reply the safeguards stopped, by its marks; not another API error, whatever its words, nor one they only interrupted", lines(
+			`{"type":"assistant","error":"invalid_request","isApiErrorMessage":true,"message":{"role":"assistant","model":"<synthetic>","stop_reason":"refusal","content":[{"type":"text","text":"API Error: flagged"}]}}`,
+			`{"type":"assistant","error":"server_error","isApiErrorMessage":true,"message":{"role":"assistant","model":"<synthetic>","stop_reason":"stop_sequence","content":[{"type":"text","text":"API Error: 529, says a safeguards flagged page"}]}}`,
+			`{"type":"assistant","message":{"role":"assistant","model":"m","stop_reason":"refusal","content":[{"type":"text","text":"The first half"}]}}`),
+			`[{"kind":"assistant","text":"API Error: flagged","refused":true},{"kind":"assistant","text":"API Error: 529, says a safeguards flagged page"},{"kind":"assistant","text":"The first half"}]`},
 		{"a sidechain's", `{"type":"assistant","isSidechain":true,"message":{"role":"assistant","content":[{"type":"text","text":"sub"}]}}`,
 			`[{"kind":"assistant","text":"sub","sidechain":true}]`},
 		// the rest

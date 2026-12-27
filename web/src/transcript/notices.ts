@@ -1,5 +1,5 @@
 /** transcript/notices.ts — the bridge's `[yoicks] …` lines in a user turn (splitNotices, lastBlocked), and an interrupt's
- *  and a compaction's lines (isInterrupt, cuts, COMPACTION). */
+ *  and a compaction's lines (isInterrupt, cuts, COMPACTION), a reply the safeguards stopped (stoppedReply). */
 import type { TimelineItem } from '../transcript.ts';
 
 // the bridge writes each of its lines at a line's start: an indented one is the user's (a list item's, a quote's)
@@ -29,6 +29,19 @@ export const isInterrupt = (it: TimelineItem): boolean =>
 // divider): Claude Code's own, mid-turn, is no turn's start
 export const COMPACTION =
   /^\[yoicks\] (?:compacted(?<auto> automatically)?|compaction (?<failed>failed)(?:: (?<why>[\s\S]*))?)$/;
+
+/** The place in `items` of the reply the model's safeguards stopped, while it is the last one and no compaction has worked
+ *  since; -1: none. */
+export function stoppedReply(items: TimelineItem[]): number {
+  for (let i = items.length; i--; ) {
+    const it = items[i];
+    // (a question or a worker's start is a reply that came through too)
+    if (it.kind !== 'user' || fromTool.has(it)) return it.kind === 'assistant' && it.refused ? i : -1;
+    const compacted = !it.images?.length && COMPACTION.exec(it.text);
+    if (compacted && !compacted.groups!.failed) return -1;
+  }
+  return -1;
+}
 
 /** What an interrupt did to a chat's item: 'sent', the user's message it cut short; 'reply', the last thing said in
  *  answer to it; 'mark', the interrupt's own line when the item right over it says so already. */

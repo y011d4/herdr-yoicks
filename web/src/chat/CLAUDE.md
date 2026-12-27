@@ -15,7 +15,9 @@ readers are `web/src/transcript/`, a question's card and panel `web/src/question
 - `Pane.tsx`: the React around `#pane-view` (a Desk's status bar `DeskBar.tsx`, the composer `Composer.tsx`, a pane's
   quick keys `InputBar`, the answer panel); `PaneHeader.tsx` (the drawer's header, its ⋮ `AgentMenu`: Open in herdr
   only at the PC width, `wide`, as on a phone it would switch the PC's herdr out of sight); `StoppedDesk.tsx`.
-- `ChatLog.tsx` (the items, the outbox's bubbles, the typing bubble `Typing` with ■, the topic runs `TopicRun`),
+- `ChatLog.tsx` (the items, the outbox's bubbles, the typing bubble `Typing` with ■, the topic runs `TopicRun`,
+  `Stopped` under a reply the model's safeguards stopped: a refused compaction has no mark but its words, so it names Clear
+  as what is left from the start),
   `ChatItem.tsx` (one item: a notice, a schedule's `Instruction`, the interrupt marks, `Folding`, `Compaction`,
   `Fallback`), `Message.tsx` (a message's menu: Reply, Copy, Show raw text, Add to to-do; `showTodoSource`, a to-do
   item's Show in chat), `Markdown.tsx`, `chat-context.ts`, `Workers.tsx` (a notice's worker `Notice`, a post's head

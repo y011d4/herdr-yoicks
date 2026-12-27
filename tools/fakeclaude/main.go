@@ -36,6 +36,7 @@
 //	          a summary, one without
 //	fail [WORDS]  a turn whose API request fails, as 2.1.357 ends one: a synthetic message of WORDS (default failWords),
 //	          then a result that is a success but for is_error, its message's lifecycle cancelled; the session goes on
+//	refuse    a turn the model's safeguards stop, as 2.1.357 ends one: fail's, marked stop_reason refusal
 //	other     the reply "echo: <text>"
 //	/compact [focus]  a compaction, as 2.1.322 runs one (no turn, no init first): status compacting,
 //	          then status null with compact_result, init, compact_boundary (written to the transcript
@@ -449,15 +450,19 @@ func (f *fake) turn(q queued) {
 		f.toolResult("toolu_thread", "started "+name+" (pane e2e:p0) in /tmp/"+name+"; delivered to "+name+": you are woken when it finishes or stops for an answer", false)
 		f.reply(ctx, "<!-- thread "+name+": opened PR #1, CI green -->\nPR #1 by "+name+" waits for the event now.\n\n---\n\n<!-- thread "+name+" -->\nCI is running for "+name+".")
 		return
-	case "fail":
-		words := cmp.Or(arg, failWords)
+	case "fail", "refuse":
+		words, stop := cmp.Or(arg, failWords), "stop_sequence"
+		if word == "refuse" {
+			words, stop = "API Error: Fake's safeguards flagged this message.", "refusal"
+			f.emit(map[string]any{"type": "system", "subtype": "model_refusal_no_fallback", "original_model": "fake", "content": ""})
+		}
 		content := []any{map[string]any{"type": "text", "text": words}}
 		f.emit(map[string]any{"type": "assistant", "error": "authentication_failed", "is_api_error_message": true, "api_error_status": 401,
-			"message": map[string]any{"role": "assistant", "model": "<synthetic>", "content": content, "stop_reason": "stop_sequence",
+			"message": map[string]any{"role": "assistant", "model": "<synthetic>", "content": content, "stop_reason": stop,
 				"usage": map[string]any{"input_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "output_tokens": 0}}})
-		f.record(map[string]any{"type": "assistant", "isApiErrorMessage": true, "message": map[string]any{"role": "assistant", "model": "<synthetic>", "content": content}})
+		f.record(map[string]any{"type": "assistant", "isApiErrorMessage": true, "message": map[string]any{"role": "assistant", "model": "<synthetic>", "content": content, "stop_reason": stop}})
 		f.finish(ctx, map[string]any{"type": "result", "subtype": "success", "is_error": true, "terminal_reason": "api_error", "api_error_status": 401,
-			"num_turns": 1, "result": words, "modelUsage": map[string]any{}})
+			"stop_reason": stop, "num_turns": 1, "result": words, "modelUsage": map[string]any{}})
 		return
 	case "mcpfail": // a yoicks call failing in Claude Code itself: an error result, the bridge never called
 		f.emit(assistant([]any{map[string]any{"type": "tool_use", "id": "toolu_lost_call", "name": "mcp__yoicks__overview", "input": map[string]any{}}}))

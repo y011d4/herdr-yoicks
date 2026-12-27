@@ -43,13 +43,19 @@ func TestFakeAPI(t *testing.T) {
 	if _, out = call("POST", "/v1/messages", `{"model":"m","messages":[{"role":"user","content":"quota"}]}`); !strings.Contains(out, `"text":"Fake title"`) {
 		t.Fatalf("side call: %s", out)
 	}
+	// a refusal is an empty answer that says so, streamed or not
+	for _, c := range []struct{ stream, want string }{{"true", `"stop_reason":"refusal"`}, {"false", `"content":[],`}} {
+		if _, out = call("POST", "/v1/messages", `{"model":"m","stream":`+c.stream+`,`+tools+`,"messages":[{"role":"user","content":"Refuse this request."}]}`); !strings.Contains(out, c.want) || !strings.Contains(out, `"stop_reason":"refusal"`) {
+			t.Fatalf("refusal, stream %s: %s", c.stream, out)
+		}
+	}
 	if res, _ = call("HEAD", "/api/hello", ""); res.StatusCode != 200 {
 		t.Fatalf("probe: %d", res.StatusCode)
 	}
 	if res, _ = call("GET", "/v1/models", ""); res.StatusCode != 404 {
 		t.Fatalf("unknown path: %d", res.StatusCode)
 	}
-	if len(api.Mains()) != 2 || !strings.Contains(log.String(), `"path":"/v1/models","status":404`) || strings.Contains(log.String(), "secret") {
+	if len(api.Mains()) != 4 || !strings.Contains(log.String(), `"path":"/v1/models","status":404`) || strings.Contains(log.String(), "secret") {
 		t.Fatalf("%d main calls; log:\n%s", len(api.Mains()), log.String())
 	}
 }

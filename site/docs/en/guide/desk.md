@@ -24,6 +24,18 @@ Desk says `its last turn failed: …` in Claude Code's own words, until a later 
 [notified](./phone#notifications) of it as of any warning, once until a turn ends well. The Desk runs on and takes your
 next message, its workers' news and its schedules as ever.
 
+When it was the model's safeguards that stopped the reply, the chat says so under it, while it is the last one, with
+**Compact…** and **Clear…**, the same as in the [⋮](#menu): each asks first, and nothing runs by itself. What the
+safeguards react to may be earlier in the conversation, so ordinary messages can keep being stopped.
+
+- **Compact** puts a summary in the place of the conversation. The safeguards can stop it too: the chat then says
+  `Compaction failed: …`, and Clear is what is left.
+- **Clear** begins a new conversation. The chat, its topics and what [search](#search) finds begin empty; the
+  orchestrator knows nothing of the old one, the questions put off go, and the workers it had started no longer wake it.
+  The to-do list, the schedules, the running agents and the HTML pages stay. The old conversation stays on the PC as
+  [Claude Code's transcript](../reference/files#claude-accounts), which the app no longer shows, until Claude Code deletes it
+  (after 30 days, unless its `cleanupPeriodDays` says otherwise).
+
 - In a chat (a Claude pane's or a Desk's), scrolling up from the newest message shows a
   **↓** at its bottom right, with a dot once new messages arrive; tapping it scrolls back to the
   newest message, and the chat follows new ones again.

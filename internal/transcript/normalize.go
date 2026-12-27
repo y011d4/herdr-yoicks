@@ -486,6 +486,9 @@ func NormalizeLine(rawLine string) []model.TimelineItem {
 		if jsGet(message, "model") == "<synthetic>" && len(content) == 1 && jsGet(content[0], "text") == "No response requested." {
 			return nil
 		}
+		// the model's safeguards ended the turn: known by the line's marks (2.1.357), never by its words. A reply they only
+		// interrupted has the stop_reason alone: Claude Code goes on after it
+		refused := jsGet(o, "isApiErrorMessage") == true && jsGet(message, "stop_reason") == "refusal"
 		var out []model.TimelineItem
 		for _, b := range content {
 			switch jsGet(b, "type") {
@@ -502,7 +505,7 @@ func NormalizeLine(rawLine string) []model.TimelineItem {
 				}
 			case "text":
 				if t, ok := jsGet(b, "text").(string); ok && model.JSTrim(t) != "" {
-					out = append(out, model.TimelineItem{Kind: "assistant", Text: t, Sidechain: sidechain, TS: ts})
+					out = append(out, model.TimelineItem{Kind: "assistant", Text: t, Refused: refused, Sidechain: sidechain, TS: ts})
 				}
 			case "tool_use":
 				name := strOr(jsGet(b, "name"), "tool")

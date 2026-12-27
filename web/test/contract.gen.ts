@@ -1150,6 +1150,13 @@ export const messages: WsMessage[] = [
     "isError": true,
     "sidechain": false,
     "ts": null
+   },
+   {
+    "kind": "assistant",
+    "text": "API Error: the safeguards flagged this message.",
+    "refused": true,
+    "sidechain": false,
+    "ts": 1795478400000
    }
   ],
   "cursor": 249,
@@ -1268,6 +1275,13 @@ export const items: TimelineItem[] = [
   "isError": true,
   "sidechain": false,
   "ts": null
+ },
+ {
+  "kind": "assistant",
+  "text": "API Error: the safeguards flagged this message.",
+  "refused": true,
+  "sidechain": false,
+  "ts": 1795478400000
  }
 ];
 

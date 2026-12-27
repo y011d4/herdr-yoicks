@@ -29,8 +29,9 @@ export type TimelineItem =
   // images: the ones sent with it, as data: URLs (absent when none); id: its line's uuid (absent when none), a headless
   // orchestrator's outbox entry's
   | { kind: 'user'; text: string; images?: string[]; id?: string; sidechain: boolean; ts: number | null }
-  // suggest: a Desk's post's, what it suggests the user answer it with (conversationItems)
-  | { kind: 'assistant'; text: string; suggest?: string[]; sidechain: boolean; ts: number | null }
+  // suggest: a Desk's post's, what it suggests the user answer it with (conversationItems); refused: the model's safeguards
+  // stopped the reply, its text Claude Code's words for it (absent for any other)
+  | { kind: 'assistant'; text: string; suggest?: string[]; refused?: boolean; sidechain: boolean; ts: number | null }
   | { kind: 'thinking'; text: string; truncated: boolean; sidechain: boolean; ts: number | null }
   | {
       kind: 'tool_use';

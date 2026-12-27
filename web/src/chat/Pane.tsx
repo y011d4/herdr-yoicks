@@ -92,6 +92,7 @@ export function Pane({
       interrupt: (message) => {
         if (hl) void interrupt(hl, message ? { message } : undefined);
       },
+      clear: actions?.clear,
       chatLog: createChatLog,
     });
     own.current = view;

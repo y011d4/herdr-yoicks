@@ -215,6 +215,26 @@ export const chatShots: Shot[] = [
       );
     },
   },
+  // a reply the model's safeguards stopped: under it, the ways out of a conversation they keep stopping
+  {
+    name: 'chat-stopped',
+    sizes: ['phone', 'pc'],
+    draw: () => (
+      <Chat
+        desk
+        deskName="personal"
+        items={[
+          {
+            kind: 'assistant',
+            text: "API Error: Opus 5.6's safeguards flagged this message.",
+            refused: true,
+            sidechain: false,
+            ts: null,
+          },
+        ]}
+      />
+    ),
+  },
   // the Desk's outbox after its last reply: a message sent mid-turn, waiting (a darker bubble, a clock and its words); one its child never took in, "Not sent", with
   // Resend, Copy and Dismiss
   {
