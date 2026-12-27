@@ -23,7 +23,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { type Cdp, connectCdp, startChrome } from './cdp.ts';
+import { type Cdp, connectCdp, PC_MOUSE, startChrome } from './cdp.ts';
 import { CJK, cjkDrawn, fontsConf } from './fonts.ts';
 import { env, js, sleep, waitFn } from './util.ts';
 
@@ -63,8 +63,11 @@ const SIZES = [
 /** A bridge's stand-in over the fixture, loopback only: its reads, a /ws that sends the State once, and the web build
  *  use() last chose (but sw.js: a service worker would only add a step). Writes answer ok and change nothing (a Desk's
  *  ■ also gives the fixture's `restore` back): a component that needs another State makes it (web/src/shots/index.tsx). One
- *  server for both builds, on SHOTS_PORT in every run: the origin shows on screen (Settings' Bridge URL). */
-async function fixtureServer(): Promise<{ url: string; use: (dist: string) => void; close: () => void }> {
+ *  server for both builds, on SHOTS_PORT in every run: the origin shows on screen (Settings' Bridge URL). `renamed`: the
+ *  entry under a fixed name, which needs a --mode shots build: another's chunks import it by its own, a second app. */
+export async function fixtureServer(
+  renamed = true,
+): Promise<{ url: string; use: (dist: string) => void; close: () => void }> {
   const [{ state, config, rules }, { screen }, { questions }, { transcripts, restore }, { activity }] =
     await Promise.all([
       import('../shots-fixture/desks.ts'),
@@ -131,7 +134,7 @@ async function fixtureServer(): Promise<{ url: string; use: (dist: string) => vo
     if (p === '/' || p === '/index.html') {
       const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
       entry = html.match(/\/assets\/[\w-]+-[\w-]{8}\.js/)?.[0] ?? '';
-      return send(res, 200, 'text/html', entry ? html.replace(entry, '/assets/index-shots000.js') : html);
+      return send(res, 200, 'text/html', entry && renamed ? html.replace(entry, '/assets/index-shots000.js') : html);
     }
     const file = path.join(root, p === '/assets/index-shots000.js' ? entry : p);
     if (p === '/sw.js' || !file.startsWith(root + path.sep) || !fs.statSync(file, { throwIfNoEntry: false })?.isFile())
@@ -207,6 +210,11 @@ const BOX_JS = `(async () => {
   return w > 0 && h > 0 ? { x: x + scrollX, y: y + scrollY, width: w, height: h, scale: 1 } : null;
 })()`;
 
+/** A page's clock, frozen at `t` as it loads, that still moves with the page's own time (timers run). */
+export const clock = (t: number) => `{ const T = ${t}, p0 = performance.now(), R = Date;
+  class D extends R { constructor(...a) { super(...(a.length ? a : [T + performance.now() - p0])); } static now() { return T + performance.now() - p0; } }
+  globalThis.Date = D; }`;
+
 /** `shots --serve DIR`: the stand-in over a build of DIR, for a look by hand (the components' catalog at #/shot), until Ctrl+C. */
 async function serveShots(dist: string): Promise<number> {
   if (!fs.existsSync(path.join(dist, 'index.html')))
@@ -230,13 +238,11 @@ export async function shots(o: Record<string, any>): Promise<number> {
     import('../shots-fixture/scenes.ts'),
   ]);
   const only = o.only ? new Set(String(o.only).split(',')) : null;
-  // a frozen clock that still moves with the page's own time (timers run), and nothing animated
-  const init = `(() => { const T = ${T0 + 30_000}, p0 = performance.now(), R = Date;
-    class D extends R { constructor(...a) { super(...(a.length ? a : [T + performance.now() - p0])); } static now() { return T + performance.now() - p0; } }
-    globalThis.Date = D;
+  // the frozen clock, and nothing animated
+  const init = `${clock(T0 + 30_000)}
     document.addEventListener('DOMContentLoaded', () => { const s = document.createElement('style');
       s.textContent = '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}';
-      document.head.append(s); }); })()`;
+      document.head.append(s); });`;
   const out = path.resolve(o.out);
   fs.mkdirSync(out, { recursive: true });
   const sides = [
@@ -251,13 +257,7 @@ export async function shots(o: Record<string, any>): Promise<number> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yoicks-shots-'));
   const chrome = startChrome(
     dir,
-    [
-      '--hide-scrollbars',
-      '--disable-gpu',
-      '--disable-partial-raster',
-      '--disable-font-subpixel-positioning',
-      '--blink-settings=primaryPointerType=4,primaryHoverType=2,availablePointerTypes=4,availableHoverTypes=2',
-    ],
+    ['--hide-scrollbars', '--disable-gpu', '--disable-partial-raster', '--disable-font-subpixel-positioning', PC_MOUSE],
     fonts,
   );
   const proc = chrome.proc;

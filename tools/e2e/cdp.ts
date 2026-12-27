@@ -256,6 +256,10 @@ export class Page {
 // timeout only bounds a Chrome that hangs: one that exits fails at once, with its stderr.
 const CHROME_START_MS = 60_000;
 
+/** Without touch emulation headless has no pointer: this makes it a PC's mouse (hover, fine), from the next document on. */
+export const PC_MOUSE =
+  '--blink-settings=primaryPointerType=4,primaryHoverType=2,availablePointerTypes=4,availableHoverTypes=2';
+
 /** Headless Chrome on `dir` as its user-data-dir; `url` resolves to the browser's CDP WebSocket once it listens.
  *  `fonts`: its fontconfig file (fontsConf). */
 export function startChrome(
@@ -312,16 +316,8 @@ export async function openPage(c: Ctx, profile?: string): Promise<Page> {
   const pg = new Page(c);
   const dir = profile ? path.resolve(profile) : path.join(c.rec.dir, 'chrome');
   fs.mkdirSync(dir, { recursive: true });
-  // headless Linux swallows touchmoves within ~30px of the touchstart; 3 makes it ~8px, a phone's 8dp. Without touch
-  // emulation headless has no pointer: the blink settings make it a PC's mouse (hover, fine), from the next document on
-  const chrome = startChrome(
-    dir,
-    [
-      '--touch-slop-distance=3',
-      '--blink-settings=primaryPointerType=4,primaryHoverType=2,availablePointerTypes=4,availableHoverTypes=2',
-    ],
-    await fontsConf(),
-  );
+  // headless Linux swallows touchmoves within ~30px of the touchstart; 3 makes it ~8px, a phone's 8dp
+  const chrome = startChrome(dir, ['--touch-slop-distance=3', PC_MOUSE], await fontsConf());
   pg.proc = chrome.proc;
   if (pg.proc.pid) {
     c.rec.chrome = { pid: pg.proc.pid, dir };

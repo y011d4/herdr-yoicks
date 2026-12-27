@@ -12,6 +12,7 @@
  *   node tools/e2e/main.ts teardown                    # clean every unfinished run
  *   node tools/e2e/main.ts herdr start|stop            # a private headless herdr for this E2E_ROOT
  *   node tools/e2e/main.ts shots --after DIR [--before DIR] --out DIR [--only screen-home,chat-user]   # the PR screenshots
+ *   node tools/e2e/main.ts record SCRIPT.ts --out PAGE.html [--after DIR]   # a script's moves as a video in an HTML page
  *   node tools/e2e/main.ts shots --serve DIR           # the same stand-in, to look by hand: DIR's components at #/shot
  *
  * A preview is a throwaway bridge (state/config under $E2E_ROOT/preview-<port>, `env -u HERDR_BIN_PATH`)
@@ -33,7 +34,7 @@
  *
  * The modules: util (the root's paths, waits), herdr (its CLI, the guard, the run record, teardown, `herdr start|stop`),
  * lock, preview, cdp (Chrome and its pages), fonts, fixtures (a run's context and the panes its items need), probes (the
- * page expressions the items share), items/ (the checks by area: app, pane, desk, settings, headless, tier2), shots.
+ * page expressions the items share), items/ (the checks by area: app, pane, desk, settings, headless, tier2), shots, record.
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -72,6 +73,7 @@ import { ASK_PROMPT, ht2, p4t2, p9, p10t2, p11, p15t2, p17t2, sendPrompt } from 
 import { LOCK, lock } from './lock.ts';
 import { previewCmd, readPreview } from './preview.ts';
 import { loadApp } from './probes.ts';
+import { record } from './record.ts';
 import { shots } from './shots.ts';
 import { E2E_ROOT, EnvError, env, PRIV_AT_START, PRIV_SOCK, PROD_PORT, previewDir, waitFn } from './util.ts';
 
@@ -380,6 +382,7 @@ async function main(): Promise<number> {
     },
   });
   if (cmd === 'shots') return shots(o);
+  if (cmd === 'record') return record(sub, o);
   if (cmd === 'herdr') return herdrCmd(sub);
   if (cmd === 'preview') return previewCmd(sub, o);
   if (cmd === 'teardown') {

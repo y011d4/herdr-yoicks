@@ -118,8 +118,8 @@ the network:
   token itself; HttpOnly, SameSite=Lax, Secure over https), sent to `/page/` alone and good for nothing else. It ends
   with the browser's session or a new token, not with signing out in the app. Without it a page is a 404.
 - **What it can do:** its CSP (`sandbox`, `default-src 'none'`) gives it an origin of its own, so it reaches neither
-  the token nor the API, runs no script, sends no form and loads only what is in the file. A link in it that you tap
-  does open, so mind where one leads, as with any link.
+  the token nor the API, runs no script, sends no form and loads only what is in the file (its images, videos and sounds too:
+  `data:` alone). A link in it that you tap does open, so mind where one leads, as with any link.
 
 ## crit reviews {#crit}
 

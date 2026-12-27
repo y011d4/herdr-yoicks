@@ -20,9 +20,9 @@ one Claude account (the process's `CLAUDE_CONFIG_DIR`).
 
 This file is the map and the rules. The detail sits next to the code, in a `CLAUDE.md` per directory, which Claude Code
 loads when you work there: `internal/{app,question,herdr,gitx,account,worker,desk,fsx,schedule,activity,todo,review,cli,
-transcript}/`, `web/` and `web/src/{chat,desk,questions,todos,topics,settings,schedules}/`, `tools/e2e/` (e2e and the PR
-screenshots), `scripts/` (the plugin manifest, builds, release, redeploy) and `site/`. Read the one of what you change
-first, and keep it true in the same PR. A fact lives in one place, the note (or the comment) closest to the code it
+transcript}/`, `web/` and `web/src/{chat,desk,questions,todos,topics,settings,schedules}/`, `tools/e2e/` (e2e, the PR
+screenshots and recordings), `scripts/` (the plugin manifest, builds, release, redeploy) and `site/`. Read the one of
+what you change first, and keep it true in the same PR. A fact lives in one place, the note (or the comment) closest to the code it
 governs; the others point to it. `testdata/README.md` has the recordings. The user-facing docs are
 `site/docs/en/` and `ja/`: `reference/api.md` is the REST/WS/State contract, `reference/security.md` the security model,
 `development.md` the setup, the Claude Code canary and releasing.
@@ -94,6 +94,9 @@ The web UI from source against a dev bridge (Vite on :5174): `web/CLAUDE.md`.
 - **PR screenshots**: a PR touching the web UI gets the required `screenshots` status, pending until the user approves
   its changed component shots (the hard rules). How, by hand, and the fixture's rules (made-up data only: the shots are
   public): `tools/e2e/CLAUDE.md`.
+- **PR recordings**: for a PR that changes how the UI moves or answers (not its text or colors alone), make a page with a
+  video of it, `node tools/e2e/main.ts record` (`tools/e2e/CLAUDE.md`), and report its path. Made-up data only; neither
+  the page nor the video is committed or attached to the PR.
 - **Bundle budgets** (`embed_test.go`): a cold open as sent (brotli) ≤ 221,000 bytes, its JS raw ≤ 680,000 bytes, all
   the JS raw (the rarely opened screens' chunks too, `web/src/app/lazy.tsx`) ≤ 755,000 bytes. Over one, look at what
   grew first; a budget is raised only with the user's approval, in its PR.
