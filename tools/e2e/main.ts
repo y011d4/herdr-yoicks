@@ -67,6 +67,7 @@ import {
   h19,
   h20,
 } from './items/headless.ts';
+import { g1 } from './items/pages.ts';
 import { m1, m2, m3, p6, p10, p14, p15, p19 } from './items/pane.ts';
 import { p16, s1, s2, s3, s4, s5 } from './items/settings.ts';
 import { ASK_PROMPT, ht2, p4t2, p9, p10t2, p11, p15t2, p17t2, sendPrompt } from './items/tier2.ts';
@@ -135,6 +136,7 @@ const ITEMS: Item[] = [
   { id: 'S3', tier: 1, run: s3 },
   { id: 'S4', tier: 1, run: s4 },
   { id: 'S5', tier: 1, run: s5 },
+  { id: 'G1', tier: 1, run: g1 }, // last: it opens tabs of its own over the checks' page
   ...['P2.old', 'P2.upgrade', 'P2.downgrade'].map(
     (id): Item => ({ id, tier: 1, manual: true, run: (c) => p2Round(c, id) }),
   ),

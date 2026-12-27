@@ -2,7 +2,7 @@
 
 The web UI's end-to-end checks, the PR screenshots and recordings: `node tools/e2e/main.ts`, headless Chrome over CDP, no
 dependencies. `main.ts`'s header has the commands, their flags and the modules; the checks are in `items/` by area
-(`app`, `pane`, `desk`, `settings`, `headless`, `tier2`), run in `ITEMS`' order, each with the panes it `needs` set up
+(`app`, `pane`, `desk`, `settings`, `headless`, `pages`, `tier2`), run in `ITEMS`' order, each with the panes it `needs` set up
 first (`fixtures.ts`). CI runs Tier 1 on every PR and every push to main (`ci.yml`'s e2e jobs; their comments: the
 private herdr pinned by SHA-256, the two parts cut at `E2E_SPLIT`, one `e2e` check); main's run is the deploy gate
 (scripts/CLAUDE.md).
