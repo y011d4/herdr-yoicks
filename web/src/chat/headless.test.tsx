@@ -1767,9 +1767,12 @@ describe("a headless orchestrator's Desk", () => {
     await fire(() => button('clear').click());
     assert.deepEqual([cleared, posts('compact'), posts('clear'), posts('send')], [1, [], [], []]);
     await fire(() => document.querySelector<HTMLElement>('#cp-cancel')!.click());
-    await desk(withPilot(working), actions);
-    await chat([user('hello'), { ...reply, refused: true }, user('and now?')]);
-    assert.deepEqual([button('compact').disabled, button('clear').disabled], [true, false]);
+    for (const s of [withPilot(working), withPilot()]) {
+      // at work, and at its open question
+      await desk(s, actions);
+      await chat([user('hello'), { ...reply, refused: true }, user('and now?')]);
+      assert.deepEqual([button('compact').disabled, button('clear').disabled], [true, false]);
+    }
   });
 
   it('shows its usage (old limits dimmed, the missing left out) and its warnings with what they offer', async () => {

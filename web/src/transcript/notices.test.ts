@@ -12,6 +12,7 @@ describe('the reply the safeguards stopped (stoppedReply)', () => {
     ['the last reply', [user('go'), stopped], 1],
     ['still, with a message sent since', [user('go'), stopped, user('and now?')], 1],
     ['still, after a compaction that failed', [user('go'), stopped, failed], 1],
+    ['still, after an image whose caption reads as one', [stopped, user('[yoicks] compacted', [PNG])], 0],
     ['the latest of several', [stopped, user('again'), stopped], 2],
     ['none once a reply came through', [stopped, user('again'), said('OK')], -1],
     ['none once a compaction worked', [stopped, user('[yoicks] compacted'), user('again')], -1],

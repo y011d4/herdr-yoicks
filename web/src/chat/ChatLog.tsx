@@ -16,6 +16,7 @@ import { openCompact } from '../app/Modals.tsx';
 import { paneNamed } from '../app/nav.ts';
 import {
   bridgePosts,
+  deskNamed,
   deskTopics,
   olderPosts,
   readDeskTopics,
@@ -306,7 +307,7 @@ function Items({
             edit={(s) => reply?.(o.quote, s)}
           />
         )}
-        {i === stopped && <Stopped desk={deskName!} busy={busy} clear={clear!} />}
+        {i === stopped && <Stopped desk={deskName!} clear={clear!} />}
       </Post>,
     ];
   };
@@ -368,7 +369,8 @@ function Items({
 
 /** Under the last reply when the model's safeguards stopped it (stoppedReply): why the next ones may be stopped too, and the
  *  ways out, each through its own confirmation; Compact between turns only, as in ⋮. */
-function Stopped({ desk, busy, clear }: { desk: string; busy: boolean; clear: () => void }) {
+function Stopped({ desk, clear }: { desk: string; clear: () => void }) {
+  const status = useStore(() => deskNamed(desk)?.headless?.status);
   const button = { variant: 'default', radius: 'xl', h: 36, px: 14, fz: 13 } as const;
   return (
     <Paper className="max-w-[92%] self-start rounded-[14px]" data-stopped="" withBorder bg="none" px={12} py={10}>
@@ -385,7 +387,12 @@ function Stopped({ desk, busy, clear }: { desk: string; busy: boolean; clear: ()
         no longer knows it or follows its workers. To-dos, schedules and running agents stay.
       </Text>
       <Group gap={8} mt={10}>
-        <Button {...button} data-action="stopped-compact" disabled={busy} onClick={() => openCompact(desk)}>
+        <Button
+          {...button}
+          data-action="stopped-compact"
+          disabled={status === 'working' || status === 'blocked'}
+          onClick={() => openCompact(desk)}
+        >
           Compact…
         </Button>
         <Button {...button} data-action="stopped-clear" onClick={clear}>

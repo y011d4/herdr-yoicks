@@ -250,7 +250,7 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request) {
 	h.Set("anthropic-ratelimit-unified-7d-reset", fmt.Sprint(time.Now().Add(24*time.Hour).Unix()))
 	usage := map[string]any{"input_tokens": 1200, "output_tokens": 15, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}
 	if !req.Stream {
-		var content []map[string]any
+		content := []map[string]any{} // none is [], as the API's
 		for _, p := range parts {
 			if p.tool != "" {
 				content = append(content, map[string]any{"type": "tool_use", "id": s.id("toolu"), "name": p.tool, "input": p.input})
