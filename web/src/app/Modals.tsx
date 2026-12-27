@@ -394,6 +394,7 @@ const KEYS = `- \`Ctrl+1…9\` the Desk at that place in the rail
 - \`j\` \`k\` the next message, the one before
 - \`r\` reply to it
 - \`Enter\` show more or less of it
+- \`i\` to the composer, after what is typed there
 - \`1…9\` that answer to the question shown (one of several: tick it)
 - \`Esc\` in a Desk's composer: take back the message just sent, not answered yet; else out of it, for these keys
 - \`?\` these keys

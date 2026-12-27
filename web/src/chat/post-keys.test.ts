@@ -223,6 +223,68 @@ describe('j and k on a PC', () => {
   });
 });
 
+describe('i', () => {
+  const at = (t: HTMLTextAreaElement) => [document.activeElement === t, t.value, t.selectionStart, t.selectionEnd];
+
+  it("goes to the composer, the caret after the draft; Escape out of a Desk's, then i again", () => {
+    const { log, input } = chatIn('screen');
+    input.value = 'a draft';
+    input.setSelectionRange(0, 0);
+    press('j'); // from a post too
+    assert.notEqual(current(log), '');
+    assert.equal(press('i'), true, 'not typed');
+    assert.deepEqual(at(input), [true, 'a draft', 7, 7]);
+    assert.equal(press('i'), false, 'typed there');
+    press('Escape');
+    assert.ok(document.activeElement !== input);
+    assert.equal(press('i'), true);
+    assert.ok(document.activeElement === input);
+  });
+
+  it('held down types none of its repeats; pressed again there, it does', () => {
+    const { input } = chatIn('screen');
+    press('i');
+    assert.equal(press('i', { repeat: true }), true);
+    assert.equal(press('i'), false);
+    assert.equal(press('i', { repeat: true }), false);
+    assert.ok(document.activeElement === input);
+  });
+
+  it("goes to the agent's drawer's composer, not the Desk's under it", () => {
+    chatIn('screen');
+    const { log, input } = chatIn('drawer');
+    log.style.display = 'none'; // its terminal on show: where a worker's composer is
+    assert.equal(press('i'), true);
+    assert.ok(document.activeElement === input);
+  });
+
+  it('does nothing where j does nothing, on a composer that takes nothing (a question open), nor with none (a stopped Desk)', () => {
+    const { input } = chatIn('screen');
+    const left = (init?: KeyboardEventInit): void => {
+      assert.equal(press('i', init), false);
+      assert.ok(document.activeElement !== input);
+    };
+    for (const mod of ['ctrlKey', 'altKey', 'metaKey', 'isComposing']) left({ [mod]: true });
+    const menu = document.body.appendChild(document.createElement('div'));
+    for (const role of ['menu', 'dialog']) {
+      menu.setAttribute('role', role);
+      left();
+    }
+    menu.remove();
+    const field = document.body.appendChild(document.createElement('input'));
+    field.focus();
+    left();
+    field.remove();
+    pc(false);
+    left();
+    pc(true);
+    input.disabled = true;
+    left();
+    input.remove();
+    left();
+  });
+});
+
 describe('Escape', () => {
   it("in a Desk's composer leaves it, so j and k work next", () => {
     const { log, input } = chatIn('screen');

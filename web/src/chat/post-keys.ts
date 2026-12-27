@@ -2,13 +2,18 @@
  *  user's, the Desk's, a pane's chat's prose), k the one before, the first the latest; never typed in
  *  a field, nor with a dialog or a menu open. The post gets the focus (style.css draws it), scrolled into view, a
  *  long one from its start, folded as it was. Escape in a Desk's composer leaves it for them, unless the composer took it
- *  (a message to take back).
+ *  (a message to take back); i goes to it.
  *  r, Enter, 1…9 and ? click what the mouse would: below. */
 
 import { showKeys } from '../app/Modals.tsx';
 import { DESKTOP_QUERY } from '../shared/composer-keys.ts';
+import { focusEnd } from './Composer.tsx';
+
+let entered = false; // by an i maybe still down: its repeats would be typed in the composer
 
 addEventListener('keydown', (e) => {
+  if (!e.repeat) entered = false;
+  if (entered) return e.preventDefault();
   if (
     e.defaultPrevented ||
     e.isComposing ||
@@ -51,11 +56,18 @@ addEventListener('keydown', (e) => {
   if (hit || e.key === '?') e.preventDefault();
   if (hit) return hit.click();
   if (e.key === '?') return showKeys();
-  if (e.key !== 'j' && e.key !== 'k') return;
   // an agent's drawer's over the Desk's suspended under it, by the route: a closing drawer's lingers a moment
-  const chat = document.querySelector<HTMLElement>(
-    location.hash.startsWith('#/pane/') ? '.agent-drawer #chat-log' : '#screen #chat-log',
-  );
+  const on = location.hash.startsWith('#/pane/') ? '.agent-drawer' : '#screen';
+  if (e.key === 'i') {
+    // not one that takes nothing (a question open); one hidden (under an agent's chat) the browser doesn't focus
+    const field = document.querySelector<HTMLTextAreaElement>(`${on} #pane-input:not([disabled])`);
+    if (!field) return;
+    e.preventDefault();
+    entered = true;
+    return focusEnd(field);
+  }
+  if (e.key !== 'j' && e.key !== 'k') return;
+  const chat = document.querySelector<HTMLElement>(`${on} #chat-log`);
   // a chat filtered to a topic: its posts, not the others' a Gap shows dimmed
   const posts =
     chat?.style.display === 'none'

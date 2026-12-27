@@ -1189,6 +1189,52 @@ export async function h18(c: Ctx) {
   }
 }
 
+/** H19: a PC's i, as the browser types: into the Desk's composer, held down a moment, the caret after the draft and no i
+ *  typed; Escape out of it; i again. Then the composer of an agent's drawer (wc-shell's terminal) over it. */
+export async function h19(c: Ctx) {
+  const { pg, rec } = c;
+  const key = async (k: string, code: string, vk: number, repeats = 0): Promise<void> => {
+    const e = { key: k, code, windowsVirtualKeyCode: vk, ...(k.length === 1 ? { text: k } : {}) };
+    for (let i = 0; i <= repeats; i++)
+      await pg.S('Input.dispatchKeyEvent', { type: 'keyDown', autoRepeat: i > 0, ...e });
+    await pg.S('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk });
+  };
+  const at = (box: string): Promise<string | null> =>
+    pg.ev(
+      `document.activeElement === document.querySelector('${box} #pane-input') ? document.activeElement.value : null`,
+    );
+  await hlDesk(c, 'wc-h1');
+  await mobile(pg, false);
+  try {
+    await loadApp(c, '#/desk/wc-h1');
+    if ((await pg.until(`!!document.querySelector('#screen #pane-input')`, 5000)).timeout) throw env('no composer');
+    await key('i', 'KeyI', 73, 3);
+    await pg.S('Input.insertText', { text: 'wc-h19' });
+    await pg.ev(`document.activeElement.setSelectionRange?.(0, 0)`);
+    await key('Escape', 'Escape', 27);
+    const left = await at('#screen');
+    await key('i', 'KeyI', 73);
+    await pg.S('Input.insertText', { text: '!' });
+    const desk = await at('#screen');
+    await key('Escape', 'Escape', 27);
+    await pg.goto(`#/pane/${enc(rec.names.shell)}`);
+    if ((await pg.until(`!!document.querySelector('.agent-drawer #pane-input')`, 5000)).timeout) throw env('no drawer');
+    await key('i', 'KeyI', 73);
+    const agent = await at('.agent-drawer');
+    result(
+      c,
+      left === null && desk === 'wc-h19!' && agent === '',
+      'H19',
+      `left=${js(left)},desk=${js(desk)},agent=${js(agent)}`,
+      "1280px, on wc-h1: i, held, goes to the composer and types no i; Escape leaves it (null); i again goes to the draft's end; " +
+        "in wc-shell's drawer over it i goes to the drawer's, empty",
+    );
+  } finally {
+    await pg.ev(`localStorage.removeItem('herdr_drafts'), 1`);
+    await mobile(pg, true);
+  }
+}
+
 /** H7: the preview restarts: wc-h1 comes back on the same session, its chat still there. */
 export async function h7(c: Ctx) {
   const { pg } = c;
