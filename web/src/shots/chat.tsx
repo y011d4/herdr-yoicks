@@ -1,6 +1,6 @@
 /** A chat's items (a pane's, a Desk's), the composer, a Desk's bar and topbar, a stopped Desk, a terminal. */
 import { type ReactNode, useEffect, useRef } from 'react';
-import { confirmGoBack, Modals } from '../app/Modals.tsx';
+import { confirmClear, confirmGoBack, Modals } from '../app/Modals.tsx';
 import type { Topbar } from '../app/shell.ts';
 import { DeskStatus, deskTopbar, stoppedDeskTopbar } from '../chat/DeskBar.tsx';
 import { InputBar, UnreadAbove } from '../chat/Pane.tsx';
@@ -336,6 +336,8 @@ export const chatShots: Shot[] = [
     act: () => openMenu('user', 'go-back'),
   },
   dialog('go-back-confirm', confirmGoBack),
+  // a Desk's Clear: what goes and what stays
+  dialog('clear-confirm', confirmClear),
   // its Show raw text chosen: its Markdown as written, for an ordinary selection and copy
   {
     name: 'chat-raw',

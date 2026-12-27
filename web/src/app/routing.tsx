@@ -26,7 +26,7 @@ import { findPane, lastDesk, markPaneSeen, STORAGE_DESK, setAppState, store } fr
 import { wsConnect, wsSendWatch } from '../shared/ws.ts';
 import { addedTodos } from '../todos/todos.ts';
 import type { AppState, ClearResponse, WsMessage } from '../types.ts';
-import { confirmGoBack, confirmModal, openRename, stopAgentFlow } from './Modals.tsx';
+import { confirmClear, confirmGoBack, confirmModal, openRename, stopAgentFlow } from './Modals.tsx';
 import { closeOverlay, drawerShows, focusInHerdr, showAgent } from './nav.ts';
 import { deskHash, deskOf, nextOverlayBase, nextOverlayOverBase, resolveRoute } from './routes.ts';
 import { BARE, closeSheet, openSheet, setSettingsOpen, sheet, show, shown, view } from './shell.ts';
@@ -418,15 +418,15 @@ let clearingPane: string | null = null;
 
 async function clearAgentFlow(paneId: string): Promise<void> {
   const hl = headlessName(paneId);
-  const ok = await confirmModal(
-    'Clear agent?',
-    hl
-      ? 'Starts a fresh session and ends the current one. In-session context is lost.'
-      : 'Starts a fresh session (same profile & directory) and closes the current one. In-session context is lost.',
-    'Clear',
-    false,
-  );
-  if (!ok) return;
+  const ok = hl
+    ? confirmClear()
+    : confirmModal(
+        'Clear agent?',
+        'Starts a fresh session (same profile & directory) and closes the current one. In-session context is lost.',
+        'Clear',
+        false,
+      );
+  if (!(await ok)) return;
   if (view.deskMode) {
     deskClearing = true;
     deskReplacing++;

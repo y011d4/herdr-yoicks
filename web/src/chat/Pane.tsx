@@ -191,7 +191,15 @@ export function Pane({
           </div>
         )}
         {/* hidden, not unmounted: what is typed stays, as across a terminal ⇄ chat switch */}
-        <InputBar paneId={paneId} desk={desk} name={name} locked={!!pending} working={working} hidden={readOnly} />
+        <InputBar
+          paneId={paneId}
+          desk={desk}
+          name={name}
+          locked={!!pending}
+          working={working}
+          hidden={readOnly}
+          clear={actions?.clear}
+        />
         {desk && <TopicSheet desk={name} />}
       </div>
     </>
@@ -225,6 +233,7 @@ export function InputBar({
   locked,
   working = false,
   hidden = false,
+  clear,
 }: {
   paneId: string;
   desk: boolean;
@@ -232,10 +241,11 @@ export function InputBar({
   locked: boolean;
   working?: boolean;
   hidden?: boolean;
+  clear?: () => void;
 }) {
   return (
     <div className={`input-bar ${BAR} pb-(--safe-bottom)`} style={hidden ? { display: 'none' } : undefined}>
-      <Composer paneId={paneId} desk={desk} name={name} locked={locked} working={working} />
+      <Composer paneId={paneId} desk={desk} name={name} locked={locked} working={working} clear={clear} />
       {!desk && (
         <div
           id="quickkey-row"

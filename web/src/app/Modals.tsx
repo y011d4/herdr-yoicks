@@ -198,14 +198,19 @@ function Actions({
 // ── Confirm ───────────────────────────────────────────────────────────────────
 
 /** Yes/no; resolves false on cancel or dismiss. `danger` styles the confirm button as destructive. */
-export function confirmModal(title: string, message: string, confirmLabel: string, danger: boolean): Promise<boolean> {
+export function confirmModal(
+  title: string,
+  message: ReactNode,
+  confirmLabel: string,
+  danger: boolean,
+): Promise<boolean> {
   return new Promise((resolve) => {
     let result = false;
     showModal(
       (close) => (
         <>
           <Title>{title}</Title>
-          <Text fz={14} c="dimmed" mb={18}>
+          <Text component="div" fz={14} c="dimmed" mb={18}>
             {message}
           </Text>
           <Actions
@@ -231,6 +236,32 @@ export const confirmGoBack = (): Promise<boolean> =>
     'Go back to before this message?',
     'This message and everything after it leave the conversation, other topics too. What was done meanwhile stays: running agents, to-dos, schedules. The old conversation stays recorded on the PC, but no longer shows in the app.',
     'Go back',
+    true,
+  );
+
+/** A Desk's Clear, wherever it was asked for (its ⋮, a warning, a stopped reply, /clear typed): what goes, first, and what stays. */
+export const confirmClear = (): Promise<boolean> =>
+  confirmModal(
+    'Clear this conversation?',
+    <>
+      <Text fw={600} c="blocked">
+        Gone from the app:
+      </Text>
+      <ul className="mb-3 list-disc pl-5 text-(--color-text)">
+        <li>all messages and topics, for search too</li>
+        <li>what the orchestrator remembers</li>
+        <li>questions you put off</li>
+        <li>news of agents already started: the Desk won’t hear when they finish</li>
+      </ul>
+      <Text fw={600}>Stays:</Text>
+      <ul className="mb-3 list-disc pl-5">
+        <li>to-dos, schedules and running agents</li>
+        <li>a record on the PC, not shown in the app; Claude Code deletes it after 30 days by default</li>
+      </ul>
+      To keep some of it: <b>Compact…</b> in ⋮ goes on from a summary; <b>Go back to before this…</b> in your message’s
+      menu drops only that message and what follows.
+    </>,
+    'Clear',
     true,
   );
 

@@ -720,6 +720,42 @@ describe('App', () => {
     assert.ok(!$('#screen-settings') && location.hash === '#/desk/personal', "then Escape is Settings'");
   });
 
+  it("a Desk's Clear says what goes and what stays, the same wherever it is asked for", async () => {
+    await showDesk('personal');
+    const refused = { kind: 'assistant', text: 'API Error: flagged', refused: true, sidechain: false, ts: null };
+    await answer('/api/panes/hl%3Apersonal/transcript', { ...transcript[0], items: [refused] });
+    const before = reqs.length;
+    const said = async (ask: () => Promise<void>): Promise<string> => {
+      await ask();
+      const text = $('#modal-root .mantine-Modal-content')!.textContent!;
+      await click($('#modal-root #cf-cancel'));
+      return text;
+    };
+    const menu = await said(async () => {
+      await click($('#btn-desk-menu'));
+      await click($('#hm-clear'));
+    });
+    assert.match(
+      menu,
+      /Gone from the app:.*messages and topics.*search.*remembers.*put off.*finish.*Stays:.*to-dos, schedules.*30 days.*Compact….*Go back/,
+    );
+    assert.equal(await said(() => click($('#chat-log [data-action=stopped-clear]'))), menu);
+    const typed = async (): Promise<void> => {
+      await act(async () => {
+        const field = $('#pane-input') as HTMLTextAreaElement;
+        field.value = '/clear';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await click($('#btn-send-enter'));
+    };
+    assert.equal(await said(typed), menu);
+    assert.deepEqual(
+      reqs.slice(before).filter((q) => /personal\/(clear|send)$/.test(q.url)),
+      [],
+    );
+    await go('#/desk/work'); // the next test opens it anew
+  });
+
   it("a message's Go back to before this… asks first, then holds the Desk through the gap; a refusal says why", async () => {
     const s = fresh();
     await showDesk('personal', s);

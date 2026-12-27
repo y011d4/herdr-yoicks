@@ -387,10 +387,6 @@ function Stopped({ desk, clear }: { desk: string; clear: () => void }) {
         that fails or doesn’t help, <b>Go back to before this…</b>, in the menu of your message that set them off, drops
         it and all after it. <b>Clear</b> starts a new one.
       </Text>
-      <Text fz={12} mt={6} c="dimmed">
-        After a Clear, this conversation is no longer in the chat, its topics or the Desk’s search, and the orchestrator
-        no longer knows it or follows its workers. To-dos, schedules and running agents stay.
-      </Text>
       <Group gap={8} mt={10}>
         <Button
           {...button}

@@ -94,7 +94,7 @@ describe('Confirm', () => {
       ));
 
     it('stays open on a tap inside it', async () => {
-      await fire(() => $('.mantine-Modal-body > p:nth-child(2)').click());
+      await fire(() => $('.mantine-Modal-body > :nth-child(2)').click());
       assert.ok(open());
     });
 
