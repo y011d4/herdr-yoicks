@@ -1,7 +1,7 @@
 /**
  * pages/PageList.tsx — a Desk's pages with all there is to do with them: each opened, its older versions too, and those
  * ticked deleted, once asked and sure. Floating over the chat from Manage on a PC (Pages.tsx's ManagePages), a phone's Pages
- * tab. A chunk of its own (app/lazy.tsx).
+ * tab, and on a stopped Desk's screen. A chunk of its own (app/lazy.tsx).
  */
 import { Button, CloseButton, Text } from '@mantine/core';
 import { useRef, useState } from 'react';
@@ -16,7 +16,7 @@ const READ_MS = 400; // Delete pressed this soon after it asked: a double tap's 
 const day = (at: number): string => dueLabel(at, Date.now()).text;
 const count = (n: number): string => `${n} page${n === 1 ? '' : 's'}`;
 
-/** `close`: its head's ✕ (the floating one's; a phone's sheet has a way out of its own). */
+/** `close`: its head's ✕ (the floating one's alone). */
 export function PageList({ desk, pages, close }: { desk: string; pages: DeskPage[]; close?: () => void }) {
   const top = useRef<HTMLDivElement>(null);
   const [ticked, setTicked] = useState<string[]>([]);

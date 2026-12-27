@@ -2,8 +2,8 @@
  * pages/Pages.tsx — a Desk's HTML pages (a worker's, shown by the Desk's page tool: internal/app/pages.go), opened in a
  * tab of its own. On a PC a line each (PageRows) in the right pane's lower part, under the topics (PagesPane), whose Manage
  * (ManagePages) floats the list with older versions and deleting (PageList.tsx) over the chat; that list itself is the
- * second one of a phone's topics' sheet (topics/Topics.tsx's TopicSheet). Every Desk's are at /page/, the bridge's own list
- * (DeskBar.tsx's ⋮).
+ * second one of a phone's topics' sheet (topics/Topics.tsx's TopicSheet), and on a stopped Desk's screen
+ * (chat/StoppedDesk.tsx).
  */
 import { Button, Popover, Text } from '@mantine/core';
 import { type ReactElement, type ReactNode, useEffect, useState } from 'react';

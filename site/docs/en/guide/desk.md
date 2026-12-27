@@ -250,7 +250,6 @@ Code's `/model` list switches it between turns, or for its next start) and what 
 
 Its **⋮**, there only while it runs, is the menu of its conversation: **Compact…**, **Reload rules** (only while it
 runs on a [`local.md`](./orchestrators#rules) from before the file changed), **Clear (fresh session)…** and **Stop…**.
-Above them, **HTML pages** opens [the list of every Desk's pages](#pages).
 
 **Compact…**, between turns, runs Claude Code's `/compact` in place; an optional focus says what the summary should
 keep. The session goes on from the summary: the bubble at the end of the chat says `compacting…`, and where it cut
@@ -523,14 +522,14 @@ it lists them all to open: **(old)**, in amber, is one that isn't the latest. Th
 To find one again, look beside the chat of the running Desk that made it: on a PC, **Pages** is under the [topics](#topics) in the pane
 at the right; on a phone, it is the second tab of the list that **Topics** opens. It has that Desk's own pages, the last
 updated first, each with the time of that update, and a click opens one in a tab of its own (close it to come back). In the pane, topics and pages
-take at most half the height each, unless the other needs less, and scroll apart; **⇥** folds both away.
+take at most half the height each, unless the other needs less, and scroll apart; **⇥** folds both away, so unfold them to reach the pages.
 
-Every Desk's pages are in one list too, which also has their older versions and deletes them: **HTML pages** in a running Desk's **⋮**, a tab with the last updated first, each
-with its Desk, when it was added or last updated, its versions if it has more than one and the day it lasts until. **← HTML pages**, at the bottom right of a page,
-leads there too.
+**Manage**, at the top of **Pages**, opens a fuller list over the chat: under each page its older versions (**v2**, **v1**) to open, when
+it was added or last updated, how many versions it has and the day it lasts until. A phone's tab is that list as it is, and so
+is the one under **Start** on the screen of a stopped Desk that has pages.
 
-To delete pages you no longer need, tick them in that list and press **Delete…**, at the bottom: it shows their titles
-and how many they are, and **Delete** there deletes them for good, every version. A deleted page's link is a 404, and the
+To delete pages you no longer need, tick them in that list and press **Delete…**, at the bottom: it shows those alone, with
+their titles and versions, and **Delete** there deletes them for good, every version. A deleted page's link is a 404, and the
 Desk can't update it. Only you can delete one; a Desk can't.
 
 A page is one file of at most 10 MB, its images and videos in it (a video starts when you tap it): it loads nothing from

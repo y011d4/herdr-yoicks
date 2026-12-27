@@ -154,8 +154,8 @@ prints (Settings → App version shows them on the phone), or the Desks it gave 
 - Every `/api` and `/ws` request needs the bearer token (`subtle.ConstantTimeCompare`); `/healthz` is the only open
   endpoint. A crit review's page, `/crit/<id>/`, takes instead its own cookie, traded for a one-time code that the
   token-authenticated `POST /api/crit` gave (404 without it); crit's own port stays on loopback. A worker's HTML page,
-  `/page/<id>` (an older version: `/page/<id>/<n>`), and their list, `/page/`, take a cookie made from the token, which
-  `GET /api/state` sets, good for `/page/` alone (404 without it).
+  `/page/<id>` (an older version: `/page/<id>/<n>`), takes a cookie made from the token, which `GET /api/state` sets, good for
+  `/page/` alone (404 without it); deleting one takes the token.
 - `TestGoLifecycleCommands` (record-wire) checks the actions' output, bridge.log and the run pane for the token.
 - The bind is loopback-only by default; remote access is Tailscale's job (`tailscale serve`). No outbound request
   unless `notify_url` is set, a schedule's check command reaches out itself, the user reviews a PR in crit (gh, `git
@@ -167,11 +167,8 @@ prints (Settings → App version shows them on the phone), or the Desks it gave 
   review's (`/crit/`) puts only its own CSP over it, and a page's (`/page/<id>`) `pagePolicy`: `sandbox`, no script,
   nothing loaded; or `scriptPolicy`, always with a `Connection-Allowlist`, for a page with a script in a Chromium seen to
   hold to it (`letScript`). Loosen none of them, nor what `readPage` refuses, without a check in a browser
-  (internal/app/pages.go; the e2e's `G1`). The
-  pages' list (`/page/`) has `listPolicy`, no script either, and its form, which deletes pages, is taken from the app's
-  own origin only (`fromList`), never on the cookie alone. So `index.html` keeps no inline script, and a new header goes
-  into that table. The app tests' `headerCheck` (`startBridge`) fails any answer they get without them, or with two
-  values.
+  (internal/app/pages.go; the e2e's `G1`). So `index.html` keeps no inline script, and a new header goes into that table. The
+  app tests' `headerCheck` (`startBridge`) fails any answer they get without them, or with two values.
 - The web UI edits files only through routes that name what they edit, whole, through `fsx.SaveText`, regular files only;
   never where the bridge listens or `notify_url`, never the token, a login, Claude Code's settings, an `.envrc` or
   anything of the user's own setup; an env value is write-only (`internal/desk/CLAUDE.md`).

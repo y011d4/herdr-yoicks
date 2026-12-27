@@ -129,7 +129,7 @@ func formDecode(s string) string {
 }
 
 // pageCookie is what a worker's page (/page/<id>) is served to: made from the token, so it ends with it, it reads pages
-// (and deletes them, from their list: internal/app's fromList) and nothing else, and goes to /page/ alone.
+// and nothing else, and goes to /page/ alone.
 const pageCookie = "yoicks_page"
 
 func pageSecret() string {
