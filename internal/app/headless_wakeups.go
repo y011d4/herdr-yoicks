@@ -622,17 +622,19 @@ func (r *headlessRunner) givenOver(c *hlChild, ok, all bool) {
 	})
 }
 
-// scheduleWakes writes the queued wake-ups in wakeCoalesce, as one message (wakeText), to the child of the moment,
-// unless a question holds them (wakeHold); r.mu held. They stay queued (and saved) until a write succeeds, so a child
+// scheduleWakes writes the queued wake-ups in wakeCoalesce, as one message (wakeText; a handover alone, before the rest), to
+// the child of the moment, unless a question holds them (wakeHold); r.mu held. They stay queued (and saved) until a write succeeds, so a child
 // down gets them once it (re)starts. The timer carries the generation: after a Stop or Clear (disown) it
 // does nothing; once the bridge is shutting down, neither (they are written after its restart, rather than start a turn
 // the shutdown would cut short).
-func (r *headlessRunner) scheduleWakes() {
+func (r *headlessRunner) scheduleWakes() { r.wakeIn(wakeCoalesce) }
+
+func (r *headlessRunner) wakeIn(d time.Duration) {
 	if r.wakeTimer != nil || len(r.wakes) == 0 {
 		return
 	}
 	gen := r.gen
-	r.wakeTimer = r.clock.AfterFunc(wakeCoalesce, func() {
+	r.wakeTimer = r.clock.AfterFunc(d, func() {
 		defer r.recoverAt("the wake-up")
 		r.mu.Lock()
 		if r.gen != gen || r.closed {
@@ -651,6 +653,9 @@ func (r *headlessRunner) scheduleWakes() {
 			defer r.onChange()
 		}
 		lines, c := slices.Clone(r.wakes), r.child
+		if strings.HasPrefix(lines[0], handoverHead) {
+			lines = lines[:1]
+		}
 		r.mu.Unlock()
 		err := errors.New("no child")
 		text, g := wakeText(lines), &hlGiven{id: newUUID(), lines: lines}
@@ -662,7 +667,11 @@ func (r *headlessRunner) scheduleWakes() {
 		}
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		if r.gen != gen { // stopped or cleared meanwhile: that queue is gone, or the fresh session's
+		if r.gen != gen { // stopped or cleared meanwhile: that queue is gone, or a handover's
+			if err == nil { // the old child got these: the handover says how its workers are, and a schedule goes again
+				r.wakes = slices.DeleteFunc(r.wakes, func(l string) bool { return slices.Contains(lines, l) })
+				r.persist()
+			}
 			return
 		}
 		r.wakeTimer = nil

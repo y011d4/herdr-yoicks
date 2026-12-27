@@ -120,7 +120,7 @@ type headlessRunner struct {
 	served       map[string]bool         // the tool_use ids of the tool calls that reached the bridge, until their result
 	watches      map[string]*hlWatch     // by pane
 	saved        []hlWatch               // the watches saved by an earlier bridge, re-armed at the first start
-	topicsFrom   int64                   // its last Clear with no handover (ms): what was said before it is handed over no more
+	topicsFrom   int64                   // its last Clear with no handover, or change of account (ms): no topic from before is handed over
 	wakes        []string
 	wakeTimer    interface{ Stop() bool }
 	given        []*hlGiven
@@ -166,6 +166,7 @@ type headlessState struct {
 	// what its session's compactions did to its context: the chat's dividers say it again from a bridge's start
 	Compactions []model.HeadlessCompaction `json:"compactions,omitempty"`
 	TopicsFrom  int64                      `json:"topicsFrom,omitempty"`
+	Account     string                     `json:"account,omitempty"` // the Claude account it was on (account)
 }
 
 func newUUID() string {
@@ -195,6 +196,9 @@ func newHeadlessRunner(def desk.OrchestratorDef, rules string) *headlessRunner {
 	if b, err := os.ReadFile(def.StateFile("session.json")); err == nil && json.Unmarshal(b, &saved) == nil && (saved.SessionID == "" || transcript.IsSessionID(saved.SessionID)) {
 		r.sessionID, r.wanted, r.interrupted, r.saved, r.wakes = saved.SessionID, saved.Wanted, saved.Interrupted, saved.Watches, saved.Wakes
 		r.deferred, r.topicsFrom = saved.Deferred, saved.TopicsFrom
+		if saved.Account != "" && saved.Account != r.account() { // its env changed: the other account's workers and topics stay there
+			r.saved, r.wakes, r.topicsFrom = nil, nil, model.NowMs()
+		}
 		r.model.CompletionSeq, r.model.Usage, r.model.Compactions = saved.CompletionSeq, saved.Usage, saved.Compactions
 		r.outbox = outboxFrom(saved.Undelivered)
 		if modelRe.MatchString(saved.Model) {
@@ -299,7 +303,7 @@ func (r *headlessRunner) persist() {
 		}
 	}
 	slices.SortFunc(watches, func(a, b hlWatch) int { return strings.Compare(a.Pane, b.Pane) })
-	b, _ := json.Marshal(headlessState{r.sessionID, r.wanted, r.interrupted, watches, r.wakes, r.deferred, r.model.CompletionSeq, r.modelChoice, r.model.Usage, savedOutbox(r.outbox), r.model.Compactions, r.topicsFrom})
+	b, _ := json.Marshal(headlessState{r.sessionID, r.wanted, r.interrupted, watches, r.wakes, r.deferred, r.model.CompletionSeq, r.modelChoice, r.model.Usage, savedOutbox(r.outbox), r.model.Compactions, r.topicsFrom, r.account()})
 	fsx.WriteIn(r.def.StateFile("session.json"), b)
 }
 

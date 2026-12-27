@@ -11,7 +11,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/y011d4/herdr-yoicks/internal/activity"
+	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/model"
+	"github.com/y011d4/herdr-yoicks/internal/worker"
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
 
@@ -144,6 +146,7 @@ func TestHeadlessClearHandsOver(t *testing.T) {
 	}
 	before := len(messages())
 
+	h.queueSchedule("[yoicks] schedule \"s\" at 09:05") // not written yet: a message of its own, after the handover
 	settings := filepath.Join(b.home, ".claude", "settings.json")
 	os.MkdirAll(filepath.Dir(settings), 0o700)
 	os.WriteFile(settings, []byte(`{"apiKeyHelper":"/bin/key"}`), 0o600)
@@ -152,9 +155,7 @@ func TestHeadlessClearHandsOver(t *testing.T) {
 	}
 	os.Remove(settings)
 	b.ok(t, "clear", `{"handover":true}`)
-	b.waitStatus(t, "idle")
-	b.clock.Advance(wakeCoalesce)
-	b.waitStdin(t, "handover from")
+	b.waitStdin(t, "handover from") // at once: no clock moved
 	b.waitStatus(t, "done")
 
 	if fresh := messages()[before:]; len(fresh) != 1 || !strings.Contains(fresh[0], `"content":"`+handoverHead) {
@@ -176,4 +177,49 @@ func TestHeadlessClearHandsOver(t *testing.T) {
 
 	w.Set("w1p", "done")
 	b.waitWakes(t, "[yoicks] w1: working → done")
+	if all := messages()[before:]; len(all) < 2 || !strings.Contains(all[1], `"content":"[yoicks] schedule`) {
+		t.Errorf("the messages after it: %q", all[1:])
+	}
+}
+
+// A Clear while queued wake-ups are being written: the old child got them, so they aren't written to the fresh one again.
+func TestHandoverAfterAWriteOnItsWay(t *testing.T) {
+	r, clock := newHeadlessRunner(desk.OrchestratorDef{Name: "h1"}.In(t.TempDir()), ""), fakeherdr.NewFakeClock()
+	r.clock, r.purposes, r.activity = clock, &worker.PurposeStore{}, activity.NewLog(nil)
+	_, stdin, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.child = &hlChild{stdin: stdin, wlock: make(chan struct{}, 1)}
+	r.onChange = func() { // written, and not taken off the queue yet: the Clear comes in between
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.disown()
+		r.saved = []hlWatch{{Name: "w1", Status: "done"}}
+		r.handOver()
+	}
+	r.wakes = []string{"[yoicks] w1: working → done"}
+	r.scheduleWakes()
+	clock.Advance(wakeCoalesce)
+	if len(r.wakes) != 1 || !strings.HasPrefix(r.wakes[0], handoverHead) {
+		t.Errorf("queued for the fresh session: %q", r.wakes)
+	}
+}
+
+// A Desk moved to another Claude account hears of the other one's workers and topics no more; on the same one, it does.
+func TestHandoverStaysInItsAccount(t *testing.T) {
+	def := desk.OrchestratorDef{Name: "x", Env: map[string]string{"CLAUDE_CONFIG_DIR": "/c/work"}}.In(t.TempDir())
+	r := newHeadlessRunner(def, "")
+	os.MkdirAll(filepath.Dir(def.StateFile("x")), 0o700)
+	r.saved, r.wakes = []hlWatch{{Pane: "p1", Name: "w1"}}, []string{handoverHead}
+	r.persist()
+	for _, c := range []struct {
+		dir  string
+		kept bool
+	}{{"/c/work", true}, {"/c/personal", false}} {
+		def.Env = map[string]string{"CLAUDE_CONFIG_DIR": c.dir}
+		if r := newHeadlessRunner(def, ""); len(r.saved) == 1 != c.kept || len(r.wakes) == 1 != c.kept || r.topicsFrom == 0 != c.kept {
+			t.Errorf("on %s: watches %v, wakes %q, topics from %d", c.dir, r.saved, r.wakes, r.topicsFrom)
+		}
+	}
 }

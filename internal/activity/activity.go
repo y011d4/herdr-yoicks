@@ -173,11 +173,12 @@ func (l *Log) Page(desk string, before int64) Page {
 	return p
 }
 
-// Topics is the last report of each of desk's topics reported after from (ms), the n reported last, newest first.
+// Topics is the last report of each of desk's topics reported after from (ms) and within maxAge, the n last, newest first.
 func (l *Log) Topics(desk string, from int64, n int) []Event {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	var out []Event
+	from = max(from, l.now()-maxAge)
 	if f := l.logs[desk]; f != nil {
 		for _, e := range slices.Backward(f.Events) {
 			if len(out) < n && e.At > from && e.Kind == "report" && e.Topic != nil && !slices.ContainsFunc(out, func(o Event) bool { return *o.Topic == *e.Topic }) {

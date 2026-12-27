@@ -354,6 +354,9 @@ func (r *headlessRunner) start(resume bool) error {
 	}
 	r.rearm()
 	r.mu.Lock()
+	if len(r.wakes) > 0 && strings.HasPrefix(r.wakes[0], handoverHead) {
+		r.wakeIn(0) // the fresh session's first message, ahead of any the user sends
+	}
 	r.scheduleWakes() // the ones it missed while down
 	r.mu.Unlock()
 	if notice {

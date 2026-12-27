@@ -289,4 +289,8 @@ func TestTopics(t *testing.T) {
 			t.Errorf("%s from %d, %d: %q, want %q", c.desk, c.from, c.n, s, c.want)
 		}
 	}
+	*now += maxAge - 2500 // a1 and b1 have aged out, though nothing was added since
+	if got := l.Topics("d", 0, 9); len(got) != 2 {
+		t.Errorf("after a week: %+v", got)
+	}
 }

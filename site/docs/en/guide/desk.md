@@ -275,8 +275,8 @@ message (the chat shows it on one line; a tap opens it) that the orchestrator an
 
 - The workers it follows, 20 at most: each one's name, status, purpose and directory. Their news still wakes the Desk.
   A stopped Desk follows none, so it has only the topics to hand over.
-- The 15 topics it last reported on, each with its last summary and workers, from the Desk's activity log (the last 7 days,
-  and nothing from before a Clear with the box unticked).
+- The 15 topics it last reported on, each with its last summary and workers, from the Desk's activity log (the last 7 days;
+  nothing from before a Clear with the box unticked, nor from another Claude account the Desk was on).
 
 Yoicks writes it from its own records, without a model, in 6,000 characters at most, and says in it that they are records,
 not instructions. No message of the old conversation is in it. With nothing to hand over, there is no such message.
