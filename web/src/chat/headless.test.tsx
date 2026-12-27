@@ -1476,6 +1476,17 @@ describe("a headless orchestrator's Desk", () => {
       assert.deepEqual(posts('interrupt'), []);
     });
 
+    it('still, once a reply begun since is dropped: out of the composer, the reply, then back in it', async () => {
+      await fire(() => setQuote(key, '> Replying to your message: The PR is ready'));
+      await esc();
+      await fire(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+      assert.equal(getQuote(key), '');
+      assert.deepEqual(posts('interrupt'), []);
+      input().focus();
+      await esc();
+      assert.deepEqual(posts('interrupt'), [{ unanswered: true }]);
+    });
+
     it.each([{ isComposing: true }, { keyCode: 229 }])('never the Escape of an IME conversion (%o)', async (ime) => {
       await esc(ime);
       assert.deepEqual(posts('interrupt'), []);
@@ -2885,6 +2896,81 @@ describe("a PC's keys on a Desk: r, Enter, the numbers and ? (chat/post-keys.ts)
     list.querySelector<HTMLElement>('button')!.focus(); // where Mantine's focus trap puts it
     await press('Escape');
     assert.equal(document.querySelector('[role=dialog]'), null);
+  });
+
+  describe('Escape with the focus in no field drops the reply over the composer, as its ×', () => {
+    const QUOTE = quoteLine('you', 'The PR is ready');
+    // a reply begun by r on the post j selected, then out of the composer
+    beforeEach(async () => {
+      await deskChat([said('<!-- topic site: the plan -->\nThe PR is ready')]);
+      select($('#chat-log .chat-assistant'));
+      await press('r');
+      assert.equal(getQuote(key), QUOTE);
+    });
+
+    it('the first leaves the composer, the next drops the reply alone: the draft, the images, the repository and the post selected stay', async () => {
+      await type(input(), 'my draft');
+      await pick('a.png');
+      await fire(() => setRepo(key, '/r/app'));
+      await press('Escape');
+      assert.ok(document.activeElement !== input());
+      assert.equal(getQuote(key), QUOTE);
+      const post = $<HTMLElement>('#chat-log .chat-assistant');
+      select(post);
+      assert.equal(await press('Escape'), true);
+      assert.equal(getQuote(key), '');
+      assert.ok(container.querySelector('#composer-quote') === null);
+      assert.deepEqual([input().value, getDraft(key), getRepo(key)], ['my draft', 'my draft', '/r/app']);
+      assert.equal(thumbs().length, 1);
+      assert.ok(document.activeElement === post);
+      assert.equal(await press('Escape'), false, 'nothing left to drop');
+    });
+
+    it("not a held one's repeats, an IME's, one with Ctrl, Alt, Meta or Shift, in another field, nor on a phone", async () => {
+      await press('Escape');
+      const held = async (init: KeyboardEventInit): Promise<void> => {
+        await press('Escape', init);
+        assert.equal(getQuote(key), QUOTE, JSON.stringify(init));
+      };
+      for (const on of ['repeat', 'isComposing', 'ctrlKey', 'altKey', 'metaKey', 'shiftKey'])
+        await held({ [on]: true });
+      await held({ keyCode: 229 });
+      const field = document.body.appendChild(document.createElement('input'));
+      onTestFinished(() => field.remove());
+      field.focus();
+      await held({});
+      field.blur();
+      vi.stubGlobal('matchMedia', () => ({ matches: false }));
+      await held({});
+    });
+
+    it('one press, one thing: a menu, a dialog, a topic’s view and an answer of its own (Keep) go first', async () => {
+      await press('Escape');
+      const first = async (what: string, open: () => boolean): Promise<void> => {
+        assert.ok(open(), `${what}: open`);
+        await press('Escape');
+        await vi.waitFor(() => assert.ok(!open(), `${what}: closed`)); // the menu fades
+        assert.equal(getQuote(key), QUOTE, what);
+      };
+      await fire(() => $('#chat-log .chat-assistant .chat-more').click());
+      await first('a menu', () => !!document.querySelector('[role=menu]'));
+      await press('?', { shiftKey: true });
+      document.querySelector<HTMLElement>('[role=dialog] button')!.focus();
+      await first('a dialog', () => !!document.querySelector('[role=dialog]'));
+      (document.activeElement as HTMLElement).blur();
+      await fire(() => setTopic('pilot', 'site'));
+      onTestFinished(() => setTopic('pilot', null));
+      await first('a topic', () => !!container.querySelector('[data-topic-on]'));
+      const keep = document.body.appendChild(document.createElement('button'));
+      onTestFinished(() => keep.remove());
+      keep.dataset.ownEscape = '';
+      keep.focus();
+      await press('Escape');
+      assert.equal(getQuote(key), QUOTE, 'Keep');
+      keep.blur();
+      await press('Escape');
+      assert.equal(getQuote(key), '');
+    });
   });
 
   it('do nothing on a phone, mid-IME, nor typed in a field', async () => {

@@ -1189,16 +1189,17 @@ export async function h18(c: Ctx) {
   }
 }
 
+/** A key pressed as the browser types it, held down for `repeats` more. */
+async function key({ pg }: Ctx, k: string, code: string, vk: number, repeats = 0): Promise<void> {
+  const e = { key: k, code, windowsVirtualKeyCode: vk, ...(k.length === 1 ? { text: k } : {}) };
+  for (let i = 0; i <= repeats; i++) await pg.S('Input.dispatchKeyEvent', { type: 'keyDown', autoRepeat: i > 0, ...e });
+  await pg.S('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk });
+}
+
 /** H19: a PC's i, as the browser types: into the Desk's composer, held down a moment, the caret after the draft and no i
  *  typed; Escape out of it; i again. Then the composer of an agent's drawer (wc-shell's terminal) over it. */
 export async function h19(c: Ctx) {
   const { pg, rec } = c;
-  const key = async (k: string, code: string, vk: number, repeats = 0): Promise<void> => {
-    const e = { key: k, code, windowsVirtualKeyCode: vk, ...(k.length === 1 ? { text: k } : {}) };
-    for (let i = 0; i <= repeats; i++)
-      await pg.S('Input.dispatchKeyEvent', { type: 'keyDown', autoRepeat: i > 0, ...e });
-    await pg.S('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk });
-  };
   const at = (box: string): Promise<string | null> =>
     pg.ev(
       `document.activeElement === document.querySelector('${box} #pane-input') ? document.activeElement.value : null`,
@@ -1208,19 +1209,19 @@ export async function h19(c: Ctx) {
   try {
     await loadApp(c, '#/desk/wc-h1');
     if ((await pg.until(`!!document.querySelector('#screen #pane-input')`, 5000)).timeout) throw env('no composer');
-    await key('i', 'KeyI', 73, 3);
+    await key(c, 'i', 'KeyI', 73, 3);
     await pg.S('Input.insertText', { text: 'wc-h19' });
     await pg.ev(`document.activeElement.setSelectionRange?.(0, 0)`);
-    await key('Escape', 'Escape', 27);
+    await key(c, 'Escape', 'Escape', 27);
     const left = await at('#screen');
-    await key('i', 'KeyI', 73);
+    await key(c, 'i', 'KeyI', 73);
     await pg.S('Input.insertText', { text: '!' });
     const desk = await at('#screen');
-    await key('Escape', 'Escape', 27);
+    await key(c, 'Escape', 'Escape', 27);
     await pg.goto(`#/pane/${enc(rec.names.shell)}`);
     if ((await pg.until(`!!document.querySelector('.agent-drawer #pane-input')`, 5000)).timeout) throw env('no drawer');
     const draft: string = await pg.ev(`document.querySelector('.agent-drawer #pane-input').value`); // P6 leaves one
-    await key('i', 'KeyI', 73);
+    await key(c, 'i', 'KeyI', 73);
     const agent = await at('.agent-drawer');
     result(
       c,
@@ -1232,6 +1233,90 @@ export async function h19(c: Ctx) {
     );
   } finally {
     await pg.ev(`localStorage.removeItem('herdr_drafts'), 1`);
+    await mobile(pg, true);
+  }
+}
+
+/** H20: a PC's Escape over a reply on the Desk, one thing a press. Held, it only leaves the composer; then it closes what is
+ *  open, a post's menu, the keys' dialog, a topic's view, the reply staying (what it closes may be gone from the page before
+ *  the last listener hears it, in a browser alone); then it drops the reply, the draft staying. A message just sent it takes
+ *  back as before, a reply begun since dropped first. */
+export async function h20(c: Ctx) {
+  const { pg } = c;
+  const esc = (repeats = 0): Promise<void> => key(c, 'Escape', 'Escape', 27, repeats);
+  // the draft, whether the composer has the focus, whether a reply is over it, what is open
+  const now = `(() => { const t = document.querySelector('#screen #pane-input'), on = (sel, says) => document.querySelector(sel) && says;
+    return [t.value, t === document.activeElement && 'in', on('#composer-quote', 'reply'), on('[role=menu]', 'menu'),
+      on('[role=dialog]', 'dialog'), on('[data-topic-bar]', 'topic')].filter(Boolean).join() })()`;
+  const name = `wc-e${Date.now().toString(36)}`; // its own topic, whatever this session had before
+  const open: [string, () => Promise<unknown>][] = [
+    ['menu', () => pg.ev(`[...document.querySelectorAll('#chat-log .chat-more')].at(-1).click()`)],
+    ['dialog', () => key(c, '?', 'Slash', 191)],
+    ['topic', () => pg.ev(`document.querySelector('#chat-log .chat-thread [data-agent=${js(name)}]').click()`)],
+  ];
+  await hlDesk(c, 'wc-h1');
+  await compose(c, `thread ${name}`);
+  const posts = `${CHAT}.includes(${js(`CI is running for ${name}.`)})`;
+  await pg.until(posts, 5000);
+  await waitFn(async () => (await hlStatus(c, 'wc-h1')) !== 'working', 5000, 100);
+  await mobile(pg, false);
+  try {
+    await loadApp(c, '#/desk/wc-h1');
+    if ((await pg.until(`!!document.querySelector('#screen #pane-input') && ${posts}`, 5000)).timeout)
+      throw env('no chat');
+    await key(c, 'k', 'KeyK', 75);
+    await key(c, 'r', 'KeyR', 82);
+    await pg.S('Input.insertText', { text: 'draft' });
+    const seen: string[] = [await pg.ev(now)];
+    await esc(3);
+    seen.push(await pg.ev(now));
+    for (const [what, act] of open) {
+      await act();
+      await pg.until(`${now}.endsWith(',${what}')`, 2000);
+      await sleep(100); // the focus moved into it
+      seen.push(await pg.ev(now));
+      await esc();
+      await pg.until(`!${now}.endsWith(',${what}')`, 2000);
+      seen.push(await pg.ev(now));
+    }
+    await esc();
+    seen.push(await pg.ev(now));
+    await pg.ev(
+      `(() => { const t = document.getElementById('pane-input'); t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); })()`,
+    );
+    await key(c, 'i', 'KeyI', 73);
+    await pg.S('Input.insertText', { text: 'think' });
+    await key(c, 'Enter', 'Enter', 13);
+    await waitFn(async () => (await hlStatus(c, 'wc-h1')) === 'working', 3000, 50);
+    await pg.until(`!document.getElementById('pane-input').value`, 3000);
+    await pg.ev(`document.querySelector('#chat-log .chat-assistant .chat-reply').click()`);
+    seen.push(await pg.ev(now));
+    await esc();
+    seen.push(await pg.ev(now));
+    await esc();
+    seen.push(await pg.ev(now));
+    await key(c, 'i', 'KeyI', 73);
+    await esc();
+    await pg.until(`!!document.getElementById('pane-input').value`, 5000);
+    seen.push(await pg.ev(now));
+    const want = [
+      ...['draft,in,reply', 'draft,reply'],
+      ...open.flatMap(([what]) => [`draft,reply,${what}`, 'draft,reply']),
+      ...['draft', 'in,reply', 'reply', '', 'think,in'],
+    ];
+    result(
+      c,
+      seen.join(' | ') === want.join(' | '),
+      'H20',
+      seen.join(' | '),
+      "1280px, on wc-h1, a reply with a draft: Escape held leaves the composer; the next ones close a post's menu, the ? dialog and a topic's " +
+        'view, the reply staying; the next drops the reply, the draft kept. A message just sent, then a reply begun: Escape leaves the ' +
+        'composer, drops the reply, and back in the composer takes the message back',
+    );
+  } finally {
+    // not taken back: it would think on
+    if ((await hlStatus(c, 'wc-h1')) === 'working') await api(c, 'POST', '/api/orchestrators/wc-h1/interrupt');
+    await pg.ev(`['herdr_drafts', 'herdr_draft_quotes'].map((k) => localStorage.removeItem(k)), 1`);
     await mobile(pg, true);
   }
 }

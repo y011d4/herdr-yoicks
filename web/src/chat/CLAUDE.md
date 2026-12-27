@@ -106,6 +106,10 @@ the mouse would, doing nothing of their own (the file's header lists them).
   Chat/Term), nor with a menu or a dialog open but the drawer (the focus in it, or lost to the page: a button disabled
   as it works). Escape in a Desk's composer blurs it for them, unless `Composer.tsx`
   took it (a message just sent, taken back); mid-IME it is the IME's.
+- Escape in no field clicks the quote's × (`#composer-quote`), in a listener of its own, in capture and added before any
+  other: one press does one thing, and by the bubble the dialog or the topic's view it closed is gone from the page (e2e's
+  H20). Whatever else comes to close on Escape is a `[role=menu]`, a `[role=dialog]` or `data-own-escape`, or goes into
+  its list. It never meets the take back, which needs the focus in the composer and no quote over it.
 - The chat on show is the agent drawer's on `#/pane/…` (over the Desk's suspended under it; a closing one's lingers a
   moment), else `#screen`'s; none while its terminal shows. In a topic's view a `Gap`'s dimmed peek doesn't count
   (`[data-topic-peek]`); the user's messages it keeps in view, no answer having filed them, do.

@@ -51,6 +51,9 @@ safeguards react to may be earlier in the conversation, so ordinary messages can
   what it shows: that topic's messages and its branches', and yours still waiting for a reply; the first goes to the latest of those. They are typed as letters in a field: **Escape** in a Desk's composer leaves it (what you typed
   stays there; right after a send it takes that back instead: below), so j and k work next; in an agent's drawer Escape closes the drawer, as before. On a phone nothing
   changes.
+- On a PC, **Escape** outside a field takes away the reply over the Desk's composer, as its ✕ does, so from the composer a
+  second Escape does. What you typed, the images, the repository and the message selected stay. Each press does one
+  thing, and what else it closes goes first: a menu, a dialog, an agent's drawer, the view of a [topic](#topics).
 - On a PC, with a message selected by j or k: **r** replies to it (from its ⋮ focused too), as its ↩ does (its line
   over the composer, the composer focused for you to type), and **Enter** opens a long post's fold, or folds it again, as
   its **Show more** and **Show less** do; on a message with no fold Enter does nothing. With one selected or not, **i**

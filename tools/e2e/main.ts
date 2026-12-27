@@ -64,6 +64,7 @@ import {
   h17,
   h18,
   h19,
+  h20,
 } from './items/headless.ts';
 import { m1, m2, m3, p6, p10, p14, p15, p19 } from './items/pane.ts';
 import { p16, s1, s2, s3, s4, s5 } from './items/settings.ts';
@@ -124,6 +125,7 @@ const ITEMS: Item[] = [
   { id: 'H17', tier: 1, needs: ['hl'], run: h17 },
   { id: 'H18', tier: 1, needs: ['hl'], run: h18 },
   { id: 'H19', tier: 1, needs: ['hl', 'shell'], run: h19 },
+  { id: 'H20', tier: 1, needs: ['hl'], run: h20 },
   { id: 'W3', tier: 1, needs: ['hl', 'rowstop'], run: w3 }, // wc-h1 running, and setup's workspace for its tab
   { id: 'W4', tier: 1, needs: ['hl', 'rowstop'], run: w4 }, // the same
   { id: 'H7', tier: 1, needs: ['hl'], run: h7 },
