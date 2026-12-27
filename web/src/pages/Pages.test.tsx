@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // A Desk's HTML pages (pages/Pages.tsx) where they show: under the topics in a PC's right pane, and behind the second tab
 // of a phone's sheet of topics (topics/Topics.tsx); and the list that has their older versions and deletes them (PageList.tsx),
-// from the pane's Manage and in the sheet.
+// from the pane's Manage, in the sheet and on a stopped Desk's screen.
 
 import assert from 'node:assert/strict';
 import { act } from 'react';
@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import { state as recorded } from '../../test/contract.gen.ts';
 import { fakeMedia, fire, render } from '../../test/render.ts';
 import { prefetchScreens } from '../app/lazy.tsx';
+import { StoppedDesk } from '../chat/StoppedDesk.tsx';
 import * as notify from '../shared/notify.ts';
 import { emit, setAppState, setDeskChat, store } from '../shared/store.ts';
 import { WIDE_QUERY } from '../theme.ts';
@@ -240,8 +241,10 @@ describe('the list with older versions and deleting', () => {
     await tick('b2');
     assert.deepEqual(del(), ['Delete 1 page…', true]);
     await tick('e5');
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(performance.now()); // however slow the test
     await press('pages-delete');
     await press('pages-delete'); // a double tap's second
+    clock.mockRestore();
     assert.deepEqual([rows(), deleted], [['b2', 'e5'], []]); // asked first, of those alone
     assert.match(list()!.textContent!, /Three layouts3 versions.*Every version goes for good/);
     assert.ok(document.activeElement === list()); // the button that had the focus went
@@ -304,5 +307,16 @@ describe('the list with older versions and deleting', () => {
     assert.deepEqual([deleted, rows()], [['work c3'], []]);
     assert.match(list()!.textContent!, /^No pages yet/);
     await fire(() => topicList.close());
+  });
+
+  it("is on a stopped Desk's screen, which has no list of topics, until its last page is gone", async () => {
+    ({ unmount } = await render(<StoppedDesk name="work" />));
+    await settle();
+    assert.deepEqual([rows(), !!$('[data-page-list] [aria-label="Close"]')], [['c3'], false]);
+    await tick('c3');
+    await press('pages-delete');
+    await sure();
+    await settle();
+    assert.deepEqual([deleted, !!list(), !!$('#btn-desk-start')], [['work c3'], false, true]);
   });
 });
