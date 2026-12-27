@@ -7,7 +7,21 @@ import { errors, rename } from '../../test/contract.gen.ts';
 import { fire, render } from '../../test/render.ts';
 import { AgentMenu } from '../chat/PaneHeader.tsx';
 import { clearToasts, getToasts } from '../shared/notify.ts';
-import { confirmModal, Modals, openRename, previewImage } from './Modals.tsx';
+import { prefetchScreens } from './lazy.tsx';
+import { confirmClear, confirmModal, Modals, openRename, previewImage } from './Modals.tsx';
+
+// what a Desk's Clear asks, its chunk not in until `clearBody.resolve()`
+const clearBody = vi.hoisted(() => {
+  let resolve = () => {};
+  const promise = new Promise<void>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+});
+vi.mock('./ClearBody.tsx', async (actual) => {
+  await clearBody.promise;
+  return actual();
+});
 
 // The bridge, answering with the wire recordings (contract.gen.ts); every request is logged.
 let reqs: Array<{ method: string; url: string; body: unknown }>;
@@ -68,6 +82,29 @@ afterEach(async () => {
   await unmount();
   opener.remove();
   vi.unstubAllGlobals();
+});
+
+describe("a Desk's Clear", () => {
+  it('clears nothing while what it says is not loaded yet; once it is, asks for a handover', async () => {
+    let asked: ReturnType<typeof confirmClear>;
+    const ask = () =>
+      fire(() => {
+        asked = confirmClear();
+      });
+    await ask();
+    assert.ok(!$('[data-field=handover]'));
+    await fire(() => $('#cf-ok').click());
+    assert.equal(await asked!, null);
+    clearBody.resolve();
+    await prefetchScreens();
+    await ask();
+    await fire(() => $('#cf-ok').click());
+    assert.deepEqual(await asked!, { handover: true });
+    await ask();
+    await fire(() => $('[data-field=handover]').click());
+    await fire(() => $('#cf-ok').click());
+    assert.deepEqual(await asked!, { handover: false });
+  });
 });
 
 describe('Confirm', () => {

@@ -1,7 +1,7 @@
 import { Text } from '@mantine/core';
 
-/** What a Desk's Clear says before it (Modals.tsx's confirmClear), and its checkbox, which sets `asked`. */
-export const ClearBody = ({ asked }: { asked: { handover: boolean } }) => (
+/** What a Desk's Clear says before it (Modals.tsx's confirmClear), and its checkbox, put in `asked` once drawn. */
+export const ClearBody = ({ asked }: { asked: { box?: HTMLInputElement } }) => (
   <>
     <Text fw={600} c="blocked">
       Gone from the app:
@@ -22,12 +22,11 @@ export const ClearBody = ({ asked }: { asked: { handover: boolean } }) => (
         type="checkbox"
         className="mt-0.5 size-5 shrink-0 accent-(--mantine-color-accent-filled)"
         data-field="handover"
-        defaultChecked={asked.handover}
-        onChange={(e) => Object.assign(asked, { handover: e.currentTarget.checked })}
+        defaultChecked
+        ref={(el) => void (el && Object.assign(asked, { box: el }))}
       />
       <span>
-        <b className="text-(--color-text)">Hand over agents and recent topics</b>
-        <br />
+        <b className="block text-(--color-text)">Hand over agents and recent topics</b>
         The new conversation starts with a short list of them, no messages, and hears when those agents finish. Untick
         it if replies keep being stopped: it then starts from nothing, and won’t hear of those agents.
       </span>

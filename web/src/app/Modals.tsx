@@ -243,10 +243,11 @@ export function confirmModal(
 const ClearBody = lazyScreen(() => import('./ClearBody.tsx').then((m) => m.ClearBody));
 
 /** A Desk's Clear, wherever it was asked for (its ⋮, a warning, a stopped reply, /clear typed): what goes, first, what stays, and
- *  whether its workers and topics are handed over. What POST …/clear takes; null: cancelled. */
+ *  whether its workers and topics are handed over. What POST …/clear takes; null: cancelled, or none of that on screen yet. */
 export async function confirmClear(): Promise<{ handover: boolean } | null> {
-  const asked = { handover: true };
-  return (await confirmModal('Clear this conversation?', <ClearBody asked={asked} />, 'Clear', true)) ? asked : null;
+  const asked: { box?: HTMLInputElement } = {};
+  const ok = await confirmModal('Clear this conversation?', <ClearBody asked={asked} />, 'Clear', true);
+  return ok && asked.box ? { handover: asked.box.checked } : null;
 }
 
 // ── Stop and Rename (a pane's ⋮, chat/PaneHeader.tsx's AgentMenu) ─────────────────────

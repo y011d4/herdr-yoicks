@@ -77,8 +77,8 @@ drawn as its text alone (`ChatItem.tsx`'s `Fallback`), the chat drawn on.
 
 - `web/dist` (`//go:embed all:web/dist*`): one CSS file and the JS under `assets/`, named by content hash: the entry
   (`index-<hash>.js`, whose hash is the app's BUILD) and a chunk per rarely opened screen (`app/lazy.tsx`: Settings'
-  body, a Desk's Rules and Schedules; none in `--mode shots`). Trap: an open page that outlives a deploy can't fetch an
-  old chunk from the new bridge, so `main.tsx` loads them all on idle and the SW precaches each.
+  body, a Desk's Rules and Schedules, what its Clear asks; none in `--mode shots`). Trap: an open page that outlives a
+  deploy can't fetch an old chunk from the new bridge, so `main.tsx` loads them all on idle and the SW precaches each.
 - The pattern also matches the committed `web/dist-placeholder.txt`, so the Go code builds, vets and tests without a
   web build (CI's bridge jobs have no Node): such a binary has no UI and `Serve` refuses to start (a redeploy of it
   fails), `embed_test.go` skips (CI's web job sets `YOICKS_REQUIRE_WEB=1`) and `scripts/release.sh` checks for
