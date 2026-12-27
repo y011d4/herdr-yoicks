@@ -733,9 +733,20 @@ func TestPageDeleteRoute(t *testing.T) {
 			t.Fatalf("%s deleted: %v left", c.what, left)
 		}
 	}
-	was := pagesMarks(t, b)
+	ats := func() (out []int64) { // of page 1 and the other Desk's
+		for _, p := range []string{filepath.Join(defs[0].Desk, "pages", id("1")+".html"), filepath.Join(defs[1].Desk, "pages", id("3")+".html")} {
+			if i, err := os.Stat(p); err == nil {
+				out = append(out, i.ModTime().UnixNano())
+			}
+		}
+		return out
+	}
+	was, wasAt := pagesMarks(t, b), ats()
 	if code, body := send("DELETE", one+id("2"), token...); code != 200 {
 		t.Errorf("%d %s", code, body)
+	}
+	if got := ats(); len(got) != 2 || !slices.Equal(got, wasAt) { // else those left would pass for just updated
+		t.Errorf("the times of the pages left: %v, then %v", wasAt, got)
 	}
 	if left := files(); !slices.Equal(left, []string{id("1"), "notes", id("3"), id("4")}) {
 		t.Errorf("left: %v", left)
