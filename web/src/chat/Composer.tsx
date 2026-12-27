@@ -282,8 +282,9 @@ const autoGrow = (t: HTMLTextAreaElement): void => {
 };
 
 // Sent as a message, Claude Code clears the conversation by these on its own, asking nothing, and the bridge would go on
-// with the session it left (seen on 2.1.349 and 2.1.358; not after a space)
-const CLEARS = /^\/(clear|reset|new)(\s|$)/;
+// with the session it left (seen on 2.1.349 and 2.1.358; not after a space): Clear's own dialog instead, from here and from a
+// question's Chat about this (PromptPanel.tsx)
+export const CLEARS = /^\/(clear|reset|new)(\s|$)/;
 
 // The one composer: an agent's pane and an orchestrator's Desk alike. On a touch device Enter
 // inserts a newline and only the Send button sends, so the phone keyboard can't fire off half-typed
@@ -400,9 +401,7 @@ export function Composer({
     const sent = shown.current;
     const live = shownQuote.current ? parseQuote(shownQuote.current) : null; // not the render's q: a send that just went took it away
     if ((!text && !sent.length && live?.of !== 'add') || sendingImages.current || preparing || locked) return; // an Add to to-do ■ gave back: its line alone
-    const line = live?.line ?? ''; // its quote, first, then its topic and its repository
-    const full = [line, topicText(), repo ? repoLine(repo) : '', text].filter(Boolean).join('\n\n');
-    if (clear && CLEARS.test(full)) {
+    if (clear && CLEARS.test(text)) {
       if (!/\s/.test(text.trim())) {
         t.value = '';
         autoGrow(t);
@@ -410,6 +409,8 @@ export function Composer({
       } // words after it stay in the field: a Cancel loses none
       return clear();
     }
+    const line = live?.line ?? ''; // its quote, first, then its topic and its repository
+    const full = [line, topicText(), repo ? repoLine(repo) : '', text].filter(Boolean).join('\n\n');
     // ponytail: the same words with a quote, repository or topic changed by hand mid-send count as that send (dropped);
     // a revision count per draft, bumped by a hand's change only, if that ever matters
     const id = sent.length ? '' : `${key}\n${text}`;

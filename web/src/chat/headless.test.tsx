@@ -1768,6 +1768,18 @@ describe("a headless orchestrator's Desk", () => {
       await answer('POST /api/orchestrators/pilot/send', { ok: true });
     }
     assert.deepEqual([cleared, posts('send').length], [4, 3], 'an ordinary message');
+    // a reply and a repository picked go before the words of a message, not before these
+    setQuote(key, '> Replying to your message: PR #1');
+    setRepo(key, '/r/app');
+    await desk(withPilot(idle), { ...ACTIONS, clear: () => void cleared++ });
+    await type($<HTMLTextAreaElement>('#pane-input'), '/clear');
+    await fire(() => $('#btn-send-enter').click());
+    assert.deepEqual([cleared, posts('send').length], [5, 3]);
+    // a question's Chat about this sends as directly
+    await desk(withPilot(), { ...ACTIONS, clear: () => void cleared++ });
+    await chatAbout('/clear');
+    await fire(() => $('#headless-prompt-chat-send').click());
+    assert.deepEqual([cleared, chatField().value, posts('send').length], [6, '', 3]);
   });
 
   it("offers Compact and Clear, each through its confirmation, under a reply the model's safeguards stopped", async () => {

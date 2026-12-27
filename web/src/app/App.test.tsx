@@ -21,7 +21,7 @@ import { closeDeskDrawer } from '../desk/DeskDrawer.tsx';
 import { apiGet } from '../shared/api.ts';
 import { DESKTOP_QUERY } from '../shared/composer-keys.ts';
 import { clearToasts, getToasts } from '../shared/notify.ts';
-import { setAppState, store } from '../shared/store.ts';
+import { setAppState, setTopic, store } from '../shared/store.ts';
 import { WIDE_QUERY } from '../theme.ts';
 import type { AppState, OrchestratorView, WsMessage } from '../types.ts';
 import { App, start } from './App.tsx';
@@ -594,8 +594,10 @@ describe('App', () => {
 
   it('a Clear that ends with no gap seen still lets go within 8s: a later exit shows the stopped Desk at once', async () => {
     await showDesk('personal');
+    await act(async () => setTopic('personal', 'gone-with-it'));
     await deskAction('clear');
     await answer('POST /api/orchestrators/personal/clear', { ok: true, paneId: 'hl:personal', name: 'personal' });
+    assert.equal(store.topic, null, 'its topic is gone with it');
     await act(async () => {
       vi.advanceTimersByTime(8_000);
     }); // running all along
