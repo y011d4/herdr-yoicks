@@ -35,6 +35,7 @@ export default defineConfig(({ command, mode }) => ({
   },
   // `pnpm test --coverage`: every source file, read or not by a test
   test: {
+    setupFiles: ['test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}', 'test/**/*.test.{ts,tsx}'],
     coverage: { include: ['src/**/*.{ts,tsx}'] },
   },
