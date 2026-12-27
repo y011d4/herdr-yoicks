@@ -9,9 +9,12 @@ const YOICKS_NOTICE = /^\[yoicks\] /;
 // opens it (chat/Workers.tsx's Notice): [1] what comes before it, [2] the name, [3] the rest
 export const WORKER_NOTICE =
   /^(\[yoicks\] (?:started |(?:not )?sent to )?)([a-z][a-z0-9_-]{0,31})((?:: | \(pane ).*)$/s;
-// a schedule's wake-up (internal/schedule/schedule.go's message): the user's instruction, each later line of it a `[yoicks] | …`
-export const INSTRUCTION = /^\[yoicks\] the user's instruction for it: /;
-const INSTRUCTION_MORE = /^\[yoicks\] \|(?: |$)/;
+// what is one notice over several lines, drawn folded: a schedule's wake-up's instruction of the user's
+// (internal/schedule/schedule.go's message), each later line of it a `[yoicks] | …`, and a Clear's handover [1]
+// (internal/app/headless_handover.go), each of its records a `[yoicks] > …`
+export const FOLDED =
+  /^\[yoicks\] (?:the user's instruction for it|(handover from the conversation before this Clear)): /;
+const FOLDED_MORE = /^\[yoicks\] (?:\||(>))(?: |$)/;
 
 // the user items conversationItems makes from a tool's result (a notice, an answer): no turn of their own
 export const fromTool = new WeakSet<TimelineItem>();
@@ -81,8 +84,8 @@ export function cuts(items: TimelineItem[]): Map<number, Cut> {
 /**
  * A user turn's leading and trailing `[yoicks] …` lines (the bridge's own word to a headless
  * orchestrator: a worker's status change or start, a restart), apart from the user's own words
- * between them: one turn can hold both (a notice pasted into a message, say). A schedule's instruction is one notice,
- * its lines as the user wrote them (INSTRUCTION).
+ * between them: one turn can hold both (a notice pasted into a message, say). A schedule's instruction and a Clear's
+ * handover are one notice each, their lines without the bridge's marks (FOLDED).
  */
 export function splitNotices(text: string): { before: string[]; body: string; after: string[] } {
   const lines = text.split('\n');
@@ -96,8 +99,9 @@ export function splitNotices(text: string): { before: string[]; body: string; af
       .filter((l) => YOICKS_NOTICE.test(l))
       .map((l) => l.trim())
       .reduce<string[]>((out, l) => {
-        if (INSTRUCTION_MORE.test(l) && INSTRUCTION.test(out.at(-1) ?? ''))
-          out[out.length - 1] += `\n${l.replace(INSTRUCTION_MORE, '')}`;
+        const more = FOLDED_MORE.exec(l);
+        const head = more && FOLDED.exec(out.at(-1) ?? '');
+        if (head && !head[1] === !more[1]) out[out.length - 1] += `\n${l.slice(more[0].length)}`;
         else out.push(l);
         return out;
       }, []);

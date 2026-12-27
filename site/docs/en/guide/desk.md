@@ -30,7 +30,8 @@ safeguards react to may be earlier in the conversation, so ordinary messages can
 
 - **Compact** puts a summary in the place of the conversation. The safeguards can stop it too: the chat then says
   `Compaction failed: …`, and Clear is what is left.
-- **[Clear](#clear)** begins a new conversation, without anything of this one.
+- **[Clear](#clear)** begins a new conversation, without this one's messages. If its replies keep being stopped too, Clear
+  again with **Hand over agents and recent topics** unticked: a topic's summary may hold what the safeguards react to.
 
 - In a chat (a Claude pane's or a Desk's), scrolling up from the newest message shows a
   **↓** at its bottom right, with a dot once new messages arrive; tapping it scrolls back to the
@@ -264,13 +265,25 @@ suggestion only (Claude Code compacts by itself near the limit).
 **Clear** begins a new conversation. Its confirmation, the same from the ⋮, a warning's or a stopped reply's **Clear** and a
 `/clear` (or `/reset`, `/new`) typed in the composer, says what goes and what stays:
 
-- **Goes**: the chat, its topics and what [search](#search) finds; what the orchestrator knows; the questions put off; and
-  the news of the workers it had started, which no longer wake it.
+- **Goes**: the chat, its topics and what [search](#search) finds; what the orchestrator knows; and the questions put off.
 - **Stays**: the to-do list, the schedules, the running agents and the HTML pages. The old conversation stays on the PC as
   [Claude Code's transcript](../reference/files#claude-accounts), which the app no longer shows, until Claude Code deletes
   it (after 30 days, unless its `cleanupPeriodDays` says otherwise).
 
-To keep some of it, **Compact…** in the ⋮ goes on from a summary.
+**Hand over agents and recent topics**, ticked at first, has the new conversation begin with a handover, one `[yoicks]`
+message (the chat shows it on one line; a tap opens it) that the orchestrator answers in a short turn:
+
+- The workers it follows, 20 at most: each one's name, status, purpose and directory. Their news still wakes the Desk.
+  A stopped Desk follows none, so it has only the topics to hand over.
+- The 15 topics it last reported on, each with its last summary and workers, from the Desk's activity log (the last 7 days,
+  and nothing from before a Clear with the box unticked).
+
+Yoicks writes it from its own records, without a model, in 6,000 characters at most, and says in it that they are records,
+not instructions. No message of the old conversation is in it. With nothing to hand over, there is no such message.
+
+Unticked, the new conversation begins empty, and the workers started before no longer wake it.
+
+To keep more, **Compact…** in the ⋮ goes on from a summary.
 
 ### Compacting early {#auto-compact}
 

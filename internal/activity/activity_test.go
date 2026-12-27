@@ -259,3 +259,34 @@ func TestReports(t *testing.T) {
 		t.Errorf("%q", read)
 	}
 }
+
+// A topic's last report, the newest topics first: only this Desk's, only n, none from before the time given, and none of
+// an event that is no report or has no topic.
+func TestTopics(t *testing.T) {
+	l, now, _, _ := testLog(t)
+	add := func(kind, topic, text string) {
+		*now += 1000
+		l.Add("d", Event{Kind: kind, Topic: &topic, Text: text})
+	}
+	add("report", "a", "a1")
+	add("report", "b", "b1")
+	from := *now
+	add("report", "c", "c1")
+	add("report", "a", "a2")
+	add("agent_started", "d", "w")
+	l.Add("d", Event{Kind: "report", Text: "no topic"})
+	for _, c := range []struct {
+		desk string
+		from int64
+		n    int
+		want string
+	}{{"d", 0, 9, "a2 c1 b1"}, {"d", 0, 2, "a2 c1"}, {"d", from, 9, "a2 c1"}, {"other", 0, 9, ""}} {
+		var got []string
+		for _, e := range l.Topics(c.desk, c.from, c.n) {
+			got = append(got, e.Text)
+		}
+		if s := strings.Join(got, " "); s != c.want {
+			t.Errorf("%s from %d, %d: %q, want %q", c.desk, c.from, c.n, s, c.want)
+		}
+	}
+}

@@ -23,8 +23,9 @@ activity (`activity.go`) internal/activity.
   `scripts/release.sh`; `ConnectHint`, the CLI's too). A pane's `pane.get` and screen read: internal/herdr's `pane.go`.
 - `headless.go` — a Desk's runner; its parts beside it, each part's rules pure in its file: `headless_child.go` (the
   process), `headless_outbox.go` (the user's messages), `headless_questions.go`, `headless_wakeups.go` (its workers'
-  wake-ups, `deskText`), `headless_stream.go` (pure: a stdout line → status, completionSeq, usage, warnings),
-  `headless_tools.go` (its MCP server), `pages.go` (its `page` tool's HTML pages, their route, a Desk's list for the app and every Desk's, `/page/`),
+  wake-ups, `deskText`), `headless_handover.go` (what a Clear hands over), `headless_stream.go` (pure: a stdout line →
+  status, completionSeq, usage, warnings), `headless_tools.go` (its MCP server), `pages.go` (its `page` tool's HTML
+  pages, their route, a Desk's list for the app and every Desk's, `/page/`),
   `search.go` (its `search` tool), `claude_versions.go` (the supported list).
 - `tools/fakeclaude` (built as `claude`; `YOICKS_CLAUDE_BIN` points the bridge at it) stands in for Claude Code in tests
   and checks, MCP calls included.
@@ -45,8 +46,9 @@ follows is what crosses files, or bites.
   a done. Trap: the runner's own status for it is `failed`, which only `view` makes the State's `error`; the runner's
   `error` is a Desk that doesn't run, which every wake-up and schedule is refused on.
 - **Saved** in its Desk's `state/session.json` (session, `wanted`, watches, `completionSeq`, which a phone's seen-done
-  is keyed on, model, usage, undelivered messages, deferred questions, compactions). `state/mcp.json` (only the bridge
-  writes it, `--mcp-config` in the argv) is the marker that tells its own orphan from a user's `claude --resume`.
+  is keyed on, model, usage, undelivered messages, deferred questions, compactions, its last Clear with no handover).
+  `state/mcp.json` (only the bridge writes it, `--mcp-config` in the argv) is the marker that tells its own orphan from
+  a user's `claude --resume`.
 - **Restarts** (`headless_child.go`): a crash resumes (`--resume`), more than 3 in 10 min is `error`; the bridge's
   shutdown stops them in parallel within `yoicks stop`'s 5 s, Pdeathsig the backstop. Trap: a session with no
   transcript yet can't be resumed, so it begins again under its id; one in another project dir of its account counts.
@@ -104,8 +106,8 @@ denied unasked (`headless_questions.go`; the answers' contract: api.md; the pane
   (`lineReader`, `topicIndex`'s too), its keys masked as it is read (`mask`).
 - `agent_prompt` watches the worker (herdr's waits on a closable no-deadline connection, `herdr.Client.Wait`) and wakes
   the Desk with `[yoicks] <worker>: <from> → <to>`. A watch outlives the worker's end (until its pane goes, its
-  worktree is removed, a newer prompt, Stop or Clear), so a turn it takes up on its own wakes the Desk too
-  (`resumeQuiet`); the watches are saved and re-armed after a restart.
+  worktree is removed, a newer prompt, Stop or a Clear with no handover), so a turn it takes up on its own wakes the Desk
+  too (`resumeQuiet`); the watches are saved and re-armed after a restart.
 
 ## Security
 

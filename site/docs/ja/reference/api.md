@@ -157,7 +157,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
 - `POST /api/orchestrators/:name/send` `{"text": "…"}`、`…/interrupt`、`…/clear`、`…/stop` —
   orchestrator 用です。send はメッセージを送り (作業中でも送れます)、interrupt はそのターンを中断します。どちらも、
   動いていなければ 409 を返します。clear は、動いていてもいなくても、新しいセッションで起動します (start と同じく
-  `{"paneId", "name"}` を返します)。stop は止めます。すでに止まっていても成功します。質問が
+  `{"paneId", "name"}` を返します)。`{"handover": true}` を付けると、ワーカーと最近の話題を新しいセッションに引き継ぎます ([Clear](../guide/desk#clear))。stop は止めます。すでに止まっていても成功します。質問が
   保留中の間 (まだ保留中になっていない、届く途中の質問でも)、send はその質問を `"question": "<その id>"` で指す必要があります (web UI の Chat about this)。指さない send は書き込まずに断ります (409 `question_pending`。web UI はそのメッセージを下書きとして残します)。質問を指した send は、回答ではなく、その質問についてのメッセージです。メッセージを書き込んだあと、`answer` の `chat` と同じように質問を断ります。send に `"answers"` (パネルでそれまでに選んだもの) があれば、それも添えます。send には
   `"images": [{"mediaType": "image/jpeg", "data": "<base64>"}]` を付けられます (最後までデコードできる JPEG、PNG、GIF で、
   最大 4 枚、1 辺 2000 px まで、合計 1 MiB まで。このとき `text` は空でもかまいません)。画像はテキストの前に画像

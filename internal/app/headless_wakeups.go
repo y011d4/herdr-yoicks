@@ -497,18 +497,23 @@ func (r *headlessRunner) rearm() {
 	}
 }
 
-// forgetWorkers ends what it follows of its workers: the watches (and the saved ones) and the
-// queued wake-ups, with a new generation that every late callback of theirs finds changed, and
-// its child's bearer and epoch (that child's calls are refused, and register nothing);
-// r.mu held, the caller saves.
+// forgetWorkers ends what it follows of its workers, the watches (and the saved ones) and the
+// queued wake-ups, and disowns its child; r.mu held, the caller saves.
 func (r *headlessRunner) forgetWorkers() {
-	r.gen++
-	r.mcpBearer = "" // its child's calls are refused from now on
-	r.epoch++
+	r.disown()
 	for _, w := range r.watches {
 		w.cancel()
 	}
 	r.watches, r.saved, r.wakes = map[string]*hlWatch{}, nil, nil
+}
+
+// disown cuts off its child, about to be stopped for good: its bearer and epoch go (its calls are refused, and register
+// nothing), and the queued wake-ups wait for the next one, with a new generation that a write of them on its way to it
+// finds changed (it takes none off the queue); r.mu held.
+func (r *headlessRunner) disown() {
+	r.gen++
+	r.mcpBearer = ""
+	r.epoch++
 	if r.wakeTimer != nil {
 		r.wakeTimer.Stop()
 		r.wakeTimer = nil
@@ -619,7 +624,7 @@ func (r *headlessRunner) givenOver(c *hlChild, ok, all bool) {
 
 // scheduleWakes writes the queued wake-ups in wakeCoalesce, as one message (wakeText), to the child of the moment,
 // unless a question holds them (wakeHold); r.mu held. They stay queued (and saved) until a write succeeds, so a child
-// down gets them once it (re)starts. The timer carries the generation: after a Stop or Clear (which drop the queue) it
+// down gets them once it (re)starts. The timer carries the generation: after a Stop or Clear (disown) it
 // does nothing; once the bridge is shutting down, neither (they are written after its restart, rather than start a turn
 // the shutdown would cut short).
 func (r *headlessRunner) scheduleWakes() {
@@ -657,7 +662,7 @@ func (r *headlessRunner) scheduleWakes() {
 		}
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		if r.gen != gen { // stopped or cleared meanwhile: that queue is gone
+		if r.gen != gen { // stopped or cleared meanwhile: that queue is gone, or the fresh session's
 			return
 		}
 		r.wakeTimer = nil

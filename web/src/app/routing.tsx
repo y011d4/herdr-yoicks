@@ -418,15 +418,15 @@ let clearingPane: string | null = null;
 
 async function clearAgentFlow(paneId: string): Promise<void> {
   const hl = headlessName(paneId);
-  const ok = hl
+  const ok = await (hl
     ? confirmClear()
     : confirmModal(
         'Clear agent?',
         'Starts a fresh session (same profile & directory) and closes the current one. In-session context is lost.',
         'Clear',
         false,
-      );
-  if (!(await ok)) return;
+      ));
+  if (!ok) return;
   if (view.deskMode) {
     deskClearing = true;
     deskReplacing++;
@@ -434,7 +434,7 @@ async function clearAgentFlow(paneId: string): Promise<void> {
   else clearingPane = paneId;
   try {
     const res = hl
-      ? await orchestratorPost<{ paneId: string }>(hl, 'clear')
+      ? await orchestratorPost<{ paneId: string }>(hl, 'clear', ok === true ? {} : ok)
       : await apiPost<ClearResponse>(`/api/agents/${encodeURIComponent(paneId)}/clear`);
     showToast('Cleared', 'Started a fresh session');
     if (hl && store.topic?.desk === hl) setTopic(hl, null); // a topic gone with it

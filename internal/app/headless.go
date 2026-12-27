@@ -120,10 +120,11 @@ type headlessRunner struct {
 	served       map[string]bool         // the tool_use ids of the tool calls that reached the bridge, until their result
 	watches      map[string]*hlWatch     // by pane
 	saved        []hlWatch               // the watches saved by an earlier bridge, re-armed at the first start
+	topicsFrom   int64                   // its last Clear with no handover (ms): what was said before it is handed over no more
 	wakes        []string
 	wakeTimer    interface{ Stop() bool }
 	given        []*hlGiven
-	gen          int // its workers' generation: Stop and Clear begin a new one (forgetWorkers)
+	gen          int // its wake-ups' generation: Stop and Clear begin a new one (disown)
 	// its child's epoch: each start (a restart's too), Stop and Clear begin a new one; a call
 	// or a question from another child registers nothing (watch, ask)
 	epoch int
@@ -164,6 +165,7 @@ type headlessState struct {
 	Undelivered []hlUndelivered `json:"undelivered,omitempty"`
 	// what its session's compactions did to its context: the chat's dividers say it again from a bridge's start
 	Compactions []model.HeadlessCompaction `json:"compactions,omitempty"`
+	TopicsFrom  int64                      `json:"topicsFrom,omitempty"`
 }
 
 func newUUID() string {
@@ -192,7 +194,7 @@ func newHeadlessRunner(def desk.OrchestratorDef, rules string) *headlessRunner {
 	var saved headlessState
 	if b, err := os.ReadFile(def.StateFile("session.json")); err == nil && json.Unmarshal(b, &saved) == nil && (saved.SessionID == "" || transcript.IsSessionID(saved.SessionID)) {
 		r.sessionID, r.wanted, r.interrupted, r.saved, r.wakes = saved.SessionID, saved.Wanted, saved.Interrupted, saved.Watches, saved.Wakes
-		r.deferred = saved.Deferred
+		r.deferred, r.topicsFrom = saved.Deferred, saved.TopicsFrom
 		r.model.CompletionSeq, r.model.Usage, r.model.Compactions = saved.CompletionSeq, saved.Usage, saved.Compactions
 		r.outbox = outboxFrom(saved.Undelivered)
 		if modelRe.MatchString(saved.Model) {
@@ -297,7 +299,7 @@ func (r *headlessRunner) persist() {
 		}
 	}
 	slices.SortFunc(watches, func(a, b hlWatch) int { return strings.Compare(a.Pane, b.Pane) })
-	b, _ := json.Marshal(headlessState{r.sessionID, r.wanted, r.interrupted, watches, r.wakes, r.deferred, r.model.CompletionSeq, r.modelChoice, r.model.Usage, savedOutbox(r.outbox), r.model.Compactions})
+	b, _ := json.Marshal(headlessState{r.sessionID, r.wanted, r.interrupted, watches, r.wakes, r.deferred, r.model.CompletionSeq, r.modelChoice, r.model.Usage, savedOutbox(r.outbox), r.model.Compactions, r.topicsFrom})
 	fsx.WriteIn(r.def.StateFile("session.json"), b)
 }
 
@@ -783,13 +785,18 @@ func (r *headlessRunner) Stop() error {
 	return nil
 }
 
-// Clear starts it again in a fresh session.
-func (r *headlessRunner) Clear() error {
+// Clear starts it again in a fresh session: one that knows nothing of the old one, nor hears of its workers again; or, with
+// handover, one told in its first message what they and its topics were (handOver), which their news still wakes.
+func (r *headlessRunner) Clear(handover bool) error {
 	r.op.Lock()
 	defer r.op.Unlock()
 	r.mu.Lock()
 	c := r.child
-	r.forgetWorkers() // the fresh session knows none of them
+	if handover {
+		r.disown()
+	} else {
+		r.forgetWorkers() // the fresh session knows none of them
+	}
 	r.mu.Unlock()
 	if c != nil {
 		r.stopChild(c)
@@ -805,6 +812,11 @@ func (r *headlessRunner) Clear() error {
 		limits = &model.HeadlessUsage{FiveHour: u.FiveHour, SevenDay: u.SevenDay, Scoped: u.Scoped, At: u.At}
 	}
 	r.model = hlModel{Status: r.model.Status, CompletionSeq: r.model.CompletionSeq, check: r.model.check, models: r.model.models, Usage: limits}
+	if handover {
+		r.handOver()
+	} else {
+		r.topicsFrom = model.NowMs()
+	}
 	r.persist()
 	r.mu.Unlock()
 	return r.start(false)

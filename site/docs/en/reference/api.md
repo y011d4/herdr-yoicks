@@ -169,7 +169,7 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
 - `POST /api/orchestrators/:name/send` `{"text": "…"}`, `…/interrupt`, `…/clear` and `…/stop` — for an
   orchestrator: send a message (also while it works) and interrupt its turn, both 409 when it
   isn't running; clear starts it in a fresh session (returning `{"paneId", "name"}` like start), running
-  or not; stop ends it, and succeeds when it is already stopped. While a question is
+  or not, and with `{"handover": true}` hands its workers and latest topics over to it ([Clear](../guide/desk#clear)); stop ends it, and succeeds when it is already stopped. While a question is
   pending (or on its way, not pending yet), a send must name it (`"question": "<its id>"`: the web UI's Chat about this), else it is refused
   unwritten (409 `question_pending`; the web UI keeps it as the draft). A send naming it is about it, not an answer: it is written, then the
   question is refused as `answer`'s `chat` refuses it, with the send's `"answers"` (the panel's so far), if any. A send may

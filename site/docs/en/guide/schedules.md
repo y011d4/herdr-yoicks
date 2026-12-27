@@ -120,8 +120,8 @@ It has no tool for the Desk’s other settings.
 - A Desk in the middle of a turn gets it right away, as a worker's news: Claude Code takes it in at its next
   tool call, or after the turn. One waiting on your answer to a question gets it after your answer; after a minute
   the question is put off for later (as a worker's news does), so the schedule doesn't wait on you.
-- A run whose message a Stop or a Clear dropped before the Desk read it runs again at the next look (after a
-  Clear, for the new session), its check saying again what is new. A Run now isn't: run it again.
+- A run whose message a Stop, or a Clear with no handover, dropped before the Desk read it runs again at the next look
+  (after a Clear, for the new session), its check saying again what is new. A Run now isn't: run it again.
 - What a check found stays told only if the turn it came in ends well. When that turn fails (a usage limit, a lost
   login), or Claude Code ends before it does, the next check from 15 minutes on tells it again, if it is still in the
   output, with a line that says so, as the Desk may have done part of it. A turn you stop (■) is no failure.
@@ -200,7 +200,8 @@ These are examples to copy into a Desk's `schedules`, not defaults: nothing runs
 ### An evening summary {#evening-summary}
 
 No check: the instruction goes at 18:00 on weekdays. The Desk answers from what it saw: its chat, the workers it
-started and their reports, its to-do list, `overview`. After a Clear it no longer has the turns from before.
+started and their reports, its to-do list, `overview`. After a Clear it no longer has the turns from before, only what the
+[handover](./desk#clear) says of them.
 
 ```json
 {

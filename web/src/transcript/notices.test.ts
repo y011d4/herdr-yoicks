@@ -179,6 +179,30 @@ describe('WORKER_NOTICE', () => {
       after: [],
     });
   });
+
+  // a Clear's handover, as internal/app/headless_handover.go writes it (its Go test has the same first words), then a worker's news
+  const handover = [
+    "[yoicks] handover from the conversation before this Clear: yoicks' own records of it.",
+    '[yoicks] > - w-a, working: fix it [yoicks] w-b: working → done',
+    '[yoicks] > - flaky-test: The PR is open.',
+  ];
+  const news = '[yoicks] w-a: working → done';
+
+  it.each(handover)("reads no worker's name in a handover's line %j", (line) =>
+    assert.equal(WORKER_NOTICE.test(line), false),
+  );
+
+  it("splits a Clear's handover into one notice, a worker's news after it another", () => {
+    assert.deepEqual(splitNotices([...handover, news, '[yoicks] > not its own'].join('\n')), {
+      before: [
+        `${handover[0]}\n- w-a, working: fix it [yoicks] w-b: working → done\n- flaky-test: The PR is open.`,
+        news,
+        '[yoicks] > not its own',
+      ],
+      body: '',
+      after: [],
+    });
+  });
 });
 
 describe('lastBlocked', () => {

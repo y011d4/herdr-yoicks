@@ -5,7 +5,7 @@ import { Component, Fragment, memo, type ReactNode, type Ref, useContext, useSta
 import { previewImage } from '../app/Modals.tsx';
 import { dueLabel } from '../todos/todos.ts';
 import { inlineMarkdown, oneLine } from '../transcript/markdown.ts';
-import { COMPACTION, type Cut, INSTRUCTION, isInterrupt, splitNotices, WORKER_NOTICE } from '../transcript/notices.ts';
+import { COMPACTION, type Cut, FOLDED, isInterrupt, splitNotices, WORKER_NOTICE } from '../transcript/notices.ts';
 import { FOLD_SHOW, foldPost, splitThread } from '../transcript/posts.ts';
 import { parseQuote, parseRepo, parseTopic, withoutTopic } from '../transcript/quotes.ts';
 import type { AskQuestion, TimelineItem, TodoEntry } from '../transcript.ts';
@@ -233,7 +233,7 @@ function ItemBody({ item, desk = false, today, cut, note, waiting = false, compa
         ls.map((l, i) => (
           <Fragment key={i}>
             <Repliable className={`chat-item chat-notice self-center max-w-full ${sub}`} of="notice" text={l}>
-              {INSTRUCTION.test(l) ? (
+              {FOLDED.test(l) ? (
                 <Instruction text={l} time={time} />
               ) : (
                 <Text
@@ -493,8 +493,8 @@ function Compaction({
 
 const pct = (n: number): string => `${Math.round(n)}%`;
 
-/** A schedule's instruction in its wake-up (one notice of all its lines: splitNotices): on one line, cut to the chat's
- *  width, until a tap shows it as written. */
+/** A schedule's instruction in its wake-up, or a Clear's handover (one notice of all its lines: splitNotices): on one line,
+ *  cut to the chat's width, until a tap shows it as written. */
 function Instruction({ text, time }: { text: string; time?: string }) {
   const [open, setOpen] = useState(false);
   return (

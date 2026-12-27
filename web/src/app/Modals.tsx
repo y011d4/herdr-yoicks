@@ -239,9 +239,11 @@ export function confirmModal(
   });
 }
 
-/** A Desk's Clear, wherever it was asked for (its ⋮, a warning, a stopped reply, /clear typed): what goes, first, and what stays. */
-export const confirmClear = (): Promise<boolean> =>
-  confirmModal(
+/** A Desk's Clear, wherever it was asked for (its ⋮, a warning, a stopped reply, /clear typed): what goes, first, what stays, and
+ *  whether its workers and topics are handed over. What POST …/clear takes; null: cancelled. */
+export async function confirmClear(): Promise<{ handover: boolean } | null> {
+  let handover = true;
+  const ok = await confirmModal(
     'Clear this conversation?',
     <>
       <Text fw={600} c="blocked">
@@ -251,18 +253,37 @@ export const confirmClear = (): Promise<boolean> =>
         <li>all messages and topics, for search too</li>
         <li>what the orchestrator remembers</li>
         <li>questions you put off</li>
-        <li>news of agents already started: the Desk won’t hear when they finish</li>
       </ul>
       <Text fw={600}>Stays:</Text>
       <ul className="mb-3 list-disc pl-5">
         <li>to-dos, schedules and running agents</li>
         <li>a record on the PC, not shown in the app; Claude Code deletes it after 30 days by default</li>
       </ul>
-      To keep some of it: <b>Compact…</b> in ⋮ goes on from a summary.
+      {/* the browser's own checkbox: Mantine's would bring 7 KB into the cold open's JS, over its budget */}
+      <label className="mb-3 flex cursor-pointer items-start gap-2.5">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-5 shrink-0 accent-(--mantine-color-accent-filled)"
+          data-field="handover"
+          defaultChecked
+          onChange={(e) => {
+            handover = e.currentTarget.checked;
+          }}
+        />
+        <span>
+          <b className="text-(--color-text)">Hand over agents and recent topics</b>
+          <br />
+          The new conversation starts with a short list of them, no messages, and hears when those agents finish. Untick
+          it if replies keep being stopped: it then starts from nothing, and won’t hear of those agents.
+        </span>
+      </label>
+      To keep more: <b>Compact…</b> in ⋮ goes on from a summary.
     </>,
     'Clear',
     true,
   );
+  return ok ? { handover } : null;
+}
 
 // ── Stop and Rename (a pane's ⋮, chat/PaneHeader.tsx's AgentMenu) ─────────────────────
 
