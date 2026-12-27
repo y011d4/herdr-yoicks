@@ -43,9 +43,8 @@ const (
 	pagePolicy = "sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; style-src 'unsafe-inline'; " +
 		"img-src data:; media-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 	// scriptPolicy is the CSP of a page whose script runs (letScript): never without the Connection-Allowlist beside it, as
-	// the CSP alone lets a navigation out, WebRTC and what connects ahead of a request (checked in Chrome 159; the e2e's G1
-	// tries one of each kind). Neither is about another app a tap may open (Android's intent:). No media-src: a script makes
-	// what mediaFile never saw.
+	// the CSP alone lets a navigation out, WebRTC and an early connection (Chrome 159; the e2e's G1 tries each kind). Neither
+	// is about another app a tap may open (Android's intent:). No media-src: a script makes what mediaFile never saw.
 	scriptPolicy = "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; default-src 'none'; script-src 'unsafe-inline'; " +
 		"style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 	// listPolicy is the list's, which the bridge writes: no script either, but the app's origin, as its form needs (fromList)
@@ -60,6 +59,7 @@ var (
 	// Chrome 159: a <link rel=prerender> is fetched, a frame's host connected to; a srcdoc can spell either in entities)
 	refusedTag = regexp.MustCompile(`(?i)<((link|i?frame)[\s/>]|script[^>]*\ssrc)`)
 	scriptTag  = regexp.MustCompile(`(?i)<script`)
+	playerTag  = regexp.MustCompile(`(?i)<(video|audio)[\s/>]`)
 	mediaTag   = regexp.MustCompile(`(?i)<(video|audio|source)[\s/>]`)
 	// mediaFile is a mediaTag that reads one way only, its src (if any) an mp4, webm, ogg, mp3 or wav by its first bytes:
 	// in a playlist's place (HLS), a phone could fetch the parts it names, from anywhere
@@ -130,12 +130,13 @@ nav a { border: 0; background: none; white-space: nowrap }
 {{end}}</nav></details>{{end}}<a href="/page/" target="_self">← HTML pages</a></template></yoicks-back>{{if .Script}}
 <script>addEventListener('click', (e) => {
   const a = e.composedPath().find((n) => n.localName === 'a'), to = String(a?.href?.baseVal ?? a?.href);
-  if (/^https?:/.test(to) && !to.startsWith(location.origin + '/page/')) { e.preventDefault(); open('/page/open?u=' + encodeURIComponent(to), '_blank', 'noopener'); }
+  if (/^https?:/.test(to) && !to.startsWith(location.origin + '/page/')) { e.preventDefault(); open('/page/open?u=' + encodeURIComponent(to.replace(/#token=.*/, '')), '_blank', 'noopener'); }
 }, true)</script>{{end}}
 `))
 
 // openHTML, /page/open?u=<address>, is where a tap on a link to elsewhere leads from a page whose script runs: the
-// allowlist stops the link itself, as the script may have put anything in it. The user sees it first, and opens it here.
+// allowlist stops the link itself, as the script may have put anything in it. The user sees it first, and opens it here
+// (a connect link without its token, which no request line may have).
 var openHTML = template.Must(template.New("").Parse(`<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
@@ -154,7 +155,7 @@ func letScript(w http.ResponseWriter, r *http.Request, b []byte) bool {
 	if !allowlisted.MatchString(r.Header.Get("Sec-CH-UA")) || !plainHost.MatchString(r.Host) || !scriptTag.Match(b) {
 		return false
 	}
-	w.Header().Set("Connection-Allowlist", `("http{s}?://`+r.Host+`/page/*")`) // for pageBack's links and openHTML
+	w.Header().Set("Connection-Allowlist", `("`+httpapi.Scheme(r)+`://`+r.Host+`/page/*")`) // for pageBack's links and openHTML
 	w.Header().Set("Content-Security-Policy", scriptPolicy)
 	return true
 }
@@ -446,8 +447,8 @@ func readPage(path string, dirs ...string) ([]byte, error) {
 			return nil, errors.New("refused: not an HTML page (one starts with <!doctype html>): " + path)
 		case refusedTag.Match(b):
 			return nil, errors.New("refused: it has a <link>, an <iframe> or a <script src>: have it made without them (styles in a <style>, a script's text in its <script>, a chart as inline SVG)")
-		case scriptTag.Match(b) && mediaTag.Match(b):
-			return nil, errors.New("refused: it has a <script> beside a <video>, <audio> or <source>, which wouldn't play then: have it made with one or the other")
+		case scriptTag.Match(b) && playerTag.Match(b):
+			return nil, errors.New("refused: it has a <script> beside a <video> or <audio>, which wouldn't play then: have it made with one or the other")
 		case len(mediaFile.FindAllIndex(b, -1)) != len(mediaTag.FindAllIndex(b, -1)):
 			return nil, errors.New("refused: a <video>, <audio> or <source> in it isn't an mp4, webm, ogg, mp3 or wav file written as src=\"data:video/mp4;base64,…\" (or audio/mpeg, audio/wav…; the base64 on one line; a playlist isn't one)")
 		}

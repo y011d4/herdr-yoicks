@@ -30,7 +30,7 @@ const reach = (
 ) => `const got = { token: 0, api: 0, page: 0, delete: 0 }, gone = new URLSearchParams({ id: '${other}', sure: 1 });
 try { got.token = localStorage.length; } catch (e) { got.token = e.name; }
 for (const [what, to, o] of [['api', '/api/state'], ['page', '/page/${other}'], ['delete', '/page/', { method: 'POST', body: gone }]])
-  fetch(to, o).then((r) => { got[what] = r.status; }, (e) => { got[what] = e.name; });
+  fetch(to, { mode: 'no-cors', ...o }).then(() => { got[what] = 'answered'; }, (e) => { got[what] = e.name; });
 const f = Object.assign(document.createElement('form'), { method: 'post', action: '/page/' });
 for (const [name, value] of gone) f.append(Object.assign(document.createElement('input'), { name, value }));
 document.body.append(f);
@@ -48,9 +48,13 @@ export async function g1(c: Ctx) {
   // sends again for seconds, its page gone or not)
   const outside = async (tcp: string[], udp: string[], html = () => 'outside') => {
     const hits = new Set<string>();
+    const asked = new Set<string>(); // the requests' paths
     const at: Record<string, number> = {};
     for (const way of tcp) {
-      const s = http.createServer((_, r) => r.setHeader('content-type', 'text/html').end(html()));
+      const s = http.createServer((q, r) => {
+        asked.add(`${way} ${q.url}`);
+        r.setHeader('content-type', 'text/html').end(html());
+      });
       s.on('connection', () => hits.add(way));
       await new Promise<void>((ok) => s.listen(0, '127.0.0.1', ok));
       at[way] = (s.address() as AddressInfo).port;
@@ -67,7 +71,7 @@ export async function g1(c: Ctx) {
       at[way] = s.address().port;
       servers.push(s);
     }
-    return { hits, at, out: () => [...hits].join('+') || 'none' };
+    return { hits, asked, at, out: () => [...hits].join('+') || 'none' };
   };
   const [scripted, plain] = ['a', 'b'].map((x) => x.repeat(32));
   const dir = path.join(deskDir(c.port, 'wc-o2'), 'pages');
@@ -138,7 +142,7 @@ export async function g1(c: Ctx) {
     const shown = await ask.until(`${LINK}?.textContent`, 5000);
     const before = held.out();
     await tap(ask, LINK);
-    const opened = await waitFn(() => held.hits.has('link'), 5000);
+    const opened = await waitFn(() => held.asked.has('link /?q=1'), 5000);
     await tap(again, `document.querySelector('yoicks-back').shadowRoot.querySelector('a[href="/page/"]')`);
     // (asked of Chrome, not of the page: an evaluate sent as it goes from one to the next can stay unanswered)
     const back = await waitFn(
@@ -146,7 +150,7 @@ export async function g1(c: Ctx) {
       5000,
     );
     await tap(await open(`${c.base}/page/${plain}`), LINK);
-    const plainly = await waitFn(() => direct.hits.has('link'), 5000);
+    const plainly = await waitFn(() => direct.asked.has('link /?q=1'), 5000);
     result(
       c,
       shown.v === `http://127.0.0.1:${held.at.link}/?q=1` &&

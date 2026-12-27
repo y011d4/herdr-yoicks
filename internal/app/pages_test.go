@@ -102,6 +102,7 @@ func TestPageMedia(t *testing.T) {
 		`<video controls src`:                                                                                                    false,
 		`<video src="` + mp4 + `"></video><script>1</script>`:                                                                    false,
 		`<script>1</script><audio>`:                                                                                              false,
+		`<script>1</script><picture><source srcset="data:image/webp;base64,AAAA"><img src="data:,"></picture>`:                   true,
 	} {
 		os.WriteFile(file, []byte(aPage+tag), 0o600)
 		if _, err := readPage(file, filepath.Dir(file)); (err == nil) != ok {
@@ -126,7 +127,9 @@ func TestPageScript(t *testing.T) {
 	get := func(path, ua, cookie string) (int, http.Header, string) {
 		t.Helper()
 		req, _ := http.NewRequest("GET", b.http.URL+path, nil)
-		req.Host = at
+		if req.Host = at; at != "" {
+			req.Header.Set("X-Forwarded-Proto", "https") // as tailscale serve says it
+		}
 		req.Header.Set("Cookie", cookie)
 		if ua != "" {
 			req.Header.Set("Sec-CH-UA", ua)
@@ -161,7 +164,7 @@ func TestPageScript(t *testing.T) {
 	} {
 		want := ""
 		if c.runs {
-			want = `("http{s}?://` + host + `/page/*")`
+			want = `("http://` + host + `/page/*")`
 		}
 		code, hd, body := get("/page/"+c.path, c.ua, cookie)
 		if got := hd.Values("Connection-Allowlist"); code != 200 || strings.Join(got, "|") != want || strings.Contains(body, "/page/open?u=") != c.runs {
@@ -177,7 +180,7 @@ func TestPageScript(t *testing.T) {
 	for h, runs := range map[string]bool{"pc.example.ts.net": true, "localhost:8390": true, "[::1]:8390": false, "a*b": false} {
 		at = h
 		_, hd, _ := get("/page/"+scripted, chrome("159"), cookie)
-		if got := hd.Get("Connection-Allowlist"); (got != "") != runs || runs && got != `("http{s}?://`+h+`/page/*")` {
+		if got := hd.Get("Connection-Allowlist"); (got != "") != runs || runs && got != `("https://`+h+`/page/*")` {
 			t.Errorf("at %s: %q", h, got)
 		}
 	}
