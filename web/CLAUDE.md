@@ -157,6 +157,9 @@ type-checks them (`pnpm run check:tests`). `web/test/` keeps the contract fixtur
   the focus.
 - What a test renders itself it unmounts in `onTestFinished`, so a failed assert leaves no menu behind for the next
   tests to click (`app/Modals.test.tsx`).
+- `test/setup.ts` (Vitest's `setupFiles`) keeps a failed `assert.equal` or `deepEqual` on an element from taking
+  gigabytes: it says the element's HTML. What it doesn't see into (a Map, a NodeList, an event), a test doesn't compare
+  whole.
 - happy-dom gets a complex `:not()` wrong: write the filter as `closest` calls.
 
 ## Running it from source
