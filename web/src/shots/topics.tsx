@@ -178,7 +178,7 @@ export const topicsShots: Shot[] = [
     sizes: ['pc'],
     pc: 420,
     before: () => setTopicsFolded(true),
-    act: () => tap('[data-action=topics]', '[data-topics] [data-under] [data-topic-new]'),
+    act: () => tap('[data-action=topics]', '[data-topics] [data-branches] [data-topic-new]'),
     draw: async () => {
       await onShow('topic-family');
       return <TopicsMenu desk="work" />;
@@ -192,7 +192,7 @@ export const topicsShots: Shot[] = [
       await onShow('topic-family');
       return <TopicSheet desk="work" />;
     },
-    act: () => shown('[data-topic-sheet] [data-under] [data-topic-new]'),
+    act: () => shown('[data-topic-sheet] [data-branches] [data-topic-new]'),
     clip: () => $('.row-sheet-content'),
   },
   familyShot('topic-branches', 'dark-mode', ['narrow-phone', 'phone', 'pc'], '[data-topic-run="chart-legend"]'),

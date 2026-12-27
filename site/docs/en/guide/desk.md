@@ -201,7 +201,11 @@ orchestrator, the composer as ever.
   show wherever it moves.
 - On a PC the chat's topics are a pane at the right of it, **Topics**, and on a phone **Topics** at the right of the top bar
   or a tap on the topic in the bar lists them: last updated first, each with its latest summary and, at the right, its time and a dot in the status of each
-  of its workers (none for one that is gone; the pane has their names too), a topic's branches under it, indented along a bar of its color (an update of any of them takes them all up). In the pane,
+  of its workers (none for one that is gone; the pane has their names too), a topic's branches under it, indented along a bar of its color (an update of any of them takes them all up).
+  The branches are shut away at first, under a line that says how many there are (**› 4 branches**) and, of those it hides, the latest time
+  (in the blue pill if one was updated) and their workers' dots. Picking a topic, or one of its branches, opens them; picking another topic or
+  showing everything shuts them. A tap on the line opens or shuts them without changing what the chat shows (on a phone the list
+  stays), until the next pick; the topic on show always keeps its row. In the pane,
   **Everything** at the top shows the whole chat and a click on a topic shows only it and its branches (on it again: everything). The
   one on show is marked, on a phone's list too. Drag its left edge to make it wider or narrower (or focus that edge with Tab and press ← or →; a
   double click puts its width back), and **⇥** at its top folds it to a strip at the window's edge, a click on which

@@ -1070,10 +1070,16 @@ describe('a topic branched from another', () => {
   // the names over the chat's runs of one topic's messages
   const runs = (): string[] =>
     [...chat.querySelectorAll<HTMLElement>('[data-topic-run]')].map((e) => e.dataset.topicRun!);
+  // the rows with a pill, `› theme` the line under theme's that opens its branches
   const dotted = (): string[] =>
     [...document.querySelectorAll<HTMLElement>('#topics-pane [data-topic-new]')].map(
-      (e) => e.closest<HTMLElement>('[data-pick]')!.dataset.pick!,
+      (e) =>
+        e.closest<HTMLElement>('[data-pick]')?.dataset.pick ??
+        `› ${e.closest<HTMLElement>('[data-branches]')!.dataset.branches}`,
     );
+  const line = (slug: string): HTMLElement =>
+    document.querySelector(`[data-branches="${slug}"]`)!.closest<HTMLElement>('[aria-expanded]')!;
+  const tapLine = (slug: string): Promise<void> => fire(() => line(slug).click());
   const paneRows = (): string[] => under('#topics-pane [data-pick]:not([data-pick=""])', (e) => e.dataset.pick);
   const links = (): HTMLElement | null => document.querySelector('nav');
   const show = async (items: TimelineItem[], node: ReactNode): Promise<void> => {
@@ -1097,6 +1103,7 @@ describe('a topic branched from another', () => {
 
   it('is tied to its parent by a bar in the pane, the branches newest first, its line never in the chat', async () => {
     await show(FAMILY, PANE);
+    await tapLine('theme');
     assert.deepEqual(paneRows(), ['deps', 'theme +', 'chart < theme', 'theme-menu < theme']);
     assert.ok(!chat.textContent!.includes('parent') && !chat.innerHTML.includes('<!--'), chat.textContent!);
   });
@@ -1105,26 +1112,80 @@ describe('a topic branched from another', () => {
     setTopicsFolded(true);
     await show(FAMILY, <TopicsMenu desk="personal" />);
     await fire(() => document.querySelector<HTMLElement>('[data-action="topics"]')!.click());
-    assert.deepEqual(
-      under('[data-topics] [data-pick]', (e) => e.dataset.pick),
-      ['deps', 'theme +', 'chart < theme', 'theme-menu < theme'],
-    );
+    const rows = (): string[] => under('[data-topics] [data-pick]', (e) => e.dataset.pick);
+    assert.deepEqual(rows(), ['deps', 'theme +']);
+    await tapLine('theme');
+    assert.deepEqual(rows(), ['deps', 'theme +', 'chart < theme', 'theme-menu < theme']);
+    assert.equal(store.topic, null, 'opened, not picked');
   });
 
   it("is tied to its parent by a bar in a phone's sheet", async () => {
     fakeMedia(WIDE_QUERY, false);
     await show(FAMILY, <TopicSheet desk="personal" />);
     await fire(() => topicList.open('personal'));
-    assert.deepEqual(
-      under('[data-topic-sheet] [data-action^="topic-"]', (e) => e.dataset.action!.slice(6)),
-      ['deps', 'theme +', 'chart < theme', 'theme-menu < theme'],
-    );
+    const rows = (): string[] => under('[data-topic-sheet] [data-action^="topic-"]', (e) => e.dataset.action!.slice(6));
+    assert.deepEqual([rows(), line('theme').getAttribute('aria-expanded')], [['deps', 'theme +'], 'false']);
+    await tapLine('theme');
+    assert.deepEqual(rows(), ['deps', 'theme +', 'chart < theme', 'theme-menu < theme'], 'the sheet still there');
+    assert.deepEqual([store.topic, line('theme').getAttribute('aria-expanded')], [null, 'true']);
     await fire(() => topicList.close());
+  });
+
+  it("is shut under its topic's line until that topic, or it, is picked: another picked, or none, shuts it", async () => {
+    await show([...FAMILY, at('<!-- topic lint: on -->\n<!-- parent deps -->\nx', 500)], PANE);
+    const pick = (slug: string): Promise<void> =>
+      fire(() => $(document, `#topics-pane [data-pick="${slug}"]`)!.click());
+    const shut = ['deps +', 'theme +'];
+    assert.deepEqual(paneRows(), shut);
+    await pick('theme');
+    assert.deepEqual(paneRows(), ['deps +', 'theme +', 'chart < theme', 'theme-menu < theme']);
+    await pick('deps');
+    assert.deepEqual(paneRows(), ['deps +', 'lint < deps', 'theme +']);
+    await pick('deps');
+    assert.deepEqual([store.topic, paneRows()], [null, shut]);
+    await fire(() => openTopic('personal', 'chart')); // (a tap on its name elsewhere)
+    assert.deepEqual(paneRows(), ['deps +', 'theme +', 'chart < theme', 'theme-menu < theme']);
+    assert.equal($(document, '#topics-pane [data-pick="chart"]')!.getAttribute('aria-current'), 'true');
+  });
+
+  it("opens and shuts at its topic's line, the filter as it was, until the next pick; on show itself, it stays", async () => {
+    await show([...FAMILY, at('<!-- topic lint: on -->\n<!-- parent deps -->\nx', 500)], PANE);
+    await fire(() => setTopic('personal', 'chart'));
+    await tapLine('deps');
+    assert.deepEqual(paneRows(), ['deps +', 'lint < deps', 'theme +', 'chart < theme', 'theme-menu < theme']);
+    await tapLine('theme');
+    assert.deepEqual(paneRows(), ['deps +', 'lint < deps', 'theme +', 'chart < theme']);
+    assert.deepEqual([store.topic?.slug, line('theme').getAttribute('aria-expanded')], ['chart', 'false']);
+    await fire(() => setTopic('personal', null));
+    assert.deepEqual(paneRows(), ['deps +', 'theme +']);
+  });
+
+  it("says on its topic's line, shut, how many there are, the news and the workers' statuses among them", async () => {
+    events = [ev(3, 'worker_status', { text: 'done', agent: 'w-review', topic: 'chart' })];
+    await show([...FAMILY, at('<!-- topic chart (w-review): CI is green -->\nx', 2_700)], PANE);
+    assert.match(
+      line('theme').textContent!,
+      /^›2 branches of theme[^,]+, updated since you last looked, w-review done$/,
+    );
+    assert.deepEqual([dotted(), statuses(line('theme'), '.sr-only')], [['› theme'], ['> done']]);
+    await tapLine('theme');
+    assert.equal(line('theme').textContent, '▾2 branches of theme', 'each on its own row now');
+    assert.deepEqual(dotted(), ['chart']);
+  });
+
+  it("passes the focus on to its topic's row as it goes with it", async () => {
+    await show(FAMILY, PANE);
+    await fire(() => setTopic('personal', 'chart'));
+    $(document, '#topics-pane [data-pick="chart"]')!.focus();
+    await escape();
+    assert.deepEqual([store.topic, paneRows()], [null, ['deps', 'theme +']]);
+    assert.equal((document.activeElement as HTMLElement).dataset.pick, 'theme');
   });
 
   it('takes its family up with its news, the dot on it alone', async () => {
     events = [ev(3, 'worker_status', { text: 'done', agent: 'w-chart' })];
     await show(FAMILY, PANE);
+    await tapLine('theme');
     assert.deepEqual(paneRows(), ['theme +', 'chart < theme', 'theme-menu < theme', 'deps']);
     assert.deepEqual(dotted(), ['chart']);
   });
@@ -1137,6 +1198,7 @@ describe('a topic branched from another', () => {
     ];
     events = [ev(3, 'worker_status', { text: 'done', agent: 'w-chart', topic: 'chart' })];
     await show(shared, PANE);
+    await tapLine('theme');
     assert.deepEqual(dotted(), ['chart']);
     store.view.deskMode = true;
     store.view.activePaneId = 'hl:personal';
@@ -1175,7 +1237,7 @@ describe('a topic branched from another', () => {
       ev(2, 'worker_status', { text: 'done', topic: 'theme' }),
     ];
     await show(FAMILY, PANE);
-    assert.deepEqual(dotted(), ['deps', 'theme', 'theme-menu', 'chart']);
+    assert.deepEqual(dotted(), ['deps', 'theme', '› theme']);
     await fire(() => setTopic('personal', 'chart'));
     await settle();
     assert.deepEqual(dotted(), ['deps', 'theme', 'theme-menu']);
@@ -1206,8 +1268,10 @@ describe('a topic branched from another', () => {
   it('moves, its earlier posts too, to the parent a later post names, and out at its own slug', async () => {
     await show(FAMILY, PANE);
     await act(async () => log!.append([at('<!-- topic chart: moved -->\n<!-- parent deps -->\nx', 4_000)]));
+    await tapLine('deps');
     assert.deepEqual(paneRows(), ['deps +', 'chart < deps', 'theme-menu < deps', 'theme']);
     await act(async () => log!.append([at('<!-- topic chart: alone -->\n<!-- parent chart -->\nx', 5_000)]));
+    await tapLine('chart');
     assert.deepEqual(paneRows(), ['chart +', 'theme-menu < chart', 'deps', 'theme']);
   });
 
@@ -1240,6 +1304,7 @@ describe('a topic branched from another', () => {
     await show(FAMILY.slice(1, 3), PANE);
     assert.deepEqual(paneRows(), ['deps', 'chart']);
     await act(async () => log!.append([at('<!-- topic theme: back -->\nx', 1_500)]));
+    await tapLine('theme');
     assert.deepEqual(paneRows(), ['deps', 'theme +', 'chart < theme']);
   });
 
@@ -1252,6 +1317,7 @@ describe('a topic branched from another', () => {
     ];
     // the tail: chart's post names no parent, deps' takes it out of the family since
     await show([FAMILY[4], at('<!-- topic deps: up to date -->\n<!-- parent deps -->\nDone.', 3_000)], PANE);
+    await tapLine('theme');
     assert.deepEqual(paneRows(), ['deps', 'theme +', 'chart < theme', 'legend < theme']);
     await fire(() => setTopic('personal', 'chart'));
     assert.ok(links()!.textContent!.startsWith('↰# theme#57 merged'));

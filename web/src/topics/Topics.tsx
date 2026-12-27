@@ -2,9 +2,9 @@
  * topics/Topics.tsx — a running Desk's chat by topic (store.ts's deskTopics): the bar over the chat while it is filtered
  * to one (TopicBar), and the list to pick one from: a PC's right pane (TopicsPane), or the topbar's Topics ▾ while that is
  * folded (TopicsMenu); a phone's sheet (TopicSheet), from its topbar's Topics (TopicsButton). The list is newest update
- * first, a topic's branches tied to it by a bar (TopicRow; the family where its newest is), the time of each topic updated
- * since the user last looked in a pill (When; useNews, over activity.ts). A topic's view has its branches' posts too, so
- * no link to them; a branch's has one back under the bar (BranchedFrom).
+ * first, a topic's branches tied to it by a bar (TopicRow; the family where its newest is), shut under a line that says what
+ * they hide until it is picked or that tapped (useRows, Branches), the time of each topic updated since the user last looked
+ * in a pill (When; useNews, over activity.ts). A topic's view has its branches' posts too; a branch's a link back (BranchedFrom).
  * A topic's color, by its slug (shared/topic-colors.ts), is a small square before its name wherever it shows (TopicMark), but
  * on the bar, which is filled with it.
  * Closing a list is that look (markSeen), so the pills stay while it is open; the pane is never closed: the topics on show
@@ -13,11 +13,13 @@
 import { ActionIcon, Box, Button, Indicator, Menu, Text, UnstyledButton } from '@mantine/core';
 import {
   type CSSProperties,
+  Fragment,
   type ReactNode,
   useCallback,
   useEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
 } from 'react';
 import { flushSync } from 'react-dom';
@@ -25,7 +27,7 @@ import { paneNamed } from '../app/nav.ts';
 import { isOverlay } from '../app/routes.ts';
 import { historySheet, useSheetEscape } from '../app/sheet.ts';
 import { PANELS, ResizeHandle } from '../shared/Resize.tsx';
-import { CURRENT, RowSheet } from '../shared/RowTouch.tsx';
+import { CURRENT, panelMark, RowSheet } from '../shared/RowTouch.tsx';
 import { icon } from '../shared/rows.tsx';
 import { StatusDot } from '../shared/Status.tsx';
 import { stored } from '../shared/storage.ts';
@@ -85,6 +87,19 @@ const When = ({ x }: { x: News }) =>
     </Text>
   );
 
+const Dots = ({ workers }: { workers: string[] }) => (
+  <span className="flex min-w-2 shrink-0 justify-end gap-1">
+    {workers
+      .filter((w) => status(w) !== 'stopped')
+      .map((w) => (
+        <span key={w} className="inline-flex">
+          <StatusDot status={status(w)} />
+          <span className="sr-only">{`, ${workers.length > 1 ? `${w} ` : ''}${status(w)}`}</span>
+        </span>
+      ))}
+  </span>
+);
+
 /** Topic `x` in a list (the pane's, the menu's, the sheet's), its row's whole content: name, last time (When), the status of
  *  each worker still there (a dot's slot kept with none, so the times line up), latest summary, brighter on news or picked
  *  (`on`), workers by name (`names`: of several, each with its dot). A branch is indented and its name lighter, and a bar
@@ -110,16 +125,7 @@ function TopicRow({ x, on, names }: { x: News; on: boolean; names?: boolean }) {
         <Slug slug={x.slug} />
         <span className="ml-auto" />
         <When x={x} />
-        <span className="flex min-w-2 shrink-0 justify-end gap-1">
-          {x.workers
-            .filter((w) => status(w) !== 'stopped')
-            .map((w) => (
-              <span key={w} className="inline-flex">
-                <StatusDot status={status(w)} />
-                <span className="sr-only">{`, ${x.workers.length > 1 ? `${w} ` : ''}${status(w)}`}</span>
-              </span>
-            ))}
-        </span>
+        <Dots workers={x.workers} />
       </span>
       {x.summary && (
         <Text
@@ -147,6 +153,23 @@ function TopicRow({ x, on, names }: { x: News; on: boolean; names?: boolean }) {
     </span>
   );
 }
+
+/** The line under topic `slug`'s row that opens and shuts its `n` branches (`open`), its button's whole content; of those it
+ *  hides (`hidden`), the newest news, else the newest time, and the workers' statuses. */
+const Branches = ({ slug, n, open, hidden }: { slug: string; n: number; open: boolean; hidden: News[] }) => (
+  <span
+    className="relative flex min-h-7 items-center gap-1.5 pl-3.5 text-[12px] text-(--color-text-dim) in-data-topic-sheet:min-h-12"
+    data-branches={slug}
+  >
+    <Box component="span" bg={topicColor(slug)} className="absolute inset-y-0 left-[3px] w-0.5" />
+    {panelMark(open)}
+    {`${n} branch${n === 1 ? '' : 'es'}`}
+    <span className="sr-only">{` of ${slug}`}</span>
+    <span className="ml-auto" />
+    {!!hidden.length && <When x={hidden.find((b) => b.fresh) ?? hidden[0]} />}
+    <Dots workers={[...new Set(hidden.flatMap((b) => b.workers))]} />
+  </span>
+);
 
 // the topics on show in a PC's pane (TopicsPane), by Desk: each looked at up to its newest event then, on this device (the
 // Desk's own mark, activity.seen, is one for all its topics)
@@ -212,6 +235,28 @@ function useNews(desk: string): News[] {
     }
     return [...families.values()].flatMap((f) => f.map((x) => ({ ...x, branched: f.length > 1 })));
   }, [t, events, seen, mine]);
+}
+
+/** Desk `desk`'s topic on show, its topics (useNews) and a list's rows of them: branches only while their topic is open, as the
+ *  family on show is until a tap on a line of theirs (`fold`: its button), good until the next pick; the one on show always. */
+function useRows(desk: string) {
+  const slug = useShown(desk);
+  const list = useNews(desk);
+  const [tapped, setTapped] = useState<string[]>();
+  useEffect(() => setTapped(undefined), [slug]);
+  const all = tapped ?? [list.find((x) => x.slug === slug)?.parent ?? slug];
+  const shown = (x: News): boolean => !x.parent || all.includes(x.parent) || x.slug === slug;
+  const rows = list.filter(shown).map((x) => {
+    const under = list.filter((b) => b.parent === x.slug);
+    const open = all.includes(x.slug);
+    const fold = {
+      'aria-expanded': open,
+      onClick: () => setTapped(open ? all.filter((s) => s !== x.slug) : [...all, x.slug]),
+      children: <Branches slug={x.slug} n={under.length} open={open} hidden={under.filter((b) => !shown(b))} />,
+    };
+    return { ...x, fold: under.length ? fold : null };
+  });
+  return { slug, list, rows };
 }
 
 /** Under the bar over Desk `desk`'s chat while it is filtered to a branch: the topic it branched from, with its latest
@@ -362,8 +407,7 @@ export function TopicBar({ desk }: { desk: string }) {
  *  workers' dots and latest summary; a pick filters the chat to it. None while its chat has none. */
 export function TopicsMenu({ desk }: { desk: string }) {
   const t = useTopics(desk);
-  const slug = useShown(desk);
-  const list = useNews(desk);
+  const { slug, list, rows } = useRows(desk);
   const fold = useFolded();
   if (!t || !list.length || !fold) return null;
   const fresh = list.some((x) => x.fresh);
@@ -393,16 +437,18 @@ export function TopicsMenu({ desk }: { desk: string }) {
         </Menu.Target>
         <Menu.Dropdown data-topics="">
           <Menu.Label>Topics</Menu.Label>
-          {list.map((x) => (
-            <Menu.Item
-              key={x.slug}
-              data-pick={x.slug}
-              py={0}
-              bg={x.slug === slug ? 'dark.5' : undefined}
-              onClick={() => setTopic(desk, x.slug)}
-            >
-              <TopicRow x={x} on={x.slug === slug} />
-            </Menu.Item>
+          {rows.map((x) => (
+            <Fragment key={x.slug}>
+              <Menu.Item
+                data-pick={x.slug}
+                py={0}
+                bg={x.slug === slug ? 'dark.5' : undefined}
+                onClick={() => setTopic(desk, x.slug)}
+              >
+                <TopicRow x={x} on={x.slug === slug} />
+              </Menu.Item>
+              {x.fold && <Menu.Item py={0} closeMenuOnClick={false} {...x.fold} />}
+            </Fragment>
           ))}
           <Menu.Divider />
           {slug && (
@@ -449,6 +495,12 @@ function foldPane(on: boolean): void {
   document.querySelector<HTMLElement>(`#topics-pane [data-action="topics-${on ? 'unfold' : 'fold'}"]`)?.focus();
 }
 
+/** A row of the pane's going with the focus on it, a branch's as its family shuts: on to its topic's. */
+const passFocus = (el: HTMLElement | null) => () => {
+  const up = el === document.activeElement && el?.querySelector<HTMLElement>('[data-under]')?.dataset.under;
+  if (up) document.querySelector<HTMLElement>(`#topics-pane [data-pick="${up}"]`)?.focus();
+};
+
 /** A PC's right pane (app/App.tsx: a column while the Desk on show runs, its list once its chat is on show): Desk
  *  `desk`'s topics as Topics ▾ lists them, plus their workers by name; Everything at the top shows the whole chat, a
  *  topic it and its branches (picked again: all of it). Its head's count of those updated marks them all looked at; a Desk never
@@ -456,8 +508,7 @@ function foldPane(on: boolean): void {
  *  is over it. */
 export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }) {
   const t = useTopics(desk);
-  const slug = useShown(desk);
-  const list = useNews(desk);
+  const { slug, list, rows } = useRows(desk);
   const fold = useFolded();
   const { events, seen } = useActivity(desk);
   const running = useStore(() => !!deskNamed(desk)?.paneId);
@@ -543,17 +594,20 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
           </span>
         </UnstyledButton>
         <div className="mx-4 my-1 h-px bg-(--color-border)" />
-        {list.map((x) => (
-          <UnstyledButton
-            key={x.slug}
-            className={ROW}
-            aria-current={x.slug === slug}
-            data-pick={x.slug}
-            title={`Show only # ${x.slug} in the chat`}
-            onClick={() => setTopic(desk, x.slug === slug ? null : x.slug)}
-          >
-            <TopicRow x={x} on={x.slug === slug} names />
-          </UnstyledButton>
+        {rows.map((x) => (
+          <Fragment key={x.slug}>
+            <UnstyledButton
+              ref={passFocus}
+              className={ROW}
+              aria-current={x.slug === slug}
+              data-pick={x.slug}
+              title={`Show only # ${x.slug} in the chat`}
+              onClick={() => setTopic(desk, x.slug === slug ? null : x.slug)}
+            >
+              <TopicRow x={x} on={x.slug === slug} names />
+            </UnstyledButton>
+            {x.fold && <UnstyledButton className={ROW} {...x.fold} />}
+          </Fragment>
         ))}
         {t && (
           <Text fz={12} c="dimmed" px={16} pt={10}>
@@ -577,18 +631,22 @@ export function TopicSheet({ desk }: { desk: string }) {
     [desk],
   ); // gone with its Desk: not open again on the next one (another Desk's list, which a Back is just showing, stays)
   const t = useTopics(desk);
-  const slug = useShown(desk);
-  const list = useNews(desk);
+  const { slug, rows: topics } = useRows(desk);
   useEffect(() => {
     if (open) return () => markSeen(desk);
   }, [open, desk]); // closed: looked at
   if (!open || !t) return null;
-  const rows = list.map((x) => ({
-    action: `topic-${x.slug}`,
-    label: <TopicRow x={x} on={x.slug === slug} />,
-    current: x.slug === slug,
-    run: () => setTopic(desk, x.slug),
-  }));
+  const rows = topics.flatMap((x) => [
+    {
+      action: `topic-${x.slug}`,
+      label: <TopicRow x={x} on={x.slug === slug} />,
+      current: x.slug === slug,
+      run: () => setTopic(desk, x.slug),
+    },
+    ...(x.fold
+      ? [{ action: `branches-${x.slug}`, label: x.fold.children, open: x.fold['aria-expanded'], run: x.fold.onClick }]
+      : []),
+  ]);
   const all = slug ? [{ action: 'show-all', label: 'Show everything', run: () => setTopic(desk, null) }] : [];
   return (
     <RowSheet
