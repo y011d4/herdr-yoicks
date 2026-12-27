@@ -1,6 +1,6 @@
 /**
  * tools/shots-fixture/: the made-up data `node tools/e2e/main.ts shots` serves in place of a bridge (desks.ts: the State, the
- * config and the rules; agents.ts, todos.ts, questions.ts, chat.ts and activity.ts the rest), and the few full screens it
+ * config and the rules; agents.ts, todos.ts, questions.ts, chat.ts, activity.ts and pages.ts the rest), and the few full screens it
  * shoots (scenes.ts). Nothing here is real: the screenshots it makes go into public PR comments. The types are the web's
  * own, so `pnpm run check:contract` (tsconfig.contract.json) fails when the State changes under it.
  *
@@ -68,6 +68,7 @@ export const state: AppState = {
         { id: 'backup', enabled: false, nextAt: null, last: null },
       ],
       activity: { last: 14, seen: 9, seenAt: at(0, 8, 35) },
+      pages: 0,
     }, // its activity log: activity.ts
     {
       name: 'work',
@@ -107,6 +108,7 @@ export const state: AppState = {
       },
       schedules: [],
       activity: { last: 2, seen: 1, seenAt: T0 - 20 * 60_000 },
+      pages: 0,
     }, // activity.ts: review's news is new
     {
       name: 'side',
@@ -133,6 +135,7 @@ export const state: AppState = {
       todos: todos.side,
       schedules: [],
       activity: { last: 0, seen: 0, seenAt: null },
+      pages: 0,
     },
   ],
   claudeCheck: { at: T0 - 3_600_000, version: '2.1.322', ok: true, failed: [] },

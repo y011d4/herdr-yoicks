@@ -36,6 +36,7 @@ const firstRun = (s: AppState): AppState => ({
       todos: [],
       schedules: [],
       activity: { last: 0, seen: 0, seenAt: null },
+      pages: 0,
       headless: { ...s.orchestrators.find((o) => o.name === 'side')!.headless, completionSeq: 0 },
     },
   ],

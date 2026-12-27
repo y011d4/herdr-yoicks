@@ -72,6 +72,7 @@ const orch = (name: string, agents: string[], paneId: string | null = null): Orc
   },
   schedules: [],
   activity: { last: 0, seen: 0, seenAt: null },
+  pages: 0,
 });
 const ids = (cards: { pane: PaneNode }[]): string[] => cards.map((c) => c.pane.paneId);
 

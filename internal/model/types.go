@@ -161,6 +161,8 @@ type OrchestratorView struct {
 	Schedules []ScheduleView `json:"schedules"`
 	// where its activity log is (internal/activity): GET …/activity reads it
 	Activity ActivityMark `json:"activity"`
+	// moves as one of its HTML pages is made, updated or deleted: GET …/pages reads them
+	Pages int64 `json:"pages"`
 }
 
 // HeadlessView is a headless orchestrator's state (headless.go, headless_stream.go).

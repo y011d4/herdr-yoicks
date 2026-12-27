@@ -68,13 +68,14 @@ const SIZES = [
 export async function fixtureServer(
   renamed = true,
 ): Promise<{ url: string; use: (dist: string) => void; close: () => void }> {
-  const [{ state, config, rules }, { screen }, { questions }, { transcripts, restore }, { activity }] =
+  const [{ state, config, rules }, { screen }, { questions }, { transcripts, restore }, { activity }, { pages }] =
     await Promise.all([
       import('../shots-fixture/desks.ts'),
       import('../shots-fixture/agents.ts'),
       import('../shots-fixture/questions.ts'),
       import('../shots-fixture/chat.ts'),
       import('../shots-fixture/activity.ts'),
+      import('../shots-fixture/pages.ts'),
     ]);
   let root = '';
   let entry = '';
@@ -124,6 +125,8 @@ export async function fixtureServer(
     if (/^\/api\/orchestrators\/[^/]+\/rules$/.test(p) && req.method === 'GET') return json(res, rules);
     const desk = id(/^\/api\/orchestrators\/([^/]+)\/activity$/);
     if (desk !== null && req.method === 'GET') return json(res, activity[desk] ?? { events: [], more: false });
+    const shelf = id(/^\/api\/orchestrators\/([^/]+)\/pages$/);
+    if (shelf !== null) return json(res, { pages: pages[shelf] ?? [] });
     if (/^\/api\/orchestrators\/[^/]+\/interrupt$/.test(p)) return json(res, { ok: true, restore }); // ■: the message just sent, back
     if (p === '/api/config' && req.method === 'GET') return json(res, config);
     if (p.startsWith('/api/'))

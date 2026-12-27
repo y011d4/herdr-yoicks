@@ -48,7 +48,8 @@ its rules.
 - **The PC's pane** (`#topics-pane`) is a third column of `#app` while the Desk on show runs, its list once its chat is
   on show (no column coming and going as a Desk loads); `inert` under an overlay; the toasts sit left of it. Its width:
   `shared/Resize.tsx`'s `PANELS.topics`, under the right pane's old key `herdr_thread_w`; folded, `herdr_topics_folded`,
-  and only then Topics ▾ in the topbar.
+  and only then Topics ▾ in the topbar. Under the topics, the Desk's pages (`pages/Pages.tsx`), as behind the sheet's
+  second tab: the two share the height by CSS alone (`max-h-max` on both, `flex-1`), so what each draws must be in its flow.
 - **The news** (`When`'s pills): closing a list is the user's look (`markSeen`, the bridge's mark per Desk), so they
   stay while it is open; the pane, never closed, has its head's `n updated` for that look, and the topic on show is looked at on this
   device alone, its branches with it (`lookAt`, `herdr_topics_looked`, dropped once the Desk's mark passes it).

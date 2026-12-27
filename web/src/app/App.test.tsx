@@ -1333,7 +1333,7 @@ describe('App', () => {
       ...transcript[0],
       items: [{ kind: 'user', text: '[yoicks] w-review: working → done', sidechain: false, ts: null }],
     });
-    assert.match($('#topics-pane')!.textContent!, /Everything1 item# w-review.*0 items are in no topic\.$/);
+    assert.match($('#topics-pane')!.textContent!, /Everything1 item# w-review.*0 items are in no topic\.Pages/);
   });
 
   // the page's AudioContext, made at the first sound test's tap, plays on through the next one

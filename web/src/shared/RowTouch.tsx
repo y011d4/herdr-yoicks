@@ -230,7 +230,8 @@ export function useRowTouch({
 const Plain = ({ children }: { children?: ReactNode }) => <>{children}</>;
 
 // A row's sheet (a long press's; a to-do item's swipe's More): its menu's actions (`groups`) from the screen's bottom, over
-// the list and the screen dimmed, `title` over them (the item's text, the agent's name and status), then `note` in full (a
+// the list and the screen dimmed, `title` over them (the item's text, the agent's name and status; not a text: drawn as it
+// is, a phone's topics' tabs, what the other one shows as `children`), then `note` in full (a
 // to-do item's, which its row cuts at two lines); `hook` its data-* attribute. Cancel, a tap on the dimmed screen or Escape closes it (Mantine's: data-modal-backdrop keeps a drawer under
 // it, desk/DeskDrawer.tsx's or an agent's, from closing on the same Escape), as an action does, the focus then back on the
 // row (`close`'s true) unless the action took it (an Ask: the composer). An action with a panel opens it under itself, in
@@ -241,13 +242,15 @@ export function RowSheet({
   label,
   hook,
   groups,
+  children,
   close,
 }: {
-  title: string;
+  title: ReactNode;
   note?: string | null;
   label: string;
   hook: Record<`data-${string}`, string>;
   groups: RowAction[][];
+  children?: ReactNode;
   close: (focus: boolean) => void;
 }) {
   const [out, pick] = usePanel();
@@ -264,9 +267,23 @@ export function RowSheet({
       <Drawer.Overlay color="#000" backgroundOpacity={0.55} data-modal-backdrop />
       <Drawer.Content aria-label={label} {...hook}>
         {/* where the focus starts: not an action (its ring would show) */}
-        <Text fz={13} c="dimmed" truncate px={16} pt={14} pb={6} tabIndex={-1} data-autofocus className="outline-none">
-          {title}
-        </Text>
+        {typeof title === 'string' ? (
+          <Text
+            fz={13}
+            c="dimmed"
+            truncate
+            px={16}
+            pt={14}
+            pb={6}
+            tabIndex={-1}
+            data-autofocus
+            className="outline-none"
+          >
+            {title}
+          </Text>
+        ) : (
+          title
+        )}
         {note && (
           <Text fz={12} c="dimmed" px={16} pb={6} className="wrap-anywhere" data-sheet-note="">
             {note}
@@ -302,8 +319,9 @@ export function RowSheet({
             ))}
           </Fragment>
         ))}
+        {children}
         {/* in reach however long the sheet is: what is over it scrolls under it */}
-        <div className="sticky bottom-0 bg-(--color-surface) pt-1 pb-[calc(var(--safe-bottom)+8px)]">
+        <div className="sticky bottom-0 mt-auto bg-(--color-surface) pt-1 pb-[calc(var(--safe-bottom)+8px)]">
           <UnstyledButton
             data-action="sheet-cancel"
             onClick={() => close(true)}

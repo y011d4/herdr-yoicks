@@ -476,6 +476,11 @@ body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 3
   max-width: 30rem; margin-inline: auto; scroll-padding-bottom: calc(var(--safe-bottom) + 60px);
   border-radius: 16px 16px 0 0; background: var(--color-surface);
 }
+/* the topics' has tabs: as tall for either list, so that they stay where they are */
+.row-sheet-content:has([role="tablist"]) {
+  display: flex; flex-direction: column; height: 85%; scroll-padding-top: 52px;
+  > * { flex-shrink: 0; }
+}
 /* ── Settings sheet (settings/SettingsSheet.tsx: Mantine's Modal) ──
    A phone's: the whole screen, its header below the notch; Settings' own column scrolls in it. */
 .settings-sheet { background: var(--color-bg); }

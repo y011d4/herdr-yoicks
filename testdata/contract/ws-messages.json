@@ -226,7 +226,8 @@
       "last": 0,
       "seen": 0,
       "seenAt": null
-     }
+     },
+     "pages": 0
     },
     {
      "name": "work",
@@ -256,7 +257,8 @@
       "last": 0,
       "seen": 0,
       "seenAt": null
-     }
+     },
+     "pages": 0
     }
    ],
    "claudeCheck": null,
@@ -499,7 +501,8 @@
       "last": 0,
       "seen": 0,
       "seenAt": null
-     }
+     },
+     "pages": 0
     },
     {
      "name": "work",
@@ -529,7 +532,8 @@
       "last": 0,
       "seen": 0,
       "seenAt": null
-     }
+     },
+     "pages": 0
     },
     {
      "name": "pilot",
@@ -680,7 +684,8 @@
        "at": 1795478400000,
        "n": 2
       }
-     }
+     },
+     "pages": 0
     }
    ],
    "claudeCheck": {

@@ -17,6 +17,9 @@ const onShow = async (id: string): Promise<void> =>
   setDeskChat({}, { desk: 'work', items: conversationItems(await transcript(id)) });
 /** the same with topics at their longest, LONG_TOPIC its first */
 const longTopics = (): Promise<void> => onShow('long-topics');
+/** the sheet once its other tab counts the Desk's pages */
+const PAGES_TAB = '[data-topic-sheet] [role="tab"]:last-child';
+const PAGED = `[data-topic-sheet]:has([role="tab"]:last-child[data-n])`;
 const LONG_TOPIC = 'config-loader-rewrite-with-every-old-format-test';
 /** work's chat filtered to `slug` of the fixture's topic-family, under its bar and a branch's link back; there once `ready` is */
 const familyShot = (name: string, slug: string, sizes: Shot['sizes'], ready: string): Shot => ({
@@ -64,7 +67,7 @@ export const topicsShots: Shot[] = [
     pc: 360,
     height: 560,
     before: () => setTopic('work', 'flaky-test'),
-    act: () => shown('#topics-pane [data-topic-new]'),
+    act: () => shown('#topics-pane:has([data-topic-new]) [data-pages-pane] a'),
     draw: async () => (
       <>
         <TopicsPane desk="work" covered={false} />
@@ -127,7 +130,7 @@ export const topicsShots: Shot[] = [
     pc: 280,
     height: 560,
     before: () => setTopic('work', LONG_TOPIC),
-    act: () => shown('#topics-pane'),
+    act: () => shown('#topics-pane [data-pages-pane] a'),
     draw: async () => {
       await longTopics();
       return <TopicsPane desk="work" covered={false} />;
@@ -155,7 +158,7 @@ export const topicsShots: Shot[] = [
       await longTopics();
       return <TopicSheet desk="work" />;
     },
-    act: () => shown('[data-topic-sheet]'),
+    act: () => shown(PAGED),
     clip: () => $('.row-sheet-content'),
   },
   // a topic and its branches (the fixture's topic-family): in the pane, the menu and the sheet the branches tied to it by its
@@ -167,7 +170,7 @@ export const topicsShots: Shot[] = [
     pc: 360,
     height: 640,
     before: () => setTopic('work', 'chart-colors'),
-    act: () => shown('#topics-pane [data-under] [data-topic-new]'),
+    act: () => shown('#topics-pane:has([data-under] [data-topic-new]) [data-pages-pane] a'),
     draw: async () => {
       await onShow('topic-family');
       return <TopicsPane desk="work" covered={false} />;
@@ -192,7 +195,37 @@ export const topicsShots: Shot[] = [
       await onShow('topic-family');
       return <TopicSheet desk="work" />;
     },
-    act: () => shown('[data-topic-sheet] [data-branches] [data-topic-new]'),
+    act: () => shown(`${PAGED}:has([data-branches] [data-topic-new])`),
+    clip: () => $('.row-sheet-content'),
+  },
+  // a Desk with more pages than fit: half the pane for them, half for its topics; a phone's sheet on its other tab
+  {
+    name: 'pages-pane',
+    sizes: ['pc'],
+    pc: 360,
+    height: 560,
+    act: () => shown('#topics-pane [data-pages-pane] a'),
+    draw: async () => (
+      <>
+        <TopicsPane desk="personal" covered={false} />
+        <div style={{ display: 'none' }}>
+          <Chat desk deskName="personal" items={conversationItems(await transcript('topics-interleaved'))} />
+        </div>
+      </>
+    ),
+  },
+  {
+    name: 'pages-sheet',
+    sizes: ['narrow-phone', 'phone'],
+    before: () => topicList.open('personal'),
+    draw: async () => {
+      setDeskChat({}, { desk: 'personal', items: conversationItems(await transcript('topics-interleaved')) });
+      return <TopicSheet desk="personal" />;
+    },
+    act: async () => {
+      await shown(PAGED);
+      await tap(PAGES_TAB, '[data-topic-sheet] a');
+    },
     clip: () => $('.row-sheet-content'),
   },
   familyShot('topic-branches', 'dark-mode', ['narrow-phone', 'phone', 'pc'], '[data-topic-run="chart-legend"]'),

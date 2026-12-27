@@ -47,7 +47,7 @@ the PR head's `screenshots` status, the gate. The two workflows' headers say how
 the statuses, what the approval box approves. Only the user ticks that box (the root's hard rules).
 
 - **The fixture** (`tools/shots-fixture/`) is all the shots see, and they are public: made-up data only, never real
-  data (`desks.ts` the State, config and rules; `agents.ts`, `todos.ts`, `questions.ts`, `chat.ts`, `activity.ts`;
+  data (`desks.ts` the State, config and rules; `agents.ts`, `todos.ts`, `questions.ts`, `chat.ts`, `activity.ts`, `pages.ts`;
   `scenes.ts` the full screens). Typed as the web's `State`, so `pnpm run check:contract` fails when it goes stale.
 - **Two kinds of shot.** The few full screens, `screen-*` (`scenes.ts`; a new kind of screen is a line there), show how
   the components sit together, on the PR but never gated: a change to the layout changes them alone. Each component

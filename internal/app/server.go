@@ -271,7 +271,7 @@ func (s *server) clientState(st *model.State) model.ClientState {
 		r := s.headless[d.Name]
 		v, running := r.view()
 		views[i] = model.OrchestratorView{Name: d.Name, Label: d.Label, Color: (*s.colors.Load())[d.Name], Headless: &v, Todos: s.todos.Items(d.Name),
-			Agents: model.AgentsOfAccount(st, accounts, r.account()), Schedules: s.sched.Views(d.Name), Activity: s.activity.Mark(d.Name)}
+			Agents: model.AgentsOfAccount(st, accounts, r.account()), Schedules: s.sched.Views(d.Name), Activity: s.activity.Mark(d.Name), Pages: r.pages.Load()}
 		if running {
 			views[i].PaneID = new("hl:" + d.Name)
 		}
