@@ -15,6 +15,7 @@ import { Button, Loader, SegmentedControl, Text, UnstyledButton } from '@mantine
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { confirmModal } from '../app/Modals.tsx';
 import { Disclosure } from '../chat/ChatItem.tsx';
+import { CLEARS } from '../chat/Composer.tsx';
 import type { PanelPrompt, PaneView } from '../chat/pane-view.ts';
 import { BUILD } from '../settings/SettingsSheet.tsx';
 import { orchestratorPost } from '../shared/api.ts';
@@ -183,11 +184,13 @@ export function HeadlessQuestions({
   pending,
   deferred,
   keep,
+  clear,
 }: {
   name: string;
   pending: Asked | null;
   deferred: Asked[];
   keep: Keep;
+  clear?: () => void;
 }) {
   const all = [...deferred, ...(pending ? [pending] : [])];
   const ids = all.map((q) => q.id).join(' ');
@@ -213,6 +216,7 @@ export function HeadlessQuestions({
           deferred={q !== pending}
           behind={q !== pending && !!pending}
           keep={keep}
+          clear={clear}
         />
       ))}
     </div>
@@ -257,12 +261,14 @@ function HeadlessPrompt({
   deferred,
   behind,
   keep,
+  clear,
 }: {
   name: string;
   pending: Asked;
   deferred: boolean;
   behind: boolean;
   keep: Keep;
+  clear?: () => void;
 }) {
   const [step, setStep] = useState(0);
   const [drafts, setDrafts] = useState<Draft[]>(() => blank(pending.questions));
@@ -413,6 +419,10 @@ function HeadlessPrompt({
   async function sendChat(): Promise<void> {
     const text = about.trim();
     if (!text || busy.current) return;
+    if (clear && CLEARS.test(text)) {
+      setAbout('');
+      return clear();
+    }
     busy.current = chatSent.current = true;
     setSending(true);
     const soFar = given(drafts);

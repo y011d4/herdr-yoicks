@@ -163,6 +163,7 @@ export function Pane({
             pending={headless.pending}
             deferred={headless.deferred ?? []}
             keep={(text, focus) => addToDraft(draftKey(paneId, name), text, focus)}
+            clear={actions?.clear}
           />
         )}
         {/* what its chat's typing bubble shows (ChatLog.tsx's Typing), for a screen reader: always there, so a change is heard */}

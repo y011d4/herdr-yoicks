@@ -22,7 +22,7 @@ import {
   showToast,
 } from '../shared/notify.ts';
 import { playNews } from '../shared/sound.ts';
-import { findPane, lastDesk, markPaneSeen, STORAGE_DESK, setAppState, store } from '../shared/store.ts';
+import { findPane, lastDesk, markPaneSeen, STORAGE_DESK, setAppState, setTopic, store } from '../shared/store.ts';
 import { wsConnect, wsSendWatch } from '../shared/ws.ts';
 import { addedTodos } from '../todos/todos.ts';
 import type { AppState, ClearResponse, WsMessage } from '../types.ts';
@@ -437,6 +437,7 @@ async function clearAgentFlow(paneId: string): Promise<void> {
       ? await orchestratorPost<{ paneId: string }>(hl, 'clear')
       : await apiPost<ClearResponse>(`/api/agents/${encodeURIComponent(paneId)}/clear`);
     showToast('Cleared', 'Started a fresh session');
+    if (hl && store.topic?.desk === hl) setTopic(hl, null); // a topic gone with it
     // Clearing an orchestrator keeps the user on its Desk: the state may not know the
     // replacement yet, so stay on #/desk/<name> and let onStateUpdate re-resolve it. The hold's
     // timer bounds the Clear's flag too: it ends within 8s even if no gap is ever seen.
@@ -470,6 +471,7 @@ async function reloadDeskFlow(name: string, before?: string): Promise<void> {
   deskClearing = true;
   try {
     await orchestratorPost(name, before ? 'rewind' : 'reload', { message: before });
+    if (before && store.topic?.desk === name) setTopic(name, null); // it may have begun after it
     if (before) showToast('Went back', 'The orchestrator goes on from before it');
     else showToast('Rules reloaded', 'The orchestrator started again on its session');
     wsSendWatch(); // the chat of the session it runs on now, at once
