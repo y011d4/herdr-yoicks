@@ -20,7 +20,8 @@ herdr.example.com {
 ```
 
 `"public_url": "https://herdr.example.com"` を設定します (nginx の場合は `/ws` が動くように
-WebSocket の `Upgrade` / `Connection` ヘッダを通してください)。
+WebSocket の `Upgrade` / `Connection` ヘッダを通してください。`Host` には `$host`、`X-Forwarded-Proto` には `$scheme` を渡します。
+スクリプトのある [HTML のページ](./desk#pages)のリンクに要ります)。
 
 **Cloudflare Tunnel** — ポート開放も公開 IP も不要で、正当な HTTPS が得られます:
 
