@@ -146,8 +146,10 @@ export async function g1(c: Ctx) {
     const before = held.out();
     await tap(ask, LINK);
     const opened = await waitFn(() => held.asked.has('link /?q=1'), 5000);
-    await tap(again, `document.querySelector('yoicks-versions').shadowRoot.querySelector('summary')`);
-    await tap(again, `document.querySelector('yoicks-versions').shadowRoot.querySelector('a[href$="/1"]')`);
+    const versions = `document.querySelector('yoicks-versions').shadowRoot`;
+    await tap(again, `${versions}.querySelector('summary')`);
+    await again.until(`${versions}.querySelector('details').open`, 5000);
+    await tap(again, `${versions}.querySelector('a[href$="/1"]')`);
     // (asked of Chrome, not of the page: an evaluate sent as it goes from one to the next can stay unanswered)
     const older = await waitFn(
       async () => (await targets()).some((t) => t.targetId === again.targetId && t.title === 'before'),
