@@ -847,8 +847,12 @@ func TestPageDelete(t *testing.T) {
 	if _, body := send("POST", "", "id="+id("1"), own...); !strings.Contains(body, "Delete 1 page?") {
 		t.Errorf("one page: %s", body)
 	}
+	was := pagesMarks(t, b)
 	if code, body := send("POST", "", sure, "Origin", b.http.URL); code != 303 { // over plain http: no Sec-Fetch-Site
 		t.Errorf("sure: %d %s", code, body)
+	}
+	if got := pagesMarks(t, b); got[0] == was[0] || got[1] == was[1] {
+		t.Errorf("the State's pages: %v, then %v", was, got)
 	}
 	if left := files(); !slices.Equal(left, []string{"notes", id("4")}) {
 		t.Errorf("left: %v", left)

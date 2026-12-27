@@ -72,6 +72,9 @@ function ManagePages({
 }) {
   const [open, setOpen] = useState(false);
   const some = !!pages?.length;
+  useEffect(() => {
+    if (!some) setOpen(false); // the last one deleted: the next one made must not open it again
+  }, [some]);
   return (
     <Popover
       opened={open && some}

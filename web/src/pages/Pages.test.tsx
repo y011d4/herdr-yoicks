@@ -181,7 +181,7 @@ describe('the list with older versions and deleting', () => {
       for (const type of ['pointerover', 'mouseover', 'mouseenter', 'focusin'])
         button.dispatchEvent(new MouseEvent(type, { bubbles: true }));
     });
-    assert.equal(list(), null);
+    assert.ok(!list());
     for (const close of [
       () => button.click(),
       () => $('[role="dialog"] [aria-label="Close"]')!.click(),
@@ -190,12 +190,12 @@ describe('the list with older versions and deleting', () => {
       await fire(() => button.click());
       assert.deepEqual([rows(), button.getAttribute('aria-expanded')], [['b2', 'a1', 'e5'], 'true']);
       await fire(close);
-      assert.deepEqual([list(), button.getAttribute('aria-expanded')], [null, 'false']);
+      assert.deepEqual([!!list(), button.getAttribute('aria-expanded')], [false, 'false']);
     }
     shelf.personal = [];
     await fire(() => setAppState(changed(1)));
     await settle();
-    assert.equal($('[data-action="pages-manage"]'), null); // nothing to manage
+    assert.ok(!$('[data-action="pages-manage"]')); // nothing to manage
   });
 
   it('opens each page and its older versions in a tab of its own, and says how many there are and until when', async () => {
@@ -224,14 +224,14 @@ describe('the list with older versions and deleting', () => {
 
   it('deletes those ticked, once asked with their titles and versions, and sure', async () => {
     await manage();
-    assert.equal($('[data-action="pages-delete"]'), null); // none ticked
+    assert.ok(!$('[data-action="pages-delete"]')); // none ticked
     await tick('b2');
     assert.equal($('[data-action="pages-delete"]')!.textContent, 'Delete 1 page…');
     await tick('e5');
     await press('pages-delete');
     assert.deepEqual([rows(), deleted], [['b2', 'e5'], []]); // asked first, of those alone
     assert.match(list()!.textContent!, /Three layouts3 versions.*Every version goes for good/);
-    assert.equal(document.activeElement, list()); // the button that had the focus went
+    assert.ok(document.activeElement === list()); // the button that had the focus went
     await press('pages-back');
     assert.deepEqual([rows(), $<HTMLInputElement>('[data-page="e5"] input')!.checked], [['b2', 'a1', 'e5'], true]);
     await press('pages-delete');
@@ -239,7 +239,7 @@ describe('the list with older versions and deleting', () => {
     await press('pages-delete');
     await settle();
     assert.deepEqual([deleted, rows()], [['personal b2', 'personal e5'], ['a1']]);
-    assert.equal($('[data-action="pages-delete"]'), null);
+    assert.ok(!$('[data-action="pages-delete"]'));
   });
 
   it('says which could not be deleted, and keeps it', async () => {
@@ -261,9 +261,19 @@ describe('the list with older versions and deleting', () => {
     await tick('a1');
     await press('pages-delete');
     shelf.personal = shelf.personal.slice(0, 1);
-    await fire(() => setAppState(changed(1)));
+    await fire(() => setAppState(changed(5))); // not 1: the deletion below says that
     await settle();
-    assert.deepEqual([rows(), $('[data-action="pages-delete"]')], [['b2'], null]);
+    assert.deepEqual([rows(), !!$('[data-action="pages-delete"]')], [['b2'], false]);
+    await tick('b2');
+    assert.equal($('[data-action="pages-delete"]')!.textContent, 'Delete 1 page…'); // not asked yet
+    await press('pages-delete');
+    await press('pages-delete');
+    await settle();
+    assert.ok(!list()); // the last one gone
+    shelf.personal = [page('f6', 'Just made')];
+    await fire(() => setAppState(changed(9)));
+    await settle();
+    assert.deepEqual([links().length, !!list()], [1, false]); // and not back by itself
   });
 
   it("is a phone's Pages tab, without a ✕ of its own, and keeps to the Desk on show", async () => {
@@ -273,7 +283,7 @@ describe('the list with older versions and deleting', () => {
     await fire(() => topicList.open('work'));
     await settle();
     await fire(() => $('[data-topic-sheet] [role="tab"]:last-child')!.click());
-    assert.deepEqual([rows(), $('[data-page-list] [aria-label="Close"]')], [['c3'], null]);
+    assert.deepEqual([rows(), !!$('[data-page-list] [aria-label="Close"]')], [['c3'], false]);
     await tick('c3');
     await press('pages-delete');
     await press('pages-delete');

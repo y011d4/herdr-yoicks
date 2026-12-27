@@ -71,8 +71,9 @@ function jsxNames(): Plugin {
 }
 
 // noDisplayNames() drops the name each Mantine component carries for React's tools and warnings (X.displayName =
-// '@mantine/core/X'), over 5 kB that no user sees. A few of Mantine's parts find their children by it (Card, Persona,
-// Stat in 9.9): the build fails once one that is drawn does, or once a name is written so that this overlooks it.
+// '@mantine/core/X'), over 5 kB that no user sees. A few of Mantine's parts find their children by it (Card,
+// EmptyState, Persona, Stat in 9.9): the build fails once one that is drawn does, or once a name is written so that this
+// overlooks it.
 function noDisplayNames(): Plugin {
   const ours = (id: string) => id.includes('/node_modules/@mantine/');
   return {

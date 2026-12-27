@@ -1,6 +1,6 @@
 /**
- * app/lazy.tsx — the rarely opened screens (Settings, a Desk's Rules and Schedules sheets, what its Clear asks, its list of pages), each in a chunk of its own
- * (Vite splits at each `import()`), out of the cold open. Their sheets stay in the entry, so a sheet opens at once, its
+ * app/lazy.tsx — the rarely opened screens (Settings, a Desk's Rules and Schedules sheets, what its Clear asks, its list
+ * of pages), each in a chunk of its own (Vite splits at each `import()`), out of the cold open. Their sheets stay in the entry, so a sheet opens at once, its
  * body a spinner until its chunk is in. main.tsx loads them all on idle after the shell's first render
  * (`prefetchScreens`): a page that outlives a deploy then holds them already, as the bridge no longer has an old build's
  * chunks (the service worker precaches every chunk of its build, so offline they come from it). One that still fails to

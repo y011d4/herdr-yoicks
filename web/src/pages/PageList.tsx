@@ -60,9 +60,10 @@ export function PageList({ desk, pages, close }: { desk: string; pages: DeskPage
                     className="m-0 size-5 cursor-pointer accent-(--color-accent)"
                     aria-label={`Select ${p.title}`}
                     checked={ticked.includes(p.id)}
-                    onChange={(e) =>
-                      setTicked(e.target.checked ? [...ticked, p.id] : ticked.filter((id) => id !== p.id))
-                    }
+                    onChange={(e) => {
+                      setTicked(e.target.checked ? [...ticked, p.id] : ticked.filter((id) => id !== p.id));
+                      setStep('tick'); // those it asked about had all gone
+                    }}
                   />
                 </label>
               )}
