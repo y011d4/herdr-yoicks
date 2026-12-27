@@ -97,7 +97,8 @@ denied unasked (`headless_questions.go`; the answers' contract: api.md; the pane
   a `purpose` (internal/worker's `purpose.go`; the CLI has none, as it can't reach the bridge). `todo`: internal/todo.
   `schedule`: internal/schedule (saved by `saveConfig`, a command it sets waiting for the user's approval).
   `page`: `pages.go`, a worker's HTML file copied into the Desk's `pages/`, `<id>.html` its latest version, `<id>.<n>.html`
-  the ones before (`pagesIn`, the one reader of the dir); why no script, `<link>` or frame: its comments.
+  the ones before (`pagesIn`, the one reader of the dir); what it is refused for, and where its script runs: its comments
+  (`letScript`; `/page/open`, the way out for its links then). A new Chrome that stops holding it fails the e2e's `G1`.
   Deleting is the user's alone, by the list's form, never the tool's; `fromList` keeps every other page's POST out.
   `search`: `search.go`, the Desk's own transcript (`transcriptFile`, no other) read into memory on from where it stopped
   (`lineReader`, `topicIndex`'s too), its keys masked as it is read (`mask`).

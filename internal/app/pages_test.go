@@ -2,9 +2,11 @@ package app
 
 import (
 	"context"
+	"encoding/base64"
 	"io"
 	"maps"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -53,7 +55,8 @@ func TestReadPage(t *testing.T) {
 		{root, "not a regular file"},
 		{put(root, "key.html", "-----BEGIN OPENSSH PRIVATE KEY-----"), "not an HTML page"},
 		{put(root, "env.html", `{"SECRET":"<html>"}`), "not an HTML page"},
-		{put(root, "js.html", aPage+"<SCRIPT>1</SCRIPT>"), "<script>"},
+		{put(root, "js.html", aPage+"<SCRIPT>for (let i = 0; i<links.length; i++);</SCRIPT>"), ""},
+		{put(root, "lib.html", aPage+"<script\n defer src=https://a.example/x.js></script>"), "<script src>"},
 		{put(root, "prerender.html", aPage+`<link rel=prerender href="https://a.example">`), "<link>"},
 		{put(root, "srcdoc.html", aPage+`<iframe srcdoc="&#60;link rel=prerender href='https://a.example'>">`), "<iframe>"},
 	} {
@@ -64,19 +67,161 @@ func TestReadPage(t *testing.T) {
 	}
 }
 
-// A page's video or sound plays from the file alone (data:), and nothing else is let in: no script, no way out of the sandbox.
-func TestPagePolicy(t *testing.T) {
-	got := map[string]string{}
-	for d := range strings.SplitSeq(pagePolicy, "; ") {
-		k, v, _ := strings.Cut(d, " ")
-		got[k] = v
+// A video or a sound in a page is a whole file in it, in one plain way to write it; a playlist, which names others, is
+// refused however it is written, and so is either beside a script, which could make one later.
+func TestPageMedia(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "p.html")
+	data := func(mime, head string) string {
+		return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString([]byte(head+strings.Repeat("\x00\xff ", 300)))
 	}
-	if want := map[string]string{
+	mp4, list := data("video/mp4", "\x00\x00\x00\x20ftypisom"), "#EXTM3U\n#EXTINF:1,\nhttps://a.example/1.ts\n"
+	for tag, ok := range map[string]bool{
+		`<video controls muted playsinline width=300 height="9" poster="data:image/jpeg;base64,/9j/" src="` + mp4 + `"></video>`: true,
+		`<VIDEO style='width: 100%' controls><source type="video/mp4" src="` + mp4 + `"></VIDEO>`:                                true,
+		`<video src="` + data("video/webm", "\x1a\x45\xdf\xa3") + `" />`:                                                         true,
+		`<audio src="` + data("audio/mpeg", "ID3\x04") + `">`:                                                                    true,
+		`<audio src="` + data("audio/mpeg", "\xff\xfb\x90") + `">`:                                                               true,
+		`<audio src="` + data("audio/wav", "RIFF") + `">`:                                                                        true,
+		`<audio src="` + data("audio/ogg", "OggS") + `">`:                                                                        true,
+		`<picture><source srcset="data:image/webp;base64,AAAA" media="print"><img src="data:,"></picture><p>&lt;video src=x>`:    true,
+		`<video src="` + data("application/vnd.apple.mpegurl", list) + `">`:                                                      false,
+		`<audio src="` + data("audio/mpegurl", list) + `">`:                                                                      false,
+		`<video src="` + data("video/mp4", list) + `">`:                                                                          false, // by its first bytes
+		`<audio src="` + data("audio/mpeg", "\xff\xfe#\x00E\x00") + `">`:                                                         false, // a playlist in UTF-16
+		`<video src="` + data("video/mp4", "\n"+list) + `">`:                                                                     false,
+		`<video src="data:video/mp4,%23EXTM3U">`:                                                                                 false,
+		`<video src="https://a.example/1.mp4">`:                                                                                  false,
+		`<video src="&#100;ata:audio/mpegurl;base64,I0VYVE0zVQ==">`:                                                              false,
+		`<video src=data:audio/mpegurl;base64,I0VYVE0zVQ==>`:                                                                     false,
+		`<video src='` + mp4 + `'>`:                                                                                              false,
+		`<video/src="` + mp4 + `">`:                                                                                              false,
+		`<video title=">" src="x">`:                                                                                              false,
+		`<video a" src="x">`:                                                                                                     false,
+		`<video title="a"src="x">`:                                                                                               false,
+		`<video src="` + mp4 + `"><source src="x">`:                                                                              false,
+		`<video controls src`:                                                                                                    false,
+		`<video src="` + mp4 + `"></video><script>1</script>`:                                                                    false,
+		`<script>1</script><audio>`:                                                                                              false,
+	} {
+		os.WriteFile(file, []byte(aPage+tag), 0o600)
+		if _, err := readPage(file, filepath.Dir(file)); (err == nil) != ok {
+			t.Errorf("%.90s: %v", tag, err)
+		}
+	}
+}
+
+// A page's script runs only where the browser says it holds to the Connection-Allowlist sent with it; anywhere else, and in
+// a page without one, everything is as it was. A misspelt header holds nothing, and says nothing: the e2e's G1 tries them.
+func TestPageScript(t *testing.T) {
+	dir := t.TempDir()
+	def := desk.OrchestratorDef{Name: "personal"}.In(dir)
+	b := startBridge(t, desk.Config{StateDir: dir, DataDir: dir, Orchestrators: []desk.OrchestratorDef{def}}, nil, nil)
+	cookie, host := pageCookie(t, b), strings.TrimPrefix(b.http.URL, "http://")
+	os.MkdirAll(filepath.Join(def.Desk, "pages"), 0o700)
+	plain, scripted, updated := strings.Repeat("a", 32), strings.Repeat("b", 32), strings.Repeat("c", 32)
+	for name, text := range map[string]string{plain: "<p onclick=1>", scripted: "<ScripT>1</script>", updated + ".000001": "<script>1</script>", updated: "<p>"} {
+		os.WriteFile(filepath.Join(def.Desk, "pages", name+".html"), []byte(aPage+text), 0o600)
+	}
+	at := "" // the Host asked for, if another
+	get := func(path, ua, cookie string) (int, http.Header, string) {
+		t.Helper()
+		req, _ := http.NewRequest("GET", b.http.URL+path, nil)
+		req.Host = at
+		req.Header.Set("Cookie", cookie)
+		if ua != "" {
+			req.Header.Set("Sec-CH-UA", ua)
+		}
+		res, err := http.DefaultClient.Do(req) // the CSP that goes with the allowlist, or without it: headerCheck's
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		body, _ := io.ReadAll(res.Body)
+		return res.StatusCode, res.Header, string(body)
+	}
+	chrome := func(v string) string {
+		return `"Google Chrome";v="` + v + `", "Not/A)Brand";v="8", "Chromium";v="` + v + `"`
+	}
+	for _, c := range []struct {
+		path, ua string
+		runs     bool
+	}{
+		{scripted, chrome("159"), true},
+		{scripted, chrome("160"), true},
+		{scripted, chrome("201"), true},
+		{updated + "/1", chrome("159"), true},
+		{updated, chrome("159"), false}, // each version by what is in it
+		{plain, chrome("159"), false},
+		{scripted, chrome("158"), false},
+		{scripted, chrome("99"), false},
+		{scripted, chrome("15"), false},
+		{scripted, chrome("1599"), false},
+		{scripted, `"Not Chromium";v="159"`, false},
+		{scripted, "", false}, // Firefox, Safari, plain http
+	} {
+		want := ""
+		if c.runs {
+			want = `("http{s}?://` + host + `/page/*")`
+		}
+		code, hd, body := get("/page/"+c.path, c.ua, cookie)
+		if got := hd.Values("Connection-Allowlist"); code != 200 || strings.Join(got, "|") != want || strings.Contains(body, "/page/open?u=") != c.runs {
+			t.Errorf("%s in %s: %d %q %s", c.path, c.ua, code, got, body)
+		}
+	}
+	for _, path := range []string{"/page/", "/page/" + strings.Repeat("0", 32), "/page/open?u=https://a.example"} { // the bridge's own
+		if _, hd, _ := get(path, chrome("159"), cookie); hd.Get("Connection-Allowlist") != "" {
+			t.Errorf("%s: %v", path, hd)
+		}
+	}
+
+	for h, runs := range map[string]bool{"pc.example.ts.net": true, "localhost:8390": true, "[::1]:8390": false, "a*b": false} {
+		at = h
+		_, hd, _ := get("/page/"+scripted, chrome("159"), cookie)
+		if got := hd.Get("Connection-Allowlist"); (got != "") != runs || runs && got != `("http{s}?://`+h+`/page/*")` {
+			t.Errorf("at %s: %q", h, got)
+		}
+	}
+	at = ""
+
+	// the way out of it: the address shown, as text and as a link, to a browser that has the cookie
+	to := "https://a.example/x?q=1&b=<b>\"'"
+	if code, _, body := get("/page/open?u="+url.QueryEscape(to), "", cookie); code != 200 || !strings.Contains(body, "Open a.example?") ||
+		!strings.Contains(body, `<a href="https://a.example/x?q=1&amp;b=%3cb%3e%22%27">https://a.example/x?q=1&amp;b=&lt;b&gt;&#34;&#39;</a>`) {
+		t.Errorf("%d %s", code, body)
+	}
+	for u, want := range map[string]int{"javascript://a.example/%0aalert(1)": 200, "javascript:alert(1)": 404, "mailto:a@b.example": 404, "": 404, "/api/state": 404, "https://%zz": 404, "https://\u0430pple.example/": 404, "https://%E2%80%AEmoc.example/": 404} {
+		if code, _, body := get("/page/open?u="+url.QueryEscape(u), "", cookie); code != want || strings.Contains(body, `href="javascript`) {
+			t.Errorf("%s: %d %s", u, code, body)
+		}
+	}
+	if code, _, _ := get("/page/open?u=https://a.example", "", ""); code != 404 {
+		t.Errorf("without the cookie: %d", code)
+	}
+}
+
+// A page's video or sound plays from the file alone (data:), and nothing else is let in: no way out of the sandbox, and no
+// script; where its script runs, that alone, and no video or sound, which the script could make a playlist of.
+func TestPagePolicy(t *testing.T) {
+	parts := func(policy string) map[string]string {
+		got := map[string]string{}
+		for d := range strings.SplitSeq(policy, "; ") {
+			k, v, _ := strings.Cut(d, " ")
+			got[k] = v
+		}
+		return got
+	}
+	want := map[string]string{
 		"sandbox": "allow-popups allow-popups-to-escape-sandbox", "default-src": "'none'", "style-src": "'unsafe-inline'",
 		"img-src": "data:", "media-src": "data:", "font-src": "data:",
 		"base-uri": "'none'", "form-action": "'none'", "frame-ancestors": "'none'",
-	}; !maps.Equal(got, want) {
+	}
+	if got := parts(pagePolicy); !maps.Equal(got, want) {
 		t.Errorf("%v, want %v", got, want)
+	}
+	want["sandbox"], want["script-src"] = "allow-scripts "+want["sandbox"], "'unsafe-inline'"
+	delete(want, "media-src")
+	if got := parts(scriptPolicy); !maps.Equal(got, want) {
+		t.Errorf("with its script: %v, want %v", got, want)
 	}
 }
 
@@ -310,8 +455,8 @@ func TestPageVersions(t *testing.T) {
 			t.Errorf("update %s: %v %s", update, isErr, out)
 		}
 	}
-	if out, isErr := call("<script>1</script>", id("a")); !isErr || !strings.Contains(out, "<script>") {
-		t.Errorf("an update with a script: %v %s", isErr, out)
+	if out, isErr := call("<iframe>", id("a")); !isErr || !strings.Contains(out, "<iframe>") {
+		t.Errorf("an update with a frame: %v %s", isErr, out)
 	}
 	if after := names(pages); !slices.Equal(before, after) || !slices.Equal(names(other), []string{id("b") + ".html"}) {
 		t.Errorf("a refused update changed the pages: %v, then %v", before, after)

@@ -507,8 +507,10 @@ To delete pages you no longer need, tick them in that list and press **Delete…
 and how many they are, and **Delete** there deletes them for good, every version. A deleted page's link is a 404, and the
 Desk can't update it. Only you can delete one; a Desk can't.
 
-A page is one file of at most 10 MB, its images and videos in it (a video starts when you tap it), to be read only: no
-JavaScript runs in it and it loads nothing from elsewhere. It opens only in a browser where you are
+A page is one file of at most 10 MB, its images and videos in it (a video starts when you tap it): it loads nothing from
+elsewhere. It can have JavaScript (to sort a table, switch between drafts, work out a sum), but not with a video or a sound
+in the same page. That runs in Chrome 159 or later, over https or on localhost; other browsers show the page without it. In
+such a page a link to another site shows its address first, and opens when you tap it there. A page opens only in a browser where you are
 signed in to the app: elsewhere its link is a 404 ([what keeps it apart](../reference/security#pages)).
 
 ## On a phone and on a PC {#layout}
