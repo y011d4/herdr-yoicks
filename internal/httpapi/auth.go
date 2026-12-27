@@ -141,8 +141,15 @@ func pageSecret() string {
 // SetPageCookie gives the browser of r, a request with the token, the pages' cookie. Lax, and Secure only over https:
 // as a review's (internal/review's Serve).
 func SetPageCookie(w http.ResponseWriter, r *http.Request) {
-	secure := r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
-	http.SetCookie(w, &http.Cookie{Name: pageCookie, Value: pageSecret(), Path: "/page/", HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: pageCookie, Value: pageSecret(), Path: "/page/", HttpOnly: true, Secure: Scheme(r) == "https", SameSite: http.SameSiteLaxMode})
+}
+
+// Scheme is what r's browser came over: https too where a proxy in front of the bridge (tailscale serve) says so.
+func Scheme(r *http.Request) string {
+	if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
+		return "https"
+	}
+	return "http"
 }
 
 // HasPageCookie reports whether r carries it.

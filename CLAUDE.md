@@ -165,7 +165,9 @@ prints (Settings → App version shows them on the phone), or the Desks it gave 
 - Every answer carries `httpapi.Security`: the app's CSP (`script-src 'self'`, `frame-ancestors 'none'`), `nosniff` and
   `Referrer-Policy: no-referrer`, set once, by `httpapi.Secure` at the top of `ServeHTTP`, before anything answers; a
   review's (`/crit/`) puts only its own CSP over it, and a page's (`/page/<id>`) `pagePolicy`: `sandbox`, no script,
-  nothing loaded; loosen neither it nor what `readPage` refuses without a check in a browser (internal/app/pages.go). The
+  nothing loaded; or `scriptPolicy`, always with a `Connection-Allowlist`, for a page with a script in a Chromium seen to
+  hold to it (`letScript`). Loosen none of them, nor what `readPage` refuses, without a check in a browser
+  (internal/app/pages.go; the e2e's `G1`). The
   pages' list (`/page/`) has `listPolicy`, no script either, and its form, which deletes pages, is taken from the app's
   own origin only (`fromList`), never on the cookie alone. So `index.html` keeps no inline script, and a new header goes
   into that table. The app tests' `headerCheck` (`startBridge`) fails any answer they get without them, or with two

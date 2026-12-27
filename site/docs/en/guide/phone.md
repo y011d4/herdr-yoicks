@@ -24,7 +24,8 @@ herdr.example.com {
 ```
 
 Set `"public_url": "https://herdr.example.com"`. (On nginx, pass the WebSocket
-`Upgrade`/`Connection` headers through so `/ws` works.)
+`Upgrade`/`Connection` headers through so `/ws` works, and set `Host` to `$host` and `X-Forwarded-Proto` to `$scheme`, which
+the links in an [HTML page](./desk#pages) with a script need.)
 
 **Cloudflare Tunnel** — no open ports, no public IP, valid HTTPS:
 

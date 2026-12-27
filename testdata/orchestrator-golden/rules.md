@@ -236,7 +236,9 @@ without asking.
   then write what they are to read.
 - For what reads badly as chat (a wide table, a chart, a mock-up), have the worker make an HTML page:
   one file with everything in it (CSS in a `<style>`, charts inline, images and videos as `data:`; no
-  `<script>`, `<link>` or `<iframe>`), readable at a phone's width, written in its temp dir, its path reported. `page` with
+  `<link>` or `<iframe>`), readable at a phone's width, written in its temp dir, its path reported. A `<script>` may
+  make it answer to taps (sort, switch, compute), all in the file: no library from elsewhere, no network, no Worker, no
+  video or audio in the same page. It runs in a recent Chrome only, so what matters must read without it. `page` with
   that worker and path gives you a link, good for 30 days: put it in that last reply, the gist in words.
   More of the same content, or a fix to it, updates the page it was (`update`: its id; the link stays;
   `page` alone lists yours) instead of adding one. Other content is a new page.

@@ -12,6 +12,7 @@ import (
 	"html/template"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -37,12 +38,15 @@ const (
 	maxTitle     = 120                 // characters of it shown
 	// pagePolicy is a page's CSP. An agent wrote it, maybe with text from anywhere, and it is in the app's own origin, so it
 	// is sandboxed: an origin of its own (no token, no API) and no script; and it loads nothing but what is in the file (with
-	// refusedTag's help). Scripts stay off: allowed, one can still send the page's text out (it navigates itself, or WebRTC,
-	// which no CSP covers; checked in Chrome 159). A video in the file plays once tapped (the sandbox stops autoplay); a
-	// playlist in its place (HLS, whose parts are elsewhere) doesn't, nor is anything fetched for it (Chrome 159 on a PC).
-	// Its links work as the user taps them, in a tab of their own too.
+	// refusedTag's and mediaFile's help). A video in the file plays once tapped (the sandbox stops autoplay). Its links
+	// work as the user taps them, in a tab of their own too.
 	pagePolicy = "sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; style-src 'unsafe-inline'; " +
 		"img-src data:; media-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	// scriptPolicy is the CSP of a page whose script runs (letScript): never without the Connection-Allowlist beside it, as
+	// the CSP alone lets a navigation out, WebRTC and an early connection (Chrome 159; the e2e's G1 tries each kind). Neither
+	// is about another app a tap may open (Android's intent:). No media-src: a script makes what mediaFile never saw.
+	scriptPolicy = "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; default-src 'none'; script-src 'unsafe-inline'; " +
+		"style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 	// listPolicy is the list's, which the bridge writes: no script either, but the app's origin, as its form needs (fromList)
 	listPolicy = "sandbox allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox; default-src 'none'; " +
 		"style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
@@ -51,10 +55,22 @@ const (
 var (
 	pagePath = regexp.MustCompile(`^/page/([0-9a-f]{32})(?:/([1-9][0-9]{0,5}))?$`)
 	pageFile = regexp.MustCompile(`^([0-9a-f]{32})(?:\.([0-9]{6}))?\.html$`)
-	// what a page is refused for: a script, which wouldn't run, and what gets past the CSP to another host (checked in
+	// what a page is refused for: a script's file, which wouldn't load, and what gets past the CSP to another host (checked in
 	// Chrome 159: a <link rel=prerender> is fetched, a frame's host connected to; a srcdoc can spell either in entities)
-	refusedTag = regexp.MustCompile(`(?i)<(script|link|i?frame)`)
-	pageTitle  = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title`)
+	refusedTag = regexp.MustCompile(`(?i)<((link|i?frame)[\s/>]|script[^>]*\ssrc)`)
+	scriptTag  = regexp.MustCompile(`(?i)<script`)
+	playerTag  = regexp.MustCompile(`(?i)<(video|audio)[\s/>]`)
+	mediaTag   = regexp.MustCompile(`(?i)<(video|audio|source)[\s/>]`)
+	// mediaFile is a mediaTag that reads one way only, its src (if any) an mp4, webm, ogg, mp3 or wav by its first bytes:
+	// in a playlist's place (HLS), a phone could fetch the parts it names, from anywhere
+	mediaFile = regexp.MustCompile(`(?i)<(?:video|audio|source)(?:\s+(?:src="data:(?:video|audio)/(?:mp4|webm|ogg|mpeg|wav);(?-i:base64,(?:AAAA[\w+/]{2}Z0eX|GkXfo|T2dnU|SUQz|//[I-Po-v]|UklGR))[\w+/=]*"|` +
+		`(?:[a-rt-z][\w-]*|style|srcset|sizes)(?:=(?:"[^"]*"|'[^']*'|[^\s"'<>=\x60]+))?))*\s*/?>`)
+	// allowlisted is the Sec-CH-UA of a browser the Connection-Allowlist was seen to work in: Chromium 159 on (151 ignores it)
+	allowlisted = regexp.MustCompile(`"Chromium";v="(159|1[6-9]\d|[2-9]\d\d)"`)
+	// plainHost is a Host the allowlist's pattern takes as it is (an IPv6 address doesn't parse: Chrome 159 then lets nothing
+	// through, the page's own links neither)
+	plainHost = regexp.MustCompile(`^[\w.-]+(:\d+)?$`)
+	pageTitle = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title`)
 )
 
 // pagesMu: one look at the pages at a time, with the change or the read it is for.
@@ -111,8 +127,38 @@ nav a { border: 0; background: none; white-space: nowrap }
 [aria-current] { font-weight: bold }
 </style><details><summary{{if ne .Shown.N .Latest.N}} class="old"{{end}}>v{{.Shown.N}}{{if ne .Shown.N .Latest.N}} (old){{end}} · {{.Shown.At.Format "1/2"}} ▴</summary><nav>
 {{range .Versions}}<a href="/page/{{$.ID}}{{if ne .N $.Latest.N}}/{{.N}}{{end}}" target="_self"{{if eq .N $.Shown.N}} aria-current="page"{{end}}>v{{.N}} · {{.At.Format "1/2 15:04"}}{{if eq .N $.Latest.N}} · latest{{end}}</a>
-{{end}}</nav></details>{{end}}<a href="/page/" target="_self">← HTML pages</a></template></yoicks-back>
+{{end}}</nav></details>{{end}}<a href="/page/" target="_self">← HTML pages</a></template></yoicks-back>{{if .Script}}
+<script>addEventListener('click', (e) => {
+  const a = e.composedPath().find((n) => n.localName === 'a'), to = String(a?.href?.baseVal ?? a?.href);
+  if (/^https?:/.test(to) && !to.startsWith(location.origin + '/page/')) { e.preventDefault(); open('/page/open?u=' + encodeURIComponent(to.replace(/#token=.*/, '')), '_blank', 'noopener'); }
+}, true)</script>{{end}}
 `))
+
+// openHTML, /page/open?u=<address>, is where a tap on a link to elsewhere leads from a page whose script runs: the
+// allowlist stops the link itself, as the script may have put anything in it. The user sees it first, and opens it here
+// (a connect link without its token, which no request line may have).
+var openHTML = template.Must(template.New("").Parse(`<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open a link</title>
+<style>:root { color-scheme: light dark } body { max-width: 720px; margin: 0 auto; padding: 16px; font: 16px/1.6 system-ui, sans-serif; overflow-wrap: anywhere } h1 { font-size: 18px }</style>
+<h1>Open {{.Host}}?</h1>
+<p>The page's script may have written this address, and all of it goes to that site:</p>
+<p><a href="{{.}}">{{.}}</a></p>
+`))
+
+// letScript lets the script in b, a page, run, and reports whether it does: only in a browser that says it is one the
+// allowlist works in (Firefox and Safari don't say, nor does Chrome over http but on localhost). In any other, and for a
+// script this overlooks, the page keeps pagePolicy: it is there to read, its script off.
+func letScript(w http.ResponseWriter, r *http.Request, b []byte) bool {
+	if !allowlisted.MatchString(r.Header.Get("Sec-CH-UA")) || !plainHost.MatchString(r.Host) || !scriptTag.Match(b) {
+		return false
+	}
+	w.Header().Set("Connection-Allowlist", `("`+httpapi.Scheme(r)+`://`+r.Host+`/page/*")`) // for pageBack's links and openHTML
+	w.Header().Set("Content-Security-Policy", scriptPolicy)
+	return true
+}
 
 // pageRoute serves /page/<id> to the cookie the app's GET /api/state gave its browser (httpapi.SetPageCookie), as a link
 // carries no token; and /page/, their list.
@@ -126,6 +172,11 @@ func (s *server) pageRoute(w http.ResponseWriter, r *http.Request, pathname stri
 			s.pageList(w, r)
 			return
 		}
+	}
+	if u, err := url.Parse(r.URL.Query().Get("u")); pathname == "/page/open" && err == nil && plainHost.MatchString(u.Host) && httpapi.HasPageCookie(r) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		openHTML.Execute(w, u)
+		return
 	}
 	if m := pagePath.FindStringSubmatch(pathname); m != nil && httpapi.HasPageCookie(r) {
 		for _, d := range s.cfg.Orchestrators {
@@ -144,11 +195,13 @@ func (s *server) pageRoute(w http.ResponseWriter, r *http.Request, pathname stri
 			pagesMu.Unlock()
 			if err == nil {
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				script := letScript(w, r, b)
 				w.Write(b)
 				pageBack.Execute(w, struct {
 					page
-					Shown pageVersion
-				}{p, shown})
+					Shown  pageVersion
+					Script bool
+				}{p, shown, script})
 				return
 			}
 		}
@@ -242,7 +295,7 @@ func (s *server) pageList(w http.ResponseWriter, r *http.Request) {
 
 // fromList reports whether r, a POST, was sent by a page of the app's own origin, as the list's form is. The cookie alone
 // doesn't tell: a browser sends it for a page on another port of this host, or of another machine of the tailnet, too. A
-// worker's page never is one, even were scripts let run in it: its sandbox gives it an origin of its own, "null".
+// worker's page never is one, its script neither: its sandbox gives it an origin of its own, "null".
 func fromList(r *http.Request) bool {
 	return r.Header.Get("Origin") != "" && new(http.CrossOriginProtection).Check(r) == nil
 }
@@ -393,7 +446,11 @@ func readPage(path string, dirs ...string) ([]byte, error) {
 		case !strings.HasPrefix(http.DetectContentType(b), "text/html"):
 			return nil, errors.New("refused: not an HTML page (one starts with <!doctype html>): " + path)
 		case refusedTag.Match(b):
-			return nil, errors.New("refused: it has a <script>, <link> or <iframe>: have it made without them (styles in a <style>, a chart as inline SVG, <details> to fold)")
+			return nil, errors.New("refused: it has a <link>, an <iframe> or a <script src>: have it made without them (styles in a <style>, a script's text in its <script>, a chart as inline SVG)")
+		case scriptTag.Match(b) && playerTag.Match(b):
+			return nil, errors.New("refused: it has a <script> beside a <video> or <audio>, which wouldn't play then: have it made with one or the other")
+		case len(mediaFile.FindAllIndex(b, -1)) != len(mediaTag.FindAllIndex(b, -1)):
+			return nil, errors.New("refused: a <video>, <audio> or <source> in it isn't an mp4, webm, ogg, mp3 or wav file written as src=\"data:video/mp4;base64,…\" (or audio/mpeg, audio/wav…; the base64 on one line; a playlist isn't one)")
 		}
 		return b, nil
 	}
