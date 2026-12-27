@@ -332,6 +332,12 @@ func (r *headlessRunner) start(resume bool) error {
 	}
 	r.wanted, r.mcpBearer = true, bearer
 	r.rulesRead, r.rulesNow = rules, rules
+	if on := r.account(); r.ranOn != on {
+		if r.ranOn != "" { // its env changed: the other account's workers and topics are not this one's to hear of
+			r.saved, r.wakes, r.topicsFrom = nil, nil, model.NowMs()
+		}
+		r.ranOn = on
+	}
 	r.epoch++ // a new child: what the one before asked registers nothing
 	notice := r.interrupted
 	r.interrupted = false
@@ -354,7 +360,8 @@ func (r *headlessRunner) start(resume bool) error {
 	}
 	r.rearm()
 	r.mu.Lock()
-	if len(r.wakes) > 0 && strings.HasPrefix(r.wakes[0], handoverHead) {
+	if len(r.wakes) > 0 && strings.HasPrefix(r.wakes[0], handoverHead) && (r.wakeTimer == nil || r.wakeTimer.Stop()) {
+		r.wakeTimer = nil
 		r.wakeIn(0) // the fresh session's first message, ahead of any the user sends
 	}
 	r.scheduleWakes() // the ones it missed while down

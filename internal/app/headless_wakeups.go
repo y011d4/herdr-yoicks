@@ -653,7 +653,7 @@ func (r *headlessRunner) wakeIn(d time.Duration) {
 			defer r.onChange()
 		}
 		lines, c := slices.Clone(r.wakes), r.child
-		if strings.HasPrefix(lines[0], handoverHead) {
+		if len(lines) > 0 && strings.HasPrefix(lines[0], handoverHead) {
 			lines = lines[:1]
 		}
 		r.mu.Unlock()
@@ -669,7 +669,8 @@ func (r *headlessRunner) wakeIn(d time.Duration) {
 		defer r.mu.Unlock()
 		if r.gen != gen { // stopped or cleared meanwhile: that queue is gone, or a handover's
 			if err == nil { // the old child got these: the handover says how its workers are, and a schedule goes again
-				r.wakes = slices.DeleteFunc(r.wakes, func(l string) bool { return slices.Contains(lines, l) })
+				r.wakes = slices.DeleteFunc(r.wakes, func(l string) bool { return slices.Contains(lines, l) && !strings.HasPrefix(l, handoverHead) })
+				r.onWoke(g.id, lines)
 				r.persist()
 			}
 			return

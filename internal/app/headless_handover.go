@@ -58,13 +58,10 @@ func handoverText(workers []hlWatch, purposes map[string]string, topics []activi
 		size = utf8.RuneCountInString(text)
 	}
 
-	busy := func(w hlWatch) int {
-		if w.Status == "working" || w.Status == "blocked" {
-			return 0
-		}
-		return 1
-	}
-	slices.SortFunc(workers, func(a, b hlWatch) int { return cmp.Or(busy(a)-busy(b), strings.Compare(a.Name, b.Name)) })
+	first := map[string]int{"working": -1, "blocked": -1}
+	slices.SortFunc(workers, func(a, b hlWatch) int {
+		return cmp.Or(first[a.Status]-first[b.Status], strings.Compare(a.Name, b.Name))
+	})
 	var lines []string
 	for _, w := range workers {
 		l := "- " + w.Name + ", " + w.Status
@@ -80,10 +77,8 @@ func handoverText(workers []hlWatch, purposes map[string]string, topics []activi
 	lines = nil
 	for _, t := range topics {
 		l := "- " + *t.Topic + ", " + time.UnixMilli(t.At).In(loc).Format("2006-01-02 15:04") + ": " + t.Text
-		if t.Detail != nil { // several workers
-			l += " (" + *t.Detail + ")"
-		} else if t.Agent != nil {
-			l += " (" + *t.Agent + ")"
+		if by := cmp.Or(t.Detail, t.Agent); by != nil { // Detail: all of several workers
+			l += " (" + *by + ")"
 		}
 		lines = append(lines, l)
 	}

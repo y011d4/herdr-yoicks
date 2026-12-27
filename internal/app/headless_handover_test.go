@@ -186,10 +186,12 @@ func TestHeadlessClearHandsOver(t *testing.T) {
 func TestHandoverAfterAWriteOnItsWay(t *testing.T) {
 	r, clock := newHeadlessRunner(desk.OrchestratorDef{Name: "h1"}.In(t.TempDir()), ""), fakeherdr.NewFakeClock()
 	r.clock, r.purposes, r.activity = clock, &worker.PurposeStore{}, activity.NewLog(nil)
-	_, stdin, err := os.Pipe()
+	out, stdin, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer out.Close()
+	defer stdin.Close()
 	r.child = &hlChild{stdin: stdin, wlock: make(chan struct{}, 1)}
 	r.onChange = func() { // written, and not taken off the queue yet: the Clear comes in between
 		r.mu.Lock()
@@ -206,20 +208,36 @@ func TestHandoverAfterAWriteOnItsWay(t *testing.T) {
 	}
 }
 
-// A Desk moved to another Claude account hears of the other one's workers and topics no more; on the same one, it does.
+// A Desk started on another Claude account than the last time hears nothing of that one's workers and topics; one whose env
+// can't be read meanwhile, or that starts on the same one, keeps them.
 func TestHandoverStaysInItsAccount(t *testing.T) {
-	def := desk.OrchestratorDef{Name: "x", Env: map[string]string{"CLAUDE_CONFIG_DIR": "/c/work"}}.In(t.TempDir())
-	r := newHeadlessRunner(def, "")
-	os.MkdirAll(filepath.Dir(def.StateFile("x")), 0o700)
-	r.saved, r.wakes = []hlWatch{{Pane: "p1", Name: "w1"}}, []string{handoverHead}
-	r.persist()
+	needsAccounts(t)
+	b, _ := workerBridge(t, "idle", func(w *fakeherdr.World, pane string) { w.Set(pane, "working") })
+	h := b.srv.headless["h1"]
+	b.prompt(t)
+	b.srv.activity.Add("h1", report("a", "Said.", "", "", 0))
+	restart := func(ranOn string) string { // a bridge's restart with ranOn saved, then the Desk's start
+		b.ok(t, "stop", "")
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.ranOn = ranOn
+		h.saved = []hlWatch{{Pane: "w1p", Name: "w1", Cwd: b.home, Status: "working"}}
+		h.wakes = []string{"[yoicks] w1: working → done"}
+		h.persist()
+		again := newHeadlessRunner(h.def, "")
+		return fmt.Sprint(again.ranOn, len(again.saved), len(again.wakes))
+	}
+	mine := h.account()
 	for _, c := range []struct {
-		dir  string
-		kept bool
-	}{{"/c/work", true}, {"/c/personal", false}} {
-		def.Env = map[string]string{"CLAUDE_CONFIG_DIR": c.dir}
-		if r := newHeadlessRunner(def, ""); len(r.saved) == 1 != c.kept || len(r.wakes) == 1 != c.kept || r.topicsFrom == 0 != c.kept {
-			t.Errorf("on %s: watches %v, wakes %q, topics from %d", c.dir, r.saved, r.wakes, r.topicsFrom)
+		ranOn string
+		kept  int
+	}{{mine, 1}, {"", 1}, {"/another/projects", 0}} {
+		if got, want := restart(c.ranOn), fmt.Sprint(c.ranOn, 1, 1); got != want {
+			t.Errorf("read back: %s, want %s", got, want)
+		}
+		b.start(t)
+		if n := b.watches(); n != c.kept || b.queuedWakes() != c.kept || h.topicsFrom != 0 != (c.kept == 0) || h.ranOn != mine {
+			t.Errorf("last on %q: %d watches, %d wakes, topics from %d, now on %q", c.ranOn, n, b.queuedWakes(), h.topicsFrom, h.ranOn)
 		}
 	}
 }
