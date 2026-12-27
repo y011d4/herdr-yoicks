@@ -29,9 +29,7 @@ Desk に `its last turn failed: …` という警告が Claude Code 自身の言
 セーフガードは会話の前のほうの内容に反応していることもあるので、普通のメッセージが続けて止まることがあります。
 
 - **Compact** は、会話を要約に置き換えます。これもセーフガードに止められることがあり、そのときはチャットに `Compaction failed: …` と出ます。残る方法は Clear です。
-- **Clear** は、新しい会話を始めます。チャット、話題、[search](#search) で見つかるものは空から始まります。orchestrator は前の会話を知らず、後回しにした質問は消え、前に起動したワーカーの知らせでは起きなくなります。
-  to-do リスト、スケジュール、動いているエージェント、HTML ページは残ります。
-  前の会話は [Claude Code の transcript](../reference/files#claude-accounts) として PC に残りますが、アプリには出なくなり、いずれ Claude Code が消します (`cleanupPeriodDays` を変えていなければ 30 日後)。
+- **[Clear](#clear)** は、この会話を何も引き継がずに、新しい会話を始めます。
 
 - チャット (Claude ペインや Desk) で最新のメッセージから上にスクロールすると、右下に **↓** が
   出ます。新しいメッセージが届くと点が付きます。タップすると最新のメッセージまで戻り、以後また
@@ -222,6 +220,15 @@ Desk は `search` ツールで自分の記録を探します。日本語と英�
 終わると、会話が区切られた位置のチャットに区切り線が入ります。成功すれば `Compacted · context 64% → 12%` (Claude Code が自分で compact したときと、下の早めの compact では `Compacted automatically`。コンテキストの値は Claude Code が報告してから付き、セッションと一緒に保存されます)、失敗すれば理由付きの `Compaction failed: …` がオレンジで出ます。
 区切り線はチャットに残るので、さかのぼると Desk の会話がどこで要約されたかがわかります。
 コンテキストの 70% 以上を使うと、ctx がオレンジになり、⋮ に小さなオレンジの点が付きます。この表示は提案だけです (上限の近くでは Claude Code が自分で compact します)。
+
+### 会話を Clear する {#clear}
+
+**Clear** は、新しい会話を始めます。⋮、警告や止められた返事の下の **Clear**、入力欄に打った `/clear` (`/reset`、`/new` も) のどれからでも同じ確認画面が出て、消えるものと残るものがわかります。
+
+- **消えるもの**: チャット、話題、[search](#search) で見つかるもの。orchestrator の記憶。後回しにした質問。前に起動したワーカーの知らせ (終わっても Desk は起きなくなります)。
+- **残るもの**: to-do リスト、スケジュール、動いているエージェント、HTML ページ。前の会話は [Claude Code の transcript](../reference/files#claude-accounts) として PC に残りますが、アプリには出なくなり、いずれ Claude Code が消します (`cleanupPeriodDays` を変えていなければ 30 日後)。
+
+一部を残したいときは、⋮ の **Compact…** なら要約から続けられます。
 
 ### 早めの compact {#auto-compact}
 

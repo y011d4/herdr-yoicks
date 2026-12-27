@@ -1,5 +1,6 @@
 /** A chat's items (a pane's, a Desk's), the composer, a Desk's bar and topbar, a stopped Desk, a terminal. */
 import { type ReactNode, useEffect, useRef } from 'react';
+import { confirmClear, Modals } from '../app/Modals.tsx';
 import type { Topbar } from '../app/shell.ts';
 import { DeskStatus, deskTopbar, stoppedDeskTopbar } from '../chat/DeskBar.tsx';
 import { InputBar, UnreadAbove } from '../chat/Pane.tsx';
@@ -16,7 +17,7 @@ import { COMPACTION, isInterrupt } from '../transcript/notices.ts';
 import { parseQuote, quoteLine, repoLine } from '../transcript/quotes.ts';
 import type { TimelineItem } from '../transcript.ts';
 import type { AppState, ReadResponse } from '../types.ts';
-import { $, Chat, desk, deskActions, deskChat, type Shot, shown, tap, transcript, until } from './kit.tsx';
+import { $, blur, Chat, desk, deskActions, deskChat, type Shot, shown, tap, transcript, until } from './kit.tsx';
 
 /** a first open of the app: nothing configured, so the bridge's one Desk, `default`, which has never run; no agents yet */
 const firstRun = (s: AppState): AppState => ({
@@ -308,6 +309,18 @@ export const chatShots: Shot[] = [
     sizes: ['phone', 'pc'],
     draw: () => <Chat desk items={[{ kind: 'assistant', text: OPTIONS, sidechain: false, ts: null }]} />,
     act: openMenu,
+  },
+  // a Desk's Clear: what goes and what stays
+  {
+    name: 'clear-confirm',
+    sizes: ['phone', 'pc'],
+    draw: () => <Modals />,
+    act: async () => {
+      void confirmClear();
+      await shown('#cf-ok');
+      blur();
+    },
+    clip: () => $('.mantine-Modal-content'),
   },
   // its Show raw text chosen: its Markdown as written, for an ordinary selection and copy
   {

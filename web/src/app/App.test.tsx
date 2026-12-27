@@ -720,6 +720,42 @@ describe('App', () => {
     assert.ok(!$('#screen-settings') && location.hash === '#/desk/personal', "then Escape is Settings'");
   });
 
+  it("a Desk's Clear says what goes and what stays, the same wherever it is asked for", async () => {
+    await showDesk('personal');
+    const refused = { kind: 'assistant', text: 'API Error: flagged', refused: true, sidechain: false, ts: null };
+    await answer('/api/panes/hl%3Apersonal/transcript', { ...transcript[0], items: [refused] });
+    const before = reqs.length;
+    const said = async (ask: () => Promise<void>): Promise<string> => {
+      await ask();
+      const text = $('#modal-root .mantine-Modal-content')!.textContent!;
+      await click($('#modal-root #cf-cancel'));
+      return text;
+    };
+    const menu = await said(async () => {
+      await click($('#btn-desk-menu'));
+      await click($('#hm-clear'));
+    });
+    assert.match(
+      menu,
+      /Gone from the app:.*messages and topics.*search.*remembers.*put off.*finish.*Stays:.*to-dos, schedules.*30 days.*Compact…/,
+    );
+    assert.equal(await said(() => click($('#chat-log [data-action=stopped-clear]'))), menu);
+    const typed = async (): Promise<void> => {
+      await act(async () => {
+        const field = $('#pane-input') as HTMLTextAreaElement;
+        field.value = '/clear';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await click($('#btn-send-enter'));
+    };
+    assert.equal(await said(typed), menu);
+    assert.deepEqual(
+      reqs.slice(before).filter((q) => /personal\/(clear|send)$/.test(q.url)),
+      [],
+    );
+    await go('#/desk/work'); // the next test opens it anew
+  });
+
   it("Settings opens a Desk's Rules sheet, whose Reload holds the Desk through the gap, as a Clear; ⋮'s Reload rules too, and a refusal says so", async () => {
     const s = fresh();
     s.orchestrators[0].headless.rulesStale = true; // its child runs on rules from before a save

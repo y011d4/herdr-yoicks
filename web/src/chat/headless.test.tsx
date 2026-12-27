@@ -1750,6 +1750,26 @@ describe("a headless orchestrator's Desk", () => {
     );
   });
 
+  it('takes a typed /clear, /reset or /new for its Clear, asked first, which Claude Code would run on its own unasked', async () => {
+    let cleared = 0;
+    await desk(withPilot(idle), { ...ACTIONS, clear: () => void cleared++ });
+    const field = $<HTMLTextAreaElement>('#pane-input');
+    const left: string[] = [];
+    for (const text of ['/clear', '/reset ', '/new', '/clear the old plan']) {
+      await type(field, text);
+      await fire(() => $('#btn-send-enter').click());
+      left.push(field.value);
+    }
+    assert.deepEqual([cleared, left], [4, ['', '', '', '/clear the old plan']], 'words after it stay, for a Cancel');
+    assert.deepEqual(posts('send'), []);
+    for (const text of ['/clearly not', 'run /clear there', ' /clear']) {
+      await type(field, text);
+      await fire(() => $('#btn-send-enter').click());
+      await answer('POST /api/orchestrators/pilot/send', { ok: true });
+    }
+    assert.deepEqual([cleared, posts('send').length], [4, 3], 'an ordinary message');
+  });
+
   it("offers Compact and Clear, each through its confirmation, under a reply the model's safeguards stopped", async () => {
     let cleared = 0;
     const actions = { ...ACTIONS, clear: () => void cleared++ };
@@ -1761,7 +1781,7 @@ describe("a headless orchestrator's Desk", () => {
     assert.ok(box() === null, 'none under another API error');
     await desk(withPilot(idle), actions);
     await chat([user('hello'), { ...reply, refused: true }]);
-    assert.match(box()!.textContent, /safeguards stopped this reply.*Compact.*Clear.*no longer in the chat/);
+    assert.match(box()!.textContent, /safeguards stopped this reply.*Compact.*Clear/);
     await fire(() => button('compact').click());
     assert.ok(document.querySelector('#cp-ok'), "Compact's own dialog");
     await fire(() => button('clear').click());
