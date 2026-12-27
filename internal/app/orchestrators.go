@@ -44,8 +44,12 @@ func (s *server) headlessRoute(w http.ResponseWriter, r *http.Request, m []strin
 	switch action {
 	case "start":
 		err = h.Start()
-	case "clear":
-		err = h.Clear()
+	case "clear": // {handover?: true}: its workers and topics are handed over to the fresh session
+		body := httpapi.ReadBody(w, r)
+		if body == nil {
+			return
+		}
+		err = h.Clear(body["handover"] == true)
 	case "send":
 		body := httpapi.ReadBodyMax(w, r, httpapi.BodyLimit+2*maxImageBytes) // base64 is 4/3 of the images
 		if body == nil {

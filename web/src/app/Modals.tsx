@@ -11,6 +11,7 @@ import { apiDelete, apiPost, headlessName, orchestratorPost } from '../shared/ap
 import { showToast } from '../shared/notify.ts';
 import { store } from '../shared/store.ts';
 import type { RenameResponse } from '../types.ts';
+import { lazyScreen } from './lazy.tsx';
 import { back, closeOverlay, drawerShows } from './nav.ts';
 import { focused } from './sheet.ts';
 
@@ -239,30 +240,15 @@ export function confirmModal(
   });
 }
 
-/** A Desk's Clear, wherever it was asked for (its ⋮, a warning, a stopped reply, /clear typed): what goes, first, and what stays. */
-export const confirmClear = (): Promise<boolean> =>
-  confirmModal(
-    'Clear this conversation?',
-    <>
-      <Text fw={600} c="blocked">
-        Gone from the app:
-      </Text>
-      <ul className="mb-3 list-disc pl-5 text-(--color-text)">
-        <li>all messages and topics, for search too</li>
-        <li>what the orchestrator remembers</li>
-        <li>questions you put off</li>
-        <li>news of agents already started: the Desk won’t hear when they finish</li>
-      </ul>
-      <Text fw={600}>Stays:</Text>
-      <ul className="mb-3 list-disc pl-5">
-        <li>to-dos, schedules and running agents</li>
-        <li>a record on the PC, not shown in the app; Claude Code deletes it after 30 days by default</li>
-      </ul>
-      To keep some of it: <b>Compact…</b> in ⋮ goes on from a summary.
-    </>,
-    'Clear',
-    true,
-  );
+const ClearBody = lazyScreen(() => import('./ClearBody.tsx').then((m) => m.ClearBody));
+
+/** A Desk's Clear, wherever it was asked for (its ⋮, a warning, a stopped reply, /clear typed): what goes, first, what stays, and
+ *  whether its workers and topics are handed over. What POST …/clear takes; null: cancelled, or none of that on screen yet. */
+export async function confirmClear(): Promise<{ handover: boolean } | null> {
+  const asked: { box?: HTMLInputElement } = {};
+  const ok = await confirmModal('Clear this conversation?', <ClearBody asked={asked} />, 'Clear', true);
+  return ok && asked.box ? { handover: asked.box.checked } : null;
+}
 
 // ── Stop and Rename (a pane's ⋮, chat/PaneHeader.tsx's AgentMenu) ─────────────────────
 

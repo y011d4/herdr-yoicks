@@ -497,18 +497,23 @@ func (r *headlessRunner) rearm() {
 	}
 }
 
-// forgetWorkers ends what it follows of its workers: the watches (and the saved ones) and the
-// queued wake-ups, with a new generation that every late callback of theirs finds changed, and
-// its child's bearer and epoch (that child's calls are refused, and register nothing);
-// r.mu held, the caller saves.
+// forgetWorkers ends what it follows of its workers, the watches (and the saved ones) and the
+// queued wake-ups, and disowns its child; r.mu held, the caller saves.
 func (r *headlessRunner) forgetWorkers() {
-	r.gen++
-	r.mcpBearer = "" // its child's calls are refused from now on
-	r.epoch++
+	r.disown()
 	for _, w := range r.watches {
 		w.cancel()
 	}
 	r.watches, r.saved, r.wakes = map[string]*hlWatch{}, nil, nil
+}
+
+// disown cuts off its child, about to be stopped for good: its bearer and epoch go (its calls are refused, and register
+// nothing), and the queued wake-ups wait for the next one, with a new generation that a write of them on its way to it
+// finds changed (it takes off only what it wrote, never a handover); r.mu held.
+func (r *headlessRunner) disown() {
+	r.gen++
+	r.mcpBearer = ""
+	r.epoch++
 	if r.wakeTimer != nil {
 		r.wakeTimer.Stop()
 		r.wakeTimer = nil
@@ -617,17 +622,19 @@ func (r *headlessRunner) givenOver(c *hlChild, ok, all bool) {
 	})
 }
 
-// scheduleWakes writes the queued wake-ups in wakeCoalesce, as one message (wakeText), to the child of the moment,
-// unless a question holds them (wakeHold); r.mu held. They stay queued (and saved) until a write succeeds, so a child
-// down gets them once it (re)starts. The timer carries the generation: after a Stop or Clear (which drop the queue) it
+// scheduleWakes writes the queued wake-ups in wakeCoalesce, as one message (wakeText; a handover alone, before the rest), to
+// the child of the moment, unless a question holds them (wakeHold); r.mu held. They stay queued (and saved) until a write succeeds, so a child
+// down gets them once it (re)starts. The timer carries the generation: after a Stop or Clear (disown) it
 // does nothing; once the bridge is shutting down, neither (they are written after its restart, rather than start a turn
 // the shutdown would cut short).
-func (r *headlessRunner) scheduleWakes() {
+func (r *headlessRunner) scheduleWakes() { r.wakeIn(wakeCoalesce) }
+
+func (r *headlessRunner) wakeIn(d time.Duration) {
 	if r.wakeTimer != nil || len(r.wakes) == 0 {
 		return
 	}
 	gen := r.gen
-	r.wakeTimer = r.clock.AfterFunc(wakeCoalesce, func() {
+	r.wakeTimer = r.clock.AfterFunc(d, func() {
 		defer r.recoverAt("the wake-up")
 		r.mu.Lock()
 		if r.gen != gen || r.closed {
@@ -646,6 +653,9 @@ func (r *headlessRunner) scheduleWakes() {
 			defer r.onChange()
 		}
 		lines, c := slices.Clone(r.wakes), r.child
+		if len(lines) > 0 && strings.HasPrefix(lines[0], handoverHead) {
+			lines = lines[:1]
+		}
 		r.mu.Unlock()
 		err := errors.New("no child")
 		text, g := wakeText(lines), &hlGiven{id: newUUID(), lines: lines}
@@ -657,7 +667,12 @@ func (r *headlessRunner) scheduleWakes() {
 		}
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		if r.gen != gen { // stopped or cleared meanwhile: that queue is gone
+		if r.gen != gen { // stopped or cleared meanwhile: that queue is gone, or a handover's
+			if err == nil { // the old child got these: the handover says how its workers are, and a schedule goes again
+				r.wakes = slices.DeleteFunc(r.wakes, func(l string) bool { return slices.Contains(lines, l) && !strings.HasPrefix(l, handoverHead) })
+				r.onWoke(g.id, lines)
+				r.persist()
+			}
 			return
 		}
 		r.wakeTimer = nil

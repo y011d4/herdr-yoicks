@@ -592,6 +592,23 @@ describe('App', () => {
     assert.equal(($('#btn-desk-start') as HTMLButtonElement).disabled, false);
   });
 
+  it.each([true, false])("a Desk's Clear asks for a handover unless its box is unticked (%s)", async (handover) => {
+    await showDesk('personal');
+    const before = reqs.length;
+    await click($('#btn-desk-menu'));
+    await click($('#hm-clear'));
+    const box = $('#modal-root [data-field=handover]') as HTMLInputElement;
+    assert.ok(box.checked, 'on at first');
+    if (!handover) await click(box);
+    await click($('#modal-root #cf-ok'));
+    const sent = reqs.slice(before).filter((q) => q.url.endsWith('/clear'));
+    assert.deepEqual(
+      sent.map((q) => q.body),
+      [{ handover }],
+    );
+    await answer('POST /api/orchestrators/personal/clear', { ok: true, paneId: 'hl:personal', name: 'personal' });
+  });
+
   it('a Clear that ends with no gap seen still lets go within 8s: a later exit shows the stopped Desk at once', async () => {
     await showDesk('personal');
     await act(async () => setTopic('personal', 'gone-with-it'));
@@ -739,7 +756,7 @@ describe('App', () => {
     });
     assert.match(
       menu,
-      /Gone from the app:.*messages and topics.*search.*remembers.*put off.*finish.*Stays:.*to-dos, schedules.*30 days.*Compact…/,
+      /Gone from the app:.*messages and topics.*search.*remembers.*put off.*Stays:.*to-dos, schedules.*30 days.*Hand over agents and recent topics.*hears when those agents finish.*Compact…/,
     );
     assert.equal(await said(() => click($('#chat-log [data-action=stopped-clear]'))), menu);
     const typed = async (): Promise<void> => {
