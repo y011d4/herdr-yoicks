@@ -1780,6 +1780,9 @@ describe("a headless orchestrator's Desk", () => {
     await chatAbout('/clear');
     await fire(() => $('#headless-prompt-chat-send').click());
     assert.deepEqual([cleared, chatField().value, posts('send').length], [6, '', 3]);
+    await type(chatField(), '/clear the old plan');
+    await fire(() => $('#headless-prompt-chat-send').click());
+    assert.deepEqual([cleared, chatField().value, posts('send').length], [7, '/clear the old plan', 3]);
   });
 
   it("offers Compact and Clear, each through its confirmation, under a reply the model's safeguards stopped", async () => {

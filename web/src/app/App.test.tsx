@@ -751,11 +751,13 @@ describe('App', () => {
       await click($('#btn-send-enter'));
     };
     assert.equal(await said(typed), menu);
+    await typed();
+    await go('#/desk/work'); // the next test opens it anew
+    assert.ok(!$('#modal-root #cf-ok'), 'left for another Desk: the question goes too');
     assert.deepEqual(
-      reqs.slice(before).filter((q) => /personal\/(clear|send)$/.test(q.url)),
+      reqs.slice(before).filter((q) => /\/(clear|send)$/.test(q.url)),
       [],
     );
-    await go('#/desk/work'); // the next test opens it anew
   });
 
   it("Settings opens a Desk's Rules sheet, whose Reload holds the Desk through the gap, as a Clear; ⋮'s Reload rules too, and a refusal says so", async () => {

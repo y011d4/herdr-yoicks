@@ -420,7 +420,7 @@ function HeadlessPrompt({
     const text = about.trim();
     if (!text || busy.current) return;
     if (clear && CLEARS.test(text)) {
-      setAbout('');
+      if (!/\s/.test(text)) setAbout(''); // as the composer's
       return clear();
     }
     busy.current = chatSent.current = true;

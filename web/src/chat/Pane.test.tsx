@@ -369,9 +369,9 @@ describe('composer', () => {
     ['p7', 'codex', {}],
   ])('a send on %s (%s) asks for clear only on a claude pane', async (paneId, _, extra) => {
     await show(paneId);
-    await type('hi');
+    await type('/clear'); // a pane's goes as typed: only a Desk's opens a dialog
     await fire(() => $('#btn-send-enter').click());
-    assert.deepEqual(posts(paneId), [{ text: 'hi', enter: true, ...extra }]);
+    assert.deepEqual(posts(paneId), [{ text: '/clear', enter: true, ...extra }]);
   });
 
   it("a pane's composer has no + for images (a headless Desk's only)", async () => {
