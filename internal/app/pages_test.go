@@ -318,7 +318,11 @@ func TestPageVersions(t *testing.T) {
 	}
 
 	// a Desk that forgot the id asks for its pages
-	if out, isErr := tool(map[string]any{}); isErr || !regexp.MustCompile(`\n`+id("a")+` \d{4}-\d\d-\d\d \d\d:\d\d three$`).MatchString(out) || strings.Contains(out, id("c")) {
+	st, err := os.Stat(filepath.Join(pages, id("a")+".html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, isErr := tool(map[string]any{}); isErr || !strings.HasSuffix(out, "\n"+id("a")+" "+st.ModTime().Format("2006-01-02 15:04")+" three") || strings.Contains(out, id("c")) {
 		t.Errorf("its pages: %v %s", isErr, out)
 	}
 
@@ -534,20 +538,15 @@ func TestPageDelete(t *testing.T) {
 		t.Errorf("left: %v", left)
 	}
 
-	// one whose time ran out while it asked goes too; one with a version that can't go stays, its latest as it was
-	pages := filepath.Join(defs[1].Desk, "pages")
-	os.Chtimes(filepath.Join(pages, id("4")+".html"), time.Time{}, time.Now().Add(-pageKept-time.Hour))
-	os.WriteFile(filepath.Join(pages, id("5")+".000001.html"), []byte(aPage), 0o600)
-	os.WriteFile(filepath.Join(pages, id("5")+".html"), []byte(aPage), 0o600)
-	if os.Geteuid() != 0 { // root deletes there all the same
-		os.Chmod(pages, 0o500)
-		send("POST", "", "sure=1&id="+id("5"), own...)
-		os.Chmod(pages, 0o700)
-		if left := files(); !slices.Equal(left, []string{"notes", id("4"), id("5") + ".000001", id("5")}) {
-			t.Errorf("one that can't go: %v left", left)
-		}
+	// one whose time ran out while it asked goes too
+	last := filepath.Join(defs[1].Desk, "pages", id("4")+".html")
+	os.Chtimes(last, time.Time{}, time.Now().Add(-pageKept-time.Hour))
+	// a version that can't go keeps those after it, so the page stays the one it was
+	page{id("4"), []pageVersion{{1, last + ".none", time.Now()}, {2, last, time.Now()}}}.drop(2)
+	if _, err := os.Stat(last); err != nil {
+		t.Errorf("the latest went before an older one: %v", err)
 	}
-	send("POST", "", "sure=1&id="+id("4")+"&id="+id("5"), own...)
+	send("POST", "", "sure=1&id="+id("4"), own...)
 	if left := files(); !slices.Equal(left, []string{"notes"}) {
 		t.Errorf("left: %v", left)
 	}
