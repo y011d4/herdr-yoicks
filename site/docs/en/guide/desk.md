@@ -244,8 +244,8 @@ confirmation. As Compact, it waits for the turn's end.
 - When it can't go back (nothing was said before that message: **Clear** is for that; Claude Code doesn't take the copy), the Desk stays
   in the conversation it had, and a notice says why.
 
-Messages Claude Code took in together, as one turn, leave together: the first of them has it. A message still waiting, an
-image sent alone and an answer to a question have none.
+Messages Claude Code took in together, as one turn, leave together: the first of them has it. A message still waiting and an
+image sent alone have none. A question you put off and answered since doesn't come back as you go back to before the answer.
 
 ## Its status bar and ⋮ {#menu}
 

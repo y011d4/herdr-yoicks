@@ -796,16 +796,16 @@ func (r *headlessRunner) Clear() error {
 	r.resetLocked()
 	r.sessionID, r.interrupted = "", false // saved now: a refused start leaves a fresh session to come
 	r.deferred = nil                       // the questions the old session put off: the fresh one never asked them
-	r.alerted = map[string]bool{}
 	r.forgetContext()
 	r.persist()
 	r.mu.Unlock()
 	return r.start(false)
 }
 
-// forgetContext drops what its model has of the old session; the account's limits stay (its next rate_limit_event may
-// be a while). r.mu held.
+// forgetContext drops what its model has of the old session, and which warnings it told; the account's limits stay (its
+// next rate_limit_event may be a while). r.mu held.
 func (r *headlessRunner) forgetContext() {
+	r.alerted = map[string]bool{}
 	var limits *model.HeadlessUsage
 	if u := r.model.Usage; u != nil && u.At != 0 {
 		limits = &model.HeadlessUsage{FiveHour: u.FiveHour, SevenDay: u.SevenDay, Scoped: u.Scoped, At: u.At}

@@ -162,6 +162,25 @@ func TestHeadlessRewindRefused(t *testing.T) {
 	if files, _ := os.ReadDir(filepath.Dir(h.transcriptFile())); len(files) != 1 {
 		t.Errorf("files left: %v", files)
 	}
+
+	// a worker's news waits until the copy has answered: one taken away would take it along
+	waits := func() int { h.mu.Lock(); defer h.mu.Unlock(); return len(h.wakes) }
+	h.mu.Lock()
+	h.acks[settingsRequest] = make(chan string, 1)
+	h.mu.Unlock()
+	h.queueSchedule("[yoicks] news")
+	b.clock.Advance(wakeCoalesce)
+	waitUntil(t, 5*time.Second, "the wake-up's next look", func() bool { h.mu.Lock(); defer h.mu.Unlock(); return h.wakeTimer != nil })
+	if waits() != 1 {
+		t.Error("the news went to a copy yet to answer")
+	}
+	h.mu.Lock()
+	delete(h.acks, settingsRequest)
+	h.mu.Unlock()
+	b.clock.Advance(wakeCoalesce)
+	waitUntil(t, 5*time.Second, "the news", func() bool { return waits() == 0 })
+	b.waitStatus(t, "done")
+
 	b.ok(t, "stop", "")
 	refused(409, fmt.Sprintf(`{"message":%q}`, second), "not_running")
 	if files, _ := os.ReadDir(filepath.Dir(h.transcriptFile())); len(files) != 1 {

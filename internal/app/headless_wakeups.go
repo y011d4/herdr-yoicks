@@ -634,7 +634,7 @@ func (r *headlessRunner) scheduleWakes() {
 			r.mu.Unlock()
 			return
 		}
-		if wait, putOff := wakeHold(r.child != nil && asking(r.pending, r.asks, ""), r.pending, r.clock.Now()); wait {
+		if wait, putOff := wakeHold(r.child != nil && asking(r.pending, r.asks, ""), r.pending, r.clock.Now()); wait || r.acks[settingsRequest] != nil { // or behind a Rewind's copy yet to answer, which may be taken away
 			r.wakeTimer = nil
 			r.scheduleWakes()
 			r.mu.Unlock()

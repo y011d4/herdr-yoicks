@@ -73,7 +73,7 @@ func (r *headlessRunner) Rewind(id string) error {
 		return err
 	}
 	r.mu.Lock()
-	old, deferred, was := r.sessionID, r.deferred, r.model
+	old := r.sessionID
 	r.mu.Unlock()
 	copied := filepath.Join(filepath.Dir(file), sid+".jsonl")
 	err = fsx.WritePrivate(copied, bytes.ReplaceAll(part, []byte(`"sessionId":"`+old+`"`), []byte(`"sessionId":"`+sid+`"`)))
@@ -86,6 +86,7 @@ func (r *headlessRunner) Rewind(id string) error {
 	}
 	acked := make(chan string, 1)
 	r.mu.Lock()
+	deferred, was := slices.Clone(r.deferred), r.model // a Dismiss changes r.deferred in place
 	r.resetLocked()
 	r.sessionID = sid
 	r.deferred = slices.DeleteFunc(slices.Clone(deferred), func(d model.HeadlessPending) bool {
