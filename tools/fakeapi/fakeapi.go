@@ -113,11 +113,12 @@ func texts(m message) (out []string) {
 }
 
 // part is a content block of an answer: a text, or a tool_use (tool set); or in its place the request refused, a 400 (fail
-// its message), which Claude Code doesn't try again; or (hold) nothing, until Claude Code gives the request up.
+// its message), which Claude Code doesn't try again; or (hold) nothing, until Claude Code gives the request up; or (refuse) an
+// empty answer the model's safeguards stopped.
 type part struct {
 	text, tool, fail string
 	input            any
-	hold             bool
+	hold, refuse     bool
 }
 
 var (
@@ -175,6 +176,8 @@ func decide(msgs []message) ([]part, bool) {
 		return []part{{tool: "mcp__yoicks__overview", input: map[string]any{}}}, false
 	case strings.Contains(prompt, "Fail this request"): // (and any after it: Claude Code sends them in one message)
 		return []part{{fail: "fakeapi: failed as asked"}}, false
+	case strings.Contains(prompt, "Refuse this request"):
+		return []part{{refuse: true}}, false
 	case strings.Contains(prompt, "1 to 2000"):
 		var b strings.Builder
 		for i := 1; i <= 2000; i++ {
@@ -224,6 +227,10 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	stop := "end_turn"
+	var details any
+	if parts[0].refuse {
+		stop, details, parts = "refusal", map[string]any{"type": "refusal", "category": nil, "explanation": nil}, nil
+	}
 	var reply []string
 	for _, p := range parts {
 		if p.tool != "" {
@@ -252,7 +259,7 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		writeJSON(w, 200, map[string]any{"id": s.id("msg"), "type": "message", "role": "assistant", "model": req.Model,
-			"content": content, "stop_reason": stop, "stop_sequence": nil, "usage": usage})
+			"content": content, "stop_reason": stop, "stop_details": details, "stop_sequence": nil, "usage": usage})
 		return
 	}
 	// chunked, so the response's end is the stream's: Claude Code waits for it to end the turn
@@ -298,7 +305,7 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request) {
 		}
 		ok = ok && event("content_block_stop", map[string]any{"index": i})
 	}
-	ok = ok && event("message_delta", map[string]any{"delta": map[string]any{"stop_reason": stop, "stop_sequence": nil}, "usage": map[string]any{"output_tokens": 15}}) &&
+	ok = ok && event("message_delta", map[string]any{"delta": map[string]any{"stop_reason": stop, "stop_details": details, "stop_sequence": nil}, "usage": map[string]any{"output_tokens": 15}}) &&
 		event("message_stop", map[string]any{})
 	if !ok {
 		s.note(map[string]any{"m": r.Method, "path": r.URL.Path, "aborted_by_client": true})

@@ -588,6 +588,7 @@ type TimelineItem struct {
 	Ask       []AskQuestion // tool_use; nil = null
 	ForID     *string       // tool_result
 	IsError   bool          // tool_result
+	Refused   bool          // assistant: the model's safeguards stopped the reply, its text Claude Code's words for it
 	Sidechain bool
 	TS        *int64
 }
@@ -647,9 +648,10 @@ func (t TimelineItem) MarshalJSON() ([]byte, error) {
 			Text      string   `json:"text"`
 			Images    []string `json:"images,omitempty"`
 			ID        string   `json:"id,omitempty"` // user: as the outbox has it
+			Refused   bool     `json:"refused,omitempty"`
 			Sidechain bool     `json:"sidechain"`
 			TS        *int64   `json:"ts"`
-		}{t.Kind, t.Text, t.Images, t.ID, t.Sidechain, t.TS})
+		}{t.Kind, t.Text, t.Images, t.ID, t.Refused, t.Sidechain, t.TS})
 	}
 }
 

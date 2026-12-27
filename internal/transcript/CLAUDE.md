@@ -28,4 +28,6 @@ Claude Code's JSONL session transcripts, for the chat, over model alone: `normal
     Desk's chat draws the bridge's outbox (internal/app's `headless_outbox.go`, `command_lifecycle`, 2.1.332). A line's
     uuid (a queued command's `attachment.source_uuid`) becomes the user item's `id`, which the outbox entry matches;
   - what the model says between tool calls can be a `thinking` block whose signature says `narration` (`Narration`,
-    2.1.322): made an assistant item, shown.
+    2.1.322): made an assistant item, shown;
+  - a reply the model's safeguards stopped is an API error's synthetic line with the `stop_reason` `refusal` (2.1.349 on):
+    the item's `Refused`. Its words change with the refusal's category, so they are never read. The live test's `refused` item.

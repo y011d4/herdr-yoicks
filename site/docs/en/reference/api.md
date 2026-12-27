@@ -82,7 +82,8 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
 - `GET /api/panes/:paneId/transcript` — Claude Code chat view: the pane's JSONL
   session transcript as normalized `items` (`user`/`assistant`/`thinking`/
   `tool_use`/`tool_result`; a `user` item with images has `images`, as data: URLs, and one with its line's uuid `id`:
-  an orchestrator's `headless.outbox` entry's) plus `sessionId` and a byte `cursor`. Returns
+  an orchestrator's `headless.outbox` entry's; an `assistant` item the model's safeguards stopped has `refused: true`, its
+  text Claude Code's words for it) plus `sessionId` and a byte `cursor`. Returns
   `{"available": false}` when the pane isn't a claude session or its transcript
   isn't on this host. Add `?session=<id>&after=<cursor>` to fetch only items past
   the cursor for that session (incremental polling).

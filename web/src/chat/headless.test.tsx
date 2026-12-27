@@ -1750,6 +1750,28 @@ describe("a headless orchestrator's Desk", () => {
     );
   });
 
+  it("offers Compact and Clear, each through its confirmation, under a reply the model's safeguards stopped", async () => {
+    let cleared = 0;
+    const actions = { ...ACTIONS, clear: () => void cleared++ };
+    const reply = { kind: 'assistant', text: 'API Error: flagged', sidechain: false, ts: null };
+    const box = () => container.querySelector<HTMLElement>('#chat-log [data-stopped]');
+    const button = (name: string) => box()!.querySelector<HTMLButtonElement>(`[data-action="stopped-${name}"]`)!;
+    await desk(withPilot(idle), actions);
+    await chat([user('hello'), reply]);
+    assert.ok(box() === null, 'none under another API error');
+    await desk(withPilot(idle), actions);
+    await chat([user('hello'), { ...reply, refused: true }]);
+    assert.match(box()!.textContent, /safeguards stopped this reply.*Compact.*Clear.*no longer in the chat/);
+    await fire(() => button('compact').click());
+    assert.ok(document.querySelector('#cp-ok'), "Compact's own dialog");
+    await fire(() => button('clear').click());
+    assert.deepEqual([cleared, posts('compact'), posts('clear'), posts('send')], [1, [], [], []]);
+    await fire(() => document.querySelector<HTMLElement>('#cp-cancel')!.click());
+    await desk(withPilot(working), actions);
+    await chat([user('hello'), { ...reply, refused: true }, user('and now?')]);
+    assert.deepEqual([button('compact').disabled, button('clear').disabled], [true, false]);
+  });
+
   it('shows its usage (old limits dimmed, the missing left out) and its warnings with what they offer', async () => {
     let cleared = 0;
     await desk(

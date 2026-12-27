@@ -34,10 +34,10 @@ describe('the Go bridge contract fixtures', () => {
       'data:image/png;base64,iVBORw0KGgo=',
       "a user turn's image",
     );
-    // the assistant turn is a sidechain; the question (AskUserQuestion) stays, its answer isn't among them
+    // the first assistant turn is a sidechain; the question (AskUserQuestion) stays, its answer isn't among them
     assert.deepEqual(
       conversationItems(items).map((i) => i.kind),
-      ['user', 'user', 'tool_use'],
+      ['user', 'user', 'tool_use', 'assistant'],
     );
   });
 

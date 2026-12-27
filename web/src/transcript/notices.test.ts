@@ -3,7 +3,24 @@ import { describe, it } from 'vitest';
 import { asking, call, PNG, result, STOP, said, texts, user } from '../../test/chat.ts';
 import type { TimelineItem } from '../transcript.ts';
 import { conversationItems } from './conversation.ts';
-import { cuts, lastBlocked, splitNotices, WORKER_NOTICE } from './notices.ts';
+import { cuts, lastBlocked, splitNotices, stoppedReply, WORKER_NOTICE } from './notices.ts';
+
+describe('the reply the safeguards stopped (stoppedReply)', () => {
+  const stopped = { ...said('API Error: flagged'), refused: true } as TimelineItem;
+  const failed = user('[yoicks] compaction failed: Error during compaction: API Error: flagged');
+  it.each<[string, TimelineItem[], number]>([
+    ['the last reply', [user('go'), stopped], 1],
+    ['still, with a message sent since', [user('go'), stopped, user('and now?')], 1],
+    ['still, after a compaction that failed', [user('go'), stopped, failed], 1],
+    ['the latest of several', [stopped, user('again'), stopped], 2],
+    ['none once a reply came through', [stopped, user('again'), said('OK')], -1],
+    ['none once a compaction worked', [stopped, user('[yoicks] compacted'), user('again')], -1],
+    ['none for another API error', [user('go'), said('API Error: the safeguards flagged this message')], -1],
+    ['none in an empty chat', [], -1],
+  ])('is %s', (_, items, at) => {
+    assert.equal(stoppedReply(items), at);
+  });
+});
 
 describe('what an interrupt cut short (cuts)', () => {
   /** each item's mark, '-' for none */

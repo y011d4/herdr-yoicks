@@ -12,6 +12,7 @@ import { ActionIcon, Button, Divider, Group, MantineProvider, Paper, Text, Unsty
 import { Fragment, type ReactElement, type ReactNode, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
+import { openCompact } from '../app/Modals.tsx';
 import { paneNamed } from '../app/nav.ts';
 import {
   bridgePosts,
@@ -28,7 +29,7 @@ import { topicCss } from '../shared/topic-colors.ts';
 import { theme } from '../theme.ts';
 import { Slug } from '../topics/Topics.tsx';
 import { oneLine } from '../transcript/markdown.ts';
-import { cuts, lastBlocked, splitNotices, WORKER_NOTICE } from '../transcript/notices.ts';
+import { cuts, lastBlocked, splitNotices, stoppedReply, WORKER_NOTICE } from '../transcript/notices.ts';
 import { splitThread } from '../transcript/posts.ts';
 import { isTopicSlug, topicLine, withoutTopic } from '../transcript/quotes.ts';
 import { openReplies, topicFamily } from '../transcript/topics.ts';
@@ -45,7 +46,7 @@ import { EndAsks } from './Workers.tsx';
 /** A chat log drawn into `el`: pane-view.ts's, which gets it passed in (its `chatLog` option). */
 export function createChatLog(
   el: HTMLElement,
-  { desk = false, reply, todo, answer, undelivered, interrupt, deskName }: ChatLogOpts = {},
+  { desk = false, reply, todo, answer, undelivered, interrupt, clear, deskName }: ChatLogOpts = {},
 ): ChatLog {
   const root = createRoot(el);
   const self = {};
@@ -113,6 +114,7 @@ export function createChatLog(
                   answer={answer}
                   undelivered={undelivered}
                   interrupt={interrupt}
+                  clear={clear}
                   busy={typing !== null}
                   line={line}
                 />
@@ -184,6 +186,7 @@ function Items({
   answer,
   undelivered,
   interrupt,
+  clear,
   busy,
   line,
 }: {
@@ -196,6 +199,7 @@ function Items({
   answer?: ChatLogOpts['answer'];
   undelivered?: (id: string, resend: boolean) => void;
   interrupt?: (message?: string) => void;
+  clear?: () => void;
   busy: boolean;
   line: string | null;
 }) {
@@ -267,6 +271,7 @@ function Items({
   const onWay = sent.flatMap((o) => (o.state === 'undelivered' ? [] : o.text));
   const open = answer && tp?.items === items ? openReplies(items, tp.of, onWay) : null;
   const keys = desk ? postKeys(items) : [];
+  const stopped = clear && deskName ? stoppedReply(items) : -1;
   // each drawn by its place in `items` (appended only: a place is an item), with its topic where it has only one (a
   // Desk's chat on show: runs, TopicRun)
   const row = (it: TimelineItem, i: number): Row => {
@@ -301,6 +306,7 @@ function Items({
             edit={(s) => reply?.(o.quote, s)}
           />
         )}
+        {i === stopped && <Stopped desk={deskName!} busy={busy} clear={clear!} />}
       </Post>,
     ];
   };
@@ -357,6 +363,36 @@ function Items({
         <Outgoing key={o.id} entry={o} today={today} act={undelivered} takeBack={interrupt} />
       ))}
     </>
+  );
+}
+
+/** Under the last reply when the model's safeguards stopped it (stoppedReply): why the next ones may be stopped too, and the
+ *  ways out, each through its own confirmation; Compact between turns only, as in ⋮. */
+function Stopped({ desk, busy, clear }: { desk: string; busy: boolean; clear: () => void }) {
+  const button = { variant: 'default', radius: 'xl', h: 36, px: 14, fz: 13 } as const;
+  return (
+    <Paper className="max-w-[92%] self-start rounded-[14px]" data-stopped="" withBorder bg="none" px={12} py={10}>
+      <Text fz={13}>
+        The model’s safeguards stopped this reply. What they react to may be earlier in the conversation, not in your
+        last message.
+      </Text>
+      <Text fz={13} mt={6}>
+        If ordinary messages keep being stopped, try <b>Compact</b>: the conversation goes on from a summary of it. If
+        that fails or doesn’t help, <b>Clear</b> starts a new one.
+      </Text>
+      <Text fz={12} mt={6} c="dimmed">
+        After a Clear, this conversation is no longer in the chat, its topics or the Desk’s search, and the orchestrator
+        no longer knows it or follows its workers. To-dos, schedules and running agents stay.
+      </Text>
+      <Group gap={8} mt={10}>
+        <Button {...button} data-action="stopped-compact" disabled={busy} onClick={() => openCompact(desk)}>
+          Compact…
+        </Button>
+        <Button {...button} data-action="stopped-clear" onClick={clear}>
+          Clear…
+        </Button>
+      </Group>
+    </Paper>
   );
 }
 
