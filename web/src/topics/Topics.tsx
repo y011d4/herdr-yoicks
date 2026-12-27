@@ -243,7 +243,8 @@ function useRows(desk: string) {
   const slug = useShown(desk);
   const list = useNews(desk);
   const [tapped, setTapped] = useState<string[]>();
-  useEffect(() => setTapped(undefined), [slug]);
+  const pick = useStore(() => store.topic); // a new one at each pick, of the same topic too
+  useEffect(() => setTapped(undefined), [pick, desk]);
   const all = tapped ?? [list.find((x) => x.slug === slug)?.parent ?? slug];
   const shown = (x: News): boolean => !x.parent || all.includes(x.parent) || x.slug === slug;
   const rows = list.filter(shown).map((x) => {

@@ -19,8 +19,7 @@ import {
 import { type Gesture, gesture, LONG_PRESS, type Point, swipeEnd } from './swipe.ts';
 
 /** One of a row's actions, as its menu and its sheet show them: `away`, it takes the focus elsewhere (Ask: the composer);
- *  `color`, its words' (Stop's); `current`, it is what is on show (a sheet's: marked, CURRENT); `open`, whether the rows it
- *  opens and shuts are there (a sheet's, which stays: a topic's branches). With `panel` (a to-do item's Snooze…: its choices), picking it opens that right under it,
+ *  `color`, its words' (Stop's); `current`, it is what is on show (a sheet's: marked, CURRENT); `open`, whether the rows it opens are out (the sheet stays). With `panel` (a to-do item's Snooze…: its choices), picking it opens that right under it,
  *  in the menu or the sheet as it is (`menu` true in the menu: its items are Menu.Items), and picking it again closes it,
  *  in place of `run`. */
 export interface RowAction {

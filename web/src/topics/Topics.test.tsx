@@ -5,7 +5,7 @@
 // w-review (done).
 
 import assert from 'node:assert/strict';
-import { act, type ReactNode } from 'react';
+import { act, type ReactNode, useState } from 'react';
 import { afterEach, beforeEach, describe, it, onTestFinished, vi } from 'vitest';
 import { state as recorded } from '../../test/contract.gen.ts';
 import { fakeMedia, fire, render } from '../../test/render.ts';
@@ -1156,8 +1156,24 @@ describe('a topic branched from another', () => {
     await tapLine('theme');
     assert.deepEqual(paneRows(), ['deps +', 'lint < deps', 'theme +', 'chart < theme']);
     assert.deepEqual([store.topic?.slug, line('theme').getAttribute('aria-expanded')], ['chart', 'false']);
+    await fire(() => openTopic('personal', 'chart'));
+    assert.deepEqual(paneRows(), ['deps +', 'theme +', 'chart < theme', 'theme-menu < theme'], 'picked again');
     await fire(() => setTopic('personal', null));
     assert.deepEqual(paneRows(), ['deps +', 'theme +']);
+  });
+
+  it('is shut again as the user comes back from another Desk', async () => {
+    let go = (_: string): void => {};
+    const Pane = () => {
+      const [desk, setDesk] = useState('personal');
+      go = setDesk;
+      return <TopicsPane desk={desk} covered={false} />;
+    };
+    await show(FAMILY, <Pane />);
+    await tapLine('theme');
+    await fire(() => go('work'));
+    await fire(() => go('personal'));
+    assert.deepEqual(paneRows(), ['deps', 'theme +']);
   });
 
   it("says on its topic's line, shut, how many there are, the news and the workers' statuses among them", async () => {
