@@ -1219,15 +1219,16 @@ export async function h19(c: Ctx) {
     await key('Escape', 'Escape', 27);
     await pg.goto(`#/pane/${enc(rec.names.shell)}`);
     if ((await pg.until(`!!document.querySelector('.agent-drawer #pane-input')`, 5000)).timeout) throw env('no drawer');
+    const draft: string = await pg.ev(`document.querySelector('.agent-drawer #pane-input').value`); // P6 leaves one
     await key('i', 'KeyI', 73);
     const agent = await at('.agent-drawer');
     result(
       c,
-      left === null && desk === 'wc-h19!' && agent === '',
+      left === null && desk === 'wc-h19!' && agent === draft,
       'H19',
-      `left=${js(left)},desk=${js(desk)},agent=${js(agent)}`,
+      `left=${js(left)},desk=${js(desk)},agent=${js(agent)},draft=${js(draft)}`,
       "1280px, on wc-h1: i, held, goes to the composer and types no i; Escape leaves it (null); i again goes to the draft's end; " +
-        "in wc-shell's drawer over it i goes to the drawer's, empty",
+        "in wc-shell's drawer over it i goes to the drawer's, its draft as it was",
     );
   } finally {
     await pg.ev(`localStorage.removeItem('herdr_drafts'), 1`);
