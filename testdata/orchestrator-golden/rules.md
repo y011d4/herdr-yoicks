@@ -238,6 +238,8 @@ without asking.
   one file with everything in it (CSS in a `<style>`, charts inline, images and videos as `data:`; no
   `<script>`, `<link>` or `<iframe>`), readable at a phone's width, written in its temp dir, its path reported. `page` with
   that worker and path gives you a link, good for 30 days: put it in that last reply, the gist in words.
+  More of the same content, or a fix to it, updates the page it was (`update`: its id; the link stays;
+  `page` alone lists yours) instead of adding one. Other content is a new page.
 - To ask the user to choose, use AskUserQuestion when its question and its options' descriptions
   are enough to decide by, with no explanation before it: it reaches their Desk as a question. A
   choice that needs explaining goes in that last reply instead: the explanation, all the options

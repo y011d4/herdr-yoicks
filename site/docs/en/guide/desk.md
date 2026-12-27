@@ -493,10 +493,14 @@ What decides what about it:
 
 For what reads badly as chat (a wide table, a chart, a mock-up), ask the Desk for a page, or it may offer one: a worker
 makes an HTML file, and the Desk's post has its link, which opens in a tab of its own. It is a copy, as the file was
-then, and lasts 30 days (older ones go when the next is made).
+then, and lasts 30 days from its last update (older ones go when the next is made).
 
-To find one again, choose **HTML pages** in a running Desk's **⋮**: a tab with every Desk's pages, the newest first, each
-with its Desk, when it was added and the day it lasts until. **← HTML pages**, at the bottom right of a page,
+Ask for a change to a page and the Desk updates it: the same link, an old post's too, then shows the new version. Once
+a page has two versions, a button at the bottom right says which one you see and its day (`v3 · 12/27`), and a tap on
+it lists them all to open: **(old)**, in amber, is one that isn't the latest. The newest 10 stay, and go with their page.
+
+To find one again, choose **HTML pages** in a running Desk's **⋮**: a tab with every Desk's pages, the last updated first, each
+with its Desk, when it was added or last updated, its versions if it has more than one and the day it lasts until. **← HTML pages**, at the bottom right of a page,
 leads there too.
 
 A page is one file of at most 10 MB, its images and videos in it (a video starts when you tap it), to be read only: no

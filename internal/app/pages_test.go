@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -78,6 +80,32 @@ func TestPagePolicy(t *testing.T) {
 	}
 }
 
+// pageTool calls the page tool as b's Desk does: its answer, and whether it is an error.
+func pageTool(t *testing.T, b *hlBridge) func(args map[string]any) (string, bool) {
+	t.Helper()
+	h := b.srv.headless["h1"]
+	cs, err := mcpClient(t, h.mcpURL, bearer(h))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return func(args map[string]any) (string, bool) {
+		t.Helper()
+		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "page", Arguments: args})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Content[0].(*mcp.TextContent).Text, res.IsError
+	}
+}
+
+// pageCookie is the cookie of a browser signed in to b's app.
+func pageCookie(t *testing.T, b *testBridge) string {
+	t.Helper()
+	_, _, hd := b.do(t, "GET", "/api/state", b.token, nil)
+	cookie, _, _ := strings.Cut(hd.Get("Set-Cookie"), ";")
+	return cookie
+}
+
 // A Desk's page tool copies a page of an agent of its account, from the agent's checkout or the temp dir, and only the
 // browser the app is signed in on gets it, sandboxed.
 func TestPage(t *testing.T) {
@@ -93,18 +121,8 @@ func TestPage(t *testing.T) {
 	t.Cleanup(func() { stranger.Process.Kill(); stranger.Wait() })
 	b.world.Add(fakeherdr.Pane{ID: "w2p", Tab: "t8", Workspace: "w1", Agent: "claude", Status: "idle", Name: "w2", Cwd: b.home, Pid: stranger.Process.Pid})
 	h := b.srv.headless["h1"]
-	cs, err := mcpClient(t, h.mcpURL, bearer(h))
-	if err != nil {
-		t.Fatal(err)
-	}
-	call := func(name, path string) (string, bool) {
-		t.Helper()
-		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "page", Arguments: map[string]any{"name": name, "path": path}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return res.Content[0].(*mcp.TextContent).Text, res.IsError
-	}
+	tool := pageTool(t, b)
+	call := func(name, path string) (string, bool) { return tool(map[string]any{"name": name, "path": path}) }
 	inHome, inTmp, elsewhere := filepath.Join(b.home, "r.html"), filepath.Join(tmp, "r.html"), filepath.Join(outside, "r.html")
 	for _, p := range []string{inHome, inTmp, elsewhere} {
 		os.WriteFile(p, []byte(aPage), 0o600)
@@ -178,7 +196,7 @@ func TestPage(t *testing.T) {
 		res.Body.Close()
 		// the page as it is, its doctype first, then the way back to the list
 		added, isPage := strings.CutPrefix(string(body), aPage)
-		if res.StatusCode != c.status || isPage != (c.status == 200) || strings.Contains(added, `<a href="/page/" target="_self">← HTML pages</a>`) != isPage {
+		if res.StatusCode != c.status || isPage != (c.status == 200) || strings.Contains(added, `</style><a href="/page/" target="_self">← HTML pages</a>`) != isPage { // no versions beside it: it has one
 			t.Errorf("%s: %d %s", c.what, res.StatusCode, body)
 		}
 		if hd := res.Header; c.status != 401 && (hd.Get("Cache-Control") != "no-store" || hd.Get("X-DNS-Prefetch-Control") != "off") {
@@ -199,6 +217,139 @@ func TestPage(t *testing.T) {
 		if _, err := os.Stat(file(l)); (err == nil) != there {
 			t.Errorf("%s: %v, want it there: %v", l, err, there)
 		}
+	}
+}
+
+// The page tool's update makes a page's next version, at the same link, with the ones before at theirs; only of a page of
+// this Desk's own, one from before there were versions too.
+func TestPageVersions(t *testing.T) {
+	needsAccounts(t)
+	tmp := t.TempDir()
+	b, _ := workerBridge(t, "idle", nil)
+	t.Setenv("TMPDIR", tmp)
+	tool, cookie := pageTool(t, b), pageCookie(t, b.testBridge)
+	pages := filepath.Join(b.srv.headless["h1"].def.Desk, "pages")
+	text := func(v string) string { return "<!doctype html><title>" + v + "</title>" }
+	call := func(v, update string) (string, bool) {
+		t.Helper()
+		file := filepath.Join(tmp, "r.html")
+		os.WriteFile(file, []byte(text(v)), 0o600)
+		return tool(map[string]any{"name": "w1", "path": file, "update": update})
+	}
+	get := func(path string) (int, string) { // its security headers, pagePolicy's CSP: headerCheck's
+		t.Helper()
+		req, _ := http.NewRequest("GET", b.http.URL+path, nil)
+		req.Header.Set("Cookie", cookie)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		body, _ := io.ReadAll(res.Body)
+		return res.StatusCode, string(body)
+	}
+	names := func(dir string) (out []string) {
+		files, _ := os.ReadDir(dir)
+		for _, f := range files {
+			out = append(out, f.Name())
+		}
+		return out
+	}
+	put := func(dir, name, v string, age time.Duration) {
+		t.Helper()
+		os.MkdirAll(dir, 0o700)
+		p := filepath.Join(dir, name+".html")
+		if err := os.WriteFile(p, []byte(text(v)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		os.Chtimes(p, time.Time{}, time.Now().Add(-age))
+	}
+	id := func(c string) string { return strings.Repeat(c, 32) }
+
+	put(pages, id("a"), "one", 29*24*time.Hour) // as before there were versions
+	link := "/page/" + id("a")
+	if code, body := get(link); code != 200 || !strings.HasPrefix(body, text("one")) || strings.Contains(body, "<details") {
+		t.Errorf("one version: %d %s", code, body)
+	}
+	was := time.Now().Add(-29 * 24 * time.Hour).Format("1/2")
+	for i, update := range []string{id("a"), link} { // by its id or its link
+		if out, isErr := call([]string{"two", "three"}[i], update); isErr || !strings.Contains(out, "]("+link+")") {
+			t.Fatalf("update: %s", out)
+		}
+	}
+	for path, want := range map[string][]string{
+		link:        {text("three"), "<summary>v3 · ", `/2" target="_self">v2 · `, `<a href="` + link + `" target="_self" aria-current="page">v3 · `},
+		link + "/1": {text("one"), `<summary class="old">v1 (old) · ` + was + " ▴<", `<a href="` + link + `" target="_self">v3 · `, ` · latest</a>`},
+		link + "/2": {text("two"), `<summary class="old">v2 (old) · `},
+	} {
+		code, body := get(path)
+		if code != 200 || !strings.HasPrefix(body, want[0]) {
+			t.Errorf("%s: %d %s", path, code, body)
+		}
+		for _, w := range want {
+			if !strings.Contains(body, w) {
+				t.Errorf("%s: no %s in %s", path, w, body)
+			}
+		}
+	}
+	for _, path := range []string{link + "/4", link + "/0", link + "/01", link + "/", link + "/../x", "/page/" + id("0") + "/1"} {
+		if code, _ := get(path); code != 404 {
+			t.Errorf("%s: %d", path, code)
+		}
+	}
+
+	// refused, saying why, and nothing changed
+	other := filepath.Join(filepath.Dir(filepath.Dir(pages)), "h2", "pages")
+	put(other, id("b"), "h2's", time.Hour)
+	put(pages, id("c"), "expired", pageKept+time.Hour)
+	put(pages, id("c")+".000001", "expired", 2*pageKept)
+	before := names(pages)
+	for _, update := range []string{id("b"), id("c"), id("0"), "../../h2/pages/" + id("b"), "x"} {
+		if out, isErr := call("new", update); !isErr || !strings.Contains(out, "you have no page "+update) || !strings.Contains(out, id("a")) || strings.Contains(out, "expired") {
+			t.Errorf("update %s: %v %s", update, isErr, out)
+		}
+	}
+	if out, isErr := call("<script>1</script>", id("a")); !isErr || !strings.Contains(out, "<script>") {
+		t.Errorf("an update with a script: %v %s", isErr, out)
+	}
+	if after := names(pages); !slices.Equal(before, after) || !slices.Equal(names(other), []string{id("b") + ".html"}) {
+		t.Errorf("a refused update changed the pages: %v, then %v", before, after)
+	}
+
+	// a Desk that forgot the id asks for its pages
+	if out, isErr := tool(map[string]any{}); isErr || !strings.Contains(out, id("a")+" "+time.Now().Format("2006-01-02")) || !strings.HasSuffix(out, " three") || strings.Contains(out, id("c")) {
+		t.Errorf("its pages: %v %s", isErr, out)
+	}
+
+	// an update cut short between its two steps: the page is as it was, and the next one goes on from there
+	put(pages, id("e")+".000001", "cut", time.Hour)
+	if code, body := get("/page/" + id("e")); code != 200 || !strings.HasPrefix(body, text("cut")) || strings.Contains(body, "<details") {
+		t.Errorf("a page without its latest file: %d %s", code, body)
+	}
+	if out, isErr := call("next", id("e")); isErr {
+		t.Error(out)
+	}
+	if _, body := get("/page/" + id("e")); !strings.HasPrefix(body, text("next")) || !strings.Contains(body, "<summary>v2 · ") {
+		t.Errorf("updated after that: %s", body)
+	}
+	os.Remove(filepath.Join(pages, id("e")+".000001.html"))
+	os.Remove(filepath.Join(pages, id("e")+".html"))
+
+	// the oldest go over keptVersions, their numbers kept; an expired page goes with all its versions
+	for i := 4; i <= keptVersions+2; i++ {
+		if out, isErr := call("v"+strconv.Itoa(i), id("a")); isErr {
+			t.Fatal(out)
+		}
+	}
+	left := names(pages)
+	if len(left) != keptVersions || left[0] != id("a")+".000003.html" || left[keptVersions-1] != id("a")+".html" {
+		t.Errorf("left: %v", left)
+	}
+	if code, _ := get(link + "/2"); code != 404 {
+		t.Errorf("a version over the limit: %d", code)
+	}
+	if code, body := get(link); code != 200 || !strings.Contains(body, "<summary>v12 · ") {
+		t.Errorf("the latest: %d %s", code, body)
 	}
 }
 
@@ -223,8 +374,7 @@ func TestPageList(t *testing.T) {
 		}
 		return res.StatusCode, string(body)
 	}
-	_, _, hd := b.do(t, "GET", "/api/state", b.token, nil)
-	cookie, _, _ := strings.Cut(hd.Get("Set-Cookie"), ";")
+	cookie := pageCookie(t, b)
 	if code, body := get(cookie); code != 200 || !strings.Contains(body, "No pages.") || strings.Contains(body, "<a ") {
 		t.Errorf("no page yet: %d %s", code, body)
 	}
@@ -245,13 +395,18 @@ func TestPageList(t *testing.T) {
 	put(1, id("6"), "<!doctype html><title>expired</title>", pageKept+time.Hour)
 	put(1, "notes", "<!doctype html><title>not a page</title>", 0)
 	os.WriteFile(filepath.Join(defs[1].Desk, "pages", id("7")), []byte(aPage), 0o600) // no .html: not one either
-	code, body := get(cookie)
 	row := func(c, title, desk string, age time.Duration) string {
 		at := now.Add(-age)
 		return `<a href="/page/` + id(c) + `">` + title + "<small>" + desk + " · added " + at.Format("1/2 15:04") + " · until " + at.Add(pageKept).Format("1/2") + "</small></a>\n"
 	}
+	// one updated since: one row, by its last update and its latest title
+	put(0, id("8")+".000001", "<!doctype html><title>before</title>", pageKept+time.Hour)
+	put(0, id("8")+".000002", "<!doctype html><title>before</title>", time.Second)
+	put(0, id("8"), "<!doctype html><title>since</title>", 90*time.Minute)
+	code, body := get(cookie)
 	want := row("4", "Untitled page", "Work &lt;1&gt;", time.Minute) +
 		row("2", "a &lt;script&gt;1&lt;/script&gt; &lt;b&gt;b&lt;/b&gt;", "personal", time.Hour) +
+		strings.Replace(row("8", "since", "personal", 90*time.Minute), "added", "3 versions, updated", 1) +
 		row("3", strings.Repeat("あ", maxTitle)+"…", "Work &lt;1&gt;", 2*time.Hour) +
 		row("5", "Untitled page", "Work &lt;1&gt;", 3*time.Hour) +
 		row("1", "oldest", "personal", pageKept-time.Hour)

@@ -96,7 +96,8 @@ denied unasked (`headless_questions.go`; the answers' contract: api.md; the pane
   `agent_start`, `worktree_remove`), confined to its child's account; `agent_start` and a re-tasking `agent_prompt` take
   a `purpose` (internal/worker's `purpose.go`; the CLI has none, as it can't reach the bridge). `todo`: internal/todo.
   `schedule`: internal/schedule (saved by `saveConfig`, a command it sets waiting for the user's approval).
-  `page`: `pages.go`, a worker's HTML file copied into the Desk's `pages/`; why no script, `<link>` or frame: its comments.
+  `page`: `pages.go`, a worker's HTML file copied into the Desk's `pages/`, `<id>.html` its latest version, `<id>.<n>.html`
+  the ones before (`pagesIn`, the one reader of the dir); why no script, `<link>` or frame: its comments.
   `search`: `search.go`, the Desk's own transcript (`transcriptFile`, no other) read into memory on from where it stopped
   (`lineReader`, `topicIndex`'s too), its keys masked as it is read (`mask`).
 - `agent_prompt` watches the worker (herdr's waits on a closable no-deadline connection, `herdr.Client.Wait`) and wakes

@@ -1,8 +1,8 @@
 package app
 
 // An HTML page a worker made, for the user to read on their phone: a Desk's page tool copies the worker's file into its
-// Desk's pages/ (publish), and /page/<id> serves it (pageRoute) in a tab of its own, with a link (pageBack) to /page/, the
-// list of them all (pageList).
+// Desk's pages/ (publish), as a new page or a new version of one, and /page/<id> serves the latest (pageRoute) in a tab of
+// its own, /page/<id>/<n> an older one, with a link (pageBack) to /page/, the list of them all (pageList).
 
 import (
 	"errors"
@@ -15,7 +15,9 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -28,9 +30,10 @@ import (
 
 const (
 	maxPageBytes = 10 << 20
-	pageKept     = 30 * 24 * time.Hour
-	titleWithin  = 16 << 10 // the list reads this much of a page for its title
-	maxTitle     = 120      // characters of it shown
+	pageKept     = 30 * 24 * time.Hour // from its last update
+	keptVersions = 10                  // of one page, the latest among them
+	titleWithin  = 16 << 10            // the list reads this much of a page for its title
+	maxTitle     = 120                 // characters of it shown
 	// pagePolicy is a page's CSP. An agent wrote it, maybe with text from anywhere, and it is in the app's own origin, so it
 	// is sandboxed: an origin of its own (no token, no API) and no script; and it loads nothing but what is in the file (with
 	// refusedTag's help). Scripts stay off: allowed, one can still send the page's text out (it navigates itself, or WebRTC,
@@ -42,25 +45,68 @@ const (
 )
 
 var (
-	pagePath = regexp.MustCompile(`^/page/([0-9a-f]{32})$`)
+	pagePath = regexp.MustCompile(`^/page/([0-9a-f]{32})(?:/([1-9][0-9]{0,5}))?$`)
+	pageFile = regexp.MustCompile(`^([0-9a-f]{32})(?:\.([0-9]{6}))?\.html$`)
 	// what a page is refused for: a script, which wouldn't run, and what gets past the CSP to another host (checked in
 	// Chrome 159: a <link rel=prerender> is fetched, a frame's host connected to; a srcdoc can spell either in entities)
 	refusedTag = regexp.MustCompile(`(?i)<(script|link|i?frame)`)
 	pageTitle  = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title`)
 )
 
+// pagesMu: one look at the pages at a time, with the change or the read it is for.
+var pagesMu sync.Mutex
+
+// page is a page in a Desk's pages/: its versions, the latest last. That one is <id>.html, as a page never updated is; an
+// older one is <id>.<its number, six digits>.html. (Without an <id>.html, as an update cut short leaves it, the last of
+// those is the latest.)
+type page struct {
+	ID       string
+	Versions []pageVersion
+}
+
+type pageVersion struct {
+	N    int
+	path string
+	At   time.Time
+}
+
+func (p page) Latest() (v pageVersion) {
+	if len(p.Versions) > 0 {
+		v = p.Versions[len(p.Versions)-1]
+	}
+	return v
+}
+
+func (p page) Until() time.Time { return p.Latest().At.Add(pageKept) }
+
+// drop deletes the n oldest versions: the oldest first, so what a failure leaves is still a page.
+func (p page) drop(n int) {
+	for _, v := range p.Versions[:n] {
+		os.Remove(v.path)
+	}
+}
+
 // pageBack is the link to the list a page is served with, at its end: before the doctype it would mean quirks mode. In a
 // shadow tree (no script needed) the !important ones win over the page's CSS. 36px: off an iPhone's home bar, as env() is
 // 0 without viewport-fit=cover; the padding: the page's end scrolls clear of it. A page wider than a phone's screen has it
-// at its own far corner, out of sight at first.
-const pageBack = `
+// at its own far corner, out of sight at first. A page with older versions has them beside it, folded: a <details>.
+var pageBack = template.Must(template.New("").Parse(`
 <style>@media screen { html { padding-bottom: 88px !important } }</style>
 <yoicks-back><template shadowrootmode="open"><style>
 :host { all: initial !important; position: fixed !important; right: 16px !important; bottom: 36px !important; z-index: 2147483647 !important }
-a { display: block; padding: 0 14px; border: 1px solid #8e93aa; border-radius: 23px; background: #1c1f26; color: #fff; font: 15px/44px system-ui, sans-serif; text-decoration: none }
+a, summary { display: block; padding: 0 14px; border: 1px solid #8e93aa; border-radius: 23px; background: #1c1f26; color: #fff; font: 15px/44px system-ui, sans-serif; text-decoration: none }
 @media print { :host { display: none !important } }
-</style><a href="/page/" target="_self">← HTML pages</a></template></yoicks-back>
-`
+</style>{{if gt (len .Versions) 1}}<style>
+@media screen { :host { display: flex !important; flex-wrap: wrap !important; justify-content: end !important; gap: 8px !important } }
+summary { cursor: pointer }
+.old { border-color: #f5b83d; color: #f5b83d }
+nav { position: absolute; right: 0; bottom: calc(100% + 8px); overflow: auto; max-height: calc(100vh - 120px); border: 1px solid #8e93aa; border-radius: 12px; background: #1c1f26 }
+nav a { border: 0; background: none; white-space: nowrap }
+[aria-current] { font-weight: bold }
+</style><details><summary{{if ne .Shown.N .Latest.N}} class="old"{{end}}>v{{.Shown.N}}{{if ne .Shown.N .Latest.N}} (old){{end}} · {{.Shown.At.Format "1/2"}} ▴</summary><nav>
+{{range .Versions}}<a href="/page/{{$.ID}}{{if ne .N $.Latest.N}}/{{.N}}{{end}}" target="_self"{{if eq .N $.Shown.N}} aria-current="page"{{end}}>v{{.N}} · {{.At.Format "1/2 15:04"}}{{if eq .N $.Latest.N}} · latest{{end}}</a>
+{{end}}</nav></details>{{end}}<a href="/page/" target="_self">← HTML pages</a></template></yoicks-back>
+`))
 
 // pageRoute serves /page/<id> to the cookie the app's GET /api/state gave its browser (httpapi.SetPageCookie), as a link
 // carries no token; and /page/, their list.
@@ -74,10 +120,26 @@ func (s *server) pageRoute(w http.ResponseWriter, r *http.Request, pathname stri
 	}
 	if m := pagePath.FindStringSubmatch(pathname); m != nil && httpapi.HasPageCookie(r) {
 		for _, d := range s.cfg.Orchestrators {
-			if b, err := os.ReadFile(filepath.Join(d.Desk, "pages", m[1]+".html")); err == nil {
+			pagesMu.Lock()
+			p := pageIn(filepath.Join(d.Desk, "pages"), m[1])
+			shown := p.Latest()
+			if m[2] != "" {
+				shown = pageVersion{} // no such version: no file to read
+				for _, v := range p.Versions {
+					if strconv.Itoa(v.N) == m[2] {
+						shown = v
+					}
+				}
+			}
+			b, err := os.ReadFile(shown.path)
+			pagesMu.Unlock()
+			if err == nil {
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				w.Write(b)
-				io.WriteString(w, pageBack)
+				pageBack.Execute(w, struct {
+					page
+					Shown pageVersion
+				}{p, shown})
 				return
 			}
 		}
@@ -100,27 +162,27 @@ a { display: block; padding: 12px 0; border-top: 1px solid var(--line); color: v
 small { display: block; color: var(--dim); font-size: 13px }
 </style>
 <h1>HTML pages</h1>
-{{range .}}<a href="{{.Path}}">{{.Title}}<small>{{.Desk}} · added {{.Added.Format "1/2 15:04"}} · until {{.Until.Format "1/2"}}</small></a>
-{{else}}<p>No pages. Ask a Desk for one; each stays 30 days.</p>
+{{range .}}<a href="/page/{{.ID}}">{{.Title}}<small>{{.Desk}} · {{if gt (len .Versions) 1}}{{len .Versions}} versions, updated{{else}}added{{end}} {{.Latest.At.Format "1/2 15:04"}} · until {{.Until.Format "1/2"}}</small></a>
+{{else}}<p>No pages. Ask a Desk for one; each stays 30 days from its last update.</p>
 {{end}}`))
 
-// pageList answers with every Desk's pages, the newest first, but those over pageKept old.
+// pageList answers with every Desk's pages, the last updated first, but those past their time.
 func (s *server) pageList(w http.ResponseWriter) {
 	type row struct {
-		Path, Title, Desk string
-		Added, Until      time.Time
+		page
+		Title, Desk string
 	}
 	var rows []row
+	pagesMu.Lock()
 	for _, d := range s.cfg.Orchestrators {
-		dir := filepath.Join(d.Desk, "pages")
-		for _, p := range pageFiles(dir) {
-			if at := p.ModTime(); time.Since(at) <= pageKept {
-				rows = append(rows, row{"/page/" + strings.TrimSuffix(p.Name(), ".html"), titleOf(filepath.Join(dir, p.Name())),
-					model.FirstNonEmpty(d.Label, d.Name), at, at.Add(pageKept)})
+		for _, p := range pagesIn(filepath.Join(d.Desk, "pages")) {
+			if time.Now().Before(p.Until()) {
+				rows = append(rows, row{p, titleOf(p.Latest().path), model.FirstNonEmpty(d.Label, d.Name)})
 			}
 		}
 	}
-	slices.SortFunc(rows, func(a, b row) int { return b.Added.Compare(a.Added) })
+	pagesMu.Unlock()
+	slices.SortFunc(rows, func(a, b row) int { return b.Latest().At.Compare(a.Latest().At) })
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	pageListHTML.Execute(w, rows)
 }
@@ -142,21 +204,53 @@ func titleOf(path string) string {
 	return model.FirstNonEmpty(title, "Untitled page")
 }
 
-// pageFiles is the pages in dir, a Desk's pages/, and no other file there.
-func pageFiles(dir string) (pages []os.FileInfo) {
-	files, _ := os.ReadDir(dir)
+// pagesIn is the pages in dir, a Desk's pages/, and no other file there.
+func pagesIn(dir string) (pages []page) {
+	files, _ := os.ReadDir(dir) // by name: a page's versions together, the oldest first, <id>.html last
 	for _, e := range files {
-		id, ok := strings.CutSuffix(e.Name(), ".html")
-		if info, err := e.Info(); ok && err == nil && info.Mode().IsRegular() && pagePath.MatchString("/page/"+id) {
-			pages = append(pages, info)
+		m := pageFile.FindStringSubmatch(e.Name())
+		info, err := e.Info()
+		if m == nil || err != nil || !info.Mode().IsRegular() {
+			continue
 		}
+		if len(pages) == 0 || pages[len(pages)-1].ID != m[1] {
+			pages = append(pages, page{ID: m[1]})
+		}
+		p := &pages[len(pages)-1]
+		n, err := strconv.Atoi(m[2])
+		if err != nil { // <id>.html
+			n = p.Latest().N + 1
+		}
+		p.Versions = append(p.Versions, pageVersion{n, filepath.Join(dir, e.Name()), info.ModTime()})
 	}
 	return pages
 }
 
+// pageIn is the page id in dir, without versions when there is none. No path is ever made of an id from outside.
+func pageIn(dir, id string) page {
+	for _, p := range pagesIn(dir) {
+		if p.ID == id {
+			return p
+		}
+	}
+	return page{}
+}
+
+// ownPages tells a Desk its pages, by which it finds the one to update once it has forgotten its id.
+func (r *headlessRunner) ownPages() string {
+	text := ""
+	for _, p := range pagesIn(filepath.Join(r.def.Desk, "pages")) {
+		if time.Now().Before(p.Until()) {
+			text += "\n" + p.ID + " " + p.Latest().At.Format("2006-01-02 15:04") + " " + titleOf(p.Latest().path)
+		}
+	}
+	return "your pages (id, last updated, title):" + model.FirstNonEmpty(text, " none")
+}
+
 // publish copies file, the HTML page the agent name (of the Desk's account) made, into the Desk: its path in the app.
-// The Desk's pages over pageKept old go.
-func (r *headlessRunner) publish(name, file string) (string, error) {
+// With update, the id (or that path) of a page of this Desk's, it is that page's new version, at the same path. The
+// Desk's pages past their time go, and the versions over keptVersions.
+func (r *headlessRunner) publish(name, file, update string) (string, error) {
 	pane, err := worker.OwnPane(r.rpc, name, r.account())
 	if err != nil {
 		return "", err
@@ -169,17 +263,31 @@ func (r *headlessRunner) publish(name, file string) (string, error) {
 	if _, _, cwd := agentState(raw); cwd != "" { // git takes "" for the bridge's own dir
 		checkout = gitx.Top(cwd)
 	}
-	page, err := readPage(file, checkout, os.TempDir())
+	b, err := readPage(file, checkout, os.TempDir())
 	if err != nil {
 		return "", err
 	}
+	pagesMu.Lock()
+	defer pagesMu.Unlock()
 	id, dir := newBearer(), filepath.Join(r.def.Desk, "pages")
-	if err := fsx.WriteIn(filepath.Join(dir, id+".html"), page); err != nil {
+	if update != "" {
+		p := pageIn(dir, strings.TrimPrefix(update, "/page/"))
+		if !time.Now().Before(p.Until()) {
+			return "", fmt.Errorf("refused: you have no page %s (each goes 30 days after its last update, or as the user deletes it); %s", update, r.ownPages())
+		}
+		id = p.ID
+		if err := os.Rename(p.Latest().path, filepath.Join(dir, fmt.Sprintf("%s.%06d.html", id, p.Latest().N))); err != nil {
+			return "", err
+		}
+	}
+	if err := fsx.WriteIn(filepath.Join(dir, id+".html"), b); err != nil {
 		return "", err
 	}
-	for _, p := range pageFiles(dir) {
-		if time.Since(p.ModTime()) > pageKept {
-			os.Remove(filepath.Join(dir, p.Name()))
+	for _, p := range pagesIn(dir) {
+		if !time.Now().Before(p.Until()) {
+			p.drop(len(p.Versions))
+		} else {
+			p.drop(max(0, len(p.Versions)-keptVersions))
 		}
 	}
 	return "/page/" + id, nil

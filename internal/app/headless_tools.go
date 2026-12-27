@@ -144,9 +144,10 @@ type removeIn struct {
 	Path string `json:"path" jsonschema:"the worktree's checkout path"`
 }
 
-type pageIn struct {
-	Name string `json:"name" jsonschema:"the agent that made it (its name or pane id)"`
-	Path string `json:"path" jsonschema:"the HTML file's absolute path, in that agent's checkout or the temp dir"`
+type pageArgs struct {
+	Name   string `json:"name,omitempty" jsonschema:"the agent that made it (its name or pane id)"`
+	Path   string `json:"path,omitempty" jsonschema:"the HTML file's absolute path, in that agent's checkout or the temp dir"`
+	Update string `json:"update,omitempty" jsonschema:"the id of the page of yours it is a new version of (in its link: /page/<id>); left out, it is a new page"`
 }
 
 func textResult(text string, isErr bool) *mcp.CallToolResult {
@@ -383,10 +384,14 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 			return textResult(text, false), nil, nil
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "page", Description: "Show the user an HTML page one of your account's agents made: it is copied and kept for 30 days, and you get its link. " +
+		"With update it is a new version of a page of yours: the same link, the older versions one tap away. With no arguments, it lists your pages. " +
 		"One file, at most 10 MB, with everything in it (styles inline, images and videos as data: URLs): no script runs in it and it loads nothing."},
-		func(ctx context.Context, req *mcp.CallToolRequest, in pageIn) (*mcp.CallToolResult, any, error) {
+		func(ctx context.Context, req *mcp.CallToolRequest, in pageArgs) (*mcp.CallToolResult, any, error) {
 			r.log("tool page %s", in.Name)
-			link, err := r.publish(in.Name, in.Path)
+			if in == (pageArgs{}) {
+				return textResult(r.ownPages(), false), nil, nil
+			}
+			link, err := r.publish(in.Name, in.Path, in.Update)
 			if err != nil {
 				return errResult(err)
 			}
