@@ -73,6 +73,9 @@ internal/activity's `TestReports` checks the bridge reads its tags.
   the code sets (`autoGrow` sizes it), and no `value` prop, so a State push never resets what is typed, an IME
   composition included. Enter sends only on a PC (`composer-keys.ts`), never the Enter that confirms an IME conversion
   (`isComposing`, or keyCode 229), and once per held key.
+- **A typed `/clear`, `/reset` or `/new`** never reaches a Desk: Claude Code would clear the conversation at once, asking
+  nothing, and the bridge follow the session it left. `Composer.tsx` (`CLEARS`) opens Clear's own dialog instead
+  (`app/Modals.tsx`'s `confirmClear`, the one every Clear of a Desk asks through: keep what it says goes and stays true).
 - **A send is sent once.** A text stays in the field until its send went: an Enter or Send meanwhile with the same
   words under the same draft key is that send and goes nowhere (`onTheWay`; not by its quote or topic, which change
   under it); one with images holds every send of its composer until it went. ■'s message given back (`takeBack`) goes

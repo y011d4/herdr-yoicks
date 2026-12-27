@@ -21,7 +21,7 @@ import { closeDeskDrawer } from '../desk/DeskDrawer.tsx';
 import { apiGet } from '../shared/api.ts';
 import { DESKTOP_QUERY } from '../shared/composer-keys.ts';
 import { clearToasts, getToasts } from '../shared/notify.ts';
-import { setAppState, store } from '../shared/store.ts';
+import { setAppState, setTopic, store } from '../shared/store.ts';
 import { WIDE_QUERY } from '../theme.ts';
 import type { AppState, OrchestratorView, WsMessage } from '../types.ts';
 import { App, start } from './App.tsx';
@@ -594,8 +594,10 @@ describe('App', () => {
 
   it('a Clear that ends with no gap seen still lets go within 8s: a later exit shows the stopped Desk at once', async () => {
     await showDesk('personal');
+    await act(async () => setTopic('personal', 'gone-with-it'));
     await deskAction('clear');
     await answer('POST /api/orchestrators/personal/clear', { ok: true, paneId: 'hl:personal', name: 'personal' });
+    assert.equal(store.topic, null, 'its topic is gone with it');
     await act(async () => {
       vi.advanceTimersByTime(8_000);
     }); // running all along
@@ -718,6 +720,44 @@ describe('App', () => {
     );
     await esc(document.body);
     assert.ok(!$('#screen-settings') && location.hash === '#/desk/personal', "then Escape is Settings'");
+  });
+
+  it("a Desk's Clear says what goes and what stays, the same wherever it is asked for", async () => {
+    await showDesk('personal');
+    const refused = { kind: 'assistant', text: 'API Error: flagged', refused: true, sidechain: false, ts: null };
+    await answer('/api/panes/hl%3Apersonal/transcript', { ...transcript[0], items: [refused] });
+    const before = reqs.length;
+    const said = async (ask: () => Promise<void>): Promise<string> => {
+      await ask();
+      const text = $('#modal-root .mantine-Modal-content')!.textContent!;
+      await click($('#modal-root #cf-cancel'));
+      return text;
+    };
+    const menu = await said(async () => {
+      await click($('#btn-desk-menu'));
+      await click($('#hm-clear'));
+    });
+    assert.match(
+      menu,
+      /Gone from the app:.*messages and topics.*search.*remembers.*put off.*finish.*Stays:.*to-dos, schedules.*30 days.*Compact…/,
+    );
+    assert.equal(await said(() => click($('#chat-log [data-action=stopped-clear]'))), menu);
+    const typed = async (): Promise<void> => {
+      await act(async () => {
+        const field = $('#pane-input') as HTMLTextAreaElement;
+        field.value = '/clear';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await click($('#btn-send-enter'));
+    };
+    assert.equal(await said(typed), menu);
+    await typed();
+    await go('#/desk/work'); // the next test opens it anew
+    assert.ok(!$('#modal-root #cf-ok'), 'left for another Desk: the question goes too');
+    assert.deepEqual(
+      reqs.slice(before).filter((q) => /\/(clear|send)$/.test(q.url)),
+      [],
+    );
   });
 
   it("Settings opens a Desk's Rules sheet, whose Reload holds the Desk through the gap, as a Clear; ⋮'s Reload rules too, and a refusal says so", async () => {

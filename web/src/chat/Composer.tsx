@@ -281,6 +281,11 @@ const autoGrow = (t: HTMLTextAreaElement): void => {
   t.style.height = `${Math.min(t.scrollHeight, 120)}px`;
 };
 
+// Sent as a message, Claude Code clears the conversation by these on its own, asking nothing, and the bridge would go on
+// with the session it left (seen on 2.1.349 and 2.1.358; not after a space): Clear's own dialog instead, from here and from a
+// question's Chat about this (PromptPanel.tsx)
+export const CLEARS = /^\/(clear|reset|new)(\s|$)/;
+
 // The one composer: an agent's pane and an orchestrator's Desk alike. On a touch device Enter
 // inserts a newline and only the Send button sends, so the phone keyboard can't fire off half-typed
 // commands; on a PC Enter sends and Shift+Enter inserts a newline (composer-keys.ts). What is typed is
@@ -289,19 +294,22 @@ const autoGrow = (t: HTMLTextAreaElement): void => {
 // is written about the question goes from the panel's own field (PromptPanel.tsx's Chat about this).
 // Nothing but a sent message empties the field: a quote is set beside the draft, and text handed over
 // from elsewhere goes after it (addToDraft). A message is its quote, the topic read (topicLine), its repository
-// (repoLine), then its text. `working`: the Desk's turn runs, which Escape takes the message back from.
+// (repoLine), then its text. `working`: the Desk's turn runs, which Escape takes the message back from. `clear`: the Desk's
+// Clear, through its confirmation, which a typed /clear is.
 export function Composer({
   paneId,
   desk,
   name,
   locked = false,
   working = false,
+  clear,
 }: {
   paneId: string;
   desk: boolean;
   name: string;
   locked?: boolean;
   working?: boolean;
+  clear?: () => void;
 }) {
   const input = useRef<HTMLTextAreaElement>(null);
   const resetPicker = useRef<() => void>(null);
@@ -393,6 +401,14 @@ export function Composer({
     const sent = shown.current;
     const live = shownQuote.current ? parseQuote(shownQuote.current) : null; // not the render's q: a send that just went took it away
     if ((!text && !sent.length && live?.of !== 'add') || sendingImages.current || preparing || locked) return; // an Add to to-do ■ gave back: its line alone
+    if (clear && CLEARS.test(text)) {
+      if (!/\s/.test(text.trim())) {
+        t.value = '';
+        autoGrow(t);
+        setDraft(key, '');
+      } // words after it stay in the field: a Cancel loses none
+      return clear();
+    }
     const line = live?.line ?? ''; // its quote, first, then its topic and its repository
     const full = [line, topicText(), repo ? repoLine(repo) : '', text].filter(Boolean).join('\n\n');
     // ponytail: the same words with a quote, repository or topic changed by hand mid-send count as that send (dropped);

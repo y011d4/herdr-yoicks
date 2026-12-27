@@ -30,11 +30,7 @@ safeguards react to may be earlier in the conversation, so ordinary messages can
 
 - **Compact** puts a summary in the place of the conversation. The safeguards can stop it too: the chat then says
   `Compaction failed: …`, and Clear is what is left.
-- **Clear** begins a new conversation. The chat, its topics and what [search](#search) finds begin empty; the
-  orchestrator knows nothing of the old one, the questions put off go, and the workers it had started no longer wake it.
-  The to-do list, the schedules, the running agents and the HTML pages stay. The old conversation stays on the PC as
-  [Claude Code's transcript](../reference/files#claude-accounts), which the app no longer shows, until Claude Code deletes it
-  (after 30 days, unless its `cleanupPeriodDays` says otherwise).
+- **[Clear](#clear)** begins a new conversation, without anything of this one.
 
 - In a chat (a Claude pane's or a Desk's), scrolling up from the newest message shows a
   **↓** at its bottom right, with a dot once new messages arrive; tapping it scrolls back to the
@@ -248,6 +244,19 @@ own and for the Desk's early one, below; the context once Claude Code has said i
 `Compaction failed: …` in orange with why. The chat keeps them: scrolling back, they show where the Desk's memory of the
 conversation was summarized. From 70% of the context in use, the ctx turns orange and a small orange dot marks the ⋮: a
 suggestion only (Claude Code compacts by itself near the limit).
+
+### Clearing the conversation {#clear}
+
+**Clear** begins a new conversation. Its confirmation, the same from the ⋮, a warning's or a stopped reply's **Clear** and a
+`/clear` (or `/reset`, `/new`) typed in the composer, says what goes and what stays:
+
+- **Goes**: the chat, its topics and what [search](#search) finds; what the orchestrator knows; the questions put off; and
+  the news of the workers it had started, which no longer wake it.
+- **Stays**: the to-do list, the schedules, the running agents and the HTML pages. The old conversation stays on the PC as
+  [Claude Code's transcript](../reference/files#claude-accounts), which the app no longer shows, until Claude Code deletes
+  it (after 30 days, unless its `cleanupPeriodDays` says otherwise).
+
+To keep some of it, **Compact…** in the ⋮ goes on from a summary.
 
 ### Compacting early {#auto-compact}
 
