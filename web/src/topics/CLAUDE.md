@@ -1,8 +1,8 @@
 # web/src/topics
 
 A running Desk's chat by topic: `Topics.tsx` (the bar over a filtered chat `TopicBar`, a PC's right pane `TopicsPane`,
-the topbar's Topics ▾ `TopicsMenu`, a phone's sheet `TopicSheet`, a row of all three `TopicRow`, a branch's link back
-`BranchedFrom`, the square `TopicMark`) and `activity.ts` (the Desk's activity log, for the news). What the user sees is
+the topbar's Topics ▾ `TopicsMenu`, a phone's sheet `TopicSheet`, their rows `useRows`, `TopicRow` and `Branches`, a
+branch's link back `BranchedFrom`, the square `TopicMark`) and `activity.ts` (the Desk's activity log, for the news). What the user sees is
 the docs' (`guide/desk.md#topics`); the tags the chat reads are rules.md's (`src/chat/CLAUDE.md`). Each file's header has
 its rules.
 
@@ -55,6 +55,10 @@ its rules.
   `activity.ts` reads the newest page of events, one read at a time, again whenever the State's `activity.last` changes;
   `topicNews` leaves out the user's own answers and to-do ticks.
 - **The bar that ties a family** (`data-topic-tie`) is drawn by each row to its own edges: nothing (a gap, a margin, a
-  divider) may come between a topic's row and its branches'.
+  divider) but the line that opens them (`Branches`, which draws its part) may come between a topic's row and its
+  branches'.
+- **Shut branches** (`useRows`): what is open follows the topic on show; a tap on a line holds until the next pick, in that
+  list's memory alone. Only the rows go: the counts (`n updated`, a phone's corner), the order and the looks read the
+  whole list (`useNews`), and a row's new mark needs its part on the line too, for the branches with no row (`hidden`).
 - **A worker may be in several topics** (a parent and its branch), so the first that has it is a last resort, not its topic:
   an event's is the bridge's to say (its `topic`, as of the event), a worker's latest is `Topics.now` (`openWorker`).
