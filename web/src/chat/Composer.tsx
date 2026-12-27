@@ -91,6 +91,13 @@ export function addToDraft(key: string, text: string, focus = false): void {
 
 export const inputUrl = (paneId: string): string => `/api/panes/${encodeURIComponent(paneId)}/input`;
 
+/** Field `t` focused, its caret at the end of what is in it, in sight: to type on. */
+export function focusEnd(t: HTMLTextAreaElement): void {
+  t.focus();
+  t.setSelectionRange(t.value.length, t.value.length);
+  t.scrollTop = t.scrollHeight;
+}
+
 /** A message an interrupt gave back (`m`: as sent) goes into the composer under `key` again, beside what is there, never
  *  in its place: its quote as the composer's when that has none (else it stays in the text, the Markdown it was sent as),
  *  its repository as the picker's the same way, its words after the draft (addToDraft), its images after those attached,
@@ -108,11 +115,7 @@ function takeBack(key: string, m: NonNullable<InterruptResponse['restore']>): vo
   if (r) setRepo(key, r.path);
   addToDraft(key, r ? r.body : words);
   if (m.images?.length) held?.addImages(m.images);
-  if (live) {
-    live.focus();
-    live.setSelectionRange(live.value.length, live.value.length);
-    live.scrollTop = live.scrollHeight;
-  }
+  if (live) focusEnd(live);
   // a send still on its way is no draft: once sent, it goes from the composer (afterSend)
   if (draft && draft !== sendingDrafts.get(key))
     showToast('Your message is back', 'After your draft: nothing was replaced.');

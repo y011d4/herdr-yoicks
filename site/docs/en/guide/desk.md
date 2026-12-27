@@ -53,7 +53,10 @@ safeguards react to may be earlier in the conversation, so ordinary messages can
   changes.
 - On a PC, with a message selected by j or k: **r** replies to it (from its ⋮ focused too), as its ↩ does (its line
   over the composer, the composer focused for you to type), and **Enter** opens a long post's fold, or folds it again, as
-  its **Show more** and **Show less** do; on a message with no fold Enter does nothing. **?** lists the PC's keys in a
+  its **Show more** and **Show less** do; on a message with no fold Enter does nothing. With one selected or not, **i**
+  goes to the composer, the cursor after what you typed there (a quote stays too), so Escape and i take you out and back;
+  while a question is open or the Desk is stopped it does nothing. In an agent's drawer it works while the terminal
+  shows: an agent's chat has no composer. **?** lists the PC's keys in a
   dialog (Escape closes it): these, **Ctrl+1** to **Ctrl+9**, the numbers that answer a [question](#questions), and the
   composer's [terminal editing keys](./app#pane-view-gestures), with the setting they need. In a field or during an IME
   conversion they are typed as usual, and none works while a dialog or a menu is open; on a phone nothing changes.

@@ -2880,6 +2880,7 @@ describe("a PC's keys on a Desk: r, Enter, the numbers and ? (chat/post-keys.ts)
     assert.equal(await press('?', { shiftKey: true }), true);
     const list = document.querySelector('[role=dialog]')!;
     assert.match(list.textContent!, /Ctrl\+1…9.*j.*k.*r.*Enter.*1…9.*Esc.*\?.*Ctrl\+W.*Settings/s);
+    assert.ok([...list.querySelectorAll('code')].some((c) => c.textContent === 'i'));
     assert.equal(await press('1'), false, "the question's under it");
     list.querySelector<HTMLElement>('button')!.focus(); // where Mantine's focus trap puts it
     await press('Escape');

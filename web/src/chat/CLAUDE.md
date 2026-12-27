@@ -115,5 +115,8 @@ the mouse would, doing nothing of their own (the file's header lists them).
   (Type something, Chat about this, Dismiss) nor `[data-answer]` (a screen's prompt, whose digit answers at once); the
   question the focus is in (`[data-question-card]`, `[data-deferred]`), else the Desk's own open one
   (`#headless-prompt`, not minimized), else the first open card (`[data-card-head]`'s parent); the shown step only.
+- i: the composer (`Composer.tsx`'s `focusEnd`) of the Desk or the drawer on show, not a disabled one (a question open).
+  An agent's is there under its terminal only: under its chat (`Pane.tsx`'s `readOnly`) it is hidden, and the browser focuses
+  no hidden field. `entered` swallows a held i's repeats, which would be typed there; e2e's H19 checks it in Chrome.
 - `?` is `app/Modals.tsx`'s `showKeys`, the keys listed: keep it true when a key changes. Tests: the Desk's in
   `headless.test.tsx`, a card's in `questions/QuestionCard.test.tsx`, on the real panels.
