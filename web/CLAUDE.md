@@ -138,7 +138,10 @@ Traps:
 - At that width the shell draws the sidebar (`desk/Sidebar.tsx`: the rail, the Desk's column; `src/desk/CLAUDE.md`) on
   every screen but the token one, and `#app` is a grid (`#app:has(> #sidebar)`). `--sidebar-w`, its width (registered
   by `@property`, so it reads as a length), is where an overlay's dimmed part starts, so the sidebar stays usable under
-  an agent's drawer. A running Desk adds a third column, its topics (`src/topics/CLAUDE.md`). **The two side columns
+  an agent's drawer. A running Desk adds a third column, its topics (`src/topics/CLAUDE.md`). **The top row says what is on
+  show, and no part's heading is in it**: the Desk's name, which is the column's (`DeskPanel.tsx`) but drawn as the start of the
+  topbar, then `#topbar` to the window's right edge, the third column under it; each column's first heading is right under
+  that row. It is one line: in a narrow window the usage gives way, then the model's name. **The two side columns
   look like one**: a new part of either takes its heading, its count, its line, its rows' color and its empty words from
   `shared/Column.tsx`, on the chat's own background (`--color-bg`; a phone's drawer stays a surface). A line across the
   column is a new part; one within a part stops 16px from the edges. The side

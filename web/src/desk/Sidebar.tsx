@@ -29,7 +29,7 @@ export function Sidebar({ dot, desk }: { dot: ReactNode; desk: string | null }) 
     <div id="sidebar">
       <Rail dot={dot} desk={desk} />
       <DeskPanel name={desk} />
-      <ResizeHandle panel={PANELS.desk} className="-right-1" />
+      <ResizeHandle panel={PANELS.desk} className="top-[52px] -right-1" />
     </div>
   );
 }

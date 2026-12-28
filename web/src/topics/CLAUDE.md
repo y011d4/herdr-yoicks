@@ -45,7 +45,7 @@ its rules.
 - **`TopicMark` is a square** (round is an agent's status), `aria-hidden`, before the topic's name, never in its place
   (`data-topic-mark`); the bar, filled with the color, has none. In the lists and a post's head nothing round goes before a name: a status's dot comes
   after it, and news is the time's pill (`When`), as a dot of its blue read as working.
-- **The PC's pane** (`#topics-pane`) is a third column of `#app` while the Desk on show runs, its list once its chat is
+- **The PC's pane** (`#topics-pane`) is a third column of `#app`, under the topbar, while the Desk on show runs, its list once its chat is
   on show (no column coming and going as a Desk loads); `inert` under an overlay; the toasts sit left of it. Its width:
   `shared/Resize.tsx`'s `PANELS.topics`, under the right pane's old key `herdr_thread_w`; folded, `herdr_topics_folded`,
   its strip has a button for the topics and one for the pages (the last takes the rest: no dead end), and only then Topics ▾

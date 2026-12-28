@@ -5,7 +5,7 @@ import { allPanes, api, type Ctx, newTab, paneOf, reportLess, result, screen } f
 import { guard, herdr, mutate, save } from '../herdr.ts';
 import { BASE, DESKS_BTN, DRAWER_LIST, deskDrawer, drawerRow, expectedCards, loadApp, rowItem } from '../probes.ts';
 import { E2E_ROOT, enc, env, js, ms, sleep, WORK, waitFn } from '../util.ts';
-import { hlUp } from './headless.ts';
+import { CHAT, compose, hlDesk, hlUp } from './headless.ts';
 
 export async function p7(c: Ctx) {
   const less = c.rec.names.less;
@@ -848,4 +848,50 @@ export async function p20(c: Ctx) {
     `bottom=${bottom},tall=${tall},went=${ms(went)},hid=${ms(hid)},shown=${ms(shown)}`,
     '390x844: the row of Desks ends at the bottom, 44px tall; a tap on the second opens it, marked, within 3s; at 390x500 the row is gone within 3s, and back at 844',
   );
+}
+
+/** W5: a PC's top row over a running Desk (wc-h1): its name, its state and its tools, in one line from the rail to the
+ *  window's right edge, over both side columns, whose first headings start right under it; its right pane open and folded, at
+ *  1280px and at 1024px, there with the Desk's column at its widest too, where the tools have the least room. */
+export async function w5(c: Ctx) {
+  const { pg } = c;
+  await hlDesk(c, 'wc-h1');
+  await compose(c, 'thread wc-w5'); // a topic, for Topics ▾
+  await pg.until(`${CHAT}.includes('CI is running for wc-w5.')`, 5000);
+  await mobile(pg, false);
+  const out: string[] = [];
+  try {
+    for (const [width, desk, folded, topics] of [
+      [1280, '', '', '#topics-list [data-pick="wc-w5"]'],
+      [1024, '', '', '#topics-list [data-pick="wc-w5"]'],
+      [1024, '560', '1', '#topbar [data-action="topics"]'],
+    ] as const) {
+      await pg.S('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+      await pg.ev(
+        `localStorage.setItem('herdr_desk_w', ${js(desk)}), localStorage.setItem('herdr_topics_folded', ${js(folded)}), 1`,
+      );
+      await loadApp(c, '#/desk/wc-h1');
+      if ((await pg.until(`!!document.querySelector(${js(topics)})`, 5000)).timeout) throw env(`no ${topics}`);
+      out.push(
+        await pg.ev(`(() => { const at = (s) => [...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect());
+          const [bar, name] = at('#topbar, #desk-panel > :first-child').sort((a, b) => b.x - a.x);
+          const row = [name, ...${js(['.desk-state', ...(folded ? [topics] : []), '#desk-usage', '#desk-model', '#btn-desk-menu'])}.map((s) => at(s)[0])];
+          return [name.right === bar.left && bar.right === innerWidth ? 'whole' : 'in parts',
+            row.every((r, i) => r.width > 0 && r.top >= bar.top && r.bottom <= bar.bottom && r.right <= (row[i + 1]?.left ?? innerWidth)) ? 'one line' : JSON.stringify(row),
+            ...at('#desk-needs > :first-child, #topics-list > :first-child, #topics-pane[data-folded]').map((r) => r.top - bar.bottom)].join(); })()`),
+      );
+    }
+    result(
+      c,
+      out.every((o) => o === 'whole,one line,0,0'),
+      'W5',
+      out.join(' | '),
+      "wc-h1's running Desk at 1280px, at 1024px, and at 1024px with its column at its widest and the right pane folded: its name and #topbar meet, up to the window's " +
+        'right edge; the name, the state, Topics ▾ while folded and each tool inside that row, none over another; Needs you and Topics (or the strip) right under it',
+    );
+  } finally {
+    await pg.ev(`['herdr_desk_w', 'herdr_topics_folded'].map((k) => localStorage.removeItem(k)), 1`);
+    await mobile(pg, true);
+    await loadApp(c, BASE); // a phone's document again
+  }
 }
