@@ -8,7 +8,8 @@
  *
  * PANELS.split is a height instead: between the right pane's topics and its pages, ↑/↓, the topics' share in % (--topics-share,
  * which the two lists' own classes read). A list shorter than its share leaves the rest to the other, so while both fit
- * the handle moves nothing.
+ * the handle moves nothing. PANELS.needs is the same in the Desk's column (desk/DeskPanel.tsx), between what needs the user
+ * and the agents, under the Desk's name (--needs-share, style.css's PC block).
  */
 import { type KeyboardEvent, type PointerEvent, useLayoutEffect, useRef } from 'react';
 
@@ -53,6 +54,16 @@ export const PANELS = {
     grow: 1,
     label: 'Resize the topics over the pages',
   },
+  needs: {
+    id: 'desk-needs',
+    key: 'herdr_needs_h',
+    prop: '--needs-share',
+    min: 20,
+    max: 80,
+    y: true,
+    grow: 1,
+    label: 'Resize what needs you over the agents',
+  },
 } satisfies Record<string, Panel>;
 
 export const STEP = 16; // px, an arrow key's
@@ -89,8 +100,12 @@ export function loadWidths(): void {
 loadWidths();
 
 const rect = (el?: HTMLElement | null): DOMRect | undefined => el?.getBoundingClientRect();
-/** The px in one of p's units: 1, or a hundredth of its parent's height. */
-const unit = (p: Panel): number => ((p.y && rect(document.getElementById(p.id)?.parentElement)?.height) || 100) / 100;
+/** The px in one of p's units: 1, or a hundredth of the height the two lists share, from the first one's top to their parent's
+ *  end (over them in the Desk's column is its name). */
+const unit = (p: Panel): number => {
+  const el = document.getElementById(p.id);
+  return ((p.y && el && rect(el.parentElement)!.bottom - rect(el)!.top) || 100) / 100;
+};
 // the column as drawn (style.css may have narrowed it for the window)
 const width = (p: Panel): number => (rect(document.getElementById(p.id))?.[p.y ? 'height' : 'width'] ?? 0) / unit(p);
 

@@ -181,12 +181,13 @@ export function NeedsList({
       )}
       <Blocked cards={s.blocked} ask={askAgent} askOff={!!o.headless?.pending} close={close} />
       {(o.todos?.length ?? 0) > 0 && (
-        <div className={PART}>
-          <Head name="To-do">
+        // the heading right in the part that scrolls, which on a PC keeps it in sight (style.css)
+        <>
+          <Head name="To-do" className={`${PART} box-content`}>
             <Order />
           </Head>
           <Todos o={o} now={now} ask={ask} close={close} />
-        </div>
+        </>
       )}
     </>
   );

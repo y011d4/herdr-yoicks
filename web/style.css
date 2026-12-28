@@ -568,6 +568,36 @@ body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 3
     min-height: 0;
     position: relative; /* its handle (shared/Resize.tsx) on its right edge */
   }
+  /* the Desk's column under its name, as the right pane: what needs the user and the agents share the height (the handle
+     between them: shared/Resize.tsx's PANELS.needs), what one doesn't fill is the other's, and each scrolls on its own */
+  #desk-panel {
+    > #desk-needs, > :last-child {
+      flex: var(--needs-share, 50) 1 0px;
+      max-height: max-content;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      overflow-anchor: none;
+      scroll-padding-block: 44px; /* a heading's: no row focused under one */
+    }
+    > :last-child { flex-grow: calc(100 - var(--needs-share, 50)); }
+    > :last-child > :last-child { padding-bottom: 16px; } /* not its own: a flex item is never less than its padding, which would skew the share */
+    /* its headings stay in sight, over their rows, and To-do's under what is longer than the part before it: a row's height
+       at least is left between the two (less than what is in the part, or it would have a gap at its end) */
+    header { position: sticky; z-index: 1; inset-block: 0; background: var(--color-bg); container-type: scroll-state; }
+    > #desk-needs:has(> header + header) { min-height: 116px; }
+    > #desk-needs:has(> header + :not(header) ~ header) { min-height: 144px; }
+    /* what is scrolled under one fades, as the right pane's (a browser without scroll-state() cuts it off) */
+    header::after {
+      content: '';
+      position: absolute;
+      inset: 100% 0 auto;
+      height: 16px;
+      background: linear-gradient(var(--color-bg), transparent);
+      pointer-events: none;
+      opacity: 0;
+      @container scroll-state(stuck: top) { opacity: 1; }
+    }
+  }
   /* an agent's drawer in the middle of the main column (right of the sidebar, if any), as Settings' dialog is in the
      screen's: the phone's bottom sheet placed there, up to 1200px wide, --sheet-gap of the dimmed screen around it
      (--drawer-size is its height) */

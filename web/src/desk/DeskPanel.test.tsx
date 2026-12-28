@@ -75,6 +75,7 @@ describe('DeskPanel', () => {
   it('has only Other with no Desk on show', async () => {
     await show(null, fresh());
     assert.ok(!$('#desk-panel-name') && !$('[data-panel="needs"]') && !$('[data-panel="agents"]'));
+    assert.ok(!$('[role="separator"]'), 'nothing over it to share the height with');
     assert.equal($('aside#desk-panel')!.getAttribute('aria-label'), 'Agents');
     assert.deepEqual(ids('[data-panel="other"] .agent-row'), ['p6', 'p7']);
   });
@@ -137,6 +138,32 @@ describe('DeskPanel', () => {
     localStorage.setItem(KEPT, 'true'); // as a load finds it: read from there, not held by the page
     await load();
     assert.deepEqual(shown(), newest);
+  });
+
+  it('has the handle between what needs you and the agents (shared/Resize.tsx) on a PC, none in the drawer of Desks', async () => {
+    await show('personal', fresh());
+    const handle = $('[role="separator"]')!;
+    assert.deepEqual(
+      [handle.previousElementSibling!.id, handle.getAttribute('aria-controls')],
+      ['desk-needs', 'desk-needs'],
+    );
+    assert.ok(handle.nextElementSibling!.querySelector('[data-panel="agents"]'));
+    await unmountAll();
+    c = await mount(<DeskPanel name="personal" close={() => {}} />, fresh());
+    assert.ok($('[data-panel="agents"]') && !$('[role="separator"]'));
+  });
+
+  it('has the to-do heading right in the part that scrolls: style.css keeps it in sight at both its ends', async () => {
+    await show(
+      'personal',
+      edited((s) => {
+        s.orchestrators[0].todos = [item('t1', 'Merge the PR')];
+      }),
+    );
+    assert.equal(
+      $('#desk-needs > header ~ header + .desk-todos')?.previousElementSibling?.firstElementChild?.textContent,
+      'To-do',
+    );
   });
 
   it('says so when nothing waits and there are no agents', async () => {
@@ -261,7 +288,8 @@ describe('DeskPanel', () => {
       it("lists last the agents no Desk's account lists, blocked first", () => {
         const other = $('[data-panel="other"]')!;
         assert.ok(
-          other.firstElementChild!.textContent === 'Other' && other === $('aside#desk-panel')!.lastElementChild,
+          other.firstElementChild!.textContent === 'Other' &&
+            other === $('aside#desk-panel')!.lastElementChild!.lastElementChild,
         );
         assert.deepEqual(ids('[data-panel="other"] .agent-row'), ['p6', 'p7']);
       });
