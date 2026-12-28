@@ -1,4 +1,5 @@
 /** A Desk's topics: the chat filtered to one, the PC's pane and menu, a phone's sheet. */
+import { Modals } from '../app/Modals.tsx';
 import { PageList, usePages } from '../pages/Pages.tsx';
 import { PANELS, setWidth } from '../shared/Resize.tsx';
 import { setDeskChat, setTopic } from '../shared/store.ts';
@@ -12,7 +13,7 @@ import {
   topicList,
 } from '../topics/Topics.tsx';
 import { conversationItems } from '../transcript/conversation.ts';
-import { $, Chat, type Shot, shown, tap, transcript } from './kit.tsx';
+import { $, blur, Chat, type Shot, shown, tap, transcript } from './kit.tsx';
 
 /** work's chat on show, the fixture's chat `id` */
 const onShow = async (id: string): Promise<void> =>
@@ -42,17 +43,15 @@ const familyShot = (name: string, slug: string, sizes: Shot['sizes'], ready: str
 
 function Listed() {
   const pages = usePages('personal');
-  return pages && <PageList desk="personal" pages={pages} close={() => {}} />;
+  return pages && <PageList desk="personal" pages={pages} name />;
 }
 /** ticks the pages' first and third */
 const tickTwo = async (): Promise<void> => {
   await shown('[data-page-list] [data-page]');
+  await tap('[data-action="pages-select"]', '[data-page] input');
   for (const n of [1, 3]) $(`[data-page-list] [data-page]:nth-child(${n}) input`)!.click();
-  await shown('[data-action="pages-delete"]');
-};
-const askDelete = async (): Promise<void> => {
-  await tickTwo();
-  await tap('[data-action="pages-delete"]', '[data-action="pages-back"]');
+  await shown('[data-action="pages-delete"]:not([disabled])');
+  blur();
 };
 const pagesSheet = async () => {
   setDeskChat({}, { desk: 'personal', items: conversationItems(await transcript('topics-interleaved')) });
@@ -258,37 +257,37 @@ export const topicsShots: Shot[] = [
     act: pagesTab,
     clip: () => $('.row-sheet-content'),
   },
-  // the list with older versions and deleting, as Manage floats it: two ticked, then what it asks before they go; and
-  // that in a phone's sheet
+  // the list alone: a page's ⋯ open, its older versions in it; two ticked; then what Delete… asks
   ...(
     [
-      ['pages-list', tickTwo],
-      ['pages-delete', askDelete],
+      [
+        'pages-menu',
+        () => shown('[data-page]').then(() => tap('[data-action="page-more"]', '[data-action="page-delete"]')),
+      ],
+      ['pages-select', tickTwo],
+      [
+        'pages-delete',
+        () =>
+          tickTwo()
+            .then(() => tap('[data-action="pages-delete"]', '#cf-ok'))
+            .then(blur),
+      ],
     ] as const
   ).map(
     ([name, act]): Shot => ({
       name,
-      sizes: ['pc'],
-      pc: 520,
+      sizes: ['phone', 'pc'],
+      pc: 360,
       act,
       draw: () => (
         <div style={{ display: 'flex', flexDirection: 'column', height: 480 }}>
           <Listed />
+          <Modals />
         </div>
       ),
+      clip: name === 'pages-delete' ? () => $('.mantine-Modal-content') : undefined,
     }),
   ),
-  {
-    name: 'pages-sheet-delete',
-    sizes: ['phone'],
-    before: () => topicList.open('personal'),
-    draw: pagesSheet,
-    act: async () => {
-      await pagesTab();
-      await askDelete();
-    },
-    clip: () => $('.row-sheet-content'),
-  },
   familyShot('topic-branches', 'dark-mode', ['narrow-phone', 'phone', 'pc'], '[data-topic-run="chart-legend"]'),
   familyShot('topic-branch', 'chart-colors', ['phone', 'pc'], '[data-topic-bar] ~ nav'),
 ];

@@ -1,20 +1,36 @@
 // @vitest-environment happy-dom
 // A Desk's HTML pages (pages/Pages.tsx) where they show: under the topics in a PC's right pane, and behind the second tab
-// of a phone's sheet of topics (topics/Topics.tsx); and the list that has their older versions and deletes them (PageList.tsx),
-// from the pane's Manage, in the sheet and on a stopped Desk's screen.
+// of a phone's sheet of topics (topics/Topics.tsx); and what the list (PageList.tsx) does there and on a stopped Desk's
+// screen: older versions, deleting. How it looks in a narrow or low pane is the e2e's (G2).
 
 import assert from 'node:assert/strict';
 import { act } from 'react';
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, onTestFinished, vi } from 'vitest';
 import { state as recorded } from '../../test/contract.gen.ts';
 import { fakeMedia, fire, render } from '../../test/render.ts';
 import { prefetchScreens } from '../app/lazy.tsx';
+import { Modals } from '../app/Modals.tsx';
 import { StoppedDesk } from '../chat/StoppedDesk.tsx';
+import { SettingsSheet } from '../settings/SettingsSheet.tsx';
 import * as notify from '../shared/notify.ts';
 import { emit, setAppState, setDeskChat, store } from '../shared/store.ts';
 import { WIDE_QUERY } from '../theme.ts';
 import { setTopicsFolded, TopicSheet, TopicsButton, TopicsPane, topicList } from '../topics/Topics.tsx';
 import type { AppState, DeskPage } from '../types.ts';
+
+const UNLOADED = 'goes on to the newest once their list has loaded, where Pages is pressed on the strip before';
+// PageList.tsx, its own chunk, not in until `chunk.land()`: UNLOADED's test, the first
+const chunk = vi.hoisted(() => {
+  let land = () => {};
+  const landed = new Promise<void>((r) => {
+    land = r;
+  });
+  return { landed, land };
+});
+vi.mock('./PageList.tsx', async (actual) => {
+  await chunk.landed;
+  return actual();
+});
 
 const DAY = 86_400_000;
 const MADE = Date.now() - 60_000; // one time for all: read for each, a later one could be newer than the first in the list
@@ -32,6 +48,7 @@ const page = (id: string, title: string, versions = 1): DeskPage => {
 let shelf: Record<string, DeskPage[]>; // what the bridge has, by Desk
 let answered: Promise<void>; // its answers wait for it
 let refused: string[]; // the pages it can't delete
+let deleting: Promise<void>; // its deletions wait for it
 let deleted: string[]; // what it was asked to
 /** the recorded State, each Desk's pages changed `n` times */
 const changed = (n: number): AppState => {
@@ -47,20 +64,24 @@ const links = (): (string | null)[][] =>
   [...document.querySelectorAll('a[href^="/page/"]')].map((a) => [
     a.getAttribute('href'),
     a.getAttribute('target'),
-    a.closest('[data-page-list]') ? a.firstChild!.textContent : a.firstElementChild!.textContent,
+    a.firstElementChild!.textContent,
   ]);
 let unmount: () => Promise<void>;
 
-beforeEach(async () => {
-  await prefetchScreens(); // PageList.tsx, its own chunk
+beforeEach(async ({ task }) => {
+  if (task.name !== UNLOADED) {
+    chunk.land();
+    await prefetchScreens();
+  }
   shelf = { personal: [page('b2', 'Three layouts'), page('a1', 'Test times')], work: [page('c3', "Work's own")] };
-  answered = Promise.resolve();
+  answered = deleting = Promise.resolve();
   [refused, deleted] = [[], []];
   setAppState(changed(0));
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const gone = init?.method === 'DELETE' && /\/api\/orchestrators\/([^/]+)\/pages\/([^/]+)$/.exec(url);
     if (gone) {
       deleted.push(`${gone[1]} ${gone[2]}`);
+      await deleting;
       if (refused.includes(gone[2]))
         return { ok: false, status: 500, json: async () => ({ error: { code: 'failed', message: 'a full disk' } }) };
       shelf[gone[1]] = shelf[gone[1]].filter((p) => p.id !== gone[2]);
@@ -96,6 +117,19 @@ const told = async (n: number): Promise<void> => {
 const text = '<!-- topic img: PR #1 is open -->\nIt waits for CI.';
 const chat = (desk: string): void =>
   setDeskChat({}, { desk, items: [{ kind: 'assistant', text, sidechain: false, ts: null }] });
+
+it(UNLOADED, async () => {
+  setTopicsFolded(true);
+  fakeMedia(WIDE_QUERY, true);
+  ({ unmount } = await render(<TopicsPane desk="personal" covered={false} />));
+  await settle();
+  await fire(() => document.querySelector<HTMLElement>('[data-action="pages-unfold"]')!.click());
+  assert.ok(document.activeElement!.matches('[data-pages-pane]:has([data-lazy])')); // not ⇥: Enter there hides them again
+  chunk.land();
+  await act(() => prefetchScreens());
+  await settle();
+  assert.equal(document.activeElement!.getAttribute('href'), '/page/b2');
+});
 
 describe("a PC's right pane", () => {
   const pane = (): HTMLElement => document.querySelector<HTMLElement>('#topics-pane [data-pages-pane]')!;
@@ -173,6 +207,10 @@ describe("a PC's right pane hidden to its strip", () => {
       ['Show the pages', 'Pages'],
     ]);
     assert.ok(!links().length);
+    assert.deepEqual(
+      ['topics', 'pages'].map((n) => !!button(`${n}-unfold`).querySelector('svg')),
+      [true, false],
+    );
     await press('pages-unfold');
     assert.deepEqual(
       links().map(([href]) => href),
@@ -337,163 +375,348 @@ describe('the list with older versions and deleting', () => {
   const $ = <T extends HTMLElement>(sel: string): T | null => document.querySelector<T>(sel);
   const list = (): HTMLElement | null => $('[data-page-list]');
   const rows = (): string[] => [...list()!.querySelectorAll('[data-page]')].map((r) => r.getAttribute('data-page')!);
-  const tick = (id: string): Promise<void> => fire(() => $(`[data-page="${id}"] input`)!.click());
+  const times = (): (string | null)[] =>
+    [...list()!.querySelectorAll('[data-page] a > :last-child')].map((t) => t.textContent);
   const press = (action: string): Promise<void> => fire(() => $(`[data-action="${action}"]`)!.click());
-  /** Delete, with what it asks read: pressed half a second after it asked */
-  const sure = async (): Promise<void> => {
-    const now = performance.now() + 500;
-    const clock = vi.spyOn(performance, 'now').mockReturnValue(now);
-    await press('pages-delete');
+  const more = (id: string): HTMLElement => $(`[data-page="${id}"] [data-action="page-more"]`)!;
+  const menu = (): HTMLElement | null => $('[role="menu"]');
+  const tick = (id: string): Promise<void> => fire(() => $(`[data-page="${id}"] input`)!.click());
+  const key = (k: string, on = document.activeElement!): Promise<void> =>
+    fire(() => {
+      on.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    });
+  /** Mantine puts the focus back 10 ms after its menu closes */
+  const refocused = (): Promise<void> =>
+    act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+  /** what the confirm on show would delete (null: none asks) */
+  const asked = (): (string | null)[] | null =>
+    $('[data-pages-gone]') && [...$('[data-pages-gone]')!.children].map((a) => a.firstChild!.textContent);
+  /** `fn` `ms` after now */
+  const later = (ms: number, fn: () => void): void => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + ms);
+    fn();
     clock.mockRestore();
   };
-  /** what Delete says, and whether it can be pressed */
-  const del = (): [string, boolean] => {
-    const b = $<HTMLButtonElement>('[data-action="pages-delete"]')!;
-    return [b.textContent!, !b.disabled];
+  /** the confirm closed by `fn`, half a second on, its history entry gone with it */
+  const answer = (fn: () => void): Promise<void> =>
+    act(async () => {
+      const back = new Promise((r) => addEventListener('popstate', r, { once: true }));
+      later(500, fn);
+      await back;
+      await new Promise((r) => setTimeout(r, 30));
+    });
+  const sure = (): Promise<void> => answer(() => $('#cf-ok')!.click());
+  /** Delete… in page `id`'s ⋯ */
+  const remove = async (id: string): Promise<void> => {
+    await fire(() => more(id).click());
+    await press('page-delete');
+    await refocused();
   };
-  const manage = async (): Promise<void> => {
+  const pane = async (): Promise<void> => {
     fakeMedia(WIDE_QUERY, true);
-    ({ unmount } = await render(<TopicsPane desk="personal" covered={false} />));
+    ({ unmount } = await render(
+      <>
+        <TopicsPane desk="personal" covered={false} />
+        <Modals />
+      </>,
+    ));
     await settle();
-    await press('pages-manage');
+  };
+  const sheet = async (desk: string): Promise<void> => {
+    fakeMedia(WIDE_QUERY, false);
+    chat(desk);
+    ({ unmount } = await render(
+      <>
+        <TopicSheet desk={desk} />
+        <Modals />
+        <SettingsSheet open={false}>{null}</SettingsSheet>
+      </>,
+    ));
+    await fire(() => topicList.open(desk));
+    await settle();
+    await fire(() => $('[data-topic-sheet] [role="tab"]:last-child')!.click());
+  };
+  const stopped = async (desk: string): Promise<void> => {
+    ({ unmount } = await render(
+      <>
+        <StoppedDesk name={desk} />
+        <Modals />
+      </>,
+    ));
     await settle();
   };
   beforeEach(() => {
     shelf.personal = [page('b2', 'Three layouts', 3), page('a1', 'Test times'), page('e5', 'Release checklist')];
   });
 
-  it("opens from the pane's Manage, a click and nothing less, and closes by it, its ✕ and Escape", async () => {
-    fakeMedia(WIDE_QUERY, true);
-    ({ unmount } = await render(<TopicsPane desk="personal" covered={false} />));
-    await settle();
-    const button = $('[data-action="pages-manage"]')!;
+  it("has a page's older versions in its ⋯, each opened in a tab of its own, and says which it is now and until when", async () => {
+    await pane();
     await fire(() => {
       for (const type of ['pointerover', 'mouseover', 'mouseenter', 'focusin'])
-        button.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+        more('b2').dispatchEvent(new MouseEvent(type, { bubbles: true }));
     });
-    assert.ok(!list());
-    for (const close of [
-      () => button.click(),
-      () => $('[role="dialog"] [aria-label="Close"]')!.click(),
-      () => list()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
-    ]) {
-      await fire(() => button.click());
-      assert.deepEqual([rows(), button.getAttribute('aria-expanded')], [['b2', 'a1', 'e5'], 'true']);
-      await fire(close);
-      assert.deepEqual([!!list(), button.getAttribute('aria-expanded')], [false, 'false']);
-    }
-    shelf.personal = [];
-    await fire(() => setAppState(changed(1)));
-    await settle();
-    assert.ok(!$('[data-action="pages-manage"]')); // nothing to manage
-  });
-
-  it('opens each page and its older versions in a tab of its own, and says how many there are and until when', async () => {
-    await manage();
+    assert.ok(!menu()); // a click and nothing less
+    await fire(() => more('b2').click());
     assert.deepEqual(
-      [...list()!.querySelectorAll('a')].map((a) => [
+      [...menu()!.querySelectorAll('a')].map((a) => [
         a.getAttribute('href'),
         a.target,
         a.rel,
-        a.firstChild!.textContent,
+        a.textContent!.slice(0, 2),
       ]),
       [
-        ['/page/b2', '_blank', 'noopener', 'Three layouts'],
-        ['/page/b2/2', '_blank', 'noopener', 'v'],
-        ['/page/b2/1', '_blank', 'noopener', 'v'],
-        ['/page/a1', '_blank', 'noopener', 'Test times'],
-        ['/page/e5', '_blank', 'noopener', 'Release checklist'],
+        ['/page/b2/2', '_blank', 'noopener', 'v2'],
+        ['/page/b2/1', '_blank', 'noopener', 'v1'],
       ],
     );
-    assert.match(
-      $('[data-page="b2"]')!.textContent!,
-      /^Three layouts3 versions, updated \w+ \d\d:\d\d · until \d+\/\d+older:v2v1$/,
-    );
-    assert.match($('[data-page="a1"]')!.textContent!, /^Test timesadded \w+ \d\d:\d\d · until \d+\/\d+$/);
+    assert.match(menu()!.textContent!, /^Three layoutsv3, \w+ \d\d:\d\d · kept until \d+\/\d+Older versionsv2/);
+    await fire(() => more('b2').click());
+    await fire(() => more('a1').click());
+    assert.match(menu()!.textContent!, /^Test timesadded \w+ \d\d:\d\d · kept until \d+\/\d+Delete…$/);
   });
 
-  it('deletes those ticked, once asked with their titles and versions, and sure', async () => {
-    await manage();
-    assert.deepEqual(del(), ['Delete…', false]); // none ticked: there all the same, or the first tick would move the rows
-    await tick('b2');
-    assert.deepEqual(del(), ['Delete 1 page…', true]);
-    await tick('e5');
-    const clock = vi.spyOn(performance, 'now').mockReturnValue(performance.now()); // however slow the test
-    await press('pages-delete');
-    await press('pages-delete'); // a double tap's second
-    clock.mockRestore();
-    assert.deepEqual([rows(), deleted], [['b2', 'e5'], []]); // asked first, of those alone
-    assert.match(list()!.textContent!, /Three layouts3 versions.*Every version goes for good/);
-    assert.ok(document.activeElement === list()); // the button that had the focus went
-    await press('pages-back');
-    assert.deepEqual([rows(), $<HTMLInputElement>('[data-page="e5"] input')!.checked], [['b2', 'a1', 'e5'], true]);
-    await press('pages-delete');
-    assert.deepEqual(del(), ['Delete 2 pages', true]);
+  it('is worked from the keyboard: a menu opened, gone through and closed back onto its row; the ticks back onto Select', async () => {
+    await pane();
+    more('b2').focus();
+    await fire(() => more('b2').click()); // a button's Enter
+    await key('ArrowDown', menu()!);
+    assert.equal(document.activeElement!.getAttribute('href'), '/page/b2/2');
+    await key('ArrowDown');
+    await key('ArrowDown');
+    assert.ok(document.activeElement!.matches('[data-action="page-delete"]'));
+    await key('Escape');
+    await refocused();
+    assert.ok(!menu() && document.activeElement === more('b2'));
+    await remove('b2');
+    assert.ok(document.activeElement!.matches('[data-autofocus]')); // on what it asks, not on a button
+    await answer(() => void key('Escape'));
+    assert.ok(!asked() && document.activeElement === more('b2'));
+    await press('pages-select');
+    assert.ok(document.activeElement === $('[data-page="b2"] input'));
+    await key('Escape');
+    assert.ok(!$('[data-page] input') && document.activeElement === $('[data-action="pages-select"]'));
+    assert.deepEqual(deleted, []);
+  });
+
+  it('deletes one from its ⋯, only once asked and sure: not by the second of a double tap, Cancel, Escape or a tap outside', async () => {
+    await pane();
+    await remove('b2');
+    assert.deepEqual([asked(), $('#cf-ok')!.textContent], [['Three layouts'], 'Delete 1 page']);
+    assert.match($('[role="dialog"]')!.textContent!, /Every version goes for good.*3 versions, updated/);
+    const presses = ['#cf-ok', '#cf-cancel', '[data-modal-backdrop]'].map((sel) => () => $(sel)!.click());
+    for (const press of presses) {
+      await fire(() => later(-performance.now(), press)); // at once, however slow the test
+      assert.deepEqual([asked(), deleted], [['Three layouts'], []]);
+    }
+    for (const no of [...presses.slice(1), () => void key('Escape')]) {
+      await answer(no);
+      assert.deepEqual([asked(), deleted, rows()], [null, [], ['b2', 'a1', 'e5']]);
+      await remove('b2');
+    }
     await sure();
-    await settle();
+    assert.deepEqual([asked(), deleted, rows()], [null, ['personal b2'], ['a1', 'e5']]);
+    assert.ok(document.activeElement === list()); // its row went
+  });
+
+  it('deletes those ticked, once asked with their titles; a press on a line ticks it, opening nothing', async () => {
+    await pane();
+    await press('pages-select');
+    const head = (): [string, boolean] => [
+      list()!.querySelector('[role="status"]')!.textContent!,
+      $<HTMLButtonElement>('[data-action="pages-delete"]')!.disabled,
+    ];
+    assert.deepEqual([head(), links()], [['0 selected', true], []]);
+    await fire(() => $('[data-page="b2"]')!.click());
+    await tick('a1');
+    await tick('e5');
+    await tick('a1');
+    assert.deepEqual(head(), ['2 selected', false]);
+    await press('pages-delete');
+    assert.deepEqual([asked(), deleted], [['Three layouts', 'Release checklist'], []]);
+    assert.equal($('[data-pages-gone] a')!.getAttribute('href'), '/page/b2'); // for a last look
+    await answer(() => $('#cf-cancel')!.click());
+    assert.deepEqual(
+      [head(), rows()],
+      [
+        ['2 selected', false],
+        ['b2', 'a1', 'e5'],
+      ],
+    ); // the ticks stay
+    await press('pages-delete');
+    await sure();
     assert.deepEqual([deleted, rows()], [['personal b2', 'personal e5'], ['a1']]);
-    assert.deepEqual(del(), ['Delete…', false]);
+    assert.ok(!$('[data-page] input') && !$('[data-action="pages-select"]')); // one left: its ⋯ does
+    assert.ok(document.activeElement === list());
+  });
+
+  it('asks again where a version came as it asked, which it had not said would go', async () => {
+    const back = history.back.bind(history);
+    const late = vi.spyOn(history, 'back').mockImplementation(() => void setTimeout(back, 20)); // as a browser's
+    onTestFinished(() => {
+      late.mockRestore();
+    });
+    await pane();
+    await remove('a1');
+    shelf.personal[1] = { ...page('a1', 'Test times, again', 2), at: MADE + 5000 };
+    await told(5);
+    await sure();
+    assert.deepEqual([asked(), deleted], [['Test times, again'], []]);
+    assert.match($('[role="dialog"]')!.textContent!, /Updated while this was open.*2 versions, updated/);
+    await sure();
+    assert.deepEqual([asked(), deleted, rows()], [null, ['personal a1'], ['b2', 'e5']]);
+  });
+
+  it('leaves what the user does while a deletion is on its way: the focus moved on, a new selection', async () => {
+    let land = () => {};
+    deleting = new Promise((r) => {
+      land = r;
+    });
+    await pane();
+    await remove('b2');
+    await sure();
+    await press('pages-select');
+    await tick('e5');
+    const at = $('[data-page="e5"] input')!;
+    at.focus();
+    await act(async () => {
+      land();
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    assert.deepEqual([rows(), list()!.querySelector('[role="status"]')!.textContent], [['a1', 'e5'], '1 selected']);
+    assert.ok(document.activeElement === at);
+  });
+
+  it('puts the focus on the first tick in sight, not on one scrolled away', async () => {
+    await pane();
+    // the head down to 100, each line 40 high, the first two scrolled past it
+    const box = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const i = rows().indexOf(this.closest('[data-page]')?.getAttribute('data-page') ?? '');
+      return i < 0 ? new DOMRect(0, 60, 300, 40) : new DOMRect(0, 25 + 40 * i, 300, 20);
+    });
+    onTestFinished(() => {
+      box.mockRestore();
+    });
+    await press('pages-select');
+    assert.ok(document.activeElement === $('[data-page="e5"] input'));
+  });
+
+  it('leaves the times of the others and how many are new as they were', async () => {
+    shelf.personal[0].at += 5000;
+    await pane();
+    const [, , last] = times();
+    await remove('b2'); // the newest
+    await sure();
+    await remove('a1');
+    await sure();
+    assert.deepEqual([rows(), times()], [['e5'], [last]]);
+    await press('topics-fold');
+    const unfold = (): string | null => $('[data-action="pages-unfold"]')!.getAttribute('aria-label');
+    assert.equal(unfold(), 'Show the pages');
+    shelf.personal = [{ ...page('d4', 'Just made'), at: Date.now() }, ...shelf.personal];
+    await told(8);
+    assert.equal(unfold(), 'Show the pages, 1 new');
+    shelf.personal.pop(); // deleted on another device
+    await told(9);
+    assert.equal(unfold(), 'Show the pages, 1 new');
   });
 
   it('says which could not be deleted, and keeps it', async () => {
     const said = vi.spyOn(notify, 'showToast').mockImplementation(() => {});
     refused = ['a1'];
-    await manage();
+    await pane();
+    await press('pages-select');
     await tick('a1');
     await tick('e5');
     await press('pages-delete');
     await sure();
-    await settle();
     assert.deepEqual([rows(), said.mock.calls], [['b2', 'a1'], [['Could not delete 1 of 2 pages', 'a full disk']]]);
-    assert.equal($<HTMLInputElement>('[data-page="a1"] input')!.checked, false);
+    assert.ok(!$('[data-page] input'));
     said.mockRestore();
   });
 
-  it('asks no more of one that went meanwhile', async () => {
-    await manage();
+  it('asks nothing of one that went meanwhile', async () => {
+    await pane();
+    await press('pages-select');
     await tick('a1');
-    await press('pages-delete');
-    shelf.personal = shelf.personal.slice(0, 1);
-    await fire(() => setAppState(changed(5))); // not 1: the deletion below says that
-    await settle();
-    assert.deepEqual([rows(), del()], [['b2'], ['Delete…', false]]);
     await tick('b2');
-    assert.deepEqual(del(), ['Delete 1 page…', true]); // not asked yet
+    shelf.personal = shelf.personal.filter((p) => p.id !== 'a1');
+    await told(5);
+    assert.match(list()!.textContent!, /^✕?1 selected/);
     await press('pages-delete');
-    await sure();
-    await settle();
-    assert.ok(!list()); // the last one gone
-    shelf.personal = [page('f6', 'Just made')];
-    await fire(() => setAppState(changed(9)));
-    await settle();
-    assert.deepEqual([links().length, !!list()], [1, false]); // and not back by itself
+    assert.deepEqual(asked(), ['Three layouts']);
+    await answer(() => $('#cf-cancel')!.click());
+    shelf.personal = [];
+    await told(6);
+    assert.match(list()!.textContent!, /^0 selectedDelete…No pages yet/);
   });
 
-  it("is a phone's Pages tab, without a ✕ of its own, and keeps to the Desk on show", async () => {
-    fakeMedia(WIDE_QUERY, false);
-    setDeskChat({}, { desk: 'work', items: [{ kind: 'assistant', text: 'Hello.', sidechain: false, ts: null }] });
-    ({ unmount } = await render(<TopicSheet desk="work" />));
-    await fire(() => topicList.open('work'));
-    await settle();
-    await fire(() => $('[data-topic-sheet] [role="tab"]:last-child')!.click());
-    assert.deepEqual([rows(), !!$('[data-page-list] [aria-label="Close"]')], [['c3'], false]);
-    await tick('c3');
-    await press('pages-delete');
+  // a phone's: its Back is the browser's
+  it.each([
+    ["is a phone's Pages tab, on the Desk on show", sheet, () => !!$('[data-topic-sheet]')],
+    ["is on a stopped Desk's screen", stopped, () => !!$('#btn-desk-start')],
+  ] as const)(
+    '%s: a version opened, one deleted; Back closes what it asks alone, deleting nothing',
+    async (_, open, there) => {
+      const at = location.href;
+      await open('work');
+      shelf.work = [page('c3', "Work's own", 2), page('f6', 'Coverage')];
+      await told(5);
+      await fire(() => more('c3').click());
+      assert.deepEqual([menu()!.querySelector('a')!.getAttribute('href'), rows()], ['/page/c3/1', ['c3', 'f6']]);
+      await fire(() => more('c3').click());
+      await remove('c3');
+      assert.deepEqual(asked(), ["Work's own"]);
+      await answer(() => history.back());
+      assert.deepEqual([asked(), rows(), deleted, there(), location.href], [null, ['c3', 'f6'], [], true, at]);
+      await remove('c3');
+      await sure();
+      assert.deepEqual([deleted, rows(), there()], [['work c3'], ['f6'], true]);
+      await fire(() => topicList.close());
+    },
+  );
+
+  it("closes one thing an Escape in a phone's sheet: a ⋯, the ticks, what it asks, then the sheet", async () => {
+    shelf.work.push(page('f6', 'Coverage'));
+    await sheet('work');
+    const on = (): unknown[] => [!!$('[data-topic-sheet]'), !!menu(), !!$('[data-page] input'), asked()];
+    await fire(() => more('c3').click());
+    await key('Escape', menu()!);
+    assert.deepEqual(on(), [true, false, false, null]);
+    await press('pages-select');
+    await key('Escape');
+    assert.deepEqual(on(), [true, false, false, null]);
+    await remove('c3');
+    await answer(() => void key('Escape'));
+    assert.deepEqual([on(), deleted], [[true, false, false, null], []]);
+    await answer(() => void key('Escape'));
+    assert.deepEqual(on(), [false, false, false, null]);
+  });
+
+  it('leaves nothing behind in the history: a Forward onto what it asked, or its Desk stopping under it', async () => {
+    await sheet('work');
+    await remove('c3');
+    await answer(() => history.back());
+    const landed = (): Promise<void> => act(() => new Promise<void>((r) => void setTimeout(r, 60)));
+    history.forward();
+    await landed();
+    assert.deepEqual([asked(), history.state.confirm, !!$('[data-topic-sheet]')], [null, undefined, true]);
+    await remove('c3');
+    await fire(() => topicList.close(false)); // as its unmount does
+    await landed();
+    assert.deepEqual([asked(), topicList.get(), !!$('[data-topic-sheet]')], [null, null, false]);
+    assert.deepEqual(deleted, []);
+  });
+
+  it("goes from a stopped Desk's screen with its last page, and from a phone's tab never", async () => {
+    await stopped('work');
+    await remove('c3');
     await sure();
-    await settle();
-    assert.deepEqual([deleted, rows()], [['work c3'], []]);
+    assert.deepEqual([deleted, !!list(), !!$('#btn-desk-start')], [['work c3'], false, true]);
+    await unmount();
+    await sheet('work');
     assert.match(list()!.textContent!, /^No pages yet/);
     await fire(() => topicList.close());
-  });
-
-  it("is on a stopped Desk's screen, which has no list of topics, until its last page is gone", async () => {
-    ({ unmount } = await render(<StoppedDesk name="work" />));
-    await settle();
-    assert.deepEqual([rows(), !!$('[data-page-list] [aria-label="Close"]')], [['c3'], false]);
-    await tick('c3');
-    await press('pages-delete');
-    await sure();
-    await settle();
-    assert.deepEqual([deleted, !!list(), !!$('#btn-desk-start')], [['work c3'], false, true]);
   });
 });

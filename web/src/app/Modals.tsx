@@ -156,10 +156,13 @@ addEventListener('popstate', () => {
 
 const textInput = { autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false } as const;
 
+// it names the dialog to a screen reader (Mantine's aria-labelledby)
 const Title = ({ children }: { children: string }) => (
-  <Text fz={16} fw={600} mb={14}>
-    {children}
-  </Text>
+  <Modal.Title>
+    <Text span display="block" fz={16} fw={600} mb={14}>
+      {children}
+    </Text>
+  </Modal.Title>
 );
 // a dialog's error (none: no line)
 const ErrorLine = ({ id, children }: { id: string; children: string }) => (
@@ -198,21 +201,34 @@ function Actions({
 
 // ── Confirm ───────────────────────────────────────────────────────────────────
 
-/** Yes/no; resolves false on cancel or dismiss. `danger` styles the confirm button as destructive. */
+const READ_MS = 400; // a press this soon after a `careful` confirm asked is a double tap's second, with nothing read
+
+/** Yes/no; resolves false on cancel or dismiss. `danger` styles the confirm button as destructive. `careful`, for what can't
+ *  be undone: no press does anything within READ_MS (on Delete, nor one around the dialog, which would close it unread), and
+ *  the dialog is on a history entry of its own at the same URL (as previewImage's), so the phone's Back closes it alone, not
+ *  the sheet or the screen under it. (Over a drawer or Settings nav.ts's closeOverlay would have to know that entry.) */
 export function confirmModal(
   title: string,
   message: ReactNode,
   confirmLabel: string,
   danger: boolean,
+  careful = false,
 ): Promise<boolean> {
   return new Promise((resolve) => {
     let result = false;
+    const asked = performance.now();
     const at = location.hash;
     // left for another screen, over which it would still act on this one
     const left = (): void => {
       if (location.hash !== at) close();
     };
     addEventListener('hashchange', left);
+    const mark = Math.random();
+    const early = (e: Event): void => {
+      if (performance.now() - asked >= READ_MS) return;
+      e.stopPropagation();
+      e.preventDefault();
+    };
     const close = showModal(
       (close) => (
         <>
@@ -234,11 +250,26 @@ export function confirmModal(
       ),
       () => {
         removeEventListener('hashchange', left);
-        resolve(result);
+        removeEventListener('popstate', close);
+        removeEventListener('click', early, true);
+        const done = (): void => resolve(result);
+        if (history.state?.confirm !== mark) return done();
+        // answered once its entry is gone: the popstate of a Back still on its way would close what asks next
+        addEventListener('popstate', done, { once: true });
+        back();
       },
     );
+    if (!careful) return;
+    history.pushState({ ...history.state, confirm: mark }, ''); // a sheet's mark under it kept: it stays
+    addEventListener('popstate', close);
+    addEventListener('click', early, true);
   });
 }
+// The entry of a confirm that is gone (Forward after a close, Back onto one a hash change left behind) shows nothing: on to
+// the one under it.
+addEventListener('popstate', () => {
+  if (history.state?.confirm) back();
+});
 
 const ClearBody = lazyScreen(() => import('./ClearBody.tsx').then((m) => m.ClearBody));
 

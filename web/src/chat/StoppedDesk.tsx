@@ -86,10 +86,7 @@ export function StoppedDesk({ name, clear }: { name: string; clear?: () => void 
               aria-label="Pages"
               className="mt-3 flex max-h-3/5 w-full max-w-[520px] flex-col overflow-hidden rounded-md border border-(--color-border)"
             >
-              <Text fw={700} fz={15} px={16} py={10} className="border-b border-(--color-border)">
-                Pages
-              </Text>
-              <PageList desk={name} pages={pages} />
+              <PageList desk={name} pages={pages} name />
             </section>
           )}
         </Stack>

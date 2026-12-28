@@ -28,8 +28,8 @@ const escapes: (() => void)[] = [];
  *  a shared stack, so a sheet would close with the confirm over it (Take out, Restart the bridge…), and what was typed
  *  in it would go with it, and Settings with the sheet over it. `close` (null: the sheet isn't on show) runs only for
  *  the top sheet, and with no dialog of Modals.tsx's open, as the agent drawer's does, nor a menu (Add from
- *  template…): that Escape is the menu's. */
-export function useSheetEscape(close: (() => void) | null): void {
+ *  template…): that Escape is the menu's (`over`: what else has it; a sheet's own overlay may be a backdrop too). */
+export function useSheetEscape(close: (() => void) | null, over = '[data-modal-backdrop], [role="menu"]'): void {
   useEffect(() => {
     if (!close) return;
     escapes.push(close);
@@ -40,7 +40,7 @@ export function useSheetEscape(close: (() => void) | null): void {
         !e.isComposing &&
         escapes.at(-1) === close &&
         !ownEscape(e) &&
-        !document.querySelector('[data-modal-backdrop], [role="menu"]')
+        !document.querySelector(over)
       )
         close();
     };
@@ -50,7 +50,7 @@ export function useSheetEscape(close: (() => void) | null): void {
       removeEventListener('keydown', onKey, true);
       escapes.splice(escapes.lastIndexOf(close), 1);
     };
-  }, [close]);
+  }, [close, over]);
 }
 
 /** The sheet on show: what it is of (a Desk's name), its history entry's mark, what had the focus (it gets it back), and
@@ -133,7 +133,8 @@ export function historySheet(key: string) {
       if (!open) return;
       set(null);
       if (onTop() === open.mark) {
-        if (location.href === open.at) back();
+        if (location.href === open.at)
+          back(history.state.confirm ? 2 : 1); // one of Modals.tsx's over it goes too
         else history.replaceState(null, '');
       }
       if (!focus) return;

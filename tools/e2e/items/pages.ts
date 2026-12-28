@@ -4,9 +4,11 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { mobile, Page } from '../cdp.ts';
-import { type Ctx, result } from '../fixtures.ts';
+import { api, type Ctx, result } from '../fixtures.ts';
 import { deskDir } from '../preview.ts';
-import { js, sleep, waitFn } from '../util.ts';
+import { BASE, loadApp } from '../probes.ts';
+import { env, js, ms, sleep, waitFn } from '../util.ts';
+import { hlDesk, key } from './headless.ts';
 
 const DESK = 'wc-o2';
 
@@ -175,5 +177,246 @@ export async function g1(c: Ctx) {
     for (const s of servers) s.close();
     for (const id of [scripted, `${scripted}.000001`, plain]) fs.rmSync(path.join(dir, `${id}.html`), { force: true });
     await c.pg.S('Page.bringToFront');
+  }
+}
+
+/**
+ * G2: a Desk's pages worked in their list. On a PC, in its narrowest column (280px) with 120px for the pages: a row's menu
+ * whole and each part of it under the pointer, by the mouse and by the keys alone; an older version opened; a page deleted
+ * once asked, not by a press as it asks, the others' times as they were. On a phone, in its sheet and on a stopped Desk's
+ * screen: the same menu whole, on its side too, under a title as long as they get; Back closes what Delete… asks alone,
+ * deleting nothing, and a Forward shows nothing of it; then one deleted.
+ */
+async function pagesInList(c: Ctx, made: string[]) {
+  const { pg } = c;
+  const id = (n: number) => `${n}`.padStart(32, 'c');
+  const at = (desk: string, n: number, v = '') => path.join(deskDir(c.port, desk), 'pages', `${id(n)}${v}.html`);
+  /** page `n` of `desk`, updated `n` minutes ago for the `versions`th time; the third with a title of 120 characters */
+  const put = (desk: string, n: number, versions = 1) => {
+    fs.mkdirSync(path.dirname(at(desk, n)), { recursive: true });
+    for (let v = 1; v <= versions; v++) {
+      const file = at(desk, n, v < versions ? `.${`${v}`.padStart(6, '0')}` : '');
+      fs.writeFileSync(
+        file,
+        `<!doctype html><title>${`wc page ${n} v${v}${n === 3 ? ' and a long title'.repeat(7) : ''}`.slice(0, 120)}</title>`,
+      );
+      const when = Date.now() / 1000 - 60 * (n + versions - v);
+      fs.utimesSync(file, when, when);
+      made.push(file);
+    }
+  };
+  const row = (n: number) => `document.querySelector('[data-page="${id(n)}"]')`;
+  const more = (n: number) => `${row(n)}.querySelector('[data-action="page-more"]')`;
+  const menu = `document.querySelector('[data-page-list] [role="menu"]')`;
+  const remove = `${menu}?.querySelector('[data-action="page-delete"]')`;
+  const ok = `document.getElementById('cf-ok')`;
+  const click = async (el: string) => {
+    const p = await pg.at(el);
+    for (const type of ['mousePressed', 'mouseReleased'])
+      await pg.S('Input.dispatchMouseEvent', { type, ...p, button: 'left', clickCount: 1 });
+  };
+  const open = async (n: number, press: (el: string) => Promise<unknown>) => {
+    if ((await pg.until(`!!${row(n)}`, 5000)).timeout) throw env(`page ${n} not listed`);
+    await press(more(n));
+    if ((await pg.until(`!!${remove}`, 3000)).timeout) throw new Error(`no menu on page ${n}`);
+    await sleep(300); // its fade in
+  };
+  /** what of the open menu can't be pressed: out of the window or under something ('': all of it can) */
+  const hidden = (): Promise<string> =>
+    pg.ev(`[${menu}, ...${menu}.querySelectorAll('[role="menuitem"]')].filter((e) => { e.scrollIntoView({ block: 'nearest' });
+      const r = e.getBoundingClientRect(), on = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight || !e.contains(on); }).map((e) => e.textContent.slice(0, 20)).join()`);
+  const focus = (): Promise<string> =>
+    pg.ev(
+      `(() => { const e = document.activeElement; return e.getAttribute('aria-label') ?? e.textContent.slice(0, 7); })()`,
+    );
+  const list = (): Promise<string> =>
+    pg.ev(
+      `[...document.querySelectorAll('[data-page] a > :first-child')].map((e) => e.textContent.split(' ')[2]).join()`,
+    );
+  const times = () =>
+    made
+      .filter((f) => f.startsWith(path.dirname(at('wc-h1', 1))) && fs.existsSync(f))
+      .map((f) => `${path.basename(f)} ${fs.statSync(f).mtimeMs}`);
+
+  for (let n = 1; n <= 8; n++) put('wc-h1', n, n === 1 || n === 3 ? 10 : 1);
+  for (const n of [1, 3]) put(DESK, n, 10);
+  await hlDesk(c, 'wc-h1');
+  await mobile(pg, false);
+  try {
+    await pg.S('Emulation.setDeviceMetricsOverride', { width: 1040, height: 700, deviceScaleFactor: 1, mobile: false });
+    await pg.ev(`localStorage.setItem('herdr_thread_w', '280'), 1`);
+    await loadApp(c, '#/desk/wc-h1');
+    await pg.ev(
+      `(document.head.append(Object.assign(document.createElement('style'), { textContent: '[data-pages-pane] { flex: none !important; height: 120px }' })), 1)`,
+    );
+    await pg.until(`!!${row(8)}`, 5000);
+    const size = await pg.ev(
+      `document.getElementById('topics-pane').offsetWidth + 'x' + document.querySelector('[data-pages-pane]').offsetHeight`,
+    );
+    const out: string[] = [];
+    for (const n of [1, 2, 3, 8]) {
+      await open(n, click);
+      out.push(await hidden());
+      await key(c, 'Escape', 'Escape', 27);
+      await pg.until(`!${menu}`, 2000);
+    }
+    // the keys alone, from a row's link
+    await pg.ev(`${row(1)}.querySelector('a').focus(), 1`);
+    const steps: string[] = [];
+    const press = async (k: string, vk: number) => {
+      await key(c, k, k, vk);
+      await sleep(250); // a menu's fade, the focus Mantine moves after it
+      steps.push(await focus());
+    };
+    await press('Tab', 9);
+    await press('Enter', 13);
+    await press('ArrowDown', 40);
+    await press('ArrowDown', 40);
+    await press('Escape', 27);
+    await press('Enter', 13);
+    await press('ArrowDown', 40);
+    await press('ArrowUp', 38);
+    await press('Escape', 27);
+    const [on, , first, second, back, , , last, again] = steps;
+    const keys =
+      on === 'More for wc page 1 v10' &&
+      back === on &&
+      again === on &&
+      /^v9/.test(first) &&
+      /^v8/.test(second) &&
+      last === 'Delete…';
+    await open(1, click);
+    await click(`${menu}.querySelector('a')`);
+    const targets = async (): Promise<any[]> => (await pg.cdp.send('Target.getTargets')).targetInfos;
+    const older = await waitFn(async () => (await targets()).find((t) => t.title === 'wc page 1 v9'), 5000);
+    if (older.v) await pg.cdp.send('Target.closeTarget', { targetId: older.v.targetId });
+    await pg.S('Page.bringToFront');
+    result(
+      c,
+      size === '280x120' && !out.join('') && keys && older.v?.url === `${c.base}/page/${id(1)}/9`,
+      'G2.menu',
+      `pane=${size},hidden=${js(out)},keys=${steps.join('|')},older=${older.v?.url.slice(-2) ?? 'timeout'}`,
+      "a PC's 1040px window, wc-h1's pages in a 280px column and 120px high: the ⋯ of the first (10 versions), the next two (the third: 10 versions, a title of 120 characters) and the last row opens a menu " +
+        'whole in the window, each part of it under the pointer; by the keys alone: Tab to ⋯, Enter, ↓ to v9 and v8, Escape back to that ⋯, ↑ from v9 round to Delete…, Escape again; a click on v9 opens it in a tab of its own',
+    );
+
+    const before = times();
+    await open(2, click);
+    // Delete pressed in the frame it asks in: a double tap's second
+    await pg.ev(
+      `new Promise((r) => { ${remove}.click(); const f = () => { const b = ${ok}; if (!b) return requestAnimationFrame(f); b.click(); r(1); }; f(); })`,
+    );
+    await sleep(600);
+    const early = !(await pg.ev(`!!${ok}`)) || !fs.existsSync(at('wc-h1', 2));
+    await click(ok);
+    const gone = await pg.until(`!${ok} && !${row(2)}`, 5000);
+    const left = before.filter((f) => !f.startsWith(id(2)));
+    result(
+      c,
+      !early && !gone.timeout && js(times()) === js(left) && (await list()) === '1,3,4,5,6,7,8',
+      'G2.delete',
+      `early=${early},gone=${ms(gone)},left=${await list()},times=${js(times()) === js(left) ? 'same' : 'moved'}`,
+      "Delete… in the second row's ⋯, and Delete pressed the moment it asks: nothing goes, it still asks; 0.6s on, a click on Delete deletes that page within 5s, the others' files and times as they were",
+    );
+  } finally {
+    await pg.ev(`localStorage.removeItem('herdr_thread_w'), 1`);
+    await mobile(pg, true);
+  }
+
+  // a phone: `there`, what the list is in, stays as Back closes what Delete… asks
+  for (const [name, desk, there] of [
+    ['sheet', 'wc-h1', '[data-topic-sheet]'],
+    ['stopped', DESK, '#btn-desk-start'],
+  ]) {
+    const hash = `#/desk/${desk}`;
+    await pg.goto(desk === DESK ? '#/desk/wc-h1' : BASE); // where a Back too many would land
+    await loadApp(c, hash);
+    const tap = (el: string) => pg.tapEl(el);
+    if (name === 'sheet') {
+      for (const el of ['[data-action="topics-sheet"]', '[data-topic-sheet] [role="tab"]:last-child']) {
+        if ((await pg.until(`!!document.querySelector(${js(el)})`, 5000)).timeout) throw env(`not there: ${el}`);
+        await tap(`document.querySelector(${js(el)})`);
+      }
+    }
+    // on its side first
+    await pg.S('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 3, mobile: true });
+    await open(3, tap);
+    const side = await hidden();
+    await tap(more(3));
+    await pg.until(`!${menu}`, 2000);
+    await mobile(pg, true);
+    await open(1, tap);
+    const out = side + (await hidden());
+    await tap(remove);
+    const asks = await pg.until(`!!${ok}`, 3000);
+    await sleep(600);
+    await pg.ev('history.back()'); // the phone's Back
+    const back = await pg.until(`!${ok} && history.state?.confirm === undefined`, 3000);
+    await pg.ev('history.forward()');
+    await sleep(500);
+    const passed = await pg.ev(`!${ok} && history.state?.confirm === undefined`);
+    const stays = (await pg.ev(`!!document.querySelector(${js(there)}) && !!${row(1)}`)) && (await pg.hash()) === hash;
+    const kept = fs.existsSync(at(desk, 1));
+    await open(1, tap);
+    await tap(remove);
+    await pg.until(`!!${ok}`, 3000);
+    // a version as it asks: it asks again, with that (the app hears of it by another page's deletion)
+    put(desk, 1, 11);
+    put(desk, 9);
+    await api(c, 'DELETE', `/api/orchestrators/${desk}/pages/${id(9)}`);
+    await pg.until(
+      `!!document.querySelector('[data-page="${id(1)}"] [data-action="page-more"][aria-label*="v11"]')`,
+      5000,
+    );
+    await sleep(600);
+    await tap(ok);
+    const again = await pg.until(`${ok}?.closest('[role="dialog"]').textContent.includes('11 versions')`, 3000);
+    await sleep(600);
+    const asks2 = fs.existsSync(at(desk, 1)) && (await pg.ev(`!!${ok}`));
+    await tap(ok);
+    const gone = await pg.until(`!${ok} && !${row(1)}`, 5000);
+    // a keyboard's Escape, one thing a press: the ticks, then the sheet (a stopped Desk's list is no sheet)
+    const sees = `[!!document.querySelector('[data-page] input'), !!document.querySelector(${js(there)})].join()`;
+    const esc: string[] = [];
+    if (name === 'sheet') {
+      await tap(`document.querySelector('[data-action="pages-select"]')`);
+      await pg.until(`!!document.querySelector('[data-page] input')`, 2000);
+    }
+    const still = (await pg.ev(`!!document.querySelector(${js(there)})`)) && (await pg.hash()) === hash;
+    for (let i = 0; name === 'sheet' && i < 2; i++) {
+      await key(c, 'Escape', 'Escape', 27);
+      await sleep(400);
+      esc.push(await pg.ev(sees));
+    }
+    result(
+      c,
+      !out &&
+        !again.timeout &&
+        asks2 &&
+        ['', 'false,true|false,false'].includes(esc.join('|')) &&
+        !asks.timeout &&
+        !back.timeout &&
+        passed &&
+        stays &&
+        kept &&
+        !gone.timeout &&
+        still &&
+        !fs.existsSync(at(desk, 1)),
+      `G2.${name}`,
+      `hidden=${js(out)},back=${ms(back)},passed=${passed},stays=${stays},kept=${kept},again=${ms(again)}:${asks2},gone=${ms(gone)},still=${still},esc=${esc.join('|')}`,
+      `a phone, ${name === 'sheet' ? "wc-h1's Pages tab" : `${DESK}'s stopped screen`}: a page's ⋯ opens its menu whole, on its side (844x390) under a title of 120 characters too; Back closes what Delete… asks within 3s, a Forward passes it by, the page kept and ${there} on ${hash} still there; asked again, with a version put meanwhile, Delete asks once more, with that; then it deletes the page within 5s, that screen staying${name === 'sheet' ? '; Escape stops selecting, a second one closes the sheet' : ''}`,
+    );
+  }
+}
+
+export async function g2(c: Ctx) {
+  const made: string[] = [];
+  try {
+    await pagesInList(c, made);
+  } finally {
+    for (const f of made) fs.rmSync(f, { force: true });
+    await mobile(c.pg, true);
+    await c.pg.goto(BASE);
   }
 }
