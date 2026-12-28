@@ -249,7 +249,7 @@ async function pagesInList(c: Ctx, made: string[]) {
   await mobile(pg, false);
   try {
     await pg.S('Emulation.setDeviceMetricsOverride', { width: 1040, height: 700, deviceScaleFactor: 1, mobile: false });
-    await pg.ev(`localStorage.setItem('herdr_thread_w', '280'), 1`);
+    await pg.ev(`localStorage.setItem('herdr_thread_w', '280'), localStorage.removeItem('herdr_topics_h'), 1`);
     await loadApp(c, '#/desk/wc-h1');
     await pg.until(`!!${row(8)}`, 5000);
     const style = (css: string) =>
