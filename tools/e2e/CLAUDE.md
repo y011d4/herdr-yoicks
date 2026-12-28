@@ -52,8 +52,13 @@ the statuses, what the approval box approves. Only the user ticks that box (the 
 - **Two kinds of shot.** The few full screens, `screen-*` (`scenes.ts`; a new kind of screen is a line there), show how
   the components sit together, on the PR but never gated: a change to the layout changes them alone. Each component
   drawn alone (`web/src/shots/`, only in a `vite build --mode shots`; `index.tsx`'s header: how to add one; `kit.tsx`:
-  the sizes) is gated: a change to one thing changes the few shots that show it. `shots --serve DIR` serves a build over
-  the fixture to look by hand (`#/shot` lists them).
+  the sizes) is gated. `shots --serve DIR` serves a build over the fixture to look by hand (`#/shot` lists them).
+- **A change to a part changes that part's shots alone**: what a component shot is made for. So it shows one part: a
+  list in a column is clipped to the list, its box tall enough that none of it is cut (`topicRows`); a menu is shot
+  without what it opened from (`index.tsx` does it), but for the few that show where one opens, which say `place` (a
+  row's: `agent-menu`). How parts sit together is for the few shots of a whole column or sheet, and the full screens.
+  Before a shot is narrowed, see that what leaves it is in another shot or a test. A PR's text names each changed shot
+  that isn't of the part it changes, and why.
 - **The same build shoots the same bytes** (`shots.ts`: a browser context per shot, a frozen clock, UTC, images
   decoded, the software raster, glyphs at whole pixels, one origin on port 8397, the entry script under a fixed name),
   so the comparison is the bytes: no threshold, no masks. Trap: animations are off by CSS, not by reduced motion, which

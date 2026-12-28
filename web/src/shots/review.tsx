@@ -1,6 +1,7 @@
 /** A review in crit: an agent's row and a to-do item while one runs, one no one took. */
 import { DeskStatus } from '../chat/DeskBar.tsx';
 import { AgentRow } from '../desk/AgentRow.tsx';
+import { ReviewMark } from '../review/Review.tsx';
 import { store } from '../shared/store.ts';
 import type { AppState } from '../types.ts';
 import { $, card, deskActions, noop, type Shot, tap, todoShot } from './kit.tsx';
@@ -29,7 +30,8 @@ const reviewing = (s: AppState): AppState => ({
 });
 
 export const reviewShots: Shot[] = [
-  // a review in crit running: the agent's row says so, its menu has Open review and Stop review (the to-do item's too)
+  // a review in crit running: what an agent's row and a to-do item say of it, and Open review and Stop review in their menus
+  { name: 'review-open', draw: () => <ReviewMark />, clip: () => $('[data-review-open]') },
   {
     name: 'agent-menu-review',
     pc: 320,

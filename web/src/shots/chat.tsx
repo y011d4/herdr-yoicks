@@ -316,6 +316,7 @@ export const chatShots: Shot[] = [
   {
     name: 'chat-menu',
     sizes: ['phone', 'pc'],
+    place: true,
     draw: () => <Chat desk items={[{ kind: 'assistant', text: OPTIONS, sidechain: false, ts: null }]} />,
     act: openMenu,
   },
@@ -475,6 +476,7 @@ export const chatShots: Shot[] = [
   {
     name: 'composer-repo-picker',
     sizes: ['phone', 'pc'],
+    place: true,
     draw: () => <InputBar paneId="hl:personal" desk name="personal" locked={false} />,
     act: () => tap('#btn-repo', '[data-repo-picker] [data-repo="/home/u/src/site"]'),
   },
@@ -519,6 +521,7 @@ export const chatShots: Shot[] = [
   },
   {
     name: 'home-menu',
+    place: true,
     draw: () => <DeskStatus name="personal" state={store.appState} actions={deskActions} />,
     act: () => tap('#btn-desk-menu', '#hm-compact'),
   }, // its conversation: Compact, Reload rules (its child hasn't read them), Clear, Stop

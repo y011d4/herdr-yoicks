@@ -13,7 +13,7 @@ import {
   topicList,
 } from '../topics/Topics.tsx';
 import { conversationItems } from '../transcript/conversation.ts';
-import { $, blur, Chat, type Shot, shown, tap, transcript } from './kit.tsx';
+import { $, alone, blur, Chat, type Shot, shown, tap, transcript } from './kit.tsx';
 
 /** work's chat on show, the fixture's chat `id` */
 const onShow = async (id: string): Promise<void> =>
@@ -23,6 +23,9 @@ const longTopics = (): Promise<void> => onShow('long-topics');
 /** the sheet once its other tab counts the Desk's pages */
 const PAGES_TAB = '[data-topic-sheet] [role="tab"]:last-child';
 const PAGED = `[data-topic-sheet]:has([role="tab"]:last-child[data-n])`;
+/** the pane's topics alone: in a pane as tall as a PC's window, so none is cut where the pages begin */
+const topicRows = (): Element | null => $('#topics-list header + div');
+const TALL = 800;
 /** work's pages all came since the user last looked */
 const newPages = (): void => localStorage.setItem('herdr_pages_seen', '{"work":1}');
 const LONG_TOPIC = 'config-loader-rewrite-with-every-old-format-test';
@@ -125,6 +128,7 @@ export const topicsShots: Shot[] = [
   },
   {
     name: 'topics-menu',
+    place: true,
     sizes: ['pc'],
     pc: 420,
     before: () => setTopicsFolded(true),
@@ -158,7 +162,8 @@ export const topicsShots: Shot[] = [
     name: 'topics-pane-long',
     sizes: ['pc'],
     pc: 280,
-    height: 560,
+    height: TALL,
+    clip: topicRows,
     before: () => setTopic('work', LONG_TOPIC),
     act: () => shown('#topics-pane [data-pages-pane] a'),
     draw: async () => {
@@ -199,7 +204,8 @@ export const topicsShots: Shot[] = [
     name: 'topics-pane-family',
     sizes: ['pc'],
     pc: 360,
-    height: 640,
+    height: TALL,
+    clip: topicRows,
     before: () => setTopic('work', 'chart-colors'),
     act: () => shown('#topics-pane:has([data-under] [data-topic-new]) [data-pages-pane] a'),
     draw: async () => {
@@ -229,18 +235,19 @@ export const topicsShots: Shot[] = [
     act: () => shown(`${PAGED}:has([data-branches] [data-topic-new])`),
     clip: () => $('.row-sheet-content'),
   },
-  // a Desk with more pages than fit: half the pane for them, half for its topics, then the line between them dragged down
-  // and each list scrolled, fading under its head; a phone's sheet on its other tab
-  ...[50, 75].map(
+  // a Desk's pages, the pane's part alone (its share the most, so none is cut); then more of them than fit under its topics, the line between dragged down and
+  // each list scrolled, fading under its head; a phone's sheet on its other tab
+  ...[20, 75].map(
     (share): Shot => ({
-      name: share === 50 ? 'pages-pane' : 'pages-pane-dragged',
+      name: share === 20 ? 'pages-pane' : 'pages-pane-dragged',
       sizes: ['pc'],
       pc: 360,
-      height: 560,
+      height: share === 20 ? TALL : 560,
+      clip: share === 20 ? () => $('[data-pages-pane]') : undefined,
       before: () => setWidth(PANELS.split, share),
       act: async () => {
         await shown('#topics-pane [data-pages-pane] a');
-        if (share > 50) for (const list of document.querySelectorAll('#topics-pane header + div')) list.scrollTop = 45;
+        if (share > 20) for (const list of document.querySelectorAll('#topics-pane header + div')) list.scrollTop = 45;
       },
       draw: async () => (
         <>
@@ -288,7 +295,7 @@ export const topicsShots: Shot[] = [
           <Modals />
         </div>
       ),
-      clip: name === 'pages-delete' ? () => $('.mantine-Modal-content') : undefined,
+      clip: name === 'pages-delete' ? alone('.mantine-Modal-content') : undefined,
     }),
   ),
   familyShot('topic-branches', 'dark-mode', ['narrow-phone', 'phone', 'pc'], '[data-topic-run="chart-legend"]'),

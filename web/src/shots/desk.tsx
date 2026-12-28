@@ -42,6 +42,7 @@ export const deskShots: Shot[] = [
   // an agent row's menu: on a phone Open, Ask, Stop; on a PC Open in herdr and Show here first
   {
     name: 'agent-menu',
+    place: true,
     sizes: ['phone', 'pc'],
     pc: 320,
     pad: 6,
@@ -144,7 +145,15 @@ export const deskShots: Shot[] = [
     draw: () => column('personal'),
     act: () => shown(ASKED),
   },
-  { name: 'home-panel-later', sizes: ['pc'], pc: 300, height: 440, state: putOff, draw: () => column('work') },
+  {
+    name: 'home-panel-later',
+    sizes: ['pc'],
+    pc: 300,
+    height: 440,
+    state: putOff,
+    draw: () => column('work'),
+    clip: () => $('#desk-needs'),
+  },
   {
     name: 'rail',
     sizes: ['pc'],

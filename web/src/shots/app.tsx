@@ -26,6 +26,7 @@ export const appShots: Shot[] = [
   // its ⋮
   {
     name: 'drawer-menu',
+    place: true,
     draw: () => <AgentMenu paneId="p5" actions={{ rename: noop, clear: noop, stop: noop, openInHerdr: noop }} />,
     act: () => tap('#btn-agent-menu', '#am-stop'),
   },
