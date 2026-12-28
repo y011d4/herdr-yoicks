@@ -56,8 +56,10 @@ the statuses, what the approval box approves. Only the user ticks that box (the 
 - **A change to a part changes that part's shots alone**: what a component shot is made for. So it shows one part: a
   list in a column is clipped to the list, its box tall enough that none of it is cut (`topicRows`); a menu is shot
   without what it opened from (`index.tsx` does it), but for the few that show where one opens, which say `place` (a
-  row's: `agent-menu`). Before a shot is narrowed, see that what leaves it is in another shot or a test. A PR's text
-  names each changed shot that isn't of the part it changes, and why.
+  row's: `agent-menu`). A part reaches the shot's edges as it does its column's, with no padding round it: a margin of
+  its own is in the shot, what it paints outside itself (an outline, a shadow) is not. Before a shot is narrowed, see
+  that what leaves it is in another shot or a test. A PR's text names each changed shot that isn't of the part it
+  changes, and why.
 - **How parts sit together is shot with the parts as plain boxes**, all of one height: at the sizes a shot's `layout`
   names, whatever matches `kit.tsx`'s `PARTS` (by the hooks the app has anyway: it knows nothing of this). One shot of
   each side column stays as it is, `home-panel` and `topics-pane`: a color or an overlap in that column alone shows

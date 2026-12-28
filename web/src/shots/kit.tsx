@@ -25,8 +25,6 @@ export interface Shot {
   pc?: number;
   /** a height for the box (a column then), for what fills one (flex: 1): by default as tall as what it draws */
   height?: number;
-  /** the box's padding (CSS px), as what it sits in has: a list's rows, a popover's */
-  pad?: number;
   /** the State it is drawn on: the fixture's, or made from it */
   state?: (s: AppState) => AppState;
   /** before it is drawn, what the user did (a draft typed, a quote picked, a sheet opened) */

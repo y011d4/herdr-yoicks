@@ -46,7 +46,6 @@ export const deskShots: Shot[] = [
     layout: ['phone'], // a PC's row is as it is while open: its color, its actions in place of its status
     sizes: ['phone', 'pc'],
     pc: 320,
-    pad: 6,
     draw: () => <AgentRow card={card('p2')} ask={noop} />,
     act: () => tap('[data-agent-menu="p2"]', '[data-agent-more="p2"]'),
   },
@@ -58,7 +57,6 @@ export const deskShots: Shot[] = [
     name: 'agent-hover',
     sizes: ['pc'],
     pc: 320,
-    pad: 6,
     draw: () => <AgentRow card={card('p2')} ask={noop} />,
     act: async () => {
       (await shown('[data-agent-menu="p2"]')).focus();
@@ -68,7 +66,6 @@ export const deskShots: Shot[] = [
     name: 'agent-hover-blocked',
     sizes: ['pc'],
     pc: 320,
-    pad: 6,
     draw: () => <AgentRow card={card('p1')} ask={noop} />,
     act: async () => {
       await shown(ASKED);
@@ -79,7 +76,6 @@ export const deskShots: Shot[] = [
     name: 'agent-hover-other',
     sizes: ['pc'],
     pc: 320,
-    pad: 6,
     draw: () => <AgentRow card={card('p6')} />,
     act: async () => {
       (await shown('[data-agent-menu="p6"]')).focus();
@@ -87,7 +83,6 @@ export const deskShots: Shot[] = [
   },
   {
     name: 'agent-longpress',
-    pad: 6,
     draw: () => <AgentRow card={card('p2')} ask={noop} />,
     act: async () => {
       await press('[data-agent-menu="p2"]');
@@ -97,7 +92,6 @@ export const deskShots: Shot[] = [
   },
   {
     name: 'agent-swipe-more',
-    pad: 6,
     draw: () => <AgentRow card={card('p2')} ask={noop} />,
     act: async () => {
       await swipe('[data-agent-menu="p2"]', -0.9, true);
@@ -109,7 +103,6 @@ export const deskShots: Shot[] = [
     name: 'agent-stop-confirm',
     sizes: ['phone', 'pc'],
     pc: 320,
-    pad: 6,
     draw: () => <AgentRow card={card('p2')} ask={noop} />,
     act: async () => {
       await tap('[data-agent-menu="p2"]', '[data-agent-more="p2"] [data-action=stop]');
@@ -123,13 +116,11 @@ export const deskShots: Shot[] = [
     name: 'agent-ask',
     sizes: ['phone', 'pc'],
     pc: 320,
-    pad: 6,
     draw: () => <AgentRow card={card('p1')} ask={noop} />,
     act: () => shown(ASKED),
   },
   {
     name: 'agent-ask-command',
-    pad: 6,
     state: permission,
     draw: () => <AgentRow card={card('p2')} ask={noop} />,
     act: () => shown('[data-row-prompt="p2"]'),

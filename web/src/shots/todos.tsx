@@ -9,7 +9,6 @@ export const todosShots: Shot[] = [
     name: 'todo-list',
     sizes: ['phone', 'pc'],
     pc: 300,
-    pad: 16,
     draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
     act: async () => {
       await tap('[data-action=todo-later]', '[data-todo="0a0b0c"]');
@@ -18,12 +17,11 @@ export const todosShots: Shot[] = [
   },
   // a to-do item's menu, and Snooze…'s choices right under Snooze… in it (at 320px too: a label and its day on two lines; on
   // a PC in the Desk's column), and under them Pick a date & time…'s day and time of day, 24-hour
-  { name: 'todo-menu', pad: 16, draw: todoShot('a1b2c3'), act: () => tap('.desk-todo', '[data-todo-menu]') },
+  { name: 'todo-menu', draw: todoShot('a1b2c3'), act: () => tap('.desk-todo', '[data-todo-menu]') },
   {
     name: 'todo-snooze',
     sizes: ['phone', 'narrow-phone', 'pc'],
     pc: 300,
-    pad: 16,
     draw: todoShot('d4e5f6'),
     act: async () => {
       await tap('.desk-todo', '[data-todo-menu]');
@@ -34,7 +32,6 @@ export const todosShots: Shot[] = [
     name: 'todo-snooze-own',
     sizes: ['phone', 'pc'],
     pc: 300,
-    pad: 16,
     draw: todoShot('d4e5f6'),
     act: async () => {
       await tap('.desk-todo', '[data-todo-menu]');
@@ -48,8 +45,7 @@ export const todosShots: Shot[] = [
   {
     name: 'todo-hover',
     sizes: ['pc'],
-    pc: 300,
-    pad: 20,
+    pc: 260, // a narrow column: the title runs on under the buttons
     draw: todoShot('d4e5f6'),
     act: async () => {
       (await shown('[data-todo="d4e5f6"]')).focus();
@@ -59,7 +55,6 @@ export const todosShots: Shot[] = [
     name: 'todo-undo',
     sizes: ['phone', 'pc'],
     pc: 300,
-    pad: 20,
     draw: todoShot('d4e5f6'),
     act: async () => {
       await tap('[data-todo="d4e5f6"] [data-action=todo-check]', '[data-todo-undo]');
@@ -70,7 +65,6 @@ export const todosShots: Shot[] = [
   // Dismiss and More out (lifted); and a long press's sheet of its actions
   {
     name: 'todo-swipe-done',
-    pad: 20,
     draw: todoShot('d4e5f6'),
     act: async () => {
       await swipe('[data-todo="d4e5f6"]', 0.45, false);
@@ -79,7 +73,6 @@ export const todosShots: Shot[] = [
   },
   {
     name: 'todo-swipe-more',
-    pad: 20,
     draw: todoShot('d4e5f6'),
     act: async () => {
       await swipe('[data-todo="d4e5f6"]', -0.9, true);
@@ -89,7 +82,6 @@ export const todosShots: Shot[] = [
   // (the PR's item: its note in full there)
   {
     name: 'todo-longpress',
-    pad: 20,
     draw: todoShot('a1b2c3'),
     act: async () => {
       await press('[data-todo="a1b2c3"]');
@@ -100,7 +92,6 @@ export const todosShots: Shot[] = [
   // Snooze's choices where it was tapped: under Snooze… in the sheet, and for a swipe's Snooze under the item
   {
     name: 'todo-longpress-snooze',
-    pad: 20,
     draw: todoShot('d4e5f6'),
     act: async () => {
       await press('[data-todo="d4e5f6"]');
@@ -111,7 +102,6 @@ export const todosShots: Shot[] = [
   },
   {
     name: 'todo-swipe-snooze',
-    pad: 20,
     draw: todoShot('d4e5f6'),
     act: async () => {
       await swipe('[data-todo="d4e5f6"]', -0.9, true);

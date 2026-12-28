@@ -35,14 +35,12 @@ export const reviewShots: Shot[] = [
   {
     name: 'agent-menu-review',
     pc: 320,
-    pad: 6,
     state: reviewing,
     draw: () => <AgentRow card={card('p2')} ask={noop} />,
     act: () => tap('[data-agent-menu="p2"]', '[data-agent-more="p2"]'),
   },
   {
     name: 'todo-menu-review',
-    pad: 16,
     state: reviewing,
     draw: todoShot('a1b2c3'),
     act: () => tap('.desk-todo', '[data-todo-menu]'),

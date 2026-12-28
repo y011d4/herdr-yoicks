@@ -132,10 +132,10 @@ export async function mount(): Promise<void> {
     shot.before?.();
     const node = await shot.draw();
     const width = matchMedia(WIDE_QUERY).matches ? (shot.pc ?? PC_COLUMN) : innerWidth;
-    const box = {
-      padding: shot.pad,
-      ...(shot.height && ({ display: 'flex', flexDirection: 'column', height: shot.height } as const)),
-    };
+    // flow-root: a margin around what it draws is in the shot too
+    const box = shot.height
+      ? ({ display: 'flex', flexDirection: 'column', height: shot.height } as const)
+      : { display: 'flow-root' };
     root.render(
       <MantineProvider theme={theme} forceColorScheme="dark">
         {shot.layout?.includes(size()) && <style>{BOXES}</style>}
