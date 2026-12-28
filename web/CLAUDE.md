@@ -110,6 +110,10 @@ drawn as its text alone (`ChatItem.tsx`'s `Fallback`), the chat drawn on.
 - A button given no size and an input at its default size are 44px tall (`--touch-min`), an input's text 16px (below
   that iOS zooms in on focus; the composer keeps 14px): `theme.test.ts` checks it. What is clicked shows the pointer,
   a disabled one `not-allowed`.
+- **An action in a menu has an icon**, the same one wherever it means the same: `shared/rows.tsx` (`RowMenuItems` for a
+  row's, `actionItem` for any other), 16px, in its words' color, hidden from assistive tech; what ends an agent or a Desk
+  or deletes is `--color-blocked`. What is picked from a list (a repository, a version, a topic, a time) has none.
+  `shared/rows.test.tsx` checks every menu: a new one goes there.
 - A Desk's color is `--desk`, set by `[data-desk-color=<name>]` (style.css's comment): on the root it tints the whole
   app (Mantine's `dark.4`–`dark.8` in its hue at their own lightness, `dark.9` its dark tone, the frame), and App.tsx
   gives `meta[name=theme-color]` the frame's tone.

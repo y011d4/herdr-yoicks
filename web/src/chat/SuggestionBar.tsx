@@ -1,15 +1,7 @@
 /** chat/SuggestionBar.tsx — under a Desk's post, what it suggests answering it with. */
 import { Button } from '@mantine/core';
 import { useState } from 'react';
-import { icon } from '../shared/rows.tsx';
-
-// a pencil: a suggestion's Edit first
-const EDIT_ICON = icon(
-  <>
-    <path d="M12 20h9" />
-    <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
-  </>,
-);
+import { EDIT_ICON } from '../shared/rows.tsx';
 
 /** Under a Desk's post: what it suggests the user answer it with (rules.md's hidden block, transcript/posts.ts's
  *  splitSuggestions), each a pill of two buttons: its words send it (`send`; false: it didn't go), the pencil puts it into

@@ -16,6 +16,7 @@ import { dueLabel } from '../todos/todos.ts';
 import { pageQuote } from '../transcript/quotes.ts';
 import type { DeskPage } from '../types.ts';
 
+const DELETE_ICON = icon('M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15');
 const TAB = { target: '_blank', rel: 'noopener' } as const;
 
 const day = (at: number): string => dueLabel(at, Date.now()).text;
@@ -137,7 +138,15 @@ function PageMenu({
             leave={leave}
             groups={[
               ...(ask ? [[askAction('page-ask', off, ask)]] : []),
-              [{ action: 'page-delete', label: 'Delete…', color: 'var(--color-blocked)', run: remove }],
+              [
+                {
+                  action: 'page-delete',
+                  icon: DELETE_ICON,
+                  label: 'Delete…',
+                  color: 'var(--color-blocked)',
+                  run: remove,
+                },
+              ],
             ]}
           />
         </div>

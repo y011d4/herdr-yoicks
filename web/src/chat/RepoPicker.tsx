@@ -3,12 +3,12 @@ import { ActionIcon, Menu, Text } from '@mantine/core';
 import { useState } from 'react';
 import { openSettings } from '../app/nav.ts';
 import { apiGet } from '../shared/api.ts';
-import { icon } from '../shared/rows.tsx';
+import { EDIT_ICON, icon } from '../shared/rows.tsx';
 import { deskNamed, useAppState } from '../shared/store.ts';
 import type { AppState, ConfigResponse } from '../types.ts';
 
 // a folder: the composer's repository picker
-const REPO_ICON = icon(<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />, 20);
+const REPO_ICON = icon('M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', 20);
 
 /** A path's last part: a repository's name. */
 export const baseName = (path: string): string => path.replace(/\/+$/, '').split('/').pop() || path;
@@ -124,7 +124,12 @@ export function RepoPicker({
           </>
         )}
         <Menu.Divider />
-        <Menu.Item className="min-h-11" data-action="repos-edit" onClick={() => openSettings(name, 'repos')}>
+        <Menu.Item
+          className="min-h-11"
+          leftSection={EDIT_ICON}
+          data-action="repos-edit"
+          onClick={() => openSettings(name, 'repos')}
+        >
           Edit this Desk's repositories…
         </Menu.Item>
       </Menu.Dropdown>

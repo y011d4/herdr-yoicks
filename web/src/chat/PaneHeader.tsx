@@ -5,6 +5,7 @@ import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { TopbarIcon } from '../desk/AgentRow.tsx';
 import { canReview, openReview, runningReview, stopReview } from '../review/Review.tsx';
 import { modelLabel } from '../shared/dashboard-group.ts';
+import { actionItem, CLEAR_ICON, EDIT_ICON, icon, OUT, REVIEW_ICON, STOP_ICON } from '../shared/rows.tsx';
 import { StatusDot } from '../shared/Status.tsx';
 import { findPane, useAppState } from '../shared/store.ts';
 import { type Mode, paneView, useToggle } from './pane-state.ts';
@@ -132,21 +133,20 @@ export function AgentMenu({
     };
   }, [opened]);
   return (
-    <Menu id="btn-agent-menu" position="bottom-end" width={220} radius="md" opened={opened} onChange={setOpened}>
+    <Menu id="btn-agent-menu" position="bottom-end" width={246} radius="md" opened={opened} onChange={setOpened}>
       <Menu.Target>
         <TopbarIcon label="Agent actions">&#8942;</TopbarIcon>
       </Menu.Target>
       <Menu.Dropdown>
         {wide && (
-          <Menu.Item id="am-herdr" className="min-h-11" fz="md" onClick={actions.openInHerdr}>
+          <Menu.Item id="am-herdr" {...actionItem(icon(OUT))} onClick={actions.openInHerdr}>
             Open in herdr
           </Menu.Item>
         )}
         {paneId && (review || canReview(state, paneId)) && (
           <Menu.Item
             id="am-review"
-            className="min-h-11"
-            fz="md"
+            {...actionItem(REVIEW_ICON)}
             onClick={() => {
               void openReview({ paneId });
             }}
@@ -157,8 +157,7 @@ export function AgentMenu({
         {review && (
           <Menu.Item
             id="am-review-stop"
-            className="min-h-11"
-            fz="md"
+            {...actionItem(STOP_ICON)}
             onClick={() => {
               void stopReview(review.id);
             }}
@@ -166,13 +165,13 @@ export function AgentMenu({
             Stop review
           </Menu.Item>
         )}
-        <Menu.Item id="am-rename" className="min-h-11" fz="md" onClick={actions.rename}>
+        <Menu.Item id="am-rename" {...actionItem(EDIT_ICON)} onClick={actions.rename}>
           Rename…
         </Menu.Item>
-        <Menu.Item id="am-clear" className="min-h-11" fz="md" onClick={actions.clear}>
+        <Menu.Item id="am-clear" {...actionItem(CLEAR_ICON)} onClick={actions.clear}>
           Clear (fresh session)…
         </Menu.Item>
-        <Menu.Item id="am-stop" className="min-h-11" fz="md" color="var(--color-blocked)" onClick={actions.stop}>
+        <Menu.Item id="am-stop" {...actionItem(STOP_ICON)} color="var(--color-blocked)" onClick={actions.stop}>
           Stop agent…
         </Menu.Item>
       </Menu.Dropdown>
