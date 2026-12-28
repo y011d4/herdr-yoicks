@@ -478,8 +478,8 @@ export function TopicsMenu({ desk }: { desk: string }) {
 
 // ⇥ and its way back: a panel's edge and an arrow (lucide's)
 const PANEL = 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM15 3v18';
-const FOLD = icon(<path d={`${PANEL}M8 9l3 3-3 3`} />, 15);
-const UNFOLD = icon(<path d={`${PANEL}M10 15l-3-3 3-3`} />, 16);
+const FOLD = icon(`${PANEL}M8 9l3 3-3 3`, 15);
+const UNFOLD = icon(`${PANEL}M10 15l-3-3 3-3`, 16);
 const Updated = ({ n, children }: { n: number; children: ReactNode }) =>
   !!n && (
     <span className={`${PILL} text-(--color-accent)`} data-topics-new={n}>

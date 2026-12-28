@@ -21,6 +21,7 @@ import { stopReview, undelivered } from '../review/Review.tsx';
 import { openSchedules } from '../schedules/SchedulesSheet.tsx';
 import { orchestratorPost } from '../shared/api.ts';
 import { showToast } from '../shared/notify.ts';
+import { actionItem, CLEAR_ICON, icon, STOP_ICON } from '../shared/rows.tsx';
 import { deskNamed, useAppState } from '../shared/store.ts';
 import { useWide } from '../theme.ts';
 import { useMinute } from '../todos/Todos.tsx';
@@ -239,11 +240,10 @@ function DeskMenu({ name, o, actions }: { name: string; o?: OrchestratorView; ac
   const ctx = h?.usage?.contextPct;
   const hint = ctx != null && ctx >= COMPACT_HINT_PCT;
   const busy = h?.status === 'working' || h?.status === 'blocked';
-  const item = { className: 'min-h-11', fz: 'md' } as const;
   if (!actions) return null;
   return (
     <Indicator color="blocked" size={7} offset={3} disabled={!hint} data-hint={hint ? '' : undefined}>
-      <Menu id="btn-desk-menu" position="bottom-end" width={240} radius="md">
+      <Menu id="btn-desk-menu" position="bottom-end" width={266} radius="md">
         <Menu.Target>
           {/* ⋮, a button of its own (a Desk's bar has no row), in the bar's
               34×22, on the line as a Button sits */}
@@ -262,7 +262,7 @@ function DeskMenu({ name, o, actions }: { name: string; o?: OrchestratorView; ac
           <Menu.Label>Conversation</Menu.Label>
           <Menu.Item
             id="hm-compact"
-            {...item}
+            {...actionItem(icon('m7 20 5-5 5 5M7 4l5 5 5-5'))}
             disabled={busy}
             onClick={() => openCompact(name)}
             rightSection={
@@ -282,7 +282,7 @@ function DeskMenu({ name, o, actions }: { name: string; o?: OrchestratorView; ac
           {h?.rulesStale && (
             <Menu.Item
               id="hm-reload"
-              {...item}
+              {...actionItem(icon('M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5'))}
               disabled={busy}
               onClick={actions.reload}
               rightSection={
@@ -294,11 +294,11 @@ function DeskMenu({ name, o, actions }: { name: string; o?: OrchestratorView; ac
               Reload rules
             </Menu.Item>
           )}
-          <Menu.Item id="hm-clear" {...item} onClick={actions.clear}>
+          <Menu.Item id="hm-clear" {...actionItem(CLEAR_ICON)} onClick={actions.clear}>
             Clear (fresh session)…
           </Menu.Item>
           <Menu.Divider />
-          <Menu.Item id="hm-stop" {...item} color="var(--color-blocked)" onClick={actions.stop}>
+          <Menu.Item id="hm-stop" {...actionItem(STOP_ICON)} color="var(--color-blocked)" onClick={actions.stop}>
             Stop…
           </Menu.Item>
         </Menu.Dropdown>

@@ -16,13 +16,13 @@ import {
 import { isOverlay } from '../app/routes.ts';
 import { DESKTOP_QUERY } from '../shared/composer-keys.ts';
 import { showToast } from '../shared/notify.ts';
-import { icon } from '../shared/rows.tsx';
+import { actionItem, icon } from '../shared/rows.tsx';
 import { setTopic, store } from '../shared/store.ts';
 import type { TodoSource } from '../transcript/conversation.ts';
 import type { Cut } from '../transcript/notices.ts';
 import { ASKED, originalLine, QUOTE_HEAD, type Quote, type QuoteOf, quoteLine } from '../transcript/quotes.ts';
 import { AddTodo, Raw, ReplyTo } from './chat-context.ts';
-import { copyAndSay } from './Markdown.tsx';
+import { COPY_ICON, copyAndSay } from './Markdown.tsx';
 
 const REPLY_ICON = icon(
   <>
@@ -168,20 +168,24 @@ export function Repliable({
       {touch ? <MenuOnTap>{msg}</MenuOnTap> : <Menu.ContextMenu disabled={native}>{msg}</Menu.ContextMenu>}
       <Menu.Dropdown>
         {canReply && (
-          <Menu.Item className="min-h-11" fz="md" data-action="reply" onClick={() => reply!(quote)}>
+          <Menu.Item {...actionItem(REPLY_ICON)} data-action="reply" onClick={() => reply!(quote)}>
             Reply
           </Menu.Item>
         )}
         {of === 'you' && todo && (
-          <Menu.Item className="min-h-11" fz="md" data-action="todo" onClick={() => todo(quoteLine('add', text))}>
+          <Menu.Item
+            {...actionItem(icon('M12 5v14M5 12h14'))}
+            data-action="todo"
+            onClick={() => todo(quoteLine('add', text))}
+          >
             Add to to-do
           </Menu.Item>
         )}
-        <Menu.Item className="min-h-11" fz="md" data-action="copy" onClick={() => copyAndSay(copy)}>
+        <Menu.Item {...actionItem(COPY_ICON)} data-action="copy" onClick={() => copyAndSay(copy)}>
           Copy
         </Menu.Item>
         {prose && (
-          <Menu.Item className="min-h-11" fz="md" data-action="raw" onClick={() => setRaw(!raw)}>
+          <Menu.Item {...actionItem(icon('m8 7-5 5 5 5M16 7l5 5-5 5'))} data-action="raw" onClick={() => setRaw(!raw)}>
             {raw ? 'Show formatted' : 'Show raw text'}
           </Menu.Item>
         )}

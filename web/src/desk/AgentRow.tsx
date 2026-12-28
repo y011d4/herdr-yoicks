@@ -29,11 +29,15 @@ import {
   BUBBLE,
   DOTS,
   icon,
+  OUT,
+  PROMPT,
+  REVIEW_ICON,
   ROW_CLASS,
   ROW_TARGET,
   RowIcon,
   RowIcons,
   RowMenuItems,
+  STOP_ICON,
   useRowMenu,
 } from '../shared/rows.tsx';
 import { StatusBadge } from '../shared/Status.tsx';
@@ -201,12 +205,13 @@ export function AgentRow({
   // its menu's actions, which its sheet has too: Stop apart
   const groups: RowAction[][] = [
     [
-      ...(wide ? [{ action: 'herdr', label: 'Open in herdr', run: () => focusInHerdr(paneId) }] : []),
-      { action: 'show', label: wide ? 'Show here' : 'Open', run: () => showAgent(paneId) },
+      ...(wide ? [{ action: 'herdr', icon: icon(OUT), label: 'Open in herdr', run: () => focusInHerdr(paneId) }] : []),
+      { action: 'show', icon: icon(PROMPT), label: wide ? 'Show here' : 'Open', run: () => showAgent(paneId) },
       ...(review
         ? [
             {
               action: 'review-open',
+              icon: REVIEW_ICON,
               label: 'Open review',
               run: () => {
                 void openReview({ paneId });
@@ -214,6 +219,7 @@ export function AgentRow({
             },
             {
               action: 'review-stop',
+              icon: STOP_ICON,
               label: 'Stop review',
               run: () => {
                 void stopReview(review.id);
@@ -224,6 +230,7 @@ export function AgentRow({
           ? [
               {
                 action: 'review',
+                icon: REVIEW_ICON,
                 label: 'Review diff',
                 run: () => {
                   void openReview({ paneId });
@@ -236,6 +243,7 @@ export function AgentRow({
     [
       {
         action: 'stop',
+        icon: STOP_ICON,
         label: 'Stop agent…',
         sub: status === 'working' || status === 'blocked' ? 'Interrupts its turn' : undefined,
         color: 'var(--color-blocked)',
@@ -519,9 +527,6 @@ function StopConfirm({
     </div>
   );
 }
-
-// Open in herdr: out, up and to the right
-const OUT = <path d="M7 17 17 7M8 7h9v9" />;
 
 /** What a blocked agent waits on, as its row says it: its transcript's question (questions.ts: how many, their headers, the
  *  first one), else what its screen shows (blocked-prompts.ts: a question, a permission); null, nothing read. */

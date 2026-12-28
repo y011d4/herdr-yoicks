@@ -1,7 +1,8 @@
 /**
  * shared/rows.tsx — what a row that is one target for its menu shares, an agent row (AgentRow.tsx) and a to-do
  * item (Todos.tsx) alike: its menu (useRowMenu, a page's row's too: pages/PageList.tsx; RowMenuItems), the row itself (ROW_TARGET, ROW_CLASS), its actions on its
- * first line (RowIcons, RowIcon), their icons, and Ask the orchestrator (askAction).
+ * first line (RowIcons, RowIcon), and Ask the orchestrator (askAction). And, for every menu of the app, its actions' look
+ * (actionItem) and the icons more than one uses: the same action has the same one in each (rows.test.tsx lists them).
  */
 import { ActionIcon, Menu, Text } from '@mantine/core';
 import { Fragment, type KeyboardEvent, type MouseEvent, type ReactNode, useState } from 'react';
@@ -48,7 +49,7 @@ export function RowIcon({
   );
 }
 
-/** A small line icon (24 by 24, drawn as `size` px). */
+/** A small line icon (24 by 24, drawn as `size` px), hidden from assistive tech: a path's `d`, or what it is drawn with. */
 export const icon = (paths: ReactNode, size = 16): ReactNode => (
   <svg
     width={size}
@@ -61,13 +62,36 @@ export const icon = (paths: ReactNode, size = 16): ReactNode => (
     strokeLinejoin="round"
     aria-hidden="true"
   >
-    {paths}
+    {typeof paths === 'string' ? <path d={paths} /> : paths}
   </svg>
 );
 /** Ask the orchestrator: a speech bubble, as chat/Message.tsx's REPLY_ICON. */
-export const BUBBLE = <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />;
+export const BUBBLE = 'M7.9 20A9 9 0 1 0 4 16.1L2 22Z';
+/** Opens an agent's pane: a terminal's prompt, >_ */
+export const PROMPT = 'm4 17 6-6-6-6M12 19h8';
+/** Open in herdr: out, up and to the right. */
+export const OUT = 'M7 17 17 7M8 7h9v9';
+/** Changes it by hand (Rename…, Edit…): a pencil. */
+export const EDIT_ICON = icon(
+  <>
+    <path d="M12 20h9" />
+    <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
+  </>,
+);
+/** Clear (fresh session)…: an eraser. */
+export const CLEAR_ICON = icon('M21 20H8l-5-5L14 4l7 7-9 9M8 10l7 7');
+/** Ends it (an agent, a Desk, a review): ■. */
+export const STOP_ICON = icon(<path d="M6 6h12v12H6z" fill="currentColor" />);
+/** A character as an icon, as wide as one. */
+export const glyph = (char: string): ReactNode => (
+  <span className="w-4 text-center" aria-hidden="true">
+    {char}
+  </span>
+);
+/** A review in crit. */
+export const REVIEW_ICON = glyph('±');
 /** Mark done. */
-export const CHECK = <path d="M20 6 9 17l-5-5" />;
+export const CHECK = 'M20 6 9 17l-5-5';
 /** More. */
 export const DOTS = (
   <g fill="currentColor" stroke="none">
@@ -81,6 +105,7 @@ export const DOTS = (
  *  while the Desk's question is open: the composer is the question's then. */
 export const askAction = (action: string, off: boolean | undefined, run: () => void): RowAction => ({
   action,
+  icon: icon(BUBBLE),
   label: 'Ask the orchestrator',
   sub: off ? 'Answer its question first' : undefined,
   disabled: off,
@@ -158,3 +183,5 @@ export const ROW_TARGET = {
 export const ROW_CLASS = `${ROW_COLOR} group cursor-pointer px-4 py-2 focus-visible:outline-2 focus-visible:outline-(--color-accent)`;
 /** Its menu's items: 44px tall, the touch minimum. */
 export const ROW_ITEM = { className: 'min-h-11', fz: 'md' } as const;
+/** An action of any other menu (Menu.Item's props), drawn as a row's. */
+export const actionItem = (leftSection: ReactNode) => ({ ...ROW_ITEM, leftSection });

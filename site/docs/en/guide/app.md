@@ -13,6 +13,9 @@ Agents are started by the orchestrators, not by hand. Each Desk lists its own Cl
   browser **Open in herdr** first (herdr on the PC switches to that agent's workspace, tab and pane) and **Show here**
   (the browser instead), and **Stop agent…**; on a running Desk's rows, **Ask the orchestrator** quotes the agent (its
   name, purpose, pane and status) in the Desk's composer, to ask about it, "is it still needed?" say.
+- **Every action in a menu has an icon**, the same one in every menu (an agent's, a to-do item's, a page's, a message's, a Desk's ⋮):
+  a speech bubble asks the orchestrator, ■ stops, a pencil renames or edits. What stops an agent or a Desk, or deletes, is
+  orange. What you pick from a list (a repository, an older version, a time to snooze until) has no icon.
 - **Stop agent…** is the only way to stop an agent from its row. It doesn't stop it at once: the row turns into a question
   (**Stop flaky-test?** for an agent of that name) that says what stopping cuts off (a working or waiting agent's turn is
   cut short; one whose turn has ended just goes), with **Stop** and **Keep** (or Escape), which leaves it running.
