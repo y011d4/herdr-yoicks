@@ -576,8 +576,7 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
     >
       <ResizeHandle panel={PANELS.topics} className="-left-1" />
       <section id="topics-list" className="flex max-h-max min-h-0 flex-[var(--topics-share,50)_1_0px] flex-col">
-        {/* as tall as the topbar beside it */}
-        <Head name="Topics" n={t?.list.length} className="h-[52px]!">
+        <Head name="Topics" n={t?.list.length}>
           {!!fresh && (
             <UnstyledButton
               data-action="topics-seen"

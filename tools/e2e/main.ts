@@ -44,7 +44,7 @@ import { openPage } from './cdp.ts';
 import { type Ctx, paneOf, result, setup } from './fixtures.ts';
 import { herdrCmd, mutate, type Rec, save, teardown, teardownAll } from './herdr.ts';
 import { p1, p2, p2Round, p3, p4t1, p12, p13, p17 } from './items/app.ts';
-import { p7, p8, p18, p20, w1, w2, w3, w4 } from './items/desk.ts';
+import { p7, p8, p18, p20, w1, w2, w3, w4, w5 } from './items/desk.ts';
 import {
   h1,
   h2,
@@ -131,6 +131,7 @@ const ITEMS: Item[] = [
   { id: 'H20', tier: 1, needs: ['hl'], run: h20 },
   { id: 'W3', tier: 1, needs: ['hl', 'rowstop'], run: w3 }, // wc-h1 running, and setup's workspace for its tab
   { id: 'W4', tier: 1, needs: ['hl', 'rowstop'], run: w4 }, // the same
+  { id: 'W5', tier: 1, needs: ['hl'], run: w5 },
   { id: 'G2', tier: 1, needs: ['hl'], run: g2 },
   { id: 'H7', tier: 1, needs: ['hl'], run: h7 },
   { id: 'S2', tier: 1, needs: ['hl'], run: s2 }, // after H7: it restarts the preview too, twice

@@ -568,13 +568,14 @@ with a line on what a Desk is and **Start**.
   is in its own color. With none, the app looks as it always has.
 - **On a PC** a narrow rail at the far left lists the Desks: each a square with its name's first letter (its
   name under it), what waits on you there as a count on its corner and its status as a dot; a click opens the Desk,
-  and **+** after the last adds one. At the rail's bottom is **⚙**, and over it, while the app has lost its connection to the bridge, an orange dot (on a phone, in the top bar). Beside the rail, the
-  Desk's column: its name, then what needs you there (its question; its blocked agents, each with its question and
+  and **+** after the last adds one. At the rail's bottom is **⚙**, and over it, while the app has lost its connection to the bridge, an orange dot (on a phone, in the top bar). Beside the rail, under
+  the Desk's name, its column: what needs you there (its question; its blocked agents, each with its question and
   **Answer…** on its row, see [Agents and panes](./app#menu); its to-do list), then its
   other agents (with their counts: working, done, idle), and last **Other**, the agents no Desk's account has, blocked
-  first (a click on one opens its menu, **Open in herdr** first). A Desk's top bar is its own: its status, then, while
-  it runs, its usage and model, and **⋮** (and **Topics ▾** while its [topics](#topics) pane is folded); its status bar
-  keeps only its warnings. At the right of a running Desk's chat, the pane of its [topics](#topics) and, under them, its [pages](#pages).
+  first (a click on one opens its menu, **Open in herdr** first). The top bar, one row from the rail to the window's right edge,
+  says what you are looking at: the Desk's name, its status, then, while
+  it runs, its usage and model (cut short in a narrow window, the usage first), and **⋮** (and **Topics ▾** while its [topics](#topics) pane is folded); its status bar
+  keeps only its warnings. Under it, at the right of a running Desk's chat, the pane of its [topics](#topics) and, under them, its [pages](#pages).
   Drag the edge between the Desk's column and the chat to make the column wider or narrower (or focus that edge with Tab
   and press ← or →); a double click puts its width back. This browser keeps the width, the same for every Desk.
   In the column, what needs you is over the agents. When the two don't both fit, each has half of the height and scrolls on its own, the

@@ -179,7 +179,7 @@ export function AgentMenu({
   );
 }
 
-// A Desk's state, a PC's topbar title (its name is the Desk column's, desk/DeskPanel.tsx): its dot and a word on it,
+// A Desk's state, a PC's topbar title (its name, right before it, is the Desk column's, desk/DeskPanel.tsx): its dot and a word on it,
 // colored while it works or needs the user
 export const DeskState = ({ status, text }: { status: string; text: string }) => (
   <span className="flex items-center gap-2">
