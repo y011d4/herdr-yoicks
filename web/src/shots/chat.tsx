@@ -529,6 +529,7 @@ export const chatShots: Shot[] = [
   // a stopped Desk (its Start and its pages), one that has never run (what a Desk is), and the screen with no Desk at all
   {
     name: 'home-stopped',
+    layout: ['phone'],
     height: 560,
     draw: () => <StoppedDesk name="side" />,
     act: () => shown('[data-page-list] [data-page]'),

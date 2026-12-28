@@ -6,6 +6,7 @@ import { agentCards } from '../desk/AgentRow.tsx';
 import { apiGet } from '../shared/api.ts';
 import { store } from '../shared/store.ts';
 import { LONG_PRESS } from '../shared/swipe.ts';
+import { WIDE_QUERY } from '../theme.ts';
 import { Todos } from '../todos/Todos.tsx';
 import { conversationItems } from '../transcript/conversation.ts';
 import type { TimelineItem } from '../transcript.ts';
@@ -37,7 +38,11 @@ export interface Shot {
   clip?: () => Element | null | undefined;
   /** a menu it opens is shot alone (index.tsx): `place` keeps what it opened from in the shot, to show where it opens */
   place?: boolean;
+  /** the sizes at which it shows how its parts sit together alone: each of them a plain box (`BOXES`) */
+  layout?: Size[];
 }
+/** the size it is drawn at */
+export const size = (): Size => (matchMedia(WIDE_QUERY).matches ? 'pc' : innerWidth > 320 ? 'phone' : 'narrow-phone');
 
 export const transcript = async (paneId: string): Promise<TimelineItem[]> =>
   (await apiGet<TranscriptResponse>(`/api/panes/${encodeURIComponent(paneId)}/transcript`)).items ?? [];
@@ -63,6 +68,27 @@ export const alone = (sel: string) => (): HTMLElement | null => {
   $('#shot')!.style.visibility = 'hidden';
   e.style.visibility = 'visible';
   return e;
+};
+/** the parts a `layout` shot has as boxes, each with shots of its own: a heading, the Desk's name, a row, the line that opens
+ *  a topic's branches, words among the rows */
+const PARTS =
+  ':is(header, div:has(> #desk-panel-name), .agent-row, .desk-todo, [data-pick], button:has([data-topic-mark], [data-branches]), [data-page], [data-sheet-note], #topics-list div > p, #desk-needs p)';
+/** over Mantine's inline styles */
+const css = (...rules: string[]): string => rules.map((r) => `${r} !important;`).join('');
+/** `layout`'s style: a part is as tall as any other, whatever it holds, so the shot changes only as where they sit does. Its
+ *  height by min and max: a class's `h-…!` beats this `height`; its position is its own: a heading sticks */
+export const BOXES = `
+  ${PARTS} { ${css('display: block', 'flex: none', 'box-sizing: border-box', 'width: 100%', 'min-height: 44px', 'max-height: 44px', 'margin: 0', 'padding: 0', 'border: 1px solid #99a', 'border-radius: 0', 'overflow: hidden', 'color: transparent', 'background: #667')} }
+  ${PARTS} *, ${PARTS}::before, ${PARTS}::after { ${css('visibility: hidden')} }`;
+/** a shot's clip: the rows of a phone's sheet of topics, and the words over them, without what is around those (its tabs, Cancel) */
+export const sheetRows = (): HTMLElement | null => {
+  const sheet = $('.row-sheet-content');
+  if (!sheet) return null;
+  sheet.style.cssText = 'top: 0; bottom: auto; height: auto; padding: 0; border-radius: 0';
+  for (const e of sheet.children)
+    if (!e.matches('[data-sheet-note], :has([data-topic-mark], [data-branches])'))
+      (e as HTMLElement).style.display = 'none';
+  return sheet;
 };
 /** what `get` gives, once it gives something (a few seconds at most) */
 export async function until<T>(get: () => T | null | undefined | false, what: string): Promise<T> {
