@@ -15,7 +15,7 @@ import { showToast } from '../shared/notify.ts';
 import { deskNamed, useAppState } from '../shared/store.ts';
 import type { ConfigDesk, ConfigEdit, ConfigResponse } from '../types.ts';
 import { type SaveResult, useConfig } from './Config.tsx';
-import { Section } from './Settings.tsx';
+import { ActionButton, FormButton, Section } from './parts.tsx';
 
 type DeskFields = NonNullable<ConfigEdit['orchestrators']>[number];
 
@@ -281,10 +281,7 @@ function DeskEditor({
         </Text>
       )}
       <Group gap={12}>
-        <Button
-          h={36}
-          px={18}
-          fz={13}
+        <FormButton
           disabled={off}
           onClick={() => {
             void save();
@@ -292,7 +289,7 @@ function DeskEditor({
           data-action="desk-save"
         >
           {desk ? 'Save' : 'Add'}
-        </Button>
+        </FormButton>
         {saved && (
           <Text fz={13} c="dimmed" data-field="saved">
             Saved.
@@ -307,11 +304,7 @@ function DeskEditor({
             className="w-full lg:w-auto lg:flex-1"
             data-field="place"
           >{`${place.at + 1} of ${place.of} in the list of Desks`}</Text>
-          <Button
-            variant="default"
-            h={36}
-            px={12}
-            fz={13}
+          <ActionButton
             disabled={off || place.at === 0}
             onClick={() => {
               void save(-1);
@@ -319,12 +312,8 @@ function DeskEditor({
             data-action="desk-up"
           >
             Move earlier
-          </Button>
-          <Button
-            variant="default"
-            h={36}
-            px={12}
-            fz={13}
+          </ActionButton>
+          <ActionButton
             disabled={off || place.at === place.of - 1}
             onClick={() => {
               void save(1);
@@ -332,7 +321,7 @@ function DeskEditor({
             data-action="desk-down"
           >
             Move later
-          </Button>
+          </ActionButton>
         </Group>
       )}
       {env && (
@@ -387,11 +376,7 @@ function DeskEditor({
             </Text>
           )}
           {setting === null ? (
-            <Button
-              variant="default"
-              h={36}
-              px={12}
-              fz={13}
+            <ActionButton
               mt={6}
               disabled={off}
               onClick={() => {
@@ -401,7 +386,7 @@ function DeskEditor({
               data-action="env-add"
             >
               Add a variable
-            </Button>
+            </ActionButton>
           ) : (
             <div className="mt-2" data-env-editor={setting}>
               {setting === '' && (
@@ -425,13 +410,10 @@ function DeskEditor({
                 {...field}
               />
               <Group gap={10}>
-                <Button h={36} px={18} fz={13} disabled={off} onClick={setEnv} data-action="env-set">
+                <FormButton disabled={off} onClick={setEnv} data-action="env-set">
                   {setting ? 'Set' : 'Add'}
-                </Button>
-                <Button
-                  h={36}
-                  px={18}
-                  fz={13}
+                </FormButton>
+                <FormButton
                   variant="default"
                   onClick={() => {
                     setErrors({});
@@ -440,7 +422,7 @@ function DeskEditor({
                   data-action="env-cancel"
                 >
                   Cancel
-                </Button>
+                </FormButton>
               </Group>
             </div>
           )}
@@ -546,11 +528,7 @@ export function DeskSettings({
             extra={
               entry && (
                 <Group gap={10} mt={14} className="border-t border-(--color-border) pt-3">
-                  <Button
-                    variant="default"
-                    h={36}
-                    px={12}
-                    fz={13}
+                  <ActionButton
                     c="blocked"
                     disabled={busy || !editable || desks.length === 1 || running}
                     onClick={() => {
@@ -559,7 +537,7 @@ export function DeskSettings({
                     data-action="desk-remove"
                   >
                     {running ? 'Stop it to take it out' : 'Take out…'}
-                  </Button>
+                  </ActionButton>
                 </Group>
               )
             }
