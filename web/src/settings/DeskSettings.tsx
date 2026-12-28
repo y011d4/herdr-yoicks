@@ -166,8 +166,10 @@ function DeskEditor({
     )
       void save(0, { [n]: null });
   };
-  const field = { autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false, mb: 10 } as const;
   const off = busy || locked;
+  // nothing typed or picked while a save is on its way: the file read after it fills the fields again. Read only, not
+  // disabled: a value shown by its eye can be hidden meanwhile
+  const field = { autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false, mb: 10, readOnly: off } as const;
   return (
     <div className="desk-editor px-4 py-3" data-desk-editor={desk?.name ?? ''}>
       {desk ? (
@@ -219,6 +221,7 @@ function DeskEditor({
               name="desk-color"
               value={c}
               defaultChecked={c === (desk?.color ?? '')}
+              disabled={off}
               aria-label={c || 'none'}
               title={c || 'none'}
               className="desk-swatch"
@@ -262,6 +265,7 @@ function DeskEditor({
         ref={autoOn}
         label="Compact early"
         defaultChecked={autoCompact !== 0}
+        disabled={off}
         mb={8}
         data-field="auto-compact"
         description="Its conversation is summarized between turns, none of its workers working, once its context passes this many tokens: each wake-up then reads less (no restart)"

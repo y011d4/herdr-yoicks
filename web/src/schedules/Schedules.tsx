@@ -553,13 +553,13 @@ function ScheduleEditor({
                 h={36}
                 px={14}
                 fz={13}
-                disabled={off}
+                disabled={off || dirty} // it saves the list as the file has it: what is typed would be gone
                 onClick={() => {
                   void approve(pending);
                 }}
                 data-action="schedule-approve"
               >
-                Approve
+                {dirty ? 'Save first' : 'Approve'}
               </Button>
             </div>
           )}

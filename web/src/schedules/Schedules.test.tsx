@@ -217,8 +217,11 @@ describe('a check a Desk set', () => {
       assert.equal(ed('[data-field=pending]'), null);
     });
 
-    it('stays waiting through a save of the schedule', async () => {
+    it('stays waiting through a save of the schedule, which what is typed needs first', async () => {
+      const approve = () => ed<HTMLButtonElement>('[data-action=schedule-approve]');
+      assert.ok(!approve().disabled);
       await type(field('label'), 'Reviews');
+      assert.deepEqual([approve().disabled, approve().textContent], [true, 'Save first']);
       await save();
       assert.equal(patches()[0].schedules.approve, undefined);
     });

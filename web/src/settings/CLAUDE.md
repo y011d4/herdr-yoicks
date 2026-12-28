@@ -31,7 +31,8 @@ file's header has its rules.
 - **The forms are uncontrolled** (the inputs, the Rules textarea), as the composer: a State push never resets what is
   typed. So a field that can turn to another thing (an env variable's value) is keyed by that thing: else React keeps the
   input, and what was typed for one is saved as the other's. The editor's own key, the rev, stays over a save that changes
-  nothing, so an env variable's field is closed by its save. Rules' typed text is a draft on the device (`rulesDraftKey`: its base rev, a newline, the text) until saved,
+  nothing, so an env variable's field is closed by its save. A Desk's form takes nothing while a save is on its way (read
+  only, not disabled, so a value on show can be hidden). Rules' typed text is a draft on the device (`rulesDraftKey`: its base rev, a newline, the text) until saved,
   and what is typed while a save is on its way stays, a draft on the new rev.
 - **Rules' tabs** are Mantine's Tabs with `keepMountedMode="display-none"`: the default, React's Activity, takes the
   editor's ref away while the other tab shows.

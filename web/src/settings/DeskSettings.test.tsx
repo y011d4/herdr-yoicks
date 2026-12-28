@@ -308,6 +308,14 @@ describe('its env’s other variables', () => {
     });
   });
 
+  it('take no more of a value on its way, which its eye still hides', async () => {
+    await setHost();
+    await pressEye();
+    assert.deepEqual([value().readOnly, value().type], [true, 'text']);
+    await pressEye();
+    assert.equal(value().type, 'password');
+  });
+
   it('leave their value nowhere once saved as it was, the file’s rev the same', async () => {
     await open('work');
     await envRow('GH_HOST', 'env-replace');
@@ -551,10 +559,18 @@ describe('a Desk’s Save', () => {
     );
   });
 
-  it('is held until the file is read again', async () => {
+  it('is held until the file is read again, nothing typed meanwhile', async () => {
+    const held = () => [
+      button('desk-save').disabled,
+      ...[...container.querySelectorAll<HTMLInputElement>('[data-desk-editor] :is(input, textarea)')].map(
+        (i) => i.disabled || i.readOnly,
+      ),
+    ];
     await saveWork();
     await answer('PATCH /api/config', savedAt());
-    assert.ok(button('desk-save').disabled);
+    assert.ok(held().every((h) => h));
+    await answer('GET /api/config', withWork('r2', {}));
+    assert.ok(!held().some((h) => h));
   });
 
   describe('once saved', () => {
@@ -649,6 +665,7 @@ describe('a Desk’s save whose own read failed', () => {
     const [own, newer] = pending();
     assert.ok(own && newer, 'two reads out');
     await reply(newer, savedW);
+    assert.ok(field('label').readOnly, 'its own may still fill the fields');
     await reply(own, down, 502);
     assert.ok(!button('desk-save').disabled && field('saved'), 'saved, and free');
     await act1('desk-save');

@@ -164,6 +164,7 @@ span[data-desk-color] {
   cursor: pointer;
 }
 .desk-swatch[data-desk-color] { border: 0; background: var(--desk); }
+.desk-swatch:disabled { cursor: not-allowed; }
 .desk-swatch:checked { outline: 2px solid var(--color-text); outline-offset: 2px; }
 .desk-swatch:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 
