@@ -10,7 +10,7 @@ import { apiDelete } from '../shared/api.ts';
 import { HEAD_BUTTON, Head, HeadButton, Note, ROW_COLOR } from '../shared/Column.tsx';
 import { draftKey, setQuote } from '../shared/drafts.ts';
 import { showToast } from '../shared/notify.ts';
-import { askAction, DOTS, icon, RowMenuItems, useRowMenu } from '../shared/rows.tsx';
+import { askAction, DOTS, icon, ROW_ITEM, RowMenuItems, useRowMenu } from '../shared/rows.tsx';
 import { deskNamed, useStore } from '../shared/store.ts';
 import { dueLabel } from '../todos/todos.ts';
 import { pageQuote } from '../transcript/quotes.ts';
@@ -117,9 +117,9 @@ function PageMenu({
                 <Menu.Item
                   key={v.n}
                   component="a"
+                  {...ROW_ITEM}
                   {...TAB}
                   href={`/page/${p.id}/${v.n}`}
-                  className="min-h-11 lg:mouse:min-h-8 lg:mouse:py-1"
                   rightSection={
                     <Text span fz={12} c="dimmed" className="tabular-nums">
                       {day(v.at)}
