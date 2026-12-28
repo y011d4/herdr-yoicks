@@ -539,6 +539,21 @@ body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 3
   }
   #app:has(> #topics-pane[data-folded]) { grid-template-columns: var(--sidebar-w) minmax(0, 1fr) 44px; }
   #app > #topics-pane { grid-area: 1 / 3 / -1 / 4; }
+  /* its one line is between the topics and the pages: under a list's head, what is scrolled fades instead. The first row is
+     over the fade, so a list at its top has none */
+  #topics-pane header + div { isolation: isolate; }
+  #topics-pane header + div::before {
+    content: '';
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    display: block;
+    height: 16px;
+    margin-bottom: -16px;
+    background: linear-gradient(var(--color-bg), transparent);
+    pointer-events: none;
+  }
+  #topics-pane header + div > :first-child { position: relative; z-index: 2; }
   /* the toasts at the chat's top right, as without it */
   #app:has(> #topics-pane) > #toast-container { right: calc(var(--safe-right) + var(--topics-w) + 12px); }
   #app:has(> #topics-pane[data-folded]) > #toast-container { right: calc(var(--safe-right) + 44px + 12px); }

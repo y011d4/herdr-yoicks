@@ -211,7 +211,7 @@ orchestrator, the composer as ever.
   the time of the latest one updated since you last looked, in its blue pill (with none, of the latest). Picking a topic, or one of its branches, opens them; picking another topic or
   showing everything shuts them. A tap on the line opens or shuts them without changing what the chat shows (on a phone the list
   stays), until the next pick; the topic on show always keeps its row. In the pane,
-  **Everything** at the top shows the whole chat and a click on a topic shows only it and its branches (on it again: everything). The
+  **Everything**, the first row of the list (its square gray), shows the whole chat and a click on a topic shows only it and its branches (on it again: everything). The
   one on show is marked, on a phone's list too. Drag its left edge to make it wider or narrower (or focus that edge with Tab and press ← or →; a
   double click puts its width back), and **⇥** at its top folds it, with the [pages](#pages) under it, to a strip at the
   window's edge, where a click on **Topics** or **Pages** opens it again. While it is folded, **Topics ▾** at the right of the top
