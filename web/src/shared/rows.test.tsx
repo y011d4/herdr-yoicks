@@ -124,11 +124,16 @@ describe('the icons of a menu', () => {
   it.each(Object.entries(MENUS))(
     '%s: one on each action, none on what it lists',
     async (name, [, , actions, rest = []]) => {
-      const items = await menu(name);
-      assert.deepEqual(
-        [items.filter((i) => i.icon), items.filter((i) => !i.icon)].map((l) => l.map((i) => i.name)),
-        [actions, rest],
-      );
+      for (const reviewed of [false, true]) {
+        const items = await menu(name, reviewed);
+        const want = reviewed
+          ? actions.flatMap((a) => (a === 'Review diff' ? ['Open review', 'Stop review'] : a))
+          : actions;
+        assert.deepEqual(
+          [items.filter((i) => i.icon), items.filter((i) => !i.icon)].map((l) => l.map((i) => i.name)),
+          [want, rest],
+        );
+      }
     },
   );
 
