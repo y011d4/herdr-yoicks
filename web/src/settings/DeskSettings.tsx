@@ -133,8 +133,11 @@ function DeskEditor({
     if (found.name || found.claude || found.codex || found.repos || found.autoAt) return;
     setBusy(true);
     const failed = await onSave(h, move);
-    setBusy(false); // saved: the sheet fills the fields again from the file (this editor is gone by then)
+    // saved: the sheet fills the fields again from the file (this editor is gone by then, unless the file is as it was, or
+    // not read yet: its variable's value goes all the same)
+    setBusy(false);
     if (failed) setErrors(change ? { env: failed } : { save: failed });
+    else if (change) setSetting(null);
   };
   const setEnv = (): void => {
     const n = setting || envName.current!.value.trim(),
@@ -163,8 +166,10 @@ function DeskEditor({
     )
       void save(0, { [n]: null });
   };
-  const field = { autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false, mb: 10 } as const;
   const off = busy || locked;
+  // nothing typed or picked while a save is on its way: the file read after it fills the fields again. Read only, not
+  // disabled: a value shown by its eye can be hidden meanwhile
+  const field = { autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false, mb: 10, readOnly: off } as const;
   return (
     <div className="desk-editor px-4 py-3" data-desk-editor={desk?.name ?? ''}>
       {desk ? (
@@ -216,6 +221,7 @@ function DeskEditor({
               name="desk-color"
               value={c}
               defaultChecked={c === (desk?.color ?? '')}
+              disabled={off}
               aria-label={c || 'none'}
               title={c || 'none'}
               className="desk-swatch"
@@ -259,6 +265,7 @@ function DeskEditor({
         ref={autoOn}
         label="Compact early"
         defaultChecked={autoCompact !== 0}
+        disabled={off}
         mb={8}
         data-field="auto-compact"
         description="Its conversation is summarized between turns, none of its workers working, once its context passes this many tokens: each wake-up then reads less (no restart)"
@@ -388,7 +395,8 @@ function DeskEditor({
               Add a variable
             </ActionButton>
           ) : (
-            <div className="mt-2" data-env-editor={setting}>
+            // keyed: a value typed is this variable's alone, another's starts empty (and hidden)
+            <div key={setting} className="mt-2" data-env-editor={setting}>
               {setting === '' && (
                 <TextInput
                   ref={envName}

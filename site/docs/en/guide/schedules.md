@@ -93,7 +93,8 @@ What a Desk can’t do there, you still can in Settings:
   its `desk.json`): until then the schedule runs nothing, neither its check nor its instruction, and **Run now** is off.
   Its row says **Its check command waits for your approval**; its editor shows the command in full, as it will run,
   with **Approve**. Approve names that very command, in that schedule: if it changed since you opened it, nothing is approved, and the
-  same command in another schedule (a Desk's copy, say) still waits. A Desk writes a
+  same command in another schedule (a Desk's copy, say) still waits. With something changed in the editor and not saved
+  yet, the button reads **Save first**, and is off until you do. A Desk writes a
   command in printable ASCII only, so nothing in it can pass for a quote, a `#` or a space. Not what you
   want? Change the command and save (a command you write yourself runs as before), or delete the schedule. The Desk
   tells you so, and adds a to-do item for it. A command it changes again later waits again; one you approved and it
