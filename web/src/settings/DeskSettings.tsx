@@ -133,8 +133,11 @@ function DeskEditor({
     if (found.name || found.claude || found.codex || found.repos || found.autoAt) return;
     setBusy(true);
     const failed = await onSave(h, move);
-    setBusy(false); // saved: the sheet fills the fields again from the file (this editor is gone by then)
+    // saved: the sheet fills the fields again from the file (this editor is gone by then, unless the file is as it was, or
+    // not read yet: its variable's value goes all the same)
+    setBusy(false);
     if (failed) setErrors(change ? { env: failed } : { save: failed });
+    else if (change) setSetting(null);
   };
   const setEnv = (): void => {
     const n = setting || envName.current!.value.trim(),
@@ -388,7 +391,8 @@ function DeskEditor({
               Add a variable
             </ActionButton>
           ) : (
-            <div className="mt-2" data-env-editor={setting}>
+            // keyed: a value typed is this variable's alone, another's starts empty (and hidden)
+            <div key={setting} className="mt-2" data-env-editor={setting}>
               {setting === '' && (
                 <TextInput
                   ref={envName}

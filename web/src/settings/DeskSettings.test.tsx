@@ -187,6 +187,9 @@ describe('a Desk’s settings', () => {
 describe('its env’s other variables', () => {
   const envRow = (name: string, action: string) => tap(`[data-env-var="${name}"] [data-action=${action}]`);
   const value = () => field('env-value');
+  const eye = () => $<HTMLButtonElement>('[data-env-editor] [aria-label="Toggle password visibility"]');
+  const pressEye = () =>
+    fire(() => eye().dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))); // Mantine toggles on the press
   const setHost = async (): Promise<void> => {
     await open('work');
     await type(field('label'), 'Typed');
@@ -222,13 +225,10 @@ describe('its env’s other variables', () => {
     });
 
     it('take a value whose eye, reached from the keyboard, shows it and hides it again', async () => {
-      const eye = $<HTMLButtonElement>('[data-env-editor] [aria-label="Toggle password visibility"]');
-      assert.ok(eye.tabIndex !== -1, 'as the token screen’s');
-      const press = () =>
-        fire(() => eye.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))); // Mantine toggles on the press
-      await press();
+      assert.ok(eye().tabIndex !== -1, 'as the token screen’s');
+      await pressEye();
       assert.ok(value().type === 'text', 'shown');
-      await press();
+      await pressEye();
       assert.ok(value().type === 'password', 'hidden again');
     });
 
@@ -260,6 +260,61 @@ describe('its env’s other variables', () => {
     await saved(withWork('r2', { label: 'Typed' }));
     assert.ok(!shown('[data-env-editor]') && !document.body.innerHTML.includes('github.example.com'));
     assert.equal(field('label').value, 'Typed');
+  });
+
+  describe('left with a value typed', () => {
+    const typed = 'made-up-value';
+    const replacing = async (name: string): Promise<void> => {
+      await envRow(name, 'env-replace');
+      assert.deepEqual([$('[data-env-editor]').dataset.envEditor, value().value, value().type], [name, '', 'password']);
+    };
+    beforeEach(() => open('work', withStale([]), withWork(recorded.rev, { otherEnv: ['GH_HOST', 'GH_PAGER'] })));
+
+    it.each([
+      ['a replaced one', () => envRow('GH_HOST', 'env-replace')],
+      ['one being added', () => act1('env-add')],
+    ])('take nothing of %s’s for another', async (_, first) => {
+      await first();
+      await type(value(), typed);
+      await pressEye();
+      await replacing('GH_PAGER');
+      await act1('env-set');
+      assert.equal(patches().length, 0);
+    });
+
+    it('take nothing of one’s the bridge refused, kept there to change, for another', async () => {
+      await replacing('GH_HOST');
+      await type(value(), typed);
+      await act1('env-set');
+      await answer('PATCH /api/config', fail('invalid_params', 'refused'), 400);
+      assert.equal(value().value, typed);
+      await replacing('GH_PAGER');
+    });
+
+    it.each<[string, () => Promise<void>]>([
+      ['Cancel', () => act1('env-cancel')],
+      ['another Desk', () => tap('[data-settings-desk=personal]')],
+      ['General', () => tap('[data-part=general]')],
+    ])('start empty again after %s, nothing kept', async (_, leave) => {
+      await replacing('GH_HOST');
+      await type(value(), typed);
+      await leave();
+      assert.ok(!shown('[data-env-editor]'));
+      assert.ok(!JSON.stringify([location.href, { ...localStorage }, { ...sessionStorage }]).includes(typed));
+      await tap('[data-part=desks]');
+      await tap('[data-settings-desk=work]');
+      for (const _ of pending()) await answer('GET /api/config', recorded);
+      await replacing('GH_HOST');
+    });
+  });
+
+  it('leave their value nowhere once saved as it was, the file’s rev the same', async () => {
+    await open('work');
+    await envRow('GH_HOST', 'env-replace');
+    await type(value(), 'github.example.com');
+    await act1('env-set');
+    await saved(recorded);
+    assert.ok(!shown('[data-env-editor]'));
   });
 
   describe('taken out', () => {
