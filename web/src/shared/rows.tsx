@@ -5,6 +5,7 @@
  */
 import { ActionIcon, Menu, Text } from '@mantine/core';
 import { Fragment, type KeyboardEvent, type MouseEvent, type ReactNode, useState } from 'react';
+import { ROW_COLOR } from './Column.tsx';
 import { panelMark, type RowAction, usePanel } from './RowTouch.tsx';
 
 /** A row's actions (RowIcon each) at its first line's right end: with a mouse only, shown while the row (`group`) is
@@ -119,14 +120,20 @@ export function RowMenuItems({ groups, leave }: { groups: RowAction[][]; leave: 
  *  open over what the menu does. Closing, it puts the focus back on the row (Mantine's), but not after `leave()`: an item
  *  that takes the focus elsewhere (Ask the orchestrator: into the composer) calls it first, or Mantine would move it back to
  *  the row 10 ms on, and a phone's keyboard would close. */
-const ROW_MENU = { position: 'bottom-end', withinPortal: false, floatingStrategy: 'fixed', radius: 'md' } as const;
+const ROW_MENU = {
+  position: 'bottom-end',
+  offset: { mainAxis: 8, crossAxis: -8 }, // off the column's edge, where the row ends
+  withinPortal: false,
+  floatingStrategy: 'fixed',
+  radius: 'md',
+} as const;
 export function useRowMenu() {
   const [back, setBack] = useState(true);
   return [{ ...ROW_MENU, returnFocus: back, onOpen: () => setBack(true) }, () => setBack(false)] as const;
 }
-/** The row itself (`ROW_TARGET`, `ROW_CLASS`): a button to assistive tech, focusable, Enter or Space opening the menu as a
- *  click does (a key in a link or a button inside it is that one's), the pointer over it, the row highlighted while hovered,
- *  pressed or its menu open. */
+/** The row itself (`ROW_TARGET`, `ROW_CLASS`, as wide as its column: Column.tsx): a button to assistive tech, focusable,
+ *  Enter or Space opening the menu as a click does (a key in a link or a button inside it is that one's), the pointer over
+ *  it, the row highlighted while hovered, pressed or its menu open. */
 export const ROW_TARGET = {
   role: 'button',
   tabIndex: 0,
@@ -137,8 +144,6 @@ export const ROW_TARGET = {
     }
   },
 } as const;
-export const ROW_CLASS =
-  'group cursor-pointer hover:bg-(--color-border) active:bg-(--color-border) data-expanded:bg-(--color-border) ' +
-  'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--color-accent)';
+export const ROW_CLASS = `${ROW_COLOR} group cursor-pointer px-4 py-2 focus-visible:outline-2 focus-visible:outline-(--color-accent)`;
 /** Its menu's items: 44px tall, the touch minimum. */
 export const ROW_ITEM = { className: 'min-h-11', fz: 'md' } as const;

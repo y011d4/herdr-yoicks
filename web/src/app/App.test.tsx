@@ -939,6 +939,20 @@ describe('App', () => {
       $('#app > #topics-pane') && !$('#topbar [data-action="topics"]') && !$('#topbar [data-action="topics-sheet"]'),
       "its topics in the right pane, no Topics ▾ nor a phone's Topics",
     );
+    // the two columns look like one (shared/Column.tsx): each part's heading drawn alike, whichever side it is on
+    const heads = [...document.querySelectorAll('#desk-panel header, #topics-pane header')];
+    assert.deepEqual(
+      heads.map((h) => h.firstElementChild!.textContent),
+      ['Needs you', 'To-do', 'Agents', 'Topics', 'Pages'],
+    );
+    const look = (h: Element): string => {
+      const name = h.firstElementChild as HTMLElement;
+      return [name.className, name.style.cssText].join();
+    };
+    assert.ok(
+      heads.every((h) => h.className.startsWith(heads[0].className.trim()) && look(h) === look(heads[0])),
+      'one look',
+    );
     // in front of it, Settings or an agent's drawer: the Desk under them stays the sidebar's
     await go('#/settings');
     assert.ok(marked() === 'personal' && $('#desk-panel-name')?.textContent === 'Personal', 'under Settings');

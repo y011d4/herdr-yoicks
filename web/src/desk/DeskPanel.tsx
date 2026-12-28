@@ -2,12 +2,14 @@
  * desk/DeskPanel.tsx — the Desk on show's column (`name`; none before a State or with no Desk): beside the rail on a PC
  * (desk/Sidebar.tsx), in the drawer of Desks on a phone (desk/DeskDrawer.tsx, `close`: ✕ beside its name, and an Ask
  * closes the drawer first, the composer then in sight). Its name, then Needs you (its question, its account's blocked
- * agents, its to-do list), its other agents by urgency, and last Other: the agents no Desk's account lists.
+ * agents, its to-do list), its other agents by urgency, and last Other: the agents no Desk's account lists; each part drawn
+ * as the right pane's are (shared/Column.tsx), on a PC on the chat's background too.
  * It holds still while a finger is down (useHeldState), and keeps its scrollTop when a push reorders the rows (no
  * scroll anchoring).
  */
 import { CloseButton, Text } from '@mantine/core';
-import { type ReactNode, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
+import { Head, Note, PART } from '../shared/Column.tsx';
 import { byUrgency, type DashboardCard, deskGroups, deskSummary } from '../shared/dashboard-group.ts';
 import { draftKey, setQuote } from '../shared/drafts.ts';
 import { StatusCounts } from '../shared/Status.tsx';
@@ -21,15 +23,6 @@ const subscribeHash = (fn: () => void): (() => void) => {
   addEventListener('hashchange', fn);
   return () => removeEventListener('hashchange', fn);
 };
-
-const heading = (text: string, end?: ReactNode) => (
-  <div className="flex items-center gap-2 px-3 pt-4 pb-1.5">
-    <Text fz={11} fw={700} c="dimmed" tt="uppercase" lts="0.06em">
-      {text}
-    </Text>
-    {end && <span className="ml-auto">{end}</span>}
-  </div>
-);
 
 export function DeskPanel({ name, close }: { name: string | null; close?: (focus?: boolean) => void }) {
   const [state, hold] = useHeldState();
@@ -68,10 +61,10 @@ export function DeskPanel({ name, close }: { name: string | null; close?: (focus
       id="desk-panel"
       aria-label={o ? `${orchestratorLabel(o)}: what needs you, and its agents` : 'Agents'}
       {...hold}
-      className={`${close ? 'min-w-0 flex-1' : 'w-[var(--desk-w,300px)] shrink-0 border-r border-(--color-border)'} overflow-y-auto overscroll-contain [overflow-anchor:none] bg-(--color-surface) px-2 pb-4`}
+      className={`${close ? 'min-w-0 flex-1' : 'w-[var(--desk-w,300px)] shrink-0 border-r border-(--color-border) [--color-surface:var(--color-bg)]'} overflow-y-auto overscroll-contain [overflow-anchor:none] bg-(--color-surface) pb-4`}
     >
       {/* the topbar's height, kept in view over the list */}
-      <div className="sticky top-0 z-1 -mx-2 flex h-[52px] items-center border-b border-(--color-border) bg-(--color-surface) px-4">
+      <div className="sticky top-0 z-1 flex h-[52px] items-center border-b border-(--color-border) bg-(--color-surface) px-4">
         {o && (
           <Text id="desk-panel-name" fw={700} fz={17} truncate>
             {orchestratorLabel(o)}
@@ -91,33 +84,27 @@ export function DeskPanel({ name, close }: { name: string | null; close?: (focus
       {o && (
         <>
           <section data-panel="needs">
-            {heading(n ? `Needs you · ${n}` : 'Needs you')}
-            <div className="px-3">
-              {n || o.todos?.length ? (
-                <NeedsList o={o} s={s} now={now} ask={ask} askAgent={askAgent} close={close} />
-              ) : (
-                <Text fz={13} c="dimmed">
-                  Nothing waits on you.
-                </Text>
-              )}
-            </div>
+            <Head name="Needs you" n={n} />
+            {n || o.todos?.length ? (
+              <NeedsList o={o} s={s} now={now} ask={ask} askAgent={askAgent} close={close} />
+            ) : (
+              <Note>Nothing waits on you.</Note>
+            )}
           </section>
-          <section data-panel="agents">
-            {heading('Agents', <StatusCounts n={s} />)}
+          <section data-panel="agents" className={PART}>
+            <Head name="Agents">
+              <StatusCounts n={s} />
+            </Head>
             {rest.map((c) => (
               <AgentRow key={c.pane.paneId} card={c} ask={askAgent} askOff={askOff} />
             ))}
-            {!rest.length && (
-              <Text fz={13} c="dimmed" px={12}>
-                {s.blocked.length ? 'Only the ones waiting on you.' : 'No agents.'}
-              </Text>
-            )}
+            {!rest.length && <Note>{s.blocked.length ? 'Only the ones waiting on you.' : 'No agents.'}</Note>}
           </section>
         </>
       )}
       {other.length > 0 && (
-        <section data-panel="other">
-          {heading('Other')}
+        <section data-panel="other" className={o && PART}>
+          <Head name="Other" />
           {other.map((c) => (
             <AgentRow key={c.pane.paneId} card={c} close={close} />
           ))}

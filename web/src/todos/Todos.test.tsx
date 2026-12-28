@@ -172,7 +172,7 @@ describe('Todos', () => {
 
     it('keeps the items due later under Later, closed until tapped', async () => {
       const later = container.querySelector<HTMLElement>('[data-action="todo-later"]')!;
-      assert.equal(later.textContent, 'Later (1) ›');
+      assert.equal(later.textContent, '›Later (1)');
       await fire(() => later.click());
       assert.equal(later.getAttribute('aria-expanded'), 'true');
       assert.deepEqual(rows().slice(2), ['d4e5f6:delete ~/backup.tgztomorrow 09:00']);

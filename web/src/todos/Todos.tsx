@@ -28,6 +28,7 @@ import { showTodoSource } from '../chat/Message.tsx';
 import { AgentRow, agentCards, orchestratorLabel } from '../desk/AgentRow.tsx';
 import { canReviewPR, openReview, ReviewMark, runningReview, stopReview } from '../review/Review.tsx';
 import { apiDelete, apiPatch } from '../shared/api.ts';
+import { FOLD_LINE, Head, HeadButton, PART, ROW_COLOR } from '../shared/Column.tsx';
 import { type DashboardCard, type DeskSummary, deskSummary, orchestratorStatus } from '../shared/dashboard-group.ts';
 import { showToast } from '../shared/notify.ts';
 import { focusLost, panelMark, type RowAction, RowSheet, useRowSheet, useRowTouch } from '../shared/RowTouch.tsx';
@@ -121,12 +122,6 @@ export function NeedsBadge({ n }: { n: number }) {
   ) : null;
 }
 
-const head = (text: string): ReactNode => (
-  <Text fz={11} fw={700} c="dimmed" tt="uppercase" lts="0.06em">
-    {text}
-  </Text>
-);
-
 const STORAGE_NEWEST = 'herdr_todos_newest'; // 'true': the last added item first (this device's, every Desk's); off by default
 const newestFirst = (): boolean => localStorage.getItem(STORAGE_NEWEST) === 'true';
 
@@ -136,8 +131,7 @@ function Order() {
   const label = `${newest ? 'Newest' : 'Oldest'} first`;
   const hint = `${label}: switch to ${newest ? 'oldest' : 'newest'} first`;
   return (
-    <UnstyledButton
-      className="relative -my-1.5 py-1 text-[12px] text-(--color-text-dim) hover:text-(--color-text) touch:after:absolute touch:after:-inset-x-3 touch:after:-top-3 touch:after:-bottom-1"
+    <HeadButton
       data-action="todo-order"
       aria-label={hint}
       title={hint}
@@ -147,9 +141,11 @@ function Order() {
       }}
     >
       {`${label} ⇅`}
-    </UnstyledButton>
+    </HeadButton>
   );
 }
+
+const WAITS = { fz: 13, c: 'blocked', fw: 600, px: 16, pb: 8 } as const;
 
 /** What waits on the user at Desk `o` (`s`: its agents' summary): its orchestrator's question, its blocked agents (whose
  *  menu asks about one with `askAgent`) and its to-do list. */
@@ -169,32 +165,26 @@ export function NeedsList({
   close?: (focus?: boolean) => void;
 }) {
   return (
-    <Stack gap={12}>
+    <>
       {asksUser(o) && (
-        <Text
-          data-asks=""
-          fz={13}
-          c="blocked"
-          fw={600}
-        >{`${orchestratorLabel(o)} is waiting for your answer, below the chat.`}</Text>
+        <Text data-asks="" {...WAITS}>{`${orchestratorLabel(o)} is waiting for your answer, below the chat.`}</Text>
       )}
       {/* a stopped Desk has no chat: its questions wait for its Start */}
       {putOff(o) > 0 && (
-        <Text data-put-off={putOff(o)} fz={13} c="blocked" fw={600}>
+        <Text data-put-off={putOff(o)} {...WAITS}>
           {`${putOff(o) > 1 ? `${putOff(o)} questions wait` : 'A question waits'} for your answer later, ${o.paneId ? 'below the chat' : 'once it is started'}.`}
         </Text>
       )}
       <Blocked cards={s.blocked} ask={askAgent} askOff={!!o.headless?.pending} close={close} />
       {(o.todos?.length ?? 0) > 0 && (
-        <Stack gap={4}>
-          <Group justify="space-between">
-            {head('To-do')}
+        <div className={PART}>
+          <Head name="To-do">
             <Order />
-          </Group>
+          </Head>
           <Todos o={o} now={now} ask={ask} close={close} />
-        </Stack>
+        </div>
       )}
-    </Stack>
+    </>
   );
 }
 
@@ -212,12 +202,14 @@ function Blocked({
 }) {
   if (!cards.length) return null;
   return (
-    <Stack gap={0} className="-mx-3">
-      <div className="px-3 pb-1">{head('Waiting on you')}</div>
+    <>
+      <Text fz={12} fw={600} c="dimmed" px={16}>
+        Waiting on you
+      </Text>
       {cards.map((c) => (
         <AgentRow key={c.pane.paneId} card={c} ask={ask} askOff={askOff} close={close} />
       ))}
-    </Stack>
+    </>
   );
 }
 
@@ -248,12 +240,13 @@ export function Todos({
       ))}
       {later.length > 0 && (
         <UnstyledButton
-          className="self-start py-1 text-[12px] font-semibold text-(--color-text-dim) hover:text-(--color-text)"
+          className={`${FOLD_LINE} ${ROW_COLOR} px-4 touch:min-h-11`}
           data-action="todo-later"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
         >
-          {`Later (${splitTodos(openTodos(o), now).later.length}) ${open ? '▾' : '›'}`}
+          {panelMark(open)}
+          {`Later (${splitTodos(openTodos(o), now).later.length})`}
         </UnstyledButton>
       )}
       {open &&
@@ -263,6 +256,11 @@ export function Todos({
     </Stack>
   );
 }
+
+// the line under each item but the list's last, so items of two or three lines don't run together: from its words' start to
+// their end, as a line across the column is a new part's (PART)
+const LINE =
+  'relative after:absolute after:inset-x-4 after:bottom-0 after:h-px after:bg-(--color-border) last:after:hidden';
 
 // What the user did to an item (Done, Dismiss, Snooze), by `<desk>/<id>`, until it is over: on its row with Undo for
 // UNDO_WINDOW, then its request on its way (`sent`). Here, not in its row: one acted on in a drawer that then closes, or
@@ -470,7 +468,7 @@ function Todo({
       <div
         data-todo-undo={item.id}
         data-kind={p.action.kind}
-        className={`desk-todo -mx-2 flex min-h-11 items-center gap-2 border-b border-(--color-border) px-2 last:border-b-0 ${p.action.kind === 'done' ? 'bg-[color-mix(in_srgb,var(--color-done)_10%,transparent)]' : 'bg-(--color-surface-2)'}`}
+        className={`desk-todo flex min-h-11 items-center gap-2 px-4 ${LINE} ${p.action.kind === 'done' ? 'bg-[color-mix(in_srgb,var(--color-done)_10%,transparent)]' : 'bg-(--color-surface-2)'}`}
       >
         <span
           className={`grid w-4 shrink-0 place-items-center ${p.action.kind === 'done' ? 'text-(--color-done)' : 'text-(--color-text-dim)'}`}
@@ -498,7 +496,7 @@ function Todo({
             fz={13}
             data-action="todo-undo"
             onClick={() => setPending(key)}
-            className="shrink-0 touch:overflow-visible touch:after:absolute touch:after:-inset-x-2 touch:after:-inset-y-3"
+            className="shrink-0 touch:overflow-visible touch:after:absolute touch:after:-right-4 touch:after:-left-2 touch:after:-inset-y-3"
           >
             Undo
           </Button>
@@ -608,13 +606,11 @@ function Todo({
   return (
     <>
       <Menu {...menu} width={312} middlewares={{ size: true }}>
-        {/* a line under each but the list's last, so items of two or three lines don't run together; the vertical is the
-          list's scroll, the horizontal the swipe's (touch-action) */}
+        {/* the vertical is the list's scroll, the horizontal the swipe's (touch-action) */}
         <div
           ref={sw.ref}
           {...sw.handlers}
-          className="group/sw relative -mx-2 touch-pan-y touch-pinch-zoom overflow-hidden border-b border-(--color-border) last:border-b-0
-        touch:select-none touch:[-webkit-touch-callout:none]"
+          className={`group/sw ${LINE} touch-pan-y touch-pinch-zoom overflow-hidden touch:select-none touch:[-webkit-touch-callout:none]`}
         >
           <div
             className="absolute inset-0 hidden items-center gap-2 bg-[color-mix(in_srgb,var(--color-done)_25%,var(--color-surface))] px-4 text-[14px] font-semibold
@@ -661,7 +657,7 @@ function Todo({
               {...ROW_TARGET}
               ref={row}
               data-todo={item.id}
-              className={`desk-todo relative flex min-h-11 items-center gap-2 px-2 py-1.5 group-data-[swipe]/sw:bg-(--color-surface) ${ROW_CLASS}`}
+              className={`desk-todo relative flex min-h-11 items-center gap-2 group-data-[swipe]/sw:bg-(--color-surface) ${ROW_CLASS}`}
             >
               <UnstyledButton
                 data-action="todo-check"
@@ -671,7 +667,7 @@ function Todo({
                   own(e);
                   take({ kind: 'done' });
                 }}
-                className="group/ck -my-1.5 -ml-1.5 -mr-1 grid h-11 w-8 shrink-0 place-items-center self-start mouse:hidden"
+                className="group/ck -my-2 -ml-1.5 -mr-1 grid h-11 w-8 shrink-0 place-items-center self-start mouse:hidden"
               >
                 <span
                   className="grid size-[18px] place-items-center rounded-full border-[1.5px] border-(--color-text-dim) text-[11px] leading-none text-transparent group-hover/ck:border-(--color-done) group-hover/ck:text-(--color-done)"
@@ -763,7 +759,7 @@ function Todo({
                 )}
                 {/* an agent row's buttons (RowIcons), at its x: over the row's right end, on its first line, on what it hovers,
                   from the row's color: ⋯ is the row's own tap */}
-                <RowIcons className="absolute top-0 -right-1 bg-[linear-gradient(to_right,transparent,var(--color-border)_12px)] pl-4">
+                <RowIcons className="absolute top-0 -right-1 bg-[linear-gradient(to_right,transparent,var(--color-hover)_12px)] pl-4">
                   <RowIcon
                     data-action="todo-row-done"
                     label="Mark done"
@@ -823,7 +819,7 @@ function Snooze({
   snooze: (due: number) => void;
 }) {
   return (
-    <div data-snooze-panel={item.id} className="-mx-2 border-b border-(--color-border) px-2 pb-2.5">
+    <div data-snooze-panel={item.id} className={`${LINE} px-4 pb-2.5`}>
       <Group justify="space-between" wrap="nowrap">
         <Text fz={12} fw={600} c="dimmed">
           Snooze until

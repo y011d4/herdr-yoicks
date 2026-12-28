@@ -191,38 +191,38 @@ describe('Sidebar', () => {
           ];
         }),
       );
-      assert.deepEqual(counts(), ['2', 'Needs you · 2', 'Later (1) ›']);
+      assert.deepEqual(counts(), ['2', 'Needs you2', '›Later (1)']);
     });
 
     it('is out of every count at once when done, not once the undo window is over, its line with Undo in the list', async () => {
       await done('t1');
-      assert.deepEqual([...counts(), has('[data-todo-undo="t1"]')], ['1', 'Needs you · 1', 'Later (1) ›', true]);
+      assert.deepEqual([...counts(), has('[data-todo-undo="t1"]')], ['1', 'Needs you1', '›Later (1)', true]);
     });
 
     it('is counted again at Undo', async () => {
       await done('t1');
       await undo('t1');
-      assert.deepEqual(counts(), ['2', 'Needs you · 2', 'Later (1) ›']);
+      assert.deepEqual(counts(), ['2', 'Needs you2', '›Later (1)']);
     });
 
     it('is out of the counts once snoozed, neither due now nor later until the State says so', async () => {
       await snooze('t1');
-      assert.deepEqual(counts(), ['1', 'Needs you · 1', 'Later (1) ›']);
+      assert.deepEqual(counts(), ['1', 'Needs you1', '›Later (1)']);
     });
 
     it("is out of Later's count once dismissed, back in at Undo", async () => {
       await fire(() => $('[data-action="todo-later"]').click());
       await fire(() => $('[data-todo="t3"]').click());
       await fire(() => $('[data-todo-menu="t3"] [data-action="todo-dismiss"]').click());
-      assert.deepEqual(counts(), ['2', 'Needs you · 2', 'Later (0) ▾']);
+      assert.deepEqual(counts(), ['2', 'Needs you2', '▾Later (0)']);
       await undo('t3');
-      assert.deepEqual(counts(), ['2', 'Needs you · 2', 'Later (1) ▾']);
+      assert.deepEqual(counts(), ['2', 'Needs you2', '▾Later (1)']);
     });
 
     it('is counted again when its request failed', async () => {
       bridge.answer = { status: 500, body: { error: { code: 'error', message: 'disk full' } } };
       await done('t2');
-      assert.deepEqual(counts(), ['1', 'Needs you · 1', 'Later (1) ›']);
+      assert.deepEqual(counts(), ['1', 'Needs you1', '›Later (1)']);
       await fire(() => {
         vi.advanceTimersByTime(UNDO_WINDOW);
       });
@@ -230,7 +230,7 @@ describe('Sidebar', () => {
         getToasts().map((t) => t.title),
         ['Could not tick it off'],
       );
-      assert.deepEqual(counts(), ['2', 'Needs you · 2', 'Later (1) ›']);
+      assert.deepEqual(counts(), ['2', 'Needs you2', '›Later (1)']);
     });
   });
 
@@ -260,7 +260,7 @@ describe('Sidebar', () => {
     await fire(() => $('[data-action="todo-later"]').click());
     assert.deepEqual(
       [$('[data-action="todo-later"]').textContent, c.querySelector('[data-todo-undo]')],
-      ['Later (1) ▾', null],
+      ['▾Later (1)', null],
       'itself again, under Later',
     );
   });
@@ -311,7 +311,7 @@ describe('Sidebar', () => {
       await touch($('#desk-panel'), 'touchstart', 1);
       await pushTodos((todos) => todos.filter((t) => t.id !== 't1'));
       assert.ok(has('[data-todo-undo="t1"]'), 'its line, not drawn anew under the finger');
-      assert.equal($('[data-panel="needs"]').firstElementChild!.textContent, 'Needs you · 1');
+      assert.equal($('[data-panel="needs"]').firstElementChild!.textContent, 'Needs you1');
       await lift();
       assert.ok(!has('[data-todo-undo="t1"]') && !has('[data-todo="t1"]'));
     });
@@ -321,7 +321,7 @@ describe('Sidebar', () => {
       await pass();
       await pushTodos((todos) => todos.map((t) => (t.id === 't2' ? { ...t, due: in3 + 3_600_000 } : t)));
       assert.ok(!has('[data-todo-undo="t2"]') && has('[data-todo="t2"]'));
-      assert.equal($('[data-action="todo-later"]').textContent, 'Later (2) ▾');
+      assert.equal($('[data-action="todo-later"]').textContent, '▾Later (2)');
     });
 
     it('ends once the finger lifts for a snooze whose due was set elsewhere in its undo window, the list under the finger drawing the due it was snoozed from', async () => {

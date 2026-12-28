@@ -558,8 +558,8 @@ with a line on what a Desk is and **Start**.
   (orchestrators aren't listed among them).
 - **Its color**, so you can tell at a glance which Desk you are in: set one in its settings (Settings → **Desks**,
   **Color**: none, or one of eight), and every device shows it, with no restart. While the Desk is open the
-  whole app takes it, as a browser takes a profile's color: the top bar, the rail and the Desk's column (and a phone's
-  browser bar) in a dark tone of it, the chat, the panels and the composer in a tint of it. The text keeps its contrast,
+  whole app takes it, as a browser takes a profile's color: the top bar and the rail (on a phone, the drawer of Desks and
+  the browser's bar too) in a dark tone of it, the chat, the panels, the columns beside it and the composer in a tint of it. The text keeps its contrast,
   and the [topics](#topics)' colors stand out on it as before. Each Desk's square, on the rail and in a phone's top bar,
   is in its own color. With none, the app looks as it always has.
 - **On a PC** a narrow rail at the far left lists the Desks: each a square with its name's first letter (its

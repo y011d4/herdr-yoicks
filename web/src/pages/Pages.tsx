@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react';
 import { lazyScreen } from '../app/lazy.tsx';
 import { apiGet } from '../shared/api.ts';
+import { PART } from '../shared/Column.tsx';
 import { PANELS, ResizeHandle } from '../shared/Resize.tsx';
 import { stored } from '../shared/storage.ts';
 import { deskNamed, emit, store, useStore } from '../shared/store.ts';
@@ -61,7 +62,7 @@ export const PageList = lazyScreen(() => import('./PageList.tsx').then((m) => m.
 export function PagesPane(props: { desk: string; pages: DeskPage[] | null; shown: () => void }) {
   return (
     <section
-      className="relative mt-auto flex max-h-max min-h-0 flex-[calc(100-var(--topics-share,50))_1_0px] flex-col border-t border-(--color-border) outline-none"
+      className={`${PART} relative mt-auto flex max-h-max min-h-0 flex-[calc(100-var(--topics-share,50))_1_0px] flex-col outline-none`}
       aria-label="Pages"
       data-pages-pane=""
       tabIndex={-1} // where the focus waits for them (topics/Topics.tsx); kept once they are read: Chrome blurs without

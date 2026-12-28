@@ -266,11 +266,7 @@ export function AgentRow({
     <>
       <Menu {...menu}>
         {/* the vertical is the list's scroll, the horizontal the swipe's (touch-action) */}
-        <div
-          ref={sw.ref}
-          {...sw.handlers}
-          className="group/sw relative touch-pan-y touch-pinch-zoom overflow-hidden rounded-lg"
-        >
+        <div ref={sw.ref} {...sw.handlers} className="group/sw relative touch-pan-y touch-pinch-zoom overflow-hidden">
           <div
             ref={sw.acts}
             data-agent-acts={paneId}
@@ -305,7 +301,7 @@ export function AgentRow({
               component="div"
               {...ROW_TARGET}
               ref={row}
-              className={`agent-row rounded-lg touch:[-webkit-touch-callout:none] group-data-[swipe]/sw:bg-(--color-surface) ${ROW_CLASS}`}
+              className={`agent-row touch:[-webkit-touch-callout:none] group-data-[swipe]/sw:bg-(--color-surface) ${ROW_CLASS}`}
               data-pane-id={paneId}
               data-agent-menu={paneId}
               noWrap
@@ -487,7 +483,7 @@ function StopConfirm({
       data-own-escape=""
       role="group"
       aria-label={`Stop ${name}?`}
-      className="rounded-lg border-l-3 border-(--color-blocked) bg-(--color-blocked)/8 px-3 py-2"
+      className="border-l-3 border-(--color-blocked) bg-(--color-blocked)/8 py-2 pr-4 pl-3.25"
       onKeyDown={(e) => {
         if (e.key === 'Escape' && !sent) {
           e.stopPropagation();

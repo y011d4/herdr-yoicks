@@ -7,6 +7,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { confirmModal } from '../app/Modals.tsx';
 import { apiDelete } from '../shared/api.ts';
+import { HEAD_BUTTON, Head, HeadButton, Note, ROW_COLOR } from '../shared/Column.tsx';
 import { showToast } from '../shared/notify.ts';
 import { DOTS, icon, useRowMenu } from '../shared/rows.tsx';
 import { dueLabel } from '../todos/todos.ts';
@@ -62,14 +63,14 @@ async function deletePages(desk: string, gone: DeskPage[]): Promise<void> {
     showToast(`Could not delete ${failed.length} of ${count(gone.length)}`, (failed[0].reason as Error).message);
 }
 
-const MORE = 'h-12 w-11 shrink-0 mouse:mr-1.5 mouse:h-6 mouse:min-h-0 mouse:w-7 mouse:min-w-0';
+const MORE = 'h-12 w-11 shrink-0 mouse:mr-2 mouse:h-6 mouse:min-h-0 mouse:w-7 mouse:min-w-0';
 
 /** A page's ⋯: what it is, its older versions, Delete…. */
 function PageMenu({ page: p, remove }: { page: DeskPage; remove: () => void }) {
   const [menu] = useRowMenu();
   const [, ...older] = p.versions;
   return (
-    <Menu {...menu} width={272} middlewares={{ flip: true, shift: true, size: true }}>
+    <Menu {...menu} offset={8} width={272} middlewares={{ flip: true, shift: true, size: true }}>
       <Menu.Target>
         <ActionIcon
           variant="subtle"
@@ -173,13 +174,7 @@ export function PageList({
     setTicked(undefined);
     await deletePages(desk, gone);
   };
-  const row =
-    'flex min-h-12 items-center text-[15px] text-(--color-text) no-underline hover:bg-(--color-surface-2)/55 ' +
-    'has-data-expanded:bg-(--color-surface-2)/55 lg:text-[13.5px] lg:mouse:min-h-8';
-  const button = {
-    size: 'compact-xs',
-    className: 'ml-auto text-[12px] touch:h-11 touch:px-3 touch:text-[15px]',
-  } as const;
+  const row = `${ROW_COLOR} flex min-h-12 items-center text-[15px] lg:text-[14px] lg:mouse:min-h-8`;
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Escape's alone
     <div
@@ -192,7 +187,11 @@ export function PageList({
         if (selecting && e.key === 'Escape') select(false);
       }}
     >
-      <header className="flex h-11 shrink-0 items-center gap-2 pr-3 pl-4 in-data-topic-sheet:sticky in-data-topic-sheet:top-[52px] in-data-topic-sheet:z-1 in-data-topic-sheet:bg-(--color-surface)">
+      <Head
+        name={!selecting && name && 'Pages'}
+        n={pages?.length}
+        className="in-data-topic-sheet:sticky in-data-topic-sheet:top-[52px] in-data-topic-sheet:z-1 in-data-topic-sheet:bg-(--color-surface)"
+      >
         {selecting ? (
           <>
             <CloseButton className="-ml-2 touch:size-11" aria-label="Stop selecting" onClick={() => select(false)} />
@@ -200,7 +199,7 @@ export function PageList({
               {picked.length} selected
             </Text>
             <Button
-              {...button}
+              {...HEAD_BUTTON}
               color="blocked"
               data-action="pages-delete"
               disabled={!picked.length}
@@ -210,51 +209,28 @@ export function PageList({
             </Button>
           </>
         ) : (
-          <>
-            {name && (
-              <>
-                <Text fw={700} fz={15}>
-                  Pages
-                </Text>
-                <Text span fz={12} c="dimmed" className="tabular-nums">
-                  {pages?.length}
-                </Text>
-              </>
-            )}
-            {pages && pages.length > 1 && (
-              <Button
-                {...button}
-                variant="subtle"
-                color="gray"
-                c="dimmed"
-                data-action="pages-select"
-                title="Tick several, to delete them"
-                onClick={() => select(true)}
-              >
-                Select
-              </Button>
-            )}
-          </>
+          pages &&
+          pages.length > 1 && (
+            <HeadButton data-action="pages-select" title="Tick several, to delete them" onClick={() => select(true)}>
+              Select
+            </HeadButton>
+          )
         )}
-      </header>
+      </Head>
       <div className="min-h-0 flex-auto overflow-y-auto overscroll-contain pb-2">
-        {pages && !pages.length && (
-          <Text fz={12} c="dimmed" px={16} py={10}>
-            No pages yet: ask the Desk for one, for a table, a chart or a mock-up.
-          </Text>
-        )}
+        {pages && !pages.length && <Note>No pages yet: ask the Desk for one, for a table, a chart or a mock-up.</Note>}
         {pages?.map((p) => {
           const line = (
             <>
               <span className="line-clamp-2 min-w-0 flex-1 wrap-anywhere lg:mouse:line-clamp-1">{p.title}</span>
-              <Text span fz={11} c="dimmed" className="shrink-0 tabular-nums">
+              <Text span fz={12} c="dimmed" className="shrink-0 tabular-nums">
                 {day(p.at).replace(/^today /, '')}
               </Text>
             </>
           );
           if (ticked)
             return (
-              <label key={p.id} className={`${row} cursor-pointer gap-2.5 py-1 pr-3.5 pl-4`} data-page={p.id}>
+              <label key={p.id} className={`${row} cursor-pointer gap-2.5 px-4 py-1`} data-page={p.id}>
                 <input
                   type="checkbox"
                   className="m-0 size-5 shrink-0 cursor-pointer accent-(--color-accent) lg:mouse:size-4"
