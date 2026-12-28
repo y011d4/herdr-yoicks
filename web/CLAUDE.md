@@ -23,10 +23,10 @@ review page (`review/`) is internal/review's, the PR screenshots' components (`s
   chat on show and its topics; a component reads them by `useStore` or `useAppState`, a Desk by `deskNamed`), `ws.ts` and
   `watch.ts` (the socket, its polling while down, the server-side watches),
   `drafts.ts` (a composer's unsent text, quote and repository per Desk or pane), `notify.ts` (toasts, OS
-  notifications), `sound.ts` with `desk-news.ts` (a Desk's news, by sound), `rows.tsx` and `RowTouch.tsx` (a row's
-  menu and gestures: `src/desk/CLAUDE.md`), `swipe.ts` (a finger on a row, read: `src/todos/CLAUDE.md`),
-  `Resize.tsx`, `Status.tsx`, `composer-keys.ts` (`DESKTOP_QUERY`), `ansi.ts` (pure ANSI → HTML), `image.ts`,
-  `topic-colors.ts`, `storage.ts`.
+  notifications), `sound.ts` with `desk-news.ts` (a Desk's news, by sound), `Column.tsx` (what the side columns' parts are
+  drawn with, both sides alike), `rows.tsx` and `RowTouch.tsx` (a row's menu and gestures: `src/desk/CLAUDE.md`),
+  `swipe.ts` (a finger on a row, read: `src/todos/CLAUDE.md`), `Resize.tsx`, `Status.tsx`, `composer-keys.ts`
+  (`DESKTOP_QUERY`), `ansi.ts` (pure ANSI → HTML), `image.ts`, `topic-colors.ts`, `storage.ts`.
 - `transcript/`: the pure transcript readers (the chat's markdown, notices, posts, quotes, what a Desk's chat keeps,
   its topics). `sw.ts`: the service worker. `web/public/`: the manifest and the icons, which `scripts/icons.mjs` draws
   from one mark, run by hand, its output committed.
@@ -134,9 +134,12 @@ Traps:
 - At that width the shell draws the sidebar (`desk/Sidebar.tsx`: the rail, the Desk's column; `src/desk/CLAUDE.md`) on
   every screen but the token one, and `#app` is a grid (`#app:has(> #sidebar)`). `--sidebar-w`, its width (registered
   by `@property`, so it reads as a length), is where an overlay's dimmed part starts, so the sidebar stays usable under
-  an agent's drawer. A running Desk adds a third column, its topics (`src/topics/CLAUDE.md`). The side columns' widths
-  are this browser's (`Resize.tsx`: `--desk-pref`, `--topics-pref`), clamped by style.css against the window; so is the height the topics have
-  over the pages (`--topics-share`).
+  an agent's drawer. A running Desk adds a third column, its topics (`src/topics/CLAUDE.md`). **The two side columns
+  look like one**: a new part of either takes its heading, its count, its line, its rows' color and its empty words from
+  `shared/Column.tsx`, on the chat's own background (`--color-bg`; a phone's drawer stays a surface). A line across the
+  column is a new part; one within a part stops 16px from the edges. The side
+  columns' widths are this browser's (`Resize.tsx`: `--desk-pref`, `--topics-pref`), clamped by style.css against the
+  window; so is the height the topics have over the pages (`--topics-share`).
 - The connection dot (`#conn-dot`, App.tsx's: on the rail, else in the topbar) shows only while the link is down:
   green, it read as a Desk's status dot.
 

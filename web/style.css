@@ -8,6 +8,7 @@
   --color-border:      #2e3140;
   --color-text:        #e2e4ea;
   --color-text-dim:    #7b8099;
+  --color-hover:       color-mix(in srgb, var(--color-surface-2) 50%, var(--color-bg)); /* a side column's row under the mouse (shared/Column.tsx's ROW_COLOR) */
   --color-accent:      #4f8ef7;
   --color-read:        color-mix(in srgb, var(--color-accent) 60%, var(--color-text)); /* how far a Desk's chat is read: its line, its ↑ n new */
 
@@ -126,10 +127,10 @@ body { font-size: 15px; position: relative; overflow: clip; }
 [data-desk-color=blue] { --desk: var(--mantine-color-blue-6); }
 [data-desk-color=violet] { --desk: var(--mantine-color-violet-4); }
 [data-desk-color=pink] { --desk: var(--mantine-color-pink-6); }
-/* While it is open the whole app takes it, as a browser's profile color: its frame (the topbar, the rail and the Desk's
-   column; the browser's bar, App.tsx) a dark tone of it, dark.9; the rest (the chat, the panels, the composer, the cards,
-   the inputs) Mantine's dark shades in its hue at their own lightness, so every text keeps its contrast; the dim text a
-   little lighter, AA on all of them (theme.test.ts). Mantine sets its shades unlayered: !important. */
+/* While it is open the whole app takes it, as a browser's profile color: its frame (the topbar, the rail, a phone's drawer of
+   Desks; the browser's bar, App.tsx) a dark tone of it, dark.9; the rest (the chat, the columns beside it, the composer,
+   the cards, the inputs) Mantine's dark shades in its hue at their own lightness, so every text keeps its contrast; the
+   dim text a little lighter, AA on all of them (theme.test.ts). Mantine sets its shades unlayered: !important. */
 :root[data-desk-color] {
   --mantine-color-dark-2: #8e93aa !important;
   --mantine-color-dark-4: oklch(from var(--desk) .317 .035 h) !important;
@@ -144,7 +145,7 @@ body { font-size: 15px; position: relative; overflow: clip; }
   --color-surface: var(--mantine-color-dark-7);
   --color-bg: var(--mantine-color-dark-8);
 }
-[data-desk-color] :is(#topbar, #desk-panel, .desk-drawer-content) { --color-surface: var(--mantine-color-dark-9); }
+[data-desk-color] :is(#topbar, .desk-drawer-content) { --color-surface: var(--mantine-color-dark-9); }
 /* a Desk's square (any Desk's) in its color: a dark tone of it while it runs, a deeper one on show (--on) and under the
    mouse, its ring while stopped */
 span[data-desk-color] {
@@ -467,12 +468,13 @@ body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 3
    the screen wide at most, as wide as a PC's sidebar (368px) where there is more room. Clear of a notch and the home
    indicator. */
 .desk-drawer { --drawer-size: min(88vw, 368px); }
-.desk-drawer-content { padding: var(--safe-top) 0 var(--safe-bottom); background: var(--color-surface); }
+.desk-drawer-content { --color-hover: var(--color-border); padding: var(--safe-top) 0 var(--safe-bottom); background: var(--color-surface); }
 /* A row's sheet (shared/RowTouch.tsx's RowSheet: a long press on a to-do item or an agent's row; a phone's topics): from the
    bottom, as tall as its actions, Cancel stuck to its bottom, clear of the home indicator (what is focused scrolls clear
    of Cancel); 30rem wide at most, in the middle, where there is more room. */
 .row-sheet { --drawer-size: auto; }
 .row-sheet-content {
+  --color-hover: color-mix(in srgb, var(--color-surface-2) 50%, var(--color-surface));
   max-width: 30rem; margin-inline: auto; scroll-padding-bottom: calc(var(--safe-bottom) + 60px);
   border-radius: 16px 16px 0 0; background: var(--color-surface);
 }

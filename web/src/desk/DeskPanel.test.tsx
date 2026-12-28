@@ -88,7 +88,7 @@ describe('DeskPanel', () => {
     });
 
     it('counts what needs you, its blocked agents and its items due now', () =>
-      assert.equal(head('needs'), 'Needs you · 2'));
+      assert.equal(head('needs'), 'Needs you2'));
     it('lists its blocked agents under Needs you as rows', () =>
       assert.deepEqual(ids('[data-panel="needs"] .agent-row'), ['p1']));
     it('lists its items due now under Needs you, the one due later under Later', () => {
@@ -146,7 +146,7 @@ describe('DeskPanel', () => {
         s.orchestrators[0].agents = [];
       }),
     );
-    assert.equal($('[data-panel="needs"]')!.textContent, 'Needs youNothing waits on you.');
+    assert.equal($('[data-panel="needs"]')!.textContent, 'Needs you0Nothing waits on you.');
     assert.match($('[data-panel="agents"]')!.textContent!, /^Agents0 working0 done0 idleNo agents\.$/);
   });
 
@@ -174,7 +174,7 @@ describe('DeskPanel', () => {
           s.orchestrators[0].agents = [];
         }),
       );
-      assert.equal($('[data-panel="needs"]')!.textContent, 'Needs youNothing waits on you.');
+      assert.equal($('[data-panel="needs"]')!.textContent, 'Needs you0Nothing waits on you.');
     } finally {
       setDeskChat(owner, null);
     }

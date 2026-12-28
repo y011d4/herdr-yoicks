@@ -27,6 +27,7 @@ import { paneNamed } from '../app/nav.ts';
 import { isOverlay } from '../app/routes.ts';
 import { historySheet, useSheetEscape } from '../app/sheet.ts';
 import { PageList, PagesPane, useNewPages, usePages } from '../pages/Pages.tsx';
+import { FOLD_LINE, Head, Note, ROW_COLOR } from '../shared/Column.tsx';
 import { PANELS, ResizeHandle } from '../shared/Resize.tsx';
 import { CURRENT, panelMark, RowSheet } from '../shared/RowTouch.tsx';
 import { icon } from '../shared/rows.tsx';
@@ -83,7 +84,7 @@ const When = ({ x }: { x: News }) =>
       <span className="sr-only">, updated since you last looked</span>
     </span>
   ) : (
-    <Text span fz={11} c="dimmed" className="shrink-0 tabular-nums">
+    <Text span fz={12} c="dimmed" className="shrink-0 tabular-nums">
       {time(x.last)}
     </Text>
   );
@@ -158,10 +159,7 @@ function TopicRow({ x, on, names }: { x: News; on: boolean; names?: boolean }) {
 /** The line under topic `slug`'s row that opens and shuts its `n` branches (`open`), its button's whole content; of those it
  *  hides (`hidden`), the newest news, else the newest time, and the workers' statuses. */
 const Branches = ({ slug, n, open, hidden }: { slug: string; n: number; open: boolean; hidden: News[] }) => (
-  <span
-    className="relative flex min-h-7 items-center gap-1.5 pl-3.5 text-[12px] text-(--color-text-dim) in-data-topic-sheet:min-h-12"
-    data-branches={slug}
-  >
+  <span className={`${FOLD_LINE} relative pl-3.5 in-data-topic-sheet:min-h-12`} data-branches={slug}>
     <Box component="span" bg={topicColor(slug)} className="absolute inset-y-0 left-[3px] w-0.5" />
     {panelMark(open)}
     {`${n} branch${n === 1 ? '' : 'es'}`}
@@ -489,7 +487,7 @@ const Updated = ({ n, children }: { n: number; children: ReactNode }) =>
     </span>
   );
 // a row of the pane: the one picked with a bar at its left edge
-const ROW = `${CURRENT} block w-full pr-3.5 pl-4 text-left text-[13.5px] hover:bg-(--color-surface-2)/55`;
+const ROW = `${CURRENT} ${ROW_COLOR} block w-full px-4 text-left text-[14px]`;
 
 /** The focus on to the first of `to` that is in the pane, else to the button that folds or opens it. */
 function focusIn(...to: string[]): void {
@@ -562,7 +560,7 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
         data-folded=""
         aria-label="Topics and pages"
         inert={covered}
-        className="flex h-full flex-col border-l border-(--color-border) bg-(--color-surface)"
+        className="flex h-full flex-col border-l border-(--color-border) bg-(--color-bg)"
       >
         {button('Topics', fresh, 'updated')}
         {button('Pages', newPages, 'new', NEWEST, `[data-pages-pane]${pages ? ':has([data-lazy])' : ''}`)}
@@ -578,13 +576,8 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
     >
       <ResizeHandle panel={PANELS.topics} className="-left-1" />
       <section id="topics-list" className="flex max-h-max min-h-0 flex-[var(--topics-share,50)_1_0px] flex-col">
-        <header className="flex h-[52px] shrink-0 items-center gap-2 pr-3 pl-4">
-          <Text fw={700} fz={15}>
-            Topics
-          </Text>
-          <Text span fz={12} c="dimmed" className="tabular-nums">
-            {t?.list.length}
-          </Text>
+        {/* as tall as the topbar beside it */}
+        <Head name="Topics" n={t?.list.length} className="h-[52px]!">
           {!!fresh && (
             <UnstyledButton
               data-action="topics-seen"
@@ -598,7 +591,7 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
             variant="subtle"
             color="gray"
             size={26}
-            className="ml-auto"
+            className="mr-0.5 ml-auto"
             data-action="topics-fold"
             aria-label="Hide the topics and pages"
             title="Hide the topics and pages (the chat takes their room)"
@@ -606,7 +599,7 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
           >
             {FOLD}
           </ActionIcon>
-        </header>
+        </Head>
         <div className="min-h-0 flex-auto overflow-y-auto overscroll-contain pt-1.5 pb-5">
           <UnstyledButton
             className={ROW}
@@ -619,7 +612,7 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
             <span className="flex items-center gap-1.5 py-2 leading-5">
               <span className="size-2 rounded-[2px] bg-(--color-text-dim)" />
               <span className="mr-auto font-semibold">Everything</span>
-              <Text span fz={11} c="dimmed" className="tabular-nums">
+              <Text span fz={12} c="dimmed" className="tabular-nums">
                 {t && `${t.items.length} ${t.items.length === 1 ? 'item' : 'items'}`}
               </Text>
               <Dots workers={[]} />
@@ -641,11 +634,11 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
             </Fragment>
           ))}
           {t && (
-            <Text fz={12} c="dimmed" px={16} pt={10}>
+            <Note>
               {t.list.length
                 ? `${t.none} ${t.none === 1 ? 'item is' : 'items are'} in no topic.`
                 : 'No topics yet: the Desk tags its posts with them.'}
-            </Text>
+            </Note>
           )}
         </div>
       </section>

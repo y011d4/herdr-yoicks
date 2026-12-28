@@ -428,7 +428,7 @@ export async function w1(c: Ctx) {
 }
 
 /** W2: on a PC (1280px) an agent row shows no action at rest, and under the pointer its actions (Open in herdr, ⋯) in its
- *  time's and status's place: on its first line, at its right end (8px in, where a to-do item's ✓ Done and ⋯ end), the time
+ *  time's and status's place: on its first line, at its right end (12px in, where a to-do item's ✓ Done and ⋯ end), the time
  *  and the status hidden meanwhile; its menu (a click on its row in BASE's Desk panel: AgentRow.tsx) stops it:
  *  Stop agent… turns the row into its confirm (no dialog), whose Keep sends nothing and puts the row back, and whose Stop
  *  sends one DELETE /api/panes/<it> and the pane goes, the Desk staying (no drawer).
@@ -478,7 +478,7 @@ export async function w2(c: Ctx) {
     const hover = await pg.until(
       `${seen(DOTS)} && !${seen(BADGE)} && (() => { const d = ${DOTS}.getBoundingClientRect(), n = ${MORE}.querySelector('.mantine-NavLink-label > span').getBoundingClientRect(),
       r = ${MORE}.getBoundingClientRect();
-      return Math.abs((d.top + d.bottom) / 2 - (n.top + n.bottom) / 2) <= 2 && Math.abs(r.right - d.right - 8) <= 1; })()`,
+      return Math.abs((d.top + d.bottom) / 2 - (n.top + n.bottom) / 2) <= 2 && Math.abs(r.right - d.right - 12) <= 1; })()`,
       2000,
     );
     const t0 = Date.now();
@@ -518,7 +518,7 @@ export async function w2(c: Ctx) {
         stayed,
       'W2',
       `bare=${bare},hover=${ms(hover)},menu=${ms(menu)},ask=${ask},confirm=${ms(confirm)},kept=${ms(kept)},cancelDeletes=${cancelled},delete=${ms(del)},paneGone=${ms(gone)},stayed=${stayed}`,
-      `1280px: wc-rowstop's row in ${BASE}'s panel shows no ⋯ until the pointer is over it, its status shown; then within 2s ⋯ centred on its first line (±2px), its right end 8px in from the row's (±1px), the status hidden; it opens its menu, with Stop agent… (no Ask: a stopped Desk); that turns the row into its confirm within 3s, no dialog: Keep sends no DELETE and the row is back within 3s, Stop sends one DELETE /api/panes/<it> within 3s, /api/state drops the pane within 5s, ${BASE} stays with no drawer`,
+      `1280px: wc-rowstop's row in ${BASE}'s panel shows no ⋯ until the pointer is over it, its status shown; then within 2s ⋯ centred on its first line (±2px), its right end 12px in from the row's (±1px), the status hidden; it opens its menu, with Stop agent… (no Ask: a stopped Desk); that turns the row into its confirm within 3s, no dialog: Keep sends no DELETE and the row is back within 3s, Stop sends one DELETE /api/panes/<it> within 3s, /api/state drops the pane within 5s, ${BASE} stays with no drawer`,
     );
   } finally {
     await mobile(pg, true);
