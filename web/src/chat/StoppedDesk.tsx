@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { addDesk } from '../app/nav.ts';
 import type { Topbar } from '../app/shell.ts';
 import { orchestratorLabel, SettingsButton } from '../desk/AgentRow.tsx';
-import { PageList, usePages } from '../pages/Pages.tsx';
+import { PageList, useNewPages, usePages } from '../pages/Pages.tsx';
 import { orchestratorPost } from '../shared/api.ts';
 import { showToast } from '../shared/notify.ts';
 import { deskNamed, useAppState } from '../shared/store.ts';
@@ -45,6 +45,7 @@ export function StoppedDesk({ name, clear }: { name: string; clear?: () => void 
   const state = useAppState();
   const [busy, setBusy] = useState(false);
   const pages = usePages(name);
+  useNewPages(name, pages, true); // on show here too
   const start = async (): Promise<void> => {
     setBusy(true); // until the State shows it running
     try {

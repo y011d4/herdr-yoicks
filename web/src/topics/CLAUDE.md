@@ -48,13 +48,16 @@ its rules.
 - **The PC's pane** (`#topics-pane`) is a third column of `#app` while the Desk on show runs, its list once its chat is
   on show (no column coming and going as a Desk loads); `inert` under an overlay; the toasts sit left of it. Its width:
   `shared/Resize.tsx`'s `PANELS.topics`, under the right pane's old key `herdr_thread_w`; folded, `herdr_topics_folded`,
-  and only then Topics ▾ in the topbar. Under the topics, the Desk's pages (`pages/Pages.tsx`), as behind the sheet's
-  second tab: the two share the height by CSS alone (`max-h-max` on both, `flex-1`), so what each draws must be in its flow.
+  its strip has a button for the topics and one for the pages (the last takes the rest: no dead end), and only then Topics ▾
+  is in the topbar. Under the topics, the Desk's pages (`pages/Pages.tsx`), as behind the sheet's
+  second tab: the two share the height by CSS alone (`max-h-max` on both, each growing by its share, half unless
+  `PANELS.split`'s handle set `--topics-share`), so what each draws must be in its flow.
 - **The news** (`When`'s pills): closing a list is the user's look (`markSeen`, the bridge's mark per Desk), so they
   stay while it is open; the pane, never closed, has its head's `n updated` for that look, and the topic on show is looked at on this
   device alone, its branches with it (`lookAt`, `herdr_topics_looked`, dropped once the Desk's mark passes it).
   `activity.ts` reads the newest page of events, one read at a time, again whenever the State's `activity.last` changes;
-  `topicNews` leaves out the user's own answers and to-do ticks.
+  `topicNews` leaves out the user's own answers and to-do ticks. The pages' is this browser's alone (`useNewPages`,
+  `herdr_pages_seen`): their list on show is the look, so an open pane never says one is new, the first of the list.
 - **The bar that ties a family** (`data-topic-tie`) is drawn by each row to its own edges: nothing (a gap, a margin, a
   divider) but the line that opens them (`Branches`, which draws its part) may come between a topic's row and its
   branches'.

@@ -134,7 +134,8 @@ Traps:
   every screen but the token one, and `#app` is a grid (`#app:has(> #sidebar)`). `--sidebar-w`, its width (registered
   by `@property`, so it reads as a length), is where an overlay's dimmed part starts, so the sidebar stays usable under
   an agent's drawer. A running Desk adds a third column, its topics (`src/topics/CLAUDE.md`). The side columns' widths
-  are this browser's (`Resize.tsx`: `--desk-pref`, `--topics-pref`), clamped by style.css against the window.
+  are this browser's (`Resize.tsx`: `--desk-pref`, `--topics-pref`), clamped by style.css against the window; so is the height the topics have
+  over the pages (`--topics-share`).
 - The connection dot (`#conn-dot`, App.tsx's: on the rail, else in the topbar) shows only while the link is down:
   green, it read as a Desk's status dot.
 

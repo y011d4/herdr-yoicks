@@ -1,5 +1,6 @@
 /** A Desk's topics: the chat filtered to one, the PC's pane and menu, a phone's sheet. */
 import { PageList, usePages } from '../pages/Pages.tsx';
+import { PANELS, setWidth } from '../shared/Resize.tsx';
 import { setDeskChat, setTopic } from '../shared/store.ts';
 import {
   BranchedFrom,
@@ -21,6 +22,8 @@ const longTopics = (): Promise<void> => onShow('long-topics');
 /** the sheet once its other tab counts the Desk's pages */
 const PAGES_TAB = '[data-topic-sheet] [role="tab"]:last-child';
 const PAGED = `[data-topic-sheet]:has([role="tab"]:last-child[data-n])`;
+/** work's pages all came since the user last looked */
+const newPages = (): void => localStorage.setItem('herdr_pages_seen', '{"work":1}');
 const LONG_TOPIC = 'config-loader-rewrite-with-every-old-format-test';
 /** work's chat filtered to `slug` of the fixture's topic-family, under its bar and a branch's link back; there once `ready` is */
 const familyShot = (name: string, slug: string, sizes: Shot['sizes'], ready: string): Shot => ({
@@ -106,8 +109,12 @@ export const topicsShots: Shot[] = [
     sizes: ['pc'],
     pc: 44,
     height: 320,
-    before: () => setTopicsFolded(true),
-    act: () => shown('#topics-pane[data-folded] [data-topics-new]'),
+    before: () => {
+      setTopicsFolded(true);
+      newPages();
+    },
+    act: () =>
+      shown('[data-action="topics-unfold"]:has([data-topics-new]) + [data-action="pages-unfold"] [data-topics-new]'),
     draw: async () => (
       <>
         <TopicsPane desk="work" covered={false} />
@@ -177,6 +184,7 @@ export const topicsShots: Shot[] = [
     before: () => {
       setTopic('work', LONG_TOPIC);
       topicList.open('work');
+      newPages(); // the pill on its other tab
     },
     draw: async () => {
       await longTopics();
@@ -222,22 +230,26 @@ export const topicsShots: Shot[] = [
     act: () => shown(`${PAGED}:has([data-branches] [data-topic-new])`),
     clip: () => $('.row-sheet-content'),
   },
-  // a Desk with more pages than fit: half the pane for them, half for its topics; a phone's sheet on its other tab
-  {
-    name: 'pages-pane',
-    sizes: ['pc'],
-    pc: 360,
-    height: 560,
-    act: () => shown('#topics-pane [data-pages-pane] a'),
-    draw: async () => (
-      <>
-        <TopicsPane desk="personal" covered={false} />
-        <div style={{ display: 'none' }}>
-          <Chat desk deskName="personal" items={conversationItems(await transcript('topics-interleaved'))} />
-        </div>
-      </>
-    ),
-  },
+  // a Desk with more pages than fit: half the pane for them, half for its topics, then the line between them dragged down; a
+  // phone's sheet on its other tab
+  ...[50, 75].map(
+    (share): Shot => ({
+      name: share === 50 ? 'pages-pane' : 'pages-pane-dragged',
+      sizes: ['pc'],
+      pc: 360,
+      height: 560,
+      before: () => setWidth(PANELS.split, share),
+      act: () => shown('#topics-pane [data-pages-pane] a'),
+      draw: async () => (
+        <>
+          <TopicsPane desk="personal" covered={false} />
+          <div style={{ display: 'none' }}>
+            <Chat desk deskName="personal" items={conversationItems(await transcript('topics-interleaved'))} />
+          </div>
+        </>
+      ),
+    }),
+  ),
   {
     name: 'pages-sheet',
     sizes: ['narrow-phone', 'phone'],

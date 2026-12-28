@@ -9,13 +9,15 @@ import { Button, Popover, Text } from '@mantine/core';
 import { type ReactElement, type ReactNode, useEffect, useState } from 'react';
 import { lazyScreen } from '../app/lazy.tsx';
 import { apiGet } from '../shared/api.ts';
-import { deskNamed, store, useStore } from '../shared/store.ts';
+import { PANELS, ResizeHandle } from '../shared/Resize.tsx';
+import { stored } from '../shared/storage.ts';
+import { deskNamed, emit, store, useStore } from '../shared/store.ts';
 import { dueLabel } from '../todos/todos.ts';
 import type { DeskPage, PagesResponse } from '../types.ts';
 
-/** Desk `desk`'s pages, the last updated first (null: not read yet), read while `on`, again as the State's `pages` moves
- *  or the link comes back. */
-export function usePages(desk: string, on = true): DeskPage[] | null {
+/** Desk `desk`'s pages, the last updated first (null: not read yet), read while `on`, again as the State's `pages` moves,
+ *  the link comes back or `again` changes. */
+export function usePages(desk: string, on = true, again?: boolean): DeskPage[] | null {
   const rev = useStore(() => deskNamed(desk)?.pages);
   const up = useStore(() => store.wsConnected);
   const [read, setRead] = useState<PagesResponse & { desk: string }>();
@@ -29,8 +31,29 @@ export function usePages(desk: string, on = true): DeskPage[] | null {
     return () => {
       live = false;
     };
-  }, [desk, rev, up, on]);
+  }, [desk, rev, up, on, again]);
   return read?.desk === desk ? read.pages : null;
+}
+
+// by Desk: the newest page's time (its last update) as the Desk's list was last on show in this browser
+const STORAGE_SEEN = 'herdr_pages_seen';
+const seenNow = (): Record<string, number> => stored(STORAGE_SEEN, {});
+
+/** How many of Desk `desk`'s `pages` came or changed since their list was last on show here (`on`: it is now); none before
+ *  a first read. The mark only moves on, so two lists on show can't take it back and forth. */
+export function useNewPages(desk: string, pages: DeskPage[] | null, on: boolean): number {
+  const seen = useStore(() => seenNow()[desk]);
+  const last = pages ? (pages[0]?.at ?? 0) : null;
+  useEffect(() => {
+    if (last === null || (seen !== undefined && (!on || last <= seen))) return;
+    try {
+      localStorage.setItem(STORAGE_SEEN, JSON.stringify({ ...seenNow(), [desk]: last }));
+    } catch {
+      return; // not kept: with none kept before, none is new
+    }
+    emit();
+  }, [desk, last, on, seen]);
+  return on ? 0 : (pages ?? []).filter((p) => p.at > (seen ?? Infinity)).length;
 }
 
 export const PageRows = ({ pages }: { pages: DeskPage[] }) =>
@@ -120,18 +143,19 @@ function ManagePages({
   );
 }
 
-/** The right pane's lower part, Desk `desk`'s pages: at most half of it, and the topics' too, each scrolling on its own;
- *  what one doesn't fill is the other's (max-h-max: no taller than what is in it). */
-export function PagesPane({ desk }: { desk: string }) {
-  const pages = usePages(desk);
+/** The right pane's lower part, Desk `desk`'s `pages`: at most half of it, and the topics' too, or what the handle between
+ *  them set, each scrolling on its own; what one doesn't fill is the other's (max-h-max: no taller than what is in it). */
+export function PagesPane({ desk, pages }: { desk: string; pages: DeskPage[] | null }) {
   return (
     <ManagePages key={desk} desk={desk} pages={pages}>
       {(manage) => (
         <section
-          className="mt-auto flex max-h-max min-h-0 flex-1 flex-col border-t border-(--color-border)"
+          className="relative mt-auto flex max-h-max min-h-0 flex-[calc(100-var(--topics-share,50))_1_0px] flex-col border-t border-(--color-border) outline-none"
           aria-label="Pages"
           data-pages-pane=""
+          tabIndex={-1} // where the focus waits for them (topics/Topics.tsx); kept once they are read: Chrome blurs without
         >
+          <ResizeHandle panel={PANELS.split} className="-top-1" />
           <header className="flex h-11 shrink-0 items-center gap-2 pr-3 pl-4">
             <Text fw={700} fz={15}>
               Pages

@@ -17,6 +17,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -26,7 +27,7 @@ import { flushSync } from 'react-dom';
 import { paneNamed } from '../app/nav.ts';
 import { isOverlay } from '../app/routes.ts';
 import { historySheet, useSheetEscape } from '../app/sheet.ts';
-import { PageList, PagesPane, usePages } from '../pages/Pages.tsx';
+import { PageList, PagesPane, useNewPages, usePages } from '../pages/Pages.tsx';
 import { PANELS, ResizeHandle } from '../shared/Resize.tsx';
 import { CURRENT, panelMark, RowSheet } from '../shared/RowTouch.tsx';
 import { icon } from '../shared/rows.tsx';
@@ -491,10 +492,17 @@ const Updated = ({ n, children }: { n: number; children: ReactNode }) =>
 // a row of the pane: the one picked with a bar at its left edge
 const ROW = `${CURRENT} block w-full pr-3.5 pl-4 text-left text-[13.5px] hover:bg-(--color-surface-2)/55`;
 
-/** Folds the pane (`on`) or opens it, the focus going on to the button that takes the clicked one's place. */
-function foldPane(on: boolean): void {
+/** The focus on to `to` in the pane, else to the button that folds or opens it. */
+function focusIn(to?: string): void {
+  const at = (sel: string) => document.querySelector<HTMLElement>(`#topics-pane ${sel}`);
+  ((to && at(to)) || at(':is([data-action="topics-fold"], [data-action="topics-unfold"])'))?.focus();
+}
+const NEWEST = '[data-pages-pane] a'; // the pages' first
+
+/** Folds the pane (`on`) or opens it, the focus going on to `to` in it, else to the button that takes the clicked one's place. */
+function foldPane(on: boolean, to?: string): void {
   flushSync(() => setTopicsFolded(on));
-  document.querySelector<HTMLElement>(`#topics-pane [data-action="topics-${on ? 'unfold' : 'fold'}"]`)?.focus();
+  focusIn(to);
 }
 
 /** A row of the pane's going with the focus on it, a branch's as its family shuts: on to its topic's. */
@@ -506,14 +514,16 @@ const passFocus = (el: HTMLElement | null) => () => {
 /** A PC's right pane (app/App.tsx: a column while the Desk on show runs, its list once its chat is on show): Desk
  *  `desk`'s topics as Topics ▾ lists them, plus their workers by name; Everything at the top shows the whole chat, a
  *  topic it and its branches (picked again: all of it). Its head's count of those updated marks them all looked at; a Desk never
- *  looked at is looked at as the pane first shows it. ⇥ folds it to a strip (Topics ▾ back then). `covered`: an overlay
- *  is over it. */
+ *  looked at is looked at as the pane first shows it. Under them the Desk's pages (pages/Pages.tsx). ⇥ folds both to a strip
+ *  (Topics ▾ back then), a button for each with how many are new. `covered`: an overlay is over it. */
 export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }) {
   const t = useTopics(desk);
   const { slug, list, rows } = useRows(desk);
   const fold = useFolded();
   const { events, seen } = useActivity(desk);
   const running = useStore(() => !!deskNamed(desk)?.paneId);
+  const pages = usePages(desk, running, fold); // again as it opens: the read behind the strip may have failed
+  const newPages = useNewPages(desk, pages, !fold);
   const first = useRef(''); // the Desk it made the first look at: once, not again as each read comes before the State
   useEffect(() => {
     if (running && !fold && !seen && events.length && first.current !== desk) {
@@ -524,34 +534,49 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
   useEffect(() => {
     for (const x of list) if (x.fresh && [x.slug, x.parent].includes(slug)) lookAt(desk, x.slug, x.news);
   }, [list, slug, desk]); // its branches' posts are on show with it
+  const read = !!pages;
+  useLayoutEffect(() => {
+    // Pages pressed before they were read: the focus waits on their part, unless the user moved it
+    if (read && document.activeElement?.matches('[data-pages-pane]')) focusIn(NEWEST);
+  }, [read]);
   if (!running) return null;
   const fresh = list.filter((x) => x.fresh).length;
   if (fold) {
+    const button = (name: string, n: number, what: string, to?: string) => (
+      <UnstyledButton
+        className="flex w-full flex-col items-center gap-2 border-b border-(--color-border) py-3.5 text-(--color-text-dim) last:flex-1 last:border-0 hover:bg-(--color-surface-2) hover:text-(--color-text)"
+        data-action={`${name.toLowerCase()}-unfold`}
+        aria-label={`Show the ${name.toLowerCase()}${n ? `, ${n} ${what}` : ''}`}
+        title={`Show the ${name.toLowerCase()}`}
+        onClick={() => foldPane(false, to)}
+      >
+        {!to && UNFOLD}
+        <span className="text-[13px] font-semibold tracking-[0.04em] [writing-mode:vertical-rl]">{name}</span>
+        <Updated n={n}>{n}</Updated>
+      </UnstyledButton>
+    );
     return (
-      <aside id="topics-pane" data-folded="" aria-label="Topics" inert={covered} className="h-full">
-        <UnstyledButton
-          className="flex h-full w-full flex-col items-center gap-2.5 border-l border-(--color-border) bg-(--color-surface) pt-3.5 text-(--color-text-dim) hover:bg-(--color-surface-2) hover:text-(--color-text)"
-          data-action="topics-unfold"
-          aria-label={fresh ? `Show the topics, ${fresh} updated` : 'Show the topics'}
-          title="Show the topics"
-          onClick={() => foldPane(false)}
-        >
-          {UNFOLD}
-          <Updated n={fresh}>{fresh}</Updated>
-          <span className="text-[12px] font-semibold tracking-[0.04em] [writing-mode:vertical-rl]">Topics</span>
-        </UnstyledButton>
+      <aside
+        id="topics-pane"
+        data-folded=""
+        aria-label="Topics and pages"
+        inert={covered}
+        className="flex h-full flex-col border-l border-(--color-border) bg-(--color-surface)"
+      >
+        {button('Topics', fresh, 'updated')}
+        {button('Pages', newPages, 'new', read ? NEWEST : '[data-pages-pane]')}
       </aside>
     );
   }
   return (
     <aside
       id="topics-pane"
-      aria-label="Topics"
+      aria-label="Topics and pages"
       inert={covered}
       className="relative flex h-full min-h-0 flex-col border-l border-(--color-border) bg-(--color-bg)"
     >
       <ResizeHandle panel={PANELS.topics} className="-left-1" />
-      <section className="flex max-h-max min-h-0 flex-1 flex-col">
+      <section id="topics-list" className="flex max-h-max min-h-0 flex-[var(--topics-share,50)_1_0px] flex-col">
         <header className="flex h-[52px] shrink-0 items-center gap-2 border-b border-(--color-border) pr-3 pl-4">
           <Text fw={700} fz={15}>
             Topics
@@ -574,8 +599,8 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
             size={26}
             className="ml-auto"
             data-action="topics-fold"
-            aria-label="Hide the topics"
-            title="Hide the topics (the chat takes their room)"
+            aria-label="Hide the topics and pages"
+            title="Hide the topics and pages (the chat takes their room)"
             onClick={() => foldPane(true)}
           >
             {FOLD}
@@ -621,7 +646,7 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
           )}
         </div>
       </section>
-      <PagesPane desk={desk} />
+      <PagesPane desk={desk} pages={pages} />
     </aside>
   );
 }
@@ -640,6 +665,7 @@ export function TopicSheet({ desk }: { desk: string }) {
   const { slug, rows: topics } = useRows(desk);
   const pages = usePages(desk, open);
   const [onPages, setOnPages] = useState(false);
+  const newPages = useNewPages(desk, pages, open && onPages);
   useEffect(() => {
     if (!open) return;
     return () => {
@@ -659,7 +685,7 @@ export function TopicSheet({ desk }: { desk: string }) {
       ? [{ action: `branches-${x.slug}`, label: x.fold.children, open: x.fold['aria-expanded'], run: x.fold.onClick }]
       : []),
   ]);
-  const tab = (name: string, n: number | undefined, on: boolean) => (
+  const tab = (name: string, n: number | undefined, on: boolean, fresh = 0) => (
     <UnstyledButton
       role="tab"
       aria-selected={on}
@@ -671,6 +697,8 @@ export function TopicSheet({ desk }: { desk: string }) {
       }}
     >
       {name} {n}
+      {!!fresh && ' '}
+      <Updated n={fresh}>{`${fresh} new`}</Updated>
     </UnstyledButton>
   );
   const all = slug ? [{ action: 'show-all', label: 'Show everything', run: () => setTopic(desk, null) }] : [];
@@ -684,7 +712,7 @@ export function TopicSheet({ desk }: { desk: string }) {
           data-autofocus
         >
           {tab('Topics', t.list.length, !onPages)}
-          {tab('Pages', pages?.length, onPages)}
+          {tab('Pages', pages?.length, onPages, newPages)}
         </div>
       }
       note={
@@ -704,15 +732,16 @@ export function TopicSheet({ desk }: { desk: string }) {
   );
 }
 
-/** A phone's topbar's Topics, on its corner how many were updated since the user last looked; it opens the list
- *  (TopicSheet). None until the Desk's chat on show has given its topics. */
+/** A phone's topbar's Topics, on its corner how many topics and pages were updated since the user last looked; it opens the
+ *  list (TopicSheet). None until the Desk's chat on show has given its topics. */
 export function TopicsButton({ desk }: { desk: string }) {
   const t = useTopics(desk);
   const list = useNews(desk);
   const open = useListOpen(desk);
   const wide = useWide();
+  const newPages = useNewPages(desk, usePages(desk, !wide), false);
   if (wide || !t) return null;
-  const fresh = list.filter((x) => x.fresh).length;
+  const fresh = list.filter((x) => x.fresh).length + newPages;
   return (
     <Indicator
       inline
@@ -738,7 +767,7 @@ export function TopicsButton({ desk }: { desk: string }) {
         data-action="topics-sheet"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={fresh ? `Topics, ${fresh} updated since you last looked` : 'Topics'}
+        aria-label={`Topics and pages${fresh ? `, ${fresh} updated since you last looked` : ''}`}
         onClick={() => topicList.open(desk)}
       >
         Topics

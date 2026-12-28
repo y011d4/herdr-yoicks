@@ -213,20 +213,20 @@ orchestrator, the composer as ever.
   stays), until the next pick; the topic on show always keeps its row. In the pane,
   **Everything** at the top shows the whole chat and a click on a topic shows only it and its branches (on it again: everything). The
   one on show is marked, on a phone's list too. Drag its left edge to make it wider or narrower (or focus that edge with Tab and press ← or →; a
-  double click puts its width back), and **⇥** at its top folds it to a strip at the window's edge, a click on which
-  opens it again: while it is folded, **Topics ▾** at the right of the top bar lists the topics instead. This browser
-  keeps both. A topic's last update is its latest message, or what the bridge noted of it since (a worker of it started,
+  double click puts its width back), and **⇥** at its top folds it, with the [pages](#pages) under it, to a strip at the
+  window's edge, where a click on **Topics** or **Pages** opens it again. While it is folded, **Topics ▾** at the right of the top
+  bar lists the topics too. This browser keeps both. A topic's last update is its latest message, or what the bridge noted of it since (a worker of it started,
   finished, blocked or ended, a report of it), whichever is later.
 - The chat loads only the latest part of the Desk's conversation, but the lists have every topic of it, read by the
   bridge: one older than that part is listed too, with its latest summary and workers. Picking it (or its name
   on a to-do item) shows its messages, read from the bridge, above the chat's. So does a topic whose first messages, or
   its branches', are older than that part: those come first. Of such older messages, only the orchestrator's are there, not yours.
 - The time of each topic updated since you last looked at that list is in a blue pill, and **Topics ▾** has a dot while any is (on a phone,
-  **Topics** says how many). A branch's pill is its own: its topic gets none for it. What a worker does is news of the topic it was on then: of several whose messages name it (a
+  **Topics** says how many, the new [pages](#pages) with them). A branch's pill is its own: its topic gets none for it. What a worker does is news of the topic it was on then: of several whose messages name it (a
   topic and its branch), the one that named it last. Closing the list is that look, so the pills stay while it is open; the bridge keeps it, one for
   every device. The pane stays open, so its head counts them (**2 updated**), a click on that count is the look at all
   of them, and a click on a topic the look at that one and its branches, whose messages it shows (at a branch: at it
-  alone), on this device alone. Folded, the strip shows the count. What
+  alone), on this device alone. Folded, the strip shows the count under **Topics**. What
   you did yourself (an answer, a to-do item ticked off or snoozed) is no update.
 - The filter is the screen's: a reload shows everything again.
 
@@ -522,7 +522,13 @@ it lists them all to open: **(old)**, in amber, is one that isn't the latest. Th
 To find one again, look beside the chat of the running Desk that made it: on a PC, **Pages** is under the [topics](#topics) in the pane
 at the right; on a phone, it is the second tab of the list that **Topics** opens. It has that Desk's own pages, the last
 updated first, each with the time of that update, and a click opens one in a tab of its own (close it to come back). In the pane, topics and pages
-take at most half the height each, unless the other needs less, and scroll apart; **⇥** folds both away, so unfold them to reach the pages.
+take at most half the height each, unless the other needs less, and scroll apart. Drag the line between them to give one of them more
+(or focus that line with Tab and press ↑ or ↓; a double click puts the halves back); this browser keeps it. While both fit, there is
+nothing to share out and the line stays where it is.
+
+With the pane folded (**⇥**), **Pages** on the strip opens it again with the latest page focused, so Enter opens that page. A number under it
+says how many pages were made or updated since you last had the list in sight; on a phone, **Topics** counts them too, and the **Pages** tab
+says **1 new**. They are the first ones of the list. Each browser counts for itself, and a Desk's pages from before it first showed them are not new.
 
 **Manage**, at the top of **Pages**, opens a fuller list over the chat: under each page its older versions (**v2**, **v1**) to open, when
 it was added or last updated, how many versions it has and the day it lasts until. A phone's tab is that list as it is, and so

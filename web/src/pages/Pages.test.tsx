@@ -13,13 +13,14 @@ import { StoppedDesk } from '../chat/StoppedDesk.tsx';
 import * as notify from '../shared/notify.ts';
 import { emit, setAppState, setDeskChat, store } from '../shared/store.ts';
 import { WIDE_QUERY } from '../theme.ts';
-import { TopicSheet, TopicsPane, topicList } from '../topics/Topics.tsx';
+import { setTopicsFolded, TopicSheet, TopicsButton, TopicsPane, topicList } from '../topics/Topics.tsx';
 import type { AppState, DeskPage } from '../types.ts';
 
 const DAY = 86_400_000;
+const MADE = Date.now() - 60_000; // one time for all: read for each, a later one could be newer than the first in the list
 /** updated `versions` - 1 times, each a day after the one before */
 const page = (id: string, title: string, versions = 1): DeskPage => {
-  const at = Date.now() - 60_000;
+  const at = MADE;
   return {
     id,
     title,
@@ -74,6 +75,8 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   await unmount();
+  setTopicsFolded(false);
+  localStorage.clear();
   setDeskChat({}, null);
   setAppState(null);
   vi.unstubAllGlobals();
@@ -84,6 +87,15 @@ const link = (up: boolean): Promise<void> =>
     store.wsConnected = up;
     emit();
   });
+
+/** the Desks' pages as they are on the shelf now, the State's `n`-th change */
+const told = async (n: number): Promise<void> => {
+  await fire(() => setAppState(changed(n)));
+  await settle();
+};
+const text = '<!-- topic img: PR #1 is open -->\nIt waits for CI.';
+const chat = (desk: string): void =>
+  setDeskChat({}, { desk, items: [{ kind: 'assistant', text, sidechain: false, ts: null }] });
 
 describe("a PC's right pane", () => {
   const pane = (): HTMLElement => document.querySelector<HTMLElement>('#topics-pane [data-pages-pane]')!;
@@ -115,6 +127,12 @@ describe("a PC's right pane", () => {
     await link(false);
   });
 
+  it("has on its edge the handle for the topics' height", async () => {
+    await draw('personal');
+    const over = document.getElementById(pane().querySelector('[role="separator"]')!.getAttribute('aria-controls')!)!;
+    assert.ok(over.matches('#topics-pane > :has(+ [data-pages-pane])'));
+  });
+
   it('says nothing of how many there are until they are read', async () => {
     let answer = (): void => {};
     answered = new Promise((r) => {
@@ -128,15 +146,153 @@ describe("a PC's right pane", () => {
   });
 });
 
+describe("a PC's right pane hidden to its strip", () => {
+  const draw = async (desk = 'personal'): Promise<void> => {
+    fakeMedia(WIDE_QUERY, true);
+    ({ unmount } = await render(<TopicsPane desk={desk} covered={false} />));
+    await settle();
+  };
+  const button = (name: string): HTMLElement =>
+    document.querySelector<HTMLElement>(`#topics-pane [data-action="${name}"]`)!;
+  const strip = (): (string | null)[][] =>
+    [...document.querySelectorAll('#topics-pane[data-folded] button')].map((b) => [
+      b.getAttribute('aria-label'),
+      b.textContent,
+    ]);
+  const press = (name: string): Promise<void> => fire(() => button(name).click());
+  /** a page of the Desk's made now, `ago` ms before */
+  const made = (id: string, desk = 'personal', ago = 0): void => {
+    shelf[desk] = [{ ...page(id, 'Just made'), at: Date.now() - ago }, ...shelf[desk]];
+  };
+  beforeEach(() => setTopicsFolded(true));
+
+  it('names the topics and the pages, each opening the pane: the pages are reached with it hidden', async () => {
+    await draw();
+    assert.deepEqual(strip(), [
+      ['Show the topics', 'Topics'],
+      ['Show the pages', 'Pages'],
+    ]);
+    assert.ok(!links().length);
+    await press('pages-unfold');
+    assert.deepEqual(
+      links().map(([href]) => href),
+      ['/page/b2', '/page/a1'],
+    );
+    assert.equal(document.activeElement?.getAttribute('href'), '/page/b2'); // the newest: Enter opens it
+    await press('topics-fold');
+    assert.equal(document.activeElement, button('topics-unfold'));
+    await press('topics-unfold');
+    assert.equal(document.activeElement, button('topics-fold'));
+  });
+
+  it('counts the pages that came or changed since their list was last on show, kept in this browser', async () => {
+    await draw();
+    made('d4');
+    shelf.personal[2].at = Date.now(); // a new version of an older one
+    await told(1);
+    assert.deepEqual(strip()[1], ['Show the pages, 2 new', 'Pages2']);
+    await unmount(); // a reload
+    await draw();
+    assert.deepEqual(strip()[1], ['Show the pages, 2 new', 'Pages2']);
+    await press('pages-unfold');
+    made('e5');
+    await told(2); // in sight as it comes
+    await press('topics-fold');
+    assert.deepEqual(strip()[1], ['Show the pages', 'Pages']);
+  });
+
+  it('goes on to the newest once they are read, where Pages is pressed before: no Enter there hides them again', async () => {
+    let answer = (): void => {};
+    answered = new Promise((r) => {
+      answer = r;
+    });
+    await draw();
+    await press('pages-unfold');
+    assert.ok(document.activeElement!.matches('[data-pages-pane]'));
+    answer();
+    await settle();
+    assert.equal(document.activeElement!.getAttribute('href'), '/page/b2');
+  });
+
+  it('reads them again as it opens, where the read behind the strip failed', async () => {
+    answered = Promise.reject(new Error('offline'));
+    answered.catch(() => {});
+    await draw();
+    answered = Promise.resolve();
+    await press('pages-unfold');
+    await settle();
+    assert.equal(links().length, 2);
+  });
+
+  it("takes a stopped Desk's screen for a look at them too", async () => {
+    await draw();
+    made('d4');
+    await told(1);
+    assert.deepEqual(strip()[1], ['Show the pages, 1 new', 'Pages1']);
+    await unmount();
+    ({ unmount } = await render(<StoppedDesk name="personal" />));
+    await settle();
+    await unmount();
+    await draw(); // started again
+    assert.deepEqual(strip()[1], ['Show the pages', 'Pages']);
+  });
+
+  it('counts none of those left as the newest goes, nor of another Desk', async () => {
+    await draw();
+    shelf.personal.shift();
+    made('f6', 'work');
+    await told(1);
+    assert.deepEqual(strip()[1], ['Show the pages', 'Pages']);
+    await unmount();
+    const s = changed(1);
+    for (const o of s.orchestrators) o.paneId = `hl:${o.name}`; // work runs too
+    setAppState(s);
+    await draw('work'); // its first time in this browser: all of it is old
+    assert.deepEqual(strip()[1], ['Show the pages', 'Pages']);
+  });
+
+  it("counts a Desk's first page, and leaves the focus on ⇥ with none to go to", async () => {
+    shelf.personal = [];
+    await draw();
+    await press('pages-unfold');
+    assert.equal(document.activeElement, button('topics-fold'));
+    await press('topics-fold');
+    made('d4');
+    await told(1);
+    assert.deepEqual(strip()[1], ['Show the pages, 1 new', 'Pages1']);
+  });
+
+  it('says none is new where the browser keeps nothing', async () => {
+    // a stub, as a spy on happy-dom's setItem isn't called; afterEach takes it off
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      removeItem: () => {},
+      clear: () => {},
+      setItem: () => {
+        throw new Error('full');
+      },
+    });
+    await draw();
+    made('d4');
+    await told(1);
+    assert.deepEqual(strip()[1], ['Show the pages', 'Pages']);
+  });
+});
+
 describe("a phone's sheet of topics", () => {
   const tabs = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-topic-sheet] [role="tab"]')];
   const state = (): string[] => tabs().map((t) => `${t.textContent} ${t.getAttribute('aria-selected')}`);
   const topics = (): number => document.querySelectorAll('[data-topic-sheet] [data-action^="topic-"]').length;
   beforeEach(async () => {
     fakeMedia(WIDE_QUERY, false);
-    const text = '<!-- topic img: PR #1 is open -->\nIt waits for CI.';
-    setDeskChat({}, { desk: 'personal', items: [{ kind: 'assistant', text, sidechain: false, ts: null }] });
-    ({ unmount } = await render(<TopicSheet desk="personal" />));
+    chat('personal');
+    ({ unmount } = await render(
+      <>
+        <TopicsButton desk="personal" />
+        <TopicSheet desk="personal" />
+      </>,
+    ));
+    await settle();
     await fire(() => topicList.open('personal'));
     await settle();
   });
@@ -152,6 +308,27 @@ describe("a phone's sheet of topics", () => {
     await fire(() => topicList.close());
     await fire(() => topicList.open('personal'));
     assert.deepEqual([tabs()[0].getAttribute('aria-selected'), topics()], ['true', 1]);
+    await fire(() => topicList.close());
+  });
+
+  it('says how many pages are new, on its button and its tab, until that tab is looked at', async () => {
+    const button = (): (string | null)[] => {
+      const b = document.querySelector('[data-action="topics-sheet"]')!;
+      return [b.getAttribute('aria-label'), b.parentElement!.querySelector('[data-topics-new]')?.textContent ?? null];
+    };
+    assert.deepEqual(button(), ['Topics and pages', null]);
+    shelf.personal = [{ ...page('d4', 'Just made'), at: Date.now() }, ...shelf.personal];
+    await told(1);
+    assert.deepEqual(button(), ['Topics and pages, 1 updated since you last looked', '1']);
+    assert.deepEqual(state(), ['Topics 1 true', 'Pages 3 1 new false']);
+    await fire(() => tabs()[1].click());
+    assert.deepEqual(
+      [state(), button()],
+      [
+        ['Topics 1 false', 'Pages 3 true'],
+        ['Topics and pages', null],
+      ],
+    );
     await fire(() => topicList.close());
   });
 });
