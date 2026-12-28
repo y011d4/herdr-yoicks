@@ -150,9 +150,10 @@ export function PagesPane({ desk, pages }: { desk: string; pages: DeskPage[] | n
     <ManagePages key={desk} desk={desk} pages={pages}>
       {(manage) => (
         <section
-          className="relative mt-auto flex max-h-max min-h-0 flex-[calc(100-var(--topics-share,50))_1_0px] flex-col border-t border-(--color-border)"
+          className="relative mt-auto flex max-h-max min-h-0 flex-[calc(100-var(--topics-share,50))_1_0px] flex-col border-t border-(--color-border) outline-none"
           aria-label="Pages"
           data-pages-pane=""
+          tabIndex={-1} // where the focus waits for them (topics/Topics.tsx); kept once they are read: Chrome blurs without
         >
           <ResizeHandle panel={PANELS.split} className="-top-1" />
           <header className="flex h-11 shrink-0 items-center gap-2 pr-3 pl-4">

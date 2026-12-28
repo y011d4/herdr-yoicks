@@ -17,6 +17,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -491,11 +492,17 @@ const Updated = ({ n, children }: { n: number; children: ReactNode }) =>
 // a row of the pane: the one picked with a bar at its left edge
 const ROW = `${CURRENT} block w-full pr-3.5 pl-4 text-left text-[13.5px] hover:bg-(--color-surface-2)/55`;
 
+/** The focus on to `to` in the pane, else to the button that folds or opens it. */
+function focusIn(to?: string): void {
+  const at = (sel: string) => document.querySelector<HTMLElement>(`#topics-pane ${sel}`);
+  ((to && at(to)) || at(':is([data-action="topics-fold"], [data-action="topics-unfold"])'))?.focus();
+}
+const NEWEST = '[data-pages-pane] a'; // the pages' first
+
 /** Folds the pane (`on`) or opens it, the focus going on to `to` in it, else to the button that takes the clicked one's place. */
 function foldPane(on: boolean, to?: string): void {
   flushSync(() => setTopicsFolded(on));
-  const at = (sel: string) => document.querySelector<HTMLElement>(`#topics-pane ${sel}`);
-  ((to && at(to)) || at(`[data-action="topics-${on ? 'unfold' : 'fold'}"]`))?.focus();
+  focusIn(to);
 }
 
 /** A row of the pane's going with the focus on it, a branch's as its family shuts: on to its topic's. */
@@ -527,6 +534,11 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
   useEffect(() => {
     for (const x of list) if (x.fresh && [x.slug, x.parent].includes(slug)) lookAt(desk, x.slug, x.news);
   }, [list, slug, desk]); // its branches' posts are on show with it
+  const read = !!pages;
+  useLayoutEffect(() => {
+    // Pages pressed before they were read: the focus waits on their part, unless the user moved it
+    if (read && document.activeElement?.matches('[data-pages-pane]')) focusIn(NEWEST);
+  }, [read]);
   if (!running) return null;
   const fresh = list.filter((x) => x.fresh).length;
   if (fold) {
@@ -552,7 +564,7 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
         className="flex h-full flex-col border-l border-(--color-border) bg-(--color-surface)"
       >
         {button('Topics', fresh, 'updated')}
-        {button('Pages', newPages, 'new', '[data-pages-pane] a')}
+        {button('Pages', newPages, 'new', read ? NEWEST : '[data-pages-pane]')}
       </aside>
     );
   }

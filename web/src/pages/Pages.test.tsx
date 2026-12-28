@@ -201,6 +201,19 @@ describe("a PC's right pane hidden to its strip", () => {
     assert.deepEqual(strip()[1], ['Show the pages', 'Pages']);
   });
 
+  it('goes on to the newest once they are read, where Pages is pressed before: no Enter there hides them again', async () => {
+    let answer = (): void => {};
+    answered = new Promise((r) => {
+      answer = r;
+    });
+    await draw();
+    await press('pages-unfold');
+    assert.ok(document.activeElement!.matches('[data-pages-pane]'));
+    answer();
+    await settle();
+    assert.equal(document.activeElement!.getAttribute('href'), '/page/b2');
+  });
+
   it('reads them again as it opens, where the read behind the strip failed', async () => {
     answered = Promise.reject(new Error('offline'));
     answered.catch(() => {});
