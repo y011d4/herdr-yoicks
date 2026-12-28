@@ -384,7 +384,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 			return textResult(text, false), nil, nil
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "page", Description: "Show the user an HTML page one of your account's agents made: it is copied and kept for 30 days, and you get its link. " +
-		"With update it is a new version of a page of yours: the same link, the older versions one tap away. With no arguments, it lists your pages. " +
+		"With update it is a new version of a page of yours: the same link, the older versions one tap away. With no arguments, it lists your pages, each with the agent that made it and its file. " +
 		"One file, at most 10 MB, with everything in it (styles inline, images and videos as data: URLs): it loads nothing. A <script> in it runs in Chrome (159 on) only, " +
 		"without the network, a Worker, a library from elsewhere or a video beside it: what matters must read without it."},
 		func(ctx context.Context, req *mcp.CallToolRequest, in pageArgs) (*mcp.CallToolResult, any, error) {

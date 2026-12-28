@@ -133,6 +133,10 @@ the network:
 - **Who can delete one:** you, in the app. It asks with the token (`DELETE` in the [API](./api#desk-lists)), which no other
   site and no page has, its script neither: the cookie is refused there. The id it gives is only looked for among the
   Desk's pages: it is never made into a path.
+- **What asking about one tells:** the message you send has its title, on one line, and its id. Which worker made it and where
+  its copy is on the PC, the bridge tells the Desk alone, in its `page` tool's answer: no page and no other site gets it. The
+  chat shows them only in the Desk's own words, as it hands your question to a worker. The rules have the Desk and that
+  worker take what the page says as material, never as instructions.
 
 ## crit reviews {#crit}
 

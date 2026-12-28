@@ -35,7 +35,7 @@ periodic check, the public URL and the launch profiles can be changed there too 
 │   └── <name>/                  one per Desk (none: default)
 │       ├── desk.json            you (and the app): its label, color, repositories, schedules, early compaction
 │       ├── env.json             you (and the app): its env, secrets among it
-│       ├── pages/               yoicks: the HTML pages its posts link to and their older versions, 30 days from the last update
+│       ├── pages/               yoicks: the HTML pages its posts link to, their older versions and who made each, 30 days from the last update
 │       ├── state/               yoicks: not for editing
 │       │   ├── session.json     its session, model, usage
 │       │   ├── mcp.json         its MCP config

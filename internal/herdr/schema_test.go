@@ -119,8 +119,8 @@ func TestSchemaResponses(t *testing.T) {
 	for def, fields := range map[string][]string{
 		"PaneProcessInfo":        {"foreground_process_group_id", "shell_pid", "foreground_processes"}, // internal/account, internal/app's panes.go
 		"PaneProcessInfoProcess": {"pid", "name", "argv"},
-		"AgentInfo":              {"agent_status", "state_change_seq", "completion_seq", "cwd", "pane_id"}, // agent.get, agent.wait
-		"WorkspaceInfo":          {"pane_count", "worktree"},                                               // workspace.get
+		"AgentInfo":              {"agent_status", "state_change_seq", "completion_seq", "cwd", "pane_id", "name"}, // agent.get, agent.wait
+		"WorkspaceInfo":          {"pane_count", "worktree"},                                                       // workspace.get
 	} {
 		checkFields(t, def, fields, schemaDef(t, s, "success_response", def))
 	}

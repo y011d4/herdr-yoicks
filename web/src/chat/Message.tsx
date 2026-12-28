@@ -20,7 +20,7 @@ import { icon } from '../shared/rows.tsx';
 import { setTopic, store } from '../shared/store.ts';
 import type { TodoSource } from '../transcript/conversation.ts';
 import type { Cut } from '../transcript/notices.ts';
-import { originalLine, type Quote, type QuoteOf, quoteLine } from '../transcript/quotes.ts';
+import { ASKED, originalLine, QUOTE_HEAD, type Quote, type QuoteOf, quoteLine } from '../transcript/quotes.ts';
 import { AddTodo, Raw, ReplyTo } from './chat-context.ts';
 import { copyAndSay } from './Markdown.tsx';
 
@@ -65,7 +65,7 @@ export function Repliable({
   children,
 }: {
   className: string;
-  of: Exclude<QuoteOf, 'todo' | 'agent' | 'add'>;
+  of: 'you' | 'me' | 'notice';
   text: string;
   copy?: string;
   time?: string;
@@ -258,15 +258,8 @@ const selected = (): boolean => {
   return !!s && !s.isCollapsed;
 };
 
-// whose message a quote is (a to-do item's or an agent's: none, it isn't in the chat)
-const QUOTE_LABEL: Record<QuoteOf, string> = {
-  you: 'Orchestrator',
-  me: 'You',
-  notice: 'Yoicks',
-  todo: 'To-do',
-  agent: 'Agent',
-  add: 'Add to to-do',
-};
+// whose message a quote is (a to-do item's, an agent's or a page's: none, it isn't in the chat)
+const QUOTE_LABEL: Record<QuoteOf, string> = { ...QUOTE_HEAD, you: 'Orchestrator', me: 'You', notice: 'Yoicks' };
 
 /** What a quote shows of what it quotes: `head` (whose, by default), then its excerpt (two lines at most). */
 export const QuoteText = ({ q, head = QUOTE_LABEL[q.of] }: { q: Quote; head?: string }) => (
@@ -281,11 +274,11 @@ export const QuoteText = ({ q, head = QUOTE_LABEL[q.of] }: { q: Quote; head?: st
 );
 
 /** On top of a reply's bubble: what it quotes. A tap scrolls the chat to that message (the nearest before it
- *  with that quote line) and marks it a moment; a to-do item's or an agent's isn't in the chat, so it is no button. */
+ *  with that quote line) and marks it a moment; a to-do item's, an agent's or a page's isn't in the chat, so it is no button. */
 export function QuoteRef({ q }: { q: Quote }) {
   const cls =
     'chat-quote-ref mb-1.5 last:mb-0 block w-full rounded-md border-l-3 border-white/60 bg-black/20 px-2 py-1 text-left';
-  if (q.of === 'todo' || q.of === 'agent')
+  if (ASKED[q.of])
     return (
       <div className={cls} data-quote-of={q.of}>
         <QuoteText q={q} />

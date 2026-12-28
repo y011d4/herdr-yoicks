@@ -25,6 +25,7 @@ import { draftKey, setQuote } from '../shared/drafts.ts';
 import { showToast } from '../shared/notify.ts';
 import { focusLost, type RowAction, RowSheet, useRowSheet, useRowTouch } from '../shared/RowTouch.tsx';
 import {
+  askAction,
   BUBBLE,
   DOTS,
   icon,
@@ -230,18 +231,7 @@ export function AgentRow({
               },
             ]
           : []),
-      ...(ask
-        ? [
-            {
-              action: 'ask',
-              label: 'Ask the orchestrator',
-              sub: askOff ? 'Answer its question first' : undefined,
-              disabled: askOff,
-              away: true,
-              run: () => ask(card),
-            },
-          ]
-        : []),
+      ...(ask ? [askAction('ask', askOff, () => ask(card))] : []),
     ],
     [
       {

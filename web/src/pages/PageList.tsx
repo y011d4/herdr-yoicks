@@ -1,6 +1,6 @@
 /**
  * pages/PageList.tsx — a Desk's pages, one list wherever they show (Pages.tsx): each opened by its line; its ⋯ has its older
- * versions and Delete…, Select ticks several to delete. A chunk of its own (app/lazy.tsx).
+ * versions, Ask the orchestrator and Delete…, Select ticks several to delete. A chunk of its own (app/lazy.tsx).
  */
 import { ActionIcon, Button, CloseButton, Menu, Text } from '@mantine/core';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -8,9 +8,12 @@ import { flushSync } from 'react-dom';
 import { confirmModal } from '../app/Modals.tsx';
 import { apiDelete } from '../shared/api.ts';
 import { HEAD_BUTTON, Head, HeadButton, Note, ROW_COLOR } from '../shared/Column.tsx';
+import { draftKey, setQuote } from '../shared/drafts.ts';
 import { showToast } from '../shared/notify.ts';
-import { DOTS, icon, useRowMenu } from '../shared/rows.tsx';
+import { askAction, DOTS, icon, RowMenuItems, useRowMenu } from '../shared/rows.tsx';
+import { deskNamed, useStore } from '../shared/store.ts';
 import { dueLabel } from '../todos/todos.ts';
+import { pageQuote } from '../transcript/quotes.ts';
 import type { DeskPage } from '../types.ts';
 
 const TAB = { target: '_blank', rel: 'noopener' } as const;
@@ -65,9 +68,20 @@ async function deletePages(desk: string, gone: DeskPage[]): Promise<void> {
 
 const MORE = 'h-12 w-11 shrink-0 mouse:mr-2 mouse:h-6 mouse:min-h-0 mouse:w-7 mouse:min-w-0';
 
-/** A page's ⋯: what it is, its older versions, Delete…. */
-function PageMenu({ page: p, remove }: { page: DeskPage; remove: () => void }) {
-  const [menu] = useRowMenu();
+/** A page's ⋯: what it is, its older versions, Ask the orchestrator (`ask`: where the Desk has a composer; `off` while its
+ *  question is open), Delete…. */
+function PageMenu({
+  page: p,
+  ask,
+  off,
+  remove,
+}: {
+  page: DeskPage;
+  ask?: () => void;
+  off: boolean;
+  remove: () => void;
+}) {
+  const [menu, leave] = useRowMenu();
   const [, ...older] = p.versions;
   return (
     <Menu {...menu} offset={8} width={272} middlewares={{ flip: true, shift: true, size: true }}>
@@ -79,13 +93,13 @@ function PageMenu({ page: p, remove }: { page: DeskPage; remove: () => void }) {
           className={MORE}
           data-action="page-more"
           aria-label={`More for ${p.title}`}
-          title="Older versions, delete"
+          title="Older versions, ask, delete"
         >
           {icon(DOTS)}
         </ActionIcon>
       </Menu.Target>
-      {/* no taller than the room it has: the versions scroll, Delete… stays in reach (under a title of many lines the whole
-          menu scrolls); too little (a phone on its side): the least height has it open on the other side */}
+      {/* no taller than the room it has: the versions scroll, Delete… stays in sight (under a title of many lines, or on
+          a phone on its side, the whole menu scrolls); too little: the least height has it open on the other side */}
       <Menu.Dropdown className={`flex flex-col overflow-y-auto ${older.length ? 'min-h-44' : 'min-h-28'}`}>
         <Menu.Label fw={400} className="shrink-0 wrap-anywhere">
           <Text fz={13} c="dark.0">
@@ -118,32 +132,37 @@ function PageMenu({ page: p, remove }: { page: DeskPage; remove: () => void }) {
           </>
         )}
         <Menu.Divider />
-        <Menu.Item
-          className="min-h-11 shrink-0"
-          color="var(--color-blocked)"
-          data-action="page-delete"
-          onClick={remove}
-        >
-          Delete…
-        </Menu.Item>
+        <div className="shrink-0">
+          <RowMenuItems
+            leave={leave}
+            groups={[
+              ...(ask ? [[askAction('page-ask', off, ask)]] : []),
+              [{ action: 'page-delete', label: 'Delete…', color: 'var(--color-blocked)', run: remove }],
+            ]}
+          />
+        </div>
       </Menu.Dropdown>
     </Menu>
   );
 }
 
 /** The pages, a line each, under the list's head: `name`, Pages and how many (a phone's tab says both), and Select, which
- *  ticks several to delete, their lines theirs alone meanwhile. `shown` runs once they are drawn, read by then. */
+ *  ticks several to delete, their lines theirs alone meanwhile. `shown` runs once they are drawn, read by then; `close` is
+ *  the list's own, before Ask goes to the composer. */
 export function PageList({
   desk,
   pages,
   name,
   shown,
+  close,
 }: {
   desk: string;
   pages: DeskPage[] | null;
   name?: boolean;
   shown?: () => void;
+  close?: () => void;
 }) {
+  const o = useStore(() => deskNamed(desk));
   const box = useRef<HTMLDivElement>(null);
   const read = !!pages;
   useLayoutEffect(() => {
@@ -250,7 +269,19 @@ export function PageList({
               >
                 {line}
               </a>
-              <PageMenu page={p} remove={() => void remove([p])} />
+              <PageMenu
+                page={p}
+                ask={
+                  o?.paneId
+                    ? () => {
+                        close?.();
+                        setQuote(draftKey('', desk), pageQuote(p));
+                      }
+                    : undefined
+                }
+                off={!!o?.headless.pending}
+                remove={() => void remove([p])}
+              />
             </div>
           );
         })}

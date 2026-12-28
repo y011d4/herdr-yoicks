@@ -723,7 +723,7 @@ export function TopicSheet({ desk }: { desk: string }) {
       groups={onPages ? [] : [rows, all].filter((g) => g.length)}
       close={() => topicList.close(false)}
     >
-      {onPages && pages && <PageList desk={desk} pages={pages} />}
+      {onPages && pages && <PageList desk={desk} pages={pages} close={() => topicList.close(false)} />}
     </RowSheet>
   );
 }

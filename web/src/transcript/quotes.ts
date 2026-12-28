@@ -1,29 +1,36 @@
 /** transcript/quotes.ts — the quote, topic and repository lines a Desk's message starts with: made (quoteLine, todoQuote,
- *  agentQuote, topicLine, repoLine) and read back (parseQuote, parseTopic, parseRepo). */
+ *  agentQuote, pageQuote, topicLine, repoLine) and read back (parseQuote, parseTopic, parseRepo). */
 import { cut, oneLine, plain } from './markdown.ts';
 
-// A reply (a Desk's Reply on a message, or Ask on a to-do item or an agent): the message sent starts with one quote line,
+// A reply (a Desk's Reply on a message, or Ask on a to-do item, an agent or an HTML page): the message sent starts with one quote line,
 // a Markdown blockquote the orchestrator reads as it is, then a blank line and the user's words. The line
 // names what it quotes (`of`), and the chat finds a message's original by it (chat/Message.tsx's data-quote). Add to to-do on
 // an orchestrator's message sends its line alone (`add`): rules.md has the orchestrator put what it asks of the user on
 // the to-do list.
-export type QuoteOf = 'you' | 'me' | 'notice' | 'todo' | 'agent' | 'add';
-const QUOTE_HEAD: Record<QuoteOf, string> = {
+type Asked = 'todo' | 'agent' | 'page';
+export type QuoteOf = 'you' | 'me' | 'notice' | Asked | 'add';
+/** What a row's Ask the orchestrator quotes, no message of the chat, as the composer calls it. */
+export const ASKED: Partial<Record<QuoteOf, string>> = { todo: 'to-do', agent: 'agent', page: 'page' } satisfies Record<
+  Asked,
+  string
+>;
+export const QUOTE_HEAD: Record<QuoteOf, string> = {
   you: 'Replying to your message', // the orchestrator's
   me: 'Replying to my message', // the user's
   notice: 'Replying to this notice', // the bridge's [yoicks] line
   todo: 'To-do',
   agent: 'Agent',
+  page: 'Page',
   add: 'Add to to-do', // an orchestrator's message, to the to-do list
 };
 const QUOTE_OF = new Map(Object.entries(QUOTE_HEAD).map(([of, head]) => [head, of as QuoteOf]));
-const QUOTE_RE =
-  /^> (Replying to your message|Replying to my message|Replying to this notice|To-do|Agent|Add to to-do): (.+)(?:\n\n|\n?$)/;
+const HEADS = Object.values(QUOTE_HEAD).join('|');
+const QUOTE_RE = new RegExp(`^> (${HEADS}): (.+)(?:\\n\\n|\\n?$)`);
 // where a message starts in a user turn after another's end, a line break between them: at its quote line, or with none at
 // its topic's or repository's (which a quote line comes before with a blank line between), or after an Add to to-do line,
 // always sent alone
 const NEXT_SENT = new RegExp(
-  `\\n(?=> (?:${Object.values(QUOTE_HEAD).join('|')}): )|(?<!\\n)\\n(?=> (?:Reading|Repository): )|(?<=^> ${QUOTE_HEAD.add}: .*)\\n(?=.)`,
+  `\\n(?=> (?:${HEADS}): )|(?<!\\n)\\n(?=> (?:Reading|Repository): )|(?<=^> ${QUOTE_HEAD.add}: .*)\\n(?=.)`,
   'm',
 );
 const EXCERPT = 100; // characters of the quoted message, on one line
@@ -34,7 +41,7 @@ export const splitSent = (text: string): string[] => text.split(NEXT_SENT);
 const TODO_WORKER = / \(id \S+, worker ([a-z][a-z0-9_-]{0,31})(?:, \S+)?\)$/; // its last group, todoQuote's
 
 /** The quote line of a message: its text on one line, as it reads (a notice's: as it is, the chat shows it so), cut short. */
-export function quoteLine(of: Exclude<QuoteOf, 'todo' | 'agent'>, text: string): string {
+export function quoteLine(of: Exclude<QuoteOf, Asked>, text: string): string {
   const shown = (of === 'notice' ? '' : oneLine(plain(text))) || oneLine(text); // nothing shown (an empty code block): its text
   return `> ${QUOTE_HEAD[of]}: ${cut(shown, EXCERPT)}`;
 }
@@ -51,11 +58,16 @@ export function agentQuote(a: { name: string; purpose: string | null; paneId: st
   return `> ${QUOTE_HEAD.agent}: ${oneLine(a.name)}${a.purpose ? ` — ${oneLine(a.purpose)}` : ''} (pane ${a.paneId}, ${a.status})`;
 }
 
+/** The quote line of an HTML page: its title, which is the page's own words, on one line, then its id (the orchestrator's `page`
+ *  lists it by it, with who made it). */
+export const pageQuote = (p: { id: string; title: string }): string =>
+  `> ${QUOTE_HEAD.page}: ${oneLine(p.title)} (id ${p.id})`;
+
 export interface Quote {
   of: QuoteOf;
   /** the line as sent (an original's data-quote is the same line) */
   line: string;
-  /** what it shows of the original: its excerpt (a to-do item's text, without its id; an agent's name and purpose) */
+  /** what it shows of the original: its excerpt (a to-do item's text or a page's title, without its id; an agent's name and purpose) */
   excerpt: string;
   /** the user's words after it */
   body: string;
@@ -115,7 +127,7 @@ export function parseQuote(text: string): Quote | null {
   const m = QUOTE_RE.exec(text);
   if (!m) return null;
   const of = QUOTE_OF.get(m[1])!;
-  const excerpt = of === 'todo' ? cutGroup(m[2], ' (id ') : of === 'agent' ? cutGroup(m[2], ' (pane ') : m[2];
+  const excerpt = ASKED[of] ? cutGroup(m[2], of === 'agent' ? ' (pane ' : ' (id ') : m[2];
   const body = text.slice(m[0].length);
   return { of, line: `> ${m[1]}: ${m[2]}`, excerpt, body: of === 'agent' ? body.replace(ALSO_RE, '') : body };
 }

@@ -3,7 +3,16 @@
 import type { TimelineItem } from '../transcript.ts';
 import { COMPACTION, fromTool, isInterrupt, STATUS_NOTICE, splitNotices, WORKER_NOTICE } from './notices.ts';
 import { splitThread } from './posts.ts';
-import { originalLine, parseQuote, parseRepo, parseTopic, quotedWorker, quoteLine, withoutTopic } from './quotes.ts';
+import {
+  ASKED,
+  originalLine,
+  parseQuote,
+  parseRepo,
+  parseTopic,
+  quotedWorker,
+  quoteLine,
+  withoutTopic,
+} from './quotes.ts';
 
 // the bridge's line that names a worker without WORKER_NOTICE's form: a to-do item of its ticked off by the user
 // (`… (<name>, <url>)`)
@@ -46,7 +55,7 @@ const quotesOf = (it: TimelineItem): string[] => {
  *  message names first (posts of two topics may start in the same words). */
 const quoted = (before: TimelineItem[], of: Topics['of'], body: string): TimelineItem | undefined => {
   const q = parseQuote(body);
-  if (!q || q.of === 'todo' || q.of === 'agent') return;
+  if (!q || ASKED[q.of]) return;
   const line = originalLine(q);
   const topic = parseTopic(q.body)?.slug ?? '';
   const alike = before.filter((it) => replyLines(it).includes(line));

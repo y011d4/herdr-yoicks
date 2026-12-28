@@ -1,7 +1,7 @@
 /**
  * shared/rows.tsx — what a row that is one target for its menu shares, an agent row (AgentRow.tsx) and a to-do
  * item (Todos.tsx) alike: its menu (useRowMenu, a page's row's too: pages/PageList.tsx; RowMenuItems), the row itself (ROW_TARGET, ROW_CLASS), its actions on its
- * first line (RowIcons, RowIcon) and their icons.
+ * first line (RowIcons, RowIcon), their icons, and Ask the orchestrator (askAction).
  */
 import { ActionIcon, Menu, Text } from '@mantine/core';
 import { Fragment, type KeyboardEvent, type MouseEvent, type ReactNode, useState } from 'react';
@@ -76,6 +76,17 @@ export const DOTS = (
     <circle cx="19" cy="12" r="2" />
   </g>
 );
+
+/** A row's Ask the orchestrator (a to-do item's, an agent's, a page's): `run` puts its quote in the Desk's composer. `off`
+ *  while the Desk's question is open: the composer is the question's then. */
+export const askAction = (action: string, off: boolean | undefined, run: () => void): RowAction => ({
+  action,
+  label: 'Ask the orchestrator',
+  sub: off ? 'Answer its question first' : undefined,
+  disabled: off,
+  away: true,
+  run,
+});
 
 /** A row's menu items (`groups`, a divider between each part, as its sheet has them), 44px tall; `leave` first for one
  *  that takes the focus away (useRowMenu's). One with a panel opens it right under itself, the menu staying open. */

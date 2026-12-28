@@ -99,8 +99,9 @@ denied unasked (`headless_questions.go`; the answers' contract: api.md; the pane
   a `purpose` (internal/worker's `purpose.go`; the CLI has none, as it can't reach the bridge). `todo`: internal/todo.
   `schedule`: internal/schedule (saved by `saveConfig`, a command it sets waiting for the user's approval).
   `page`: `pages.go`, a worker's HTML file copied into the Desk's `pages/`, `<id>.html` its latest version, `<id>.<n>.html`
-  the ones before (`pagesIn`, the one reader of the dir); what it is refused for, and where its script runs: its comments
-  (`letScript`; `/page/open`, the way out for its links then). A new Chrome that stops holding it fails the e2e's `G1`.
+  the ones before (`pagesIn`, the one reader of the dir), `<id>.by` who made the latest: `ownPages` tells the Desk alone,
+  with the file's place, for a page the user asks about (rules.md). What it is refused for, and where its script runs: its
+  comments (`letScript`; `/page/open`, the way out for its links then). A new Chrome that stops holding it fails the e2e's `G1`.
   Deleting is the user's alone, never the tool's: in the app, with the token (`pageDeleteRoute`), never by the pages' cookie.
   `search`: `search.go`, the Desk's own transcript (`transcriptFile`, no other) read into memory on from where it stopped
   (`lineReader`, `topicIndex`'s too), its keys masked as it is read (`mask`).

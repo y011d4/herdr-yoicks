@@ -76,7 +76,7 @@ var pagesMu sync.Mutex
 
 // page is a page in a Desk's pages/: its versions, the latest last. That one is <id>.html, as a page never updated is; an
 // older one is <id>.<its number, six digits>.html. (Without an <id>.html, as an update cut short leaves it, the last of
-// those is the latest.)
+// those is the latest.) Beside them, <id>.by is the name of the agent that made the latest (makerFile).
 type page struct {
 	ID       string
 	Versions []pageVersion
@@ -99,12 +99,17 @@ func (p page) Until() time.Time { return p.Latest().At.Add(pageKept) }
 
 // drop deletes the n oldest versions, the oldest first, up to one that can't go: what is left is still the page.
 func (p page) drop(n int) {
+	if n > 0 && n == len(p.Versions) {
+		os.Remove(makerFile(filepath.Dir(p.Latest().path), p.ID))
+	}
 	for _, v := range p.Versions[:n] {
 		if os.Remove(v.path) != nil {
 			return
 		}
 	}
 }
+
+func makerFile(dir, id string) string { return filepath.Join(dir, id+".by") }
 
 // pageEnd is what a page is served with at its end (before the doctype it would mean quirks mode): with older versions, a
 // button that lists them, a <details>. In a shadow tree (no script needed) the !important ones win over the page's CSS.
@@ -326,15 +331,18 @@ func pageIn(dir, id string) page {
 	return page{}
 }
 
-// ownPages tells a Desk its pages, by which it finds the one to update once it has forgotten its id.
+// ownPages tells a Desk its pages, by which it finds the one to update once it has forgotten its id, and whom to ask about
+// one, as it can't read them: the agent that made it, or one that reads the file. Where that is goes to the Desk alone, in
+// its own tool's answer (its chat draws none), never to a page.
 func (r *headlessRunner) ownPages() string {
-	text := ""
-	for _, p := range pagesIn(filepath.Join(r.def.Desk, "pages")) {
+	dir, text := filepath.Join(r.def.Desk, "pages"), ""
+	for _, p := range pagesIn(dir) {
 		if time.Now().Before(p.Until()) {
-			text += "\n" + p.ID + " " + p.Latest().At.Format("2006-01-02 15:04") + " " + titleOf(p.Latest().path)
+			by, _ := os.ReadFile(makerFile(dir, p.ID)) // none for a page from before it was kept
+			text += "\n" + p.ID + " " + p.Latest().At.Format("2006-01-02 15:04") + " " + model.FirstNonEmpty(string(by), "-") + " " + titleOf(p.Latest().path)
 		}
 	}
-	return "your pages (id, last updated, title):" + model.FirstNonEmpty(text, " none")
+	return "your pages (id, last updated, the agent that made it or -, title), each the file " + filepath.Join(dir, "<id>.html") + ":" + model.FirstNonEmpty(text, " none")
 }
 
 // publish copies file, the HTML page the agent name (of the Desk's account) made, into the Desk: its path in the app.
@@ -366,12 +374,18 @@ func (r *headlessRunner) publish(name, file, update string) (string, error) {
 			return "", fmt.Errorf("refused: you have no page %s (each goes 30 days after its last update, or as the user deletes it); %s", update, r.ownPages())
 		}
 		id = p.ID
+		os.Remove(makerFile(dir, id)) // the version before's: cut short from here on, the new one's is unknown, never another
 		if err := os.Rename(p.Latest().path, filepath.Join(dir, fmt.Sprintf("%s.%06d.html", id, p.Latest().N))); err != nil {
 			return "", err
 		}
 	}
 	if err := fsx.WriteIn(filepath.Join(dir, id+".html"), b); err != nil {
 		return "", err
+	}
+	if maker, _ := model.AgentFromResult(raw)["name"].(string); maker != "" { // none: a pane's id would be another's in time
+		if err := fsx.WriteIn(makerFile(dir, id), []byte(maker)); err != nil {
+			r.log("page %s: who made it isn't kept: %s", id, err)
+		}
 	}
 	for _, p := range pagesIn(dir) {
 		if !time.Now().Before(p.Until()) {
