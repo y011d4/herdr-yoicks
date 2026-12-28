@@ -187,8 +187,10 @@ describe('Confirm', () => {
       });
       const now = performance.now();
       clock.mockReturnValue(now);
-      await fire(() => $('#cf-ok').click());
-      assert.ok(open());
+      for (const sel of ['#cf-ok', '#cf-cancel', '[data-modal-backdrop]']) {
+        await fire(() => $(sel).click());
+        assert.ok(open());
+      }
       clock.mockReturnValue(now + 500);
       const back = popped();
       await fire(() => $('#cf-ok').click());
@@ -204,6 +206,19 @@ describe('Confirm', () => {
       await back;
       assert.equal(await answered, false);
       assert.deepEqual([open(), history.state, location.href], [false, { sheet: 1 }, at]);
+    });
+
+    it('is passed by where its entry comes back with nothing to show', async () => {
+      const back = popped();
+      await fire(() => history.back());
+      await back;
+      const states: unknown[] = [];
+      const on = (): void => void states.push(history.state);
+      addEventListener('popstate', on, true);
+      onTestFinished(() => removeEventListener('popstate', on, true));
+      history.forward();
+      await vi.waitFor(() => assert.ok(states.length > 1));
+      assert.deepEqual([open(), history.state], [false, { sheet: 1 }]);
     });
   });
 

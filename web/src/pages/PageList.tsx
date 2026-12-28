@@ -3,7 +3,8 @@
  * versions and Delete…, Select ticks several to delete. A chunk of its own (app/lazy.tsx).
  */
 import { ActionIcon, Button, CloseButton, Menu, Text } from '@mantine/core';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { confirmModal } from '../app/Modals.tsx';
 import { apiDelete } from '../shared/api.ts';
 import { showToast } from '../shared/notify.ts';
@@ -19,15 +20,16 @@ const count = (n: number): string => `${n} page${n === 1 ? '' : 's'}`;
 const about = ({ versions: v, at, until }: DeskPage, now = `${v.length} versions, updated`): string =>
   `${v.length > 1 ? now : 'added'} ${day(at)} · kept until ${day(until).split(' ')[0]}`;
 
-/** Asks, with what goes (each title opens its page, for a last look), then deletes; whether it was told to. */
-async function deletePages(desk: string, gone: DeskPage[]): Promise<boolean> {
+/** Asks whether to delete `gone`, with what goes (each title opens its page, for a last look); `again`: one was updated as
+ *  it asked before. */
+function sure(gone: DeskPage[], again: boolean): Promise<boolean> {
   const n = count(gone.length);
-  const sure = await confirmModal(
+  return confirmModal(
     `Delete ${n}?`,
     <>
       {/* where the focus starts: not on a button */}
       <div tabIndex={-1} data-autofocus="" className="outline-none">
-        Every version goes for good, and the links stop working.
+        {again && 'Updated while this was open. '}Every version goes for good, and the links stop working.
       </div>
       <div className="mt-3 max-h-[40vh] overflow-y-auto" data-pages-gone="">
         {gone.map((p) => (
@@ -49,13 +51,15 @@ async function deletePages(desk: string, gone: DeskPage[]): Promise<boolean> {
     true,
     true,
   );
-  if (!sure) return false;
+}
+
+async function deletePages(desk: string, gone: DeskPage[]): Promise<void> {
   const url = `/api/orchestrators/${encodeURIComponent(desk)}/pages/`;
   const failed = (await Promise.allSettled(gone.map((p) => apiDelete(url + p.id)))).filter(
     (d) => d.status === 'rejected',
   );
-  if (failed.length) showToast(`Could not delete ${failed.length} of ${n}`, (failed[0].reason as Error).message);
-  return true;
+  if (failed.length)
+    showToast(`Could not delete ${failed.length} of ${count(gone.length)}`, (failed[0].reason as Error).message);
 }
 
 const MORE = 'h-12 w-11 shrink-0 mouse:mr-1.5 mouse:h-6 mouse:min-h-0 mouse:w-7 mouse:min-w-0';
@@ -79,9 +83,9 @@ function PageMenu({ page: p, remove }: { page: DeskPage; remove: () => void }) {
           {icon(DOTS)}
         </ActionIcon>
       </Menu.Target>
-      {/* no taller than the room it has: the versions scroll, Delete… stays in reach; too little (a phone on its side): the
-          least height has it open on the other side */}
-      <Menu.Dropdown className={`flex flex-col overflow-hidden ${older.length ? 'min-h-44' : 'min-h-28'}`}>
+      {/* no taller than the room it has: the versions scroll, Delete… stays in reach (under a title of many lines the whole
+          menu scrolls); too little (a phone on its side): the least height has it open on the other side */}
+      <Menu.Dropdown className={`flex flex-col overflow-y-auto ${older.length ? 'min-h-44' : 'min-h-28'}`}>
         <Menu.Label fw={400} className="shrink-0 wrap-anywhere">
           <Text fz={13} c="dark.0">
             {p.title}
@@ -92,7 +96,7 @@ function PageMenu({ page: p, remove }: { page: DeskPage; remove: () => void }) {
           <>
             <Menu.Divider />
             <Menu.Label className="shrink-0">Older versions</Menu.Label>
-            <div className="max-h-60 min-h-0 overflow-y-auto overscroll-contain mouse:max-h-72">
+            <div className="max-h-60 min-h-11 overflow-y-auto overscroll-contain mouse:max-h-72">
               {older.map((v) => (
                 <Menu.Item
                   key={v.n}
@@ -147,19 +151,27 @@ export function PageList({
   const [ticked, setTicked] = useState<string[]>(); // none: not selecting
   const picked = pages?.filter((p) => ticked?.includes(p.id)) ?? []; // not one gone meanwhile
   const selecting = !!ticked;
-  const was = useRef(selecting);
-  useEffect(() => {
-    // the button that had the focus went
-    if (was.current !== selecting)
-      (
-        box.current!.querySelector<HTMLElement>(selecting ? 'input' : '[data-action="pages-select"]') ?? box.current!
-      ).focus({ preventScroll: true });
-    was.current = selecting;
-  }, [selecting]);
-  const remove = async (gone: DeskPage[]): Promise<void> => {
-    if (!(await deletePages(desk, gone))) return;
-    box.current?.focus({ preventScroll: true }); // its row goes
+  /** Starts or stops selecting, the focus on to the first tick in sight, or back to Select: the button that had it goes. */
+  const select = (on: boolean): void => {
+    flushSync(() => setTicked(on ? [] : undefined));
+    const find = (sel: string) => [...box.current!.querySelectorAll<HTMLElement>(sel)];
+    const top = find('header')[0].getBoundingClientRect().bottom;
+    const to = on
+      ? find('input').find((i) => i.getBoundingClientRect().top >= top)
+      : find('[data-action="pages-select"]')[0];
+    (to ?? box.current!).focus({ preventScroll: true });
+  };
+  const latest = useRef(pages);
+  latest.current = pages;
+  const remove = async (asked: DeskPage[], again = false): Promise<void> => {
+    if (!(await sure(asked, again))) return;
+    const gone = latest.current?.filter((p) => asked.some((a) => a.id === p.id)) ?? [];
+    // a version came as it asked: not said yet, so asked again
+    if (gone.some((p) => !asked.some((a) => a.id === p.id && a.at === p.at))) return remove(gone, true);
+    // before the answers, which may take a while: what the user does meanwhile stays; not on a button, as the rows go
+    box.current?.focus({ preventScroll: true });
     setTicked(undefined);
+    await deletePages(desk, gone);
   };
   const row =
     'flex min-h-12 items-center text-[15px] text-(--color-text) no-underline hover:bg-(--color-surface-2)/55 ' +
@@ -177,17 +189,13 @@ export function PageList({
       data-page-list=""
       data-own-escape={selecting ? '' : undefined}
       onKeyDown={(e) => {
-        if (selecting && e.key === 'Escape') setTicked(undefined);
+        if (selecting && e.key === 'Escape') select(false);
       }}
     >
       <header className="flex h-11 shrink-0 items-center gap-2 pr-3 pl-4 in-data-topic-sheet:sticky in-data-topic-sheet:top-[52px] in-data-topic-sheet:z-1 in-data-topic-sheet:bg-(--color-surface)">
         {selecting ? (
           <>
-            <CloseButton
-              className="-ml-2 touch:size-11"
-              aria-label="Stop selecting"
-              onClick={() => setTicked(undefined)}
-            />
+            <CloseButton className="-ml-2 touch:size-11" aria-label="Stop selecting" onClick={() => select(false)} />
             <Text fz={14} role="status" className="tabular-nums">
               {picked.length} selected
             </Text>
@@ -221,7 +229,7 @@ export function PageList({
                 c="dimmed"
                 data-action="pages-select"
                 title="Tick several, to delete them"
-                onClick={() => setTicked([])}
+                onClick={() => select(true)}
               >
                 Select
               </Button>

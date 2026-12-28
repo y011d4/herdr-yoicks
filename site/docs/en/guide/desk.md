@@ -534,10 +534,11 @@ says **1 new**. They are the first ones of the list. Each browser counts for its
 earlier one (**v2**, **v1**) with its time: a click opens it in a tab of its own. The list is the same on a phone's tab, and
 under **Start** on the screen of a stopped Desk that has pages.
 
-To delete a page you no longer need, choose **Delete…** in its **⋯**. For several, press **Select** at the top of the list, tick them
-and press **Delete…** there (✕ or Escape stops selecting). Either way it asks first, with the title of each page that would go (press one for a last
-look) and how many versions it has; **Delete** there deletes them for good, every version. A phone's Back answers it no. A deleted page's link is a 404, and
-the Desk can't update it. Only you can delete one; a Desk can't.
+To delete a page you no longer need, choose **Delete…** in its **⋯**. For several, press **Select** at the top of the list,
+tick them and press **Delete…** there (✕ or Escape stops selecting). Either way it asks first, with the title of each page
+that would go (press one for a last look) and how many versions it has; **Delete** there deletes them for good, every
+version. If one of them is updated meanwhile, it asks again. A phone's Back answers it no. A deleted page's link is a 404,
+and the Desk can't update it. Only you can delete one; a Desk can't.
 
 A page is one file of at most 10 MB, its images and videos in it (a video starts when you tap it): it loads nothing from
 elsewhere. It can have JavaScript (to sort a table, switch between drafts, work out a sum), but not with a video or a sound

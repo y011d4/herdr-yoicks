@@ -184,19 +184,22 @@ export async function g1(c: Ctx) {
  * G2: a Desk's pages worked in their list. On a PC, in its narrowest column (280px) with 120px for the pages: a row's menu
  * whole and each part of it under the pointer, by the mouse and by the keys alone; an older version opened; a page deleted
  * once asked, not by a press as it asks, the others' times as they were. On a phone, in its sheet and on a stopped Desk's
- * screen: the same menu whole; Back closes what Delete… asks alone, deleting nothing; then one deleted.
+ * screen: the same menu whole, on its side too, under a title as long as they get; Back closes what Delete… asks alone,
+ * deleting nothing, and a Forward shows nothing of it; then one deleted.
  */
-export async function g2(c: Ctx) {
+async function pagesInList(c: Ctx, made: string[]) {
   const { pg } = c;
   const id = (n: number) => `${n}`.padStart(32, 'c');
   const at = (desk: string, n: number, v = '') => path.join(deskDir(c.port, desk), 'pages', `${id(n)}${v}.html`);
-  const made: string[] = [];
-  /** page `n` of `desk`, updated `n` minutes ago for the `versions`th time */
+  /** page `n` of `desk`, updated `n` minutes ago for the `versions`th time; the third with a title of 120 characters */
   const put = (desk: string, n: number, versions = 1) => {
     fs.mkdirSync(path.dirname(at(desk, n)), { recursive: true });
     for (let v = 1; v <= versions; v++) {
       const file = at(desk, n, v < versions ? `.${`${v}`.padStart(6, '0')}` : '');
-      fs.writeFileSync(file, `<!doctype html><title>wc page ${n} v${v}</title>`);
+      fs.writeFileSync(
+        file,
+        `<!doctype html><title>${`wc page ${n} v${v}${n === 3 ? ' and a long title'.repeat(7) : ''}`.slice(0, 120)}</title>`,
+      );
       const when = Date.now() / 1000 - 60 * (n + versions - v);
       fs.utimesSync(file, when, when);
       made.push(file);
@@ -236,8 +239,8 @@ export async function g2(c: Ctx) {
       .filter((f) => f.startsWith(path.dirname(at('wc-h1', 1))) && fs.existsSync(f))
       .map((f) => `${path.basename(f)} ${fs.statSync(f).mtimeMs}`);
 
-  for (let n = 1; n <= 8; n++) put('wc-h1', n, n === 1 ? 10 : 1);
-  for (const n of [1, 2]) put(DESK, n, 2);
+  for (let n = 1; n <= 8; n++) put('wc-h1', n, n === 1 || n === 3 ? 10 : 1);
+  for (const n of [1, 3]) put(DESK, n, 10);
   await hlDesk(c, 'wc-h1');
   await mobile(pg, false);
   try {
@@ -252,7 +255,7 @@ export async function g2(c: Ctx) {
       `document.getElementById('topics-pane').offsetWidth + 'x' + document.querySelector('[data-pages-pane]').offsetHeight`,
     );
     const out: string[] = [];
-    for (const n of [1, 2, 8]) {
+    for (const n of [1, 2, 3, 8]) {
       await open(n, click);
       out.push(await hidden());
       await key(c, 'Escape', 'Escape', 27);
@@ -294,7 +297,7 @@ export async function g2(c: Ctx) {
       size === '280x120' && !out.join('') && keys && older.v?.url === `${c.base}/page/${id(1)}/9`,
       'G2.menu',
       `pane=${size},hidden=${js(out)},keys=${steps.join('|')},older=${older.v?.url.slice(-2) ?? 'timeout'}`,
-      "a PC's 1040px window, wc-h1's pages in a 280px column and 120px high: the ⋯ of the first (10 versions), the second and the last row opens a menu " +
+      "a PC's 1040px window, wc-h1's pages in a 280px column and 120px high: the ⋯ of the first (10 versions), the next two (the third: 10 versions, a title of 120 characters) and the last row opens a menu " +
         'whole in the window, each part of it under the pointer; by the keys alone: Tab to ⋯, Enter, ↓ to v9 and v8, Escape back to that ⋯, ↑ from v9 round to Delete…, Escape again; a click on v9 opens it in a tab of its own',
     );
 
@@ -336,14 +339,23 @@ export async function g2(c: Ctx) {
         await tap(`document.querySelector(${js(el)})`);
       }
     }
+    // on its side first
+    await pg.S('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 3, mobile: true });
+    await open(3, tap);
+    const side = await hidden();
+    await tap(more(3));
+    await pg.until(`!${menu}`, 2000);
+    await mobile(pg, true);
     await open(1, tap);
-    const out = await hidden();
+    const out = side + (await hidden());
     await tap(remove);
     const asks = await pg.until(`!!${ok}`, 3000);
     await sleep(600);
     await pg.ev('history.back()'); // the phone's Back
     const back = await pg.until(`!${ok} && history.state?.confirm === undefined`, 3000);
-    await sleep(300);
+    await pg.ev('history.forward()');
+    await sleep(500);
+    const passed = await pg.ev(`!${ok} && history.state?.confirm === undefined`);
     const stays = (await pg.ev(`!!document.querySelector(${js(there)}) && !!${row(1)}`)) && (await pg.hash()) === hash;
     const kept = fs.existsSync(at(desk, 1));
     await open(1, tap);
@@ -355,12 +367,28 @@ export async function g2(c: Ctx) {
     const still = (await pg.ev(`!!document.querySelector(${js(there)})`)) && (await pg.hash()) === hash;
     result(
       c,
-      !out && !asks.timeout && !back.timeout && stays && kept && !gone.timeout && still && !fs.existsSync(at(desk, 1)),
+      !out &&
+        !asks.timeout &&
+        !back.timeout &&
+        passed &&
+        stays &&
+        kept &&
+        !gone.timeout &&
+        still &&
+        !fs.existsSync(at(desk, 1)),
       `G2.${name}`,
-      `hidden=${js(out)},back=${ms(back)},stays=${stays},kept=${kept},gone=${ms(gone)},still=${still}`,
-      `a phone, ${name === 'sheet' ? "wc-h1's Pages tab" : `${DESK}'s stopped screen`}: a page's ⋯ opens its menu whole; Back closes what Delete… asks within 3s, the page kept and ${there} on ${hash} still there; asked again, Delete deletes it within 5s, that screen staying`,
+      `hidden=${js(out)},back=${ms(back)},passed=${passed},stays=${stays},kept=${kept},gone=${ms(gone)},still=${still}`,
+      `a phone, ${name === 'sheet' ? "wc-h1's Pages tab" : `${DESK}'s stopped screen`}: a page's ⋯ opens its menu whole, on its side (844x390) under a title of 120 characters too; Back closes what Delete… asks within 3s, a Forward passes it by, the page kept and ${there} on ${hash} still there; asked again, Delete deletes it within 5s, that screen staying`,
     );
   }
-  for (const f of made) fs.rmSync(f, { force: true });
-  await pg.goto(BASE);
+}
+
+export async function g2(c: Ctx) {
+  const made: string[] = [];
+  try {
+    await pagesInList(c, made);
+  } finally {
+    for (const f of made) fs.rmSync(f, { force: true });
+    await c.pg.goto(BASE);
+  }
 }

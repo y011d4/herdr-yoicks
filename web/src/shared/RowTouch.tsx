@@ -16,6 +16,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { useSheetEscape } from '../app/sheet.ts';
 import { type Gesture, gesture, LONG_PRESS, type Point, swipeEnd } from './swipe.ts';
 
 /** One of a row's actions, as its menu and its sheet show them: `away`, it takes the focus elsewhere (Ask: the composer);
@@ -233,7 +234,8 @@ const Plain = ({ children }: { children?: ReactNode }) => <>{children}</>;
 // the list and the screen dimmed, `title` over them (the item's text, the agent's name and status; not a text: drawn as it
 // is, a phone's topics' tabs, what the other one shows as `children`), then `note` in full (a
 // to-do item's, which its row cuts at two lines); `hook` its data-* attribute. Cancel, a tap on the dimmed screen or Escape closes it (Mantine's: data-modal-backdrop keeps a drawer under
-// it, desk/DeskDrawer.tsx's or an agent's, from closing on the same Escape), as an action does, the focus then back on the
+// it, desk/DeskDrawer.tsx's or an agent's, from closing on the same Escape; a dialog over it and what has an Escape of its own
+// in it take theirs, which Mantine's own would close it on too), as an action does, the focus then back on the
 // row (`close`'s true) unless the action took it (an Ask: the composer). An action with a panel opens it under itself, in
 // the sheet (usePanel).
 export function RowSheet({
@@ -254,9 +256,16 @@ export function RowSheet({
   close: (focus: boolean) => void;
 }) {
   const [out, pick] = usePanel();
+  const now = useRef(close);
+  now.current = close;
+  useSheetEscape(
+    useCallback(() => now.current(true), []),
+    '.mantine-Modal-root, [role="menu"]',
+  );
   return (
     <Drawer.Root
       opened
+      closeOnEscape={false}
       onClose={() => close(true)}
       position="bottom"
       lockScroll={false}

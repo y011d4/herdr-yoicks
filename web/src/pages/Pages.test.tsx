@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { act } from 'react';
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, onTestFinished, vi } from 'vitest';
 import { state as recorded } from '../../test/contract.gen.ts';
 import { fakeMedia, fire, render } from '../../test/render.ts';
 import { prefetchScreens } from '../app/lazy.tsx';
@@ -17,13 +17,14 @@ import { WIDE_QUERY } from '../theme.ts';
 import { setTopicsFolded, TopicSheet, TopicsButton, TopicsPane, topicList } from '../topics/Topics.tsx';
 import type { AppState, DeskPage } from '../types.ts';
 
-// PageList.tsx, its own chunk, not in until `chunk.land()`: the first test's
+const UNLOADED = 'goes on to the newest once their list has loaded, where Pages is pressed on the strip before';
+// PageList.tsx, its own chunk, not in until `chunk.land()`: UNLOADED's test, the first
 const chunk = vi.hoisted(() => {
   let land = () => {};
   const landed = new Promise<void>((r) => {
     land = r;
   });
-  return { landed, land, wait: true };
+  return { landed, land };
 });
 vi.mock('./PageList.tsx', async (actual) => {
   await chunk.landed;
@@ -46,6 +47,7 @@ const page = (id: string, title: string, versions = 1): DeskPage => {
 let shelf: Record<string, DeskPage[]>; // what the bridge has, by Desk
 let answered: Promise<void>; // its answers wait for it
 let refused: string[]; // the pages it can't delete
+let deleting: Promise<void>; // its deletions wait for it
 let deleted: string[]; // what it was asked to
 /** the recorded State, each Desk's pages changed `n` times */
 const changed = (n: number): AppState => {
@@ -65,16 +67,20 @@ const links = (): (string | null)[][] =>
   ]);
 let unmount: () => Promise<void>;
 
-beforeEach(async () => {
-  if (!chunk.wait) await prefetchScreens();
+beforeEach(async ({ task }) => {
+  if (task.name !== UNLOADED) {
+    chunk.land();
+    await prefetchScreens();
+  }
   shelf = { personal: [page('b2', 'Three layouts'), page('a1', 'Test times')], work: [page('c3', "Work's own")] };
-  answered = Promise.resolve();
+  answered = deleting = Promise.resolve();
   [refused, deleted] = [[], []];
   setAppState(changed(0));
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const gone = init?.method === 'DELETE' && /\/api\/orchestrators\/([^/]+)\/pages\/([^/]+)$/.exec(url);
     if (gone) {
       deleted.push(`${gone[1]} ${gone[2]}`);
+      await deleting;
       if (refused.includes(gone[2]))
         return { ok: false, status: 500, json: async () => ({ error: { code: 'failed', message: 'a full disk' } }) };
       shelf[gone[1]] = shelf[gone[1]].filter((p) => p.id !== gone[2]);
@@ -111,14 +117,13 @@ const text = '<!-- topic img: PR #1 is open -->\nIt waits for CI.';
 const chat = (desk: string): void =>
   setDeskChat({}, { desk, items: [{ kind: 'assistant', text, sidechain: false, ts: null }] });
 
-it('goes on to the newest once their list has loaded, where Pages is pressed on the strip before', async () => {
+it(UNLOADED, async () => {
   setTopicsFolded(true);
   fakeMedia(WIDE_QUERY, true);
   ({ unmount } = await render(<TopicsPane desk="personal" covered={false} />));
   await settle();
   await fire(() => document.querySelector<HTMLElement>('[data-action="pages-unfold"]')!.click());
   assert.ok(document.activeElement!.matches('[data-pages-pane]:has([data-lazy])')); // not ⇥: Enter there hides them again
-  chunk.wait = false;
   chunk.land();
   await act(() => prefetchScreens());
   await settle();
@@ -387,21 +392,21 @@ describe('the list with older versions and deleting', () => {
   /** what the confirm on show would delete (null: none asks) */
   const asked = (): (string | null)[] | null =>
     $('[data-pages-gone]') && [...$('[data-pages-gone]')!.children].map((a) => a.firstChild!.textContent);
-  /** the confirm closed by `fn`, its history entry gone with it */
+  /** `fn` `ms` after now */
+  const later = (ms: number, fn: () => void): void => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + ms);
+    fn();
+    clock.mockRestore();
+  };
+  /** the confirm closed by `fn`, half a second on, its history entry gone with it */
   const answer = (fn: () => void): Promise<void> =>
     act(async () => {
       const back = new Promise((r) => addEventListener('popstate', r, { once: true }));
-      fn();
+      later(500, fn);
       await back;
       await new Promise((r) => setTimeout(r, 30));
     });
-  /** Delete pressed `ms` after now */
-  const ok = (ms: number): void => {
-    const clock = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + ms);
-    $('#cf-ok')!.click();
-    clock.mockRestore();
-  };
-  const sure = (): Promise<void> => answer(() => ok(500));
+  const sure = (): Promise<void> => answer(() => $('#cf-ok')!.click());
   /** Delete… in page `id`'s ⋯ */
   const remove = async (id: string): Promise<void> => {
     await fire(() => more(id).click());
@@ -498,13 +503,12 @@ describe('the list with older versions and deleting', () => {
     await remove('b2');
     assert.deepEqual([asked(), $('#cf-ok')!.textContent], [['Three layouts'], 'Delete 1 page']);
     assert.match($('[role="dialog"]')!.textContent!, /Every version goes for good.*3 versions, updated/);
-    await fire(() => ok(-performance.now())); // at once, however slow the test
-    assert.deepEqual([asked(), deleted], [['Three layouts'], []]);
-    for (const no of [
-      () => $('#cf-cancel')!.click(),
-      () => void key('Escape'),
-      () => $('[data-modal-backdrop]')!.click(),
-    ]) {
+    const presses = ['#cf-ok', '#cf-cancel', '[data-modal-backdrop]'].map((sel) => () => $(sel)!.click());
+    for (const press of presses) {
+      await fire(() => later(-performance.now(), press)); // at once, however slow the test
+      assert.deepEqual([asked(), deleted], [['Three layouts'], []]);
+    }
+    for (const no of [...presses.slice(1), () => void key('Escape')]) {
       await answer(no);
       assert.deepEqual([asked(), deleted, rows()], [null, [], ['b2', 'a1', 'e5']]);
       await remove('b2');
@@ -542,6 +546,53 @@ describe('the list with older versions and deleting', () => {
     await sure();
     assert.deepEqual([deleted, rows()], [['personal b2', 'personal e5'], ['a1']]);
     assert.ok(!$('[data-page] input') && !$('[data-action="pages-select"]')); // one left: its ⋯ does
+    assert.ok(document.activeElement === list());
+  });
+
+  it('asks again where a version came as it asked, which it had not said would go', async () => {
+    await pane();
+    await remove('a1');
+    shelf.personal[1] = { ...page('a1', 'Test times, again', 2), at: MADE + 5000 };
+    await told(5);
+    await sure();
+    assert.deepEqual([asked(), deleted], [['Test times, again'], []]);
+    assert.match($('[role="dialog"]')!.textContent!, /Updated while this was open.*2 versions, updated/);
+    await sure();
+    assert.deepEqual([asked(), deleted, rows()], [null, ['personal a1'], ['b2', 'e5']]);
+  });
+
+  it('leaves what the user does while a deletion is on its way: the focus moved on, a new selection', async () => {
+    let land = () => {};
+    deleting = new Promise((r) => {
+      land = r;
+    });
+    await pane();
+    await remove('b2');
+    await sure();
+    await press('pages-select');
+    await tick('e5');
+    const at = $('[data-page="e5"] input')!;
+    at.focus();
+    await act(async () => {
+      land();
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    assert.deepEqual([rows(), list()!.querySelector('[role="status"]')!.textContent], [['a1', 'e5'], '1 selected']);
+    assert.ok(document.activeElement === at);
+  });
+
+  it('puts the focus on the first tick in sight, not on one scrolled away', async () => {
+    await pane();
+    // the head down to 100, each line 40 high, the first two scrolled past it
+    const box = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const i = rows().indexOf(this.closest('[data-page]')?.getAttribute('data-page') ?? '');
+      return i < 0 ? new DOMRect(0, 60, 300, 40) : new DOMRect(0, 25 + 40 * i, 300, 20);
+    });
+    onTestFinished(() => {
+      box.mockRestore();
+    });
+    await press('pages-select');
+    assert.ok(document.activeElement === $('[data-page="e5"] input'));
   });
 
   it('leaves the times of the others and how many are new as they were', async () => {
@@ -618,6 +669,38 @@ describe('the list with older versions and deleting', () => {
       await fire(() => topicList.close());
     },
   );
+
+  it("closes one thing an Escape in a phone's sheet: a ⋯, the ticks, what it asks, then the sheet", async () => {
+    shelf.work.push(page('f6', 'Coverage'));
+    await sheet('work');
+    const on = (): unknown[] => [!!$('[data-topic-sheet]'), !!menu(), !!$('[data-page] input'), asked()];
+    await fire(() => more('c3').click());
+    await key('Escape', menu()!);
+    assert.deepEqual(on(), [true, false, false, null]);
+    await press('pages-select');
+    await key('Escape');
+    assert.deepEqual(on(), [true, false, false, null]);
+    await remove('c3');
+    await answer(() => void key('Escape'));
+    assert.deepEqual([on(), deleted], [[true, false, false, null], []]);
+    await answer(() => void key('Escape'));
+    assert.deepEqual(on(), [false, false, false, null]);
+  });
+
+  it('leaves nothing behind in the history: a Forward onto what it asked, or its Desk stopping under it', async () => {
+    await sheet('work');
+    await remove('c3');
+    await answer(() => history.back());
+    const landed = (): Promise<void> => act(() => new Promise<void>((r) => void setTimeout(r, 60)));
+    history.forward();
+    await landed();
+    assert.deepEqual([asked(), history.state.confirm, !!$('[data-topic-sheet]')], [null, undefined, true]);
+    await remove('c3');
+    await fire(() => topicList.close(false)); // as its unmount does
+    await landed();
+    assert.deepEqual([asked(), topicList.get(), !!$('[data-topic-sheet]')], [null, null, false]);
+    assert.deepEqual(deleted, []);
+  });
 
   it("goes from a stopped Desk's screen with its last page, and from a phone's tab never", async () => {
     await stopped('work');

@@ -175,10 +175,11 @@ const closingDrawer = (): boolean => closing === location.href;
 export const drawerShows = (paneId: string): boolean =>
   location.hash === `#/pane/${encodeURIComponent(paneId)}` && !closingDrawer();
 
-/** The app's every history.back(): one close waits for it to land. */
-export function back(): void {
+/** The app's every history.back(), `n` entries: one close waits for it to land. */
+export function back(n = 1): void {
   traversing = true;
-  history.back();
+  if (n > 1) history.go(-n);
+  else history.back();
 }
 
 /** Closes the overlay on show (a drawer, Settings): back to the screen under it. An image preview open

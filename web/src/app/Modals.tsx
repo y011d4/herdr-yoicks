@@ -201,11 +201,12 @@ function Actions({
 
 // ── Confirm ───────────────────────────────────────────────────────────────────
 
-const READ_MS = 400; // the action pressed this soon after a `careful` confirm asked: a double tap's second, with nothing read
+const READ_MS = 400; // a press this soon after a `careful` confirm asked is a double tap's second, with nothing read
 
 /** Yes/no; resolves false on cancel or dismiss. `danger` styles the confirm button as destructive. `careful`, for what can't
- *  be undone: that button does nothing within READ_MS, and the dialog is on a history entry of its own at the same URL (as
- *  previewImage's), so the phone's Back closes it alone, not the sheet or the screen under it. */
+ *  be undone: no press does anything within READ_MS (on Delete, nor one around the dialog, which would close it unread), and
+ *  the dialog is on a history entry of its own at the same URL (as previewImage's), so the phone's Back closes it alone, not
+ *  the sheet or the screen under it. (Over a drawer or Settings nav.ts's closeOverlay would have to know that entry.) */
 export function confirmModal(
   title: string,
   message: ReactNode,
@@ -223,6 +224,11 @@ export function confirmModal(
     };
     addEventListener('hashchange', left);
     const mark = Math.random();
+    const early = (e: Event): void => {
+      if (performance.now() - asked >= READ_MS) return;
+      e.stopPropagation();
+      e.preventDefault();
+    };
     const close = showModal(
       (close) => (
         <>
@@ -236,7 +242,6 @@ export function confirmModal(
             danger={danger}
             close={close}
             onAction={() => {
-              if (careful && performance.now() - asked < READ_MS) return;
               result = true;
               close();
             }}
@@ -246,6 +251,7 @@ export function confirmModal(
       () => {
         removeEventListener('hashchange', left);
         removeEventListener('popstate', close);
+        removeEventListener('click', early, true);
         if (history.state?.confirm === mark) back();
         resolve(result);
       },
@@ -253,8 +259,14 @@ export function confirmModal(
     if (!careful) return;
     history.pushState({ ...history.state, confirm: mark }, ''); // a sheet's mark under it kept: it stays
     addEventListener('popstate', close);
+    addEventListener('click', early, true);
   });
 }
+// The entry of a confirm that is gone (Forward after a close, Back onto one a hash change left behind) shows nothing: on to
+// the one under it.
+addEventListener('popstate', () => {
+  if (history.state?.confirm) back();
+});
 
 const ClearBody = lazyScreen(() => import('./ClearBody.tsx').then((m) => m.ClearBody));
 

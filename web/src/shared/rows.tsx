@@ -1,6 +1,6 @@
 /**
  * shared/rows.tsx — what a row that is one target for its menu shares, an agent row (AgentRow.tsx) and a to-do
- * item (Todos.tsx) alike: its menu (useRowMenu, RowMenuItems), the row itself (ROW_TARGET, ROW_CLASS), its actions on its
+ * item (Todos.tsx) alike: its menu (useRowMenu, a page's row's too: pages/PageList.tsx; RowMenuItems), the row itself (ROW_TARGET, ROW_CLASS), its actions on its
  * first line (RowIcons, RowIcon) and their icons.
  */
 import { ActionIcon, Menu, Text } from '@mantine/core';
