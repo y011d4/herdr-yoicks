@@ -181,12 +181,12 @@ export async function g1(c: Ctx) {
 }
 
 /**
- * G2: a Desk's pages worked in their list. On a PC, in its narrowest column (280px) with 120px for the pages: a row's menu
- * whole and each part of it under the pointer, by the mouse and by the keys alone; an older version opened; a page deleted
- * once asked, not by a press as it asks, the others' times as they were. On a phone, in its sheet and on a stopped Desk's
- * screen: the same menu whole, on its side too, under a title as long as they get; Back closes what Delete… asks alone,
- * deleting nothing, and a Forward shows nothing of it; then one deleted. In that sheet, Ask the orchestrator: the page in the
- * composer, then in what the Desk gets.
+ * G2: a Desk's pages worked in their list. On a PC, in its narrowest column (280px): half of it theirs and half the topics',
+ * the line between never dragged; then, with 120px for them, a row's menu whole and each part of it under the pointer, by
+ * the mouse and by the keys alone; an older version opened; a page deleted once asked, not by a press as it asks, the
+ * others' times as they were. On a phone, in its sheet and on a stopped Desk's screen: the same menu whole, on its side
+ * too, under a title as long as they get; Back closes what Delete… asks alone, deleting nothing, and a Forward shows nothing
+ * of it; then one deleted. In that sheet, Ask the orchestrator: the page in the composer, then in what the Desk gets.
  */
 async function pagesInList(c: Ctx, made: string[]) {
   const { pg } = c;
@@ -222,9 +222,12 @@ async function pagesInList(c: Ctx, made: string[]) {
     if ((await pg.until(`!!${remove}`, 3000)).timeout) throw new Error(`no menu on page ${n}`);
     await sleep(300); // its fade in
   };
-  /** what of the open menu can't be pressed: out of the window or under something ('': all of it can) */
+  /** what is wrong with the open menu ('': nothing): it isn't 8px under (or over) its ⋯, its end at that one's (a phone's
+   *  5px in, off the edge); or a part of it can't be pressed, out of the window or under something */
   const hidden = (): Promise<string> =>
-    pg.ev(`[${menu}, ...${menu}.querySelectorAll('[role="menuitem"]')].filter((e) => { e.scrollIntoView({ block: 'nearest' });
+    pg.ev(`(() => { const m = ${menu}.getBoundingClientRect(), b = document.querySelector('[data-page] [data-expanded]').getBoundingClientRect();
+      return Math.round(Math.max(m.top - b.bottom, b.top - m.bottom)) === 8 && Math.abs(m.right - b.right) <= 5 ? '' : 'off its ⋯: ' + [m.top - b.bottom, b.top - m.bottom, m.right - b.right]; })()
+      + [${menu}, ...${menu}.querySelectorAll('[role="menuitem"]')].filter((e) => { e.scrollIntoView({ block: 'nearest' });
       const r = e.getBoundingClientRect(), on = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
       return r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight || !e.contains(on); }).map((e) => e.textContent.slice(0, 20)).join()`);
   const focus = (): Promise<string> =>
@@ -248,10 +251,14 @@ async function pagesInList(c: Ctx, made: string[]) {
     await pg.S('Emulation.setDeviceMetricsOverride', { width: 1040, height: 700, deviceScaleFactor: 1, mobile: false });
     await pg.ev(`localStorage.setItem('herdr_thread_w', '280'), 1`);
     await loadApp(c, '#/desk/wc-h1');
-    await pg.ev(
-      `(document.head.append(Object.assign(document.createElement('style'), { textContent: '[data-pages-pane] { flex: none !important; height: 120px }' })), 1)`,
-    );
     await pg.until(`!!${row(8)}`, 5000);
+    const style = (css: string) =>
+      `document.head.appendChild(Object.assign(document.createElement('style'), { textContent: ${js(css)} }))`;
+    // more topics and more pages than fit
+    const halves: number[] =
+      await pg.ev(`(() => { const s = ${style('#topics-list > :last-child::after, [data-page-list]::after { content: ""; display: block; height: 999px }')};
+      const h = ['#topics-list', '[data-pages-pane]'].map((q) => document.querySelector(q).offsetHeight); s.remove(); return h; })()`);
+    await pg.ev(`(${style('[data-pages-pane] { flex: none !important; height: 120px }')}, 1)`);
     const size = await pg.ev(
       `document.getElementById('topics-pane').offsetWidth + 'x' + document.querySelector('[data-pages-pane]').offsetHeight`,
     );
@@ -295,10 +302,14 @@ async function pagesInList(c: Ctx, made: string[]) {
     await pg.S('Page.bringToFront');
     result(
       c,
-      size === '280x120' && !out.join('') && keys && older.v?.url === `${c.base}/page/${id(1)}/9`,
+      Math.abs(halves[0] - halves[1]) <= 1 &&
+        size === '280x120' &&
+        !out.join('') &&
+        keys &&
+        older.v?.url === `${c.base}/page/${id(1)}/9`,
       'G2.menu',
-      `pane=${size},hidden=${js(out)},keys=${steps.join('|')},older=${older.v?.url.slice(-2) ?? 'timeout'}`,
-      "a PC's 1040px window, wc-h1's pages in a 280px column and 120px high: the ⋯ of the first (10 versions), the next two (the third: 10 versions, a title of 120 characters) and the last row opens a menu " +
+      `halves=${halves.join('/')},pane=${size},hidden=${js(out)},keys=${steps.join('|')},older=${older.v?.url.slice(-2) ?? 'timeout'}`,
+      "a PC's 1040px window, wc-h1's topics and pages in a 280px column: half its height each, with more of both than fit; the pages 120px high: the ⋯ of the first (10 versions), the next two (the third: 10 versions, a title of 120 characters) and the last row opens a menu 8px from it, " +
         'whole in the window, each part of it under the pointer; by the keys alone: Tab to ⋯, Enter, ↓ to v9 and v8, Escape back to that ⋯, ↑ from v9 round to Delete…, Escape again; a click on v9 opens it in a tab of its own',
     );
 

@@ -169,12 +169,6 @@ describe("a PC's right pane", () => {
     assert.ok(over.matches('#topics-pane > :has(+ [data-pages-pane])'));
   });
 
-  it('has half of it, the topics the other half, until the handle is moved', async () => {
-    await draw('personal');
-    const share = (e: Element | null): string | undefined => /--topics-share,(\d+)\)/.exec(e!.className)?.[1];
-    assert.deepEqual([pane().previousElementSibling, pane()].map(share), ['50', '50']);
-  });
-
   it('says nothing of how many there are until they are read', async () => {
     let answer = (): void => {};
     answered = new Promise((r) => {

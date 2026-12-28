@@ -23,9 +23,9 @@ const longTopics = (): Promise<void> => onShow('long-topics');
 /** the sheet once its other tab counts the Desk's pages */
 const PAGES_TAB = '[data-topic-sheet] [role="tab"]:last-child';
 const PAGED = `[data-topic-sheet]:has([role="tab"]:last-child[data-n])`;
-/** the pane's topics alone: in a pane (TALL) with room for them all, so none is cut where the pages begin */
+/** the pane's topics alone: in a pane as tall as a PC's window, so none is cut where the pages begin */
 const topicRows = (): Element | null => $('#topics-list header + div');
-const TALL = 1500;
+const TALL = 800;
 /** work's pages all came since the user last looked */
 const newPages = (): void => localStorage.setItem('herdr_pages_seen', '{"work":1}');
 const LONG_TOPIC = 'config-loader-rewrite-with-every-old-format-test';
@@ -235,19 +235,19 @@ export const topicsShots: Shot[] = [
     act: () => shown(`${PAGED}:has([data-branches] [data-topic-new])`),
     clip: () => $('.row-sheet-content'),
   },
-  // a Desk's pages, the pane's part alone; then more of them than fit under its topics, the line between dragged down and
+  // a Desk's pages, the pane's part alone (its share the most, so none is cut); then more of them than fit under its topics, the line between dragged down and
   // each list scrolled, fading under its head; a phone's sheet on its other tab
-  ...[50, 75].map(
+  ...[20, 75].map(
     (share): Shot => ({
-      name: share === 50 ? 'pages-pane' : 'pages-pane-dragged',
+      name: share === 20 ? 'pages-pane' : 'pages-pane-dragged',
       sizes: ['pc'],
       pc: 360,
-      height: share === 50 ? TALL : 560,
-      clip: share === 50 ? () => $('[data-pages-pane]') : undefined,
+      height: share === 20 ? TALL : 560,
+      clip: share === 20 ? () => $('[data-pages-pane]') : undefined,
       before: () => setWidth(PANELS.split, share),
       act: async () => {
         await shown('#topics-pane [data-pages-pane] a');
-        if (share > 50) for (const list of document.querySelectorAll('#topics-pane header + div')) list.scrollTop = 45;
+        if (share > 20) for (const list of document.querySelectorAll('#topics-pane header + div')) list.scrollTop = 45;
       },
       draw: async () => (
         <>
