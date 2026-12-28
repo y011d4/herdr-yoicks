@@ -2,8 +2,8 @@ package app
 
 // An HTML page a worker made, for the user to read on their phone: a Desk's page tool copies the worker's file into its
 // Desk's pages/ (publish), as a new page or a new version of one, and /page/<id> serves the latest (pageRoute) in a tab of
-// its own, /page/<id>/<n> an older one, with a link (pageBack) to /page/, the list of them all (pageList), where the user
-// deletes them. The app lists a Desk's own (pagesRoute).
+// its own, /page/<id>/<n> an older one, with a button for its other versions (pageEnd). The app lists a Desk's
+// (pagesRoute), and the user deletes them there (pageDeleteRoute).
 
 import (
 	"cmp"
@@ -48,9 +48,6 @@ const (
 	// is about another app a tap may open (Android's intent:). No media-src: a script makes what mediaFile never saw.
 	scriptPolicy = "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; default-src 'none'; script-src 'unsafe-inline'; " +
 		"style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-	// listPolicy is the list's, which the bridge writes: no script either, but the app's origin, as its form needs (fromList)
-	listPolicy = "sandbox allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox; default-src 'none'; " +
-		"style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 )
 
 var (
@@ -109,18 +106,16 @@ func (p page) drop(n int) {
 	}
 }
 
-// pageBack is the link to the list a page is served with, at its end: before the doctype it would mean quirks mode. In a
-// shadow tree (no script needed) the !important ones win over the page's CSS. 36px: off an iPhone's home bar, as env() is
-// 0 without viewport-fit=cover; the padding: the page's end scrolls clear of it. A page wider than a phone's screen has it
-// at its own far corner, out of sight at first. A page with older versions has them beside it, folded: a <details>.
-var pageBack = template.Must(template.New("").Parse(`
+// pageEnd is what a page is served with at its end (before the doctype it would mean quirks mode): with older versions, a
+// button that lists them, a <details>. In a shadow tree (no script needed) the !important ones win over the page's CSS.
+// 36px: off an iPhone's home bar, as env() is 0 without viewport-fit=cover; the padding: the page's end scrolls clear of
+// it. A page wider than a phone's screen has it at its own far corner, out of sight at first.
+var pageEnd = template.Must(template.New("").Parse(`{{if gt (len .Versions) 1}}
 <style>@media screen { html { padding-bottom: 88px !important } }</style>
-<yoicks-back><template shadowrootmode="open"><style>
+<yoicks-versions><template shadowrootmode="open"><style>
 :host { all: initial !important; position: fixed !important; right: 16px !important; bottom: 36px !important; z-index: 2147483647 !important }
 a, summary { display: block; padding: 0 14px; border: 1px solid #8e93aa; border-radius: 23px; background: #1c1f26; color: #fff; font: 15px/44px system-ui, sans-serif; text-decoration: none }
 @media print { :host { display: none !important } }
-</style>{{if gt (len .Versions) 1}}<style>
-@media screen { :host { display: flex !important; flex-wrap: wrap !important; justify-content: end !important; gap: 8px !important } }
 summary { cursor: pointer }
 .old { border-color: #f5b83d; color: #f5b83d }
 nav { position: absolute; right: 0; bottom: calc(100% + 8px); overflow: auto; max-height: calc(100vh - 120px); border: 1px solid #8e93aa; border-radius: 12px; background: #1c1f26 }
@@ -128,7 +123,7 @@ nav a { border: 0; background: none; white-space: nowrap }
 [aria-current] { font-weight: bold }
 </style><details><summary{{if ne .Shown.N .Latest.N}} class="old"{{end}}>v{{.Shown.N}}{{if ne .Shown.N .Latest.N}} (old){{end}} · {{.Shown.At.Format "1/2"}} ▴</summary><nav>
 {{range .Versions}}<a href="/page/{{$.ID}}{{if ne .N $.Latest.N}}/{{.N}}{{end}}" target="_self"{{if eq .N $.Shown.N}} aria-current="page"{{end}}>v{{.N}} · {{.At.Format "1/2 15:04"}}{{if eq .N $.Latest.N}} · latest{{end}}</a>
-{{end}}</nav></details>{{end}}<a href="/page/" target="_self">← HTML pages</a></template></yoicks-back>{{if .Script}}
+{{end}}</nav></details></template></yoicks-versions>{{end}}{{if .Script}}
 <script>addEventListener('click', (e) => {
   const a = e.composedPath().find((n) => n.localName === 'a'), to = String(a?.href?.baseVal ?? a?.href);
   if (/^https?:/.test(to) && !to.startsWith(location.origin + '/page/')) { e.preventDefault(); open('/page/open?u=' + encodeURIComponent(to.replace(/#token=.*/, '')), '_blank', 'noopener'); }
@@ -156,24 +151,17 @@ func letScript(w http.ResponseWriter, r *http.Request, b []byte) bool {
 	if !allowlisted.MatchString(r.Header.Get("Sec-CH-UA")) || !plainHost.MatchString(r.Host) || !scriptTag.Match(b) {
 		return false
 	}
-	w.Header().Set("Connection-Allowlist", `("`+httpapi.Scheme(r)+`://`+r.Host+`/page/*")`) // for pageBack's links and openHTML
+	w.Header().Set("Connection-Allowlist", `("`+httpapi.Scheme(r)+`://`+r.Host+`/page/*")`) // for pageEnd's links and openHTML
 	w.Header().Set("Content-Security-Policy", scriptPolicy)
 	return true
 }
 
 // pageRoute serves /page/<id> to the cookie the app's GET /api/state gave its browser (httpapi.SetPageCookie), as a link
-// carries no token; and /page/, their list.
+// carries no token.
 func (s *server) pageRoute(w http.ResponseWriter, r *http.Request, pathname string) {
 	w.Header().Set("Content-Security-Policy", pagePolicy) // a refusal's too
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-DNS-Prefetch-Control", "off") // else Firefox, over http, looks up its links' hosts before a tap
-	if pathname == "/page/" {
-		w.Header().Set("Content-Security-Policy", listPolicy)
-		if httpapi.HasPageCookie(r) {
-			s.pageList(w, r)
-			return
-		}
-	}
 	if u, err := url.Parse(r.URL.Query().Get("u")); pathname == "/page/open" && err == nil && plainHost.MatchString(u.Host) && httpapi.HasPageCookie(r) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		openHTML.Execute(w, u)
@@ -198,7 +186,7 @@ func (s *server) pageRoute(w http.ResponseWriter, r *http.Request, pathname stri
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				script := letScript(w, r, b)
 				w.Write(b)
-				pageBack.Execute(w, struct {
+				pageEnd.Execute(w, struct {
 					page
 					Shown  pageVersion
 					Script bool
@@ -210,99 +198,18 @@ func (s *server) pageRoute(w http.ResponseWriter, r *http.Request, pathname stri
 	http.Error(w, "No such page. It may be deleted or over 30 days old, or this browser isn't signed in to Yoicks: open the app in it, then this link again.", http.StatusNotFound)
 }
 
-// pageListHTML is the list, under listPolicy: no script, its style in it. A row is a tick, the row's height, and one link,
-// its title's text alone. With Ask, it is the question before the pages in it are deleted. The referrer: with the app's
-// no-referrer, a browser says "null" for the Origin of the form's POST.
-var pageListHTML = template.Must(template.New("").Parse(`<!doctype html>
-<html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="same-origin">
-<title>HTML pages</title>
-<style>
-:root { color-scheme: light dark; --bg: #fff; --line: #d9dbe3; --text: #1c1f26; --dim: #5a5f72; --link: #1f5fd0 }
-@media (prefers-color-scheme: dark) { :root { --bg: #111318; --line: #2e3140; --text: #e2e4ea; --dim: #8e93aa; --link: #4f8ef7 } }
-body { max-width: 720px; margin: 0 auto; padding: 16px; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, sans-serif; overflow-wrap: anywhere }
-h1 { margin: 0 0 12px; font-size: 18px }
-div { display: flex; border-top: 1px solid var(--line) }
-label { display: flex; align-items: center; margin-left: -12px; padding: 0 14px 0 12px }
-input { width: 22px; height: 22px; margin: 0 }
-a { flex: 1; min-width: 0; padding: 12px 0; text-decoration: none }
-[href] { color: var(--link) }
-small { display: block; color: var(--dim); font-size: 13px }
-p:has(button) { display: flex; justify-content: end; gap: 16px; margin: 0; padding: 16px 0 24px; background: var(--bg) }
-button, button + a { flex: none; box-sizing: border-box; min-height: 46px; padding: 0 20px; border: 1px solid var(--line); border-radius: 8px; font: inherit; line-height: 44px }
-button { border-color: #c92a2a; background: #c92a2a; color: #fff }
-.pick { position: sticky; bottom: 0 }
-form:not(:has(:checked)) .pick { display: none }
-</style>
-<h1>{{if .Ask}}Delete {{.Ask}}?{{else}}HTML pages{{end}}</h1>
-<form method="post" action="/page/" autocomplete="off">
-{{range .Rows}}<div>{{if $.Ask}}<input type="hidden" name="id" value="{{.ID}}">{{else}}<label><input type="checkbox" name="id" value="{{.ID}}" aria-label="Select {{.Title}}"></label>{{end}}<a{{if not $.Ask}} href="/page/{{.ID}}"{{end}}>{{.Title}}<small>{{.Desk}} · {{if gt (len .Versions) 1}}{{len .Versions}} versions, updated{{else}}added{{end}} {{.Latest.At.Format "1/2 15:04"}} · until {{.Until.Format "1/2"}}</small></a></div>
-{{else}}<p>No pages. Ask a Desk for one; each stays 30 days from its last update.</p>
-{{end}}{{if .Ask}}<p>They go for good, with all their versions, and their links stop working.</p>
-<p><button name="sure" value="1">Delete {{.Ask}}</button><a href="/page/">Cancel</a></p>
-{{else}}<p class="pick"><button>Delete…</button></p>
-{{end}}</form>
-`))
-
-// pageList answers with every Desk's pages, the last updated first, but those past their time. A POST is its form's, of
-// the pages ticked in it: it answers with these alone, to ask; sent once more from there (sure), it deletes them. Only the
-// user does: the page tool can't.
-func (s *server) pageList(w http.ResponseWriter, r *http.Request) {
-	type row struct {
-		page
-		Title, Desk string
-	}
-	post := r.Method == http.MethodPost
-	if post && (!fromList(r) || r.ParseForm() != nil) {
-		http.Error(w, "Refused: a page is deleted from the list of pages only.", http.StatusForbidden)
-		return
-	}
-	sure := post && r.PostForm.Has("sure")
-	var rows []row
-	pagesMu.Lock()
-	for _, d := range s.cfg.Orchestrators {
-		for _, p := range pagesIn(filepath.Join(d.Desk, "pages")) {
-			if post && !slices.Contains(r.PostForm["id"], p.ID) { // an id sent names no path: it is looked for among those there
-				continue
-			}
-			if sure { // past its time since it was ticked, too; one that can't go is still in the list
-				p.drop(len(p.Versions))
-				s.headless[d.Name].pages.Add(1)
-			} else if time.Now().Before(p.Until()) {
-				rows = append(rows, row{p, titleOf(p.Latest().path), model.FirstNonEmpty(d.Label, d.Name)})
-			}
-		}
-	}
-	pagesMu.Unlock()
-	if sure {
-		s.broadcastState()
-	}
-	if post && len(rows) == 0 { // deleted, or none ticked
-		http.Redirect(w, r, "/page/", http.StatusSeeOther)
-		return
-	}
-	ask := ""
-	if post {
-		ask = strconv.Itoa(len(rows)) + " page"
-		if len(rows) > 1 {
-			ask += "s"
-		}
-	}
-	slices.SortFunc(rows, func(a, b row) int { return b.Latest().At.Compare(a.Latest().At) })
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	pageListHTML.Execute(w, struct {
-		Ask  string
-		Rows []row
-	}{ask, rows})
+// deskPage is a page as the app lists it (times in ms): At is its last update, Versions the latest first.
+type deskPage struct {
+	ID       string            `json:"id"`
+	Title    string            `json:"title"`
+	At       int64             `json:"at"`
+	Until    int64             `json:"until"`
+	Versions []deskPageVersion `json:"versions"`
 }
 
-// deskPage is a page as the app lists it: At (ms) is its last update.
-type deskPage struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
-	At    int64  `json:"at"`
+type deskPageVersion struct {
+	N  int   `json:"n"`
+	At int64 `json:"at"`
 }
 
 // pagesRoute is GET /api/orchestrators/:name/pages: that Desk's pages, the last updated first, but those past their time.
@@ -317,7 +224,11 @@ func (s *server) pagesRoute(w http.ResponseWriter, _ *http.Request, m []string) 
 	pagesMu.Lock()
 	for _, p := range pagesIn(filepath.Join(d.Desk, "pages")) {
 		if time.Now().Before(p.Until()) {
-			pages = append(pages, deskPage{p.ID, titleOf(p.Latest().path), p.Latest().At.UnixMilli()})
+			v := deskPage{p.ID, titleOf(p.Latest().path), p.Latest().At.UnixMilli(), p.Until().UnixMilli(), nil}
+			for _, x := range slices.Backward(p.Versions) {
+				v.Versions = append(v.Versions, deskPageVersion{x.N, x.At.UnixMilli()})
+			}
+			pages = append(pages, v)
 		}
 	}
 	pagesMu.Unlock()
@@ -327,11 +238,33 @@ func (s *server) pagesRoute(w http.ResponseWriter, _ *http.Request, m []string) 
 	}{pages})
 }
 
-// fromList reports whether r, a POST, was sent by a page of the app's own origin, as the list's form is. The cookie alone
-// doesn't tell: a browser sends it for a page on another port of this host, or of another machine of the tailnet, too. A
-// worker's page never is one, its script neither: its sandbox gives it an origin of its own, "null".
-func fromList(r *http.Request) bool {
-	return r.Header.Get("Origin") != "" && new(http.CrossOriginProtection).Check(r) == nil
+// pageDeleteRoute is DELETE /api/orchestrators/:name/pages/:id: that page of the Desk's goes, every version (ok too for one
+// that isn't there: it went meanwhile). Only the user does it: the page tool can't, and it takes the token, which neither a
+// page (its sandbox gives it an origin of its own) nor another site has; the pages' cookie is no good for it.
+func (s *server) pageDeleteRoute(w http.ResponseWriter, _ *http.Request, m []string) {
+	d, ok := s.deskNamed(m[1])
+	if !ok {
+		httpapi.JSONError(w, http.StatusNotFound, "not_found", "no such orchestrator")
+		return
+	}
+	dir := filepath.Join(d.Desk, "pages")
+	pagesMu.Lock()
+	p := pageIn(dir, m[2])
+	p.drop(len(p.Versions))
+	left := pageIn(dir, m[2])
+	pagesMu.Unlock()
+	s.headless[d.Name].pagesChanged()
+	if len(left.Versions) > 0 {
+		httpapi.JSONError(w, http.StatusInternalServerError, "failed", "the bridge couldn't delete its file")
+		return
+	}
+	httpapi.JSONOK(w, map[string]bool{"ok": true})
+}
+
+// pagesChanged tells the app the Desk's pages are others now (the State's `pages`): it reads them again.
+func (r *headlessRunner) pagesChanged() {
+	r.pages.Add(1)
+	r.onChange()
 }
 
 // titleOf is the title of the page at path as text, on one line, cut at maxTitle.
@@ -447,8 +380,7 @@ func (r *headlessRunner) publish(name, file, update string) (string, error) {
 			p.drop(max(0, len(p.Versions)-keptVersions))
 		}
 	}
-	r.pages.Add(1)
-	r.onChange()
+	r.pagesChanged()
 	return "/page/" + id, nil
 }
 

@@ -273,6 +273,10 @@ export interface DeskPage {
   title: string;
   /** ms: its last update */
   at: number;
+  /** ms: it goes from then on */
+  until: number;
+  /** the latest first; /page/<id>/<n> opens an older one */
+  versions: { n: number; at: number }[];
 }
 
 /** A schedule's state: when it runs next and what it did last. */

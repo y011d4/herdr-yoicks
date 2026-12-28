@@ -1619,7 +1619,18 @@ export const pages: PagesResponse = {
   {
    "id": "0123456789abcdef0123456789abcdef",
    "title": "Three layouts compared",
-   "at": 1795478400000
+   "at": 1795478400000,
+   "until": 1798070400000,
+   "versions": [
+    {
+     "n": 2,
+     "at": 1795478400000
+    },
+    {
+     "n": 1,
+     "at": 1795392000000
+    }
+   ]
   }
  ]
 };

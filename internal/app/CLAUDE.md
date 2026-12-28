@@ -25,7 +25,7 @@ activity (`activity.go`) internal/activity.
   process), `headless_outbox.go` (the user's messages), `headless_questions.go`, `headless_wakeups.go` (its workers'
   wake-ups, `deskText`), `headless_handover.go` (what a Clear hands over), `headless_stream.go` (pure: a stdout line →
   status, completionSeq, usage, warnings), `headless_tools.go` (its MCP server), `pages.go` (its `page` tool's HTML
-  pages, their route, a Desk's list for the app and every Desk's, `/page/`),
+  pages, their route, a Desk's list for the app),
   `search.go` (its `search` tool), `claude_versions.go` (the supported list).
 - `tools/fakeclaude` (built as `claude`; `YOICKS_CLAUDE_BIN` points the bridge at it) stands in for Claude Code in tests
   and checks, MCP calls included.
@@ -101,7 +101,7 @@ denied unasked (`headless_questions.go`; the answers' contract: api.md; the pane
   `page`: `pages.go`, a worker's HTML file copied into the Desk's `pages/`, `<id>.html` its latest version, `<id>.<n>.html`
   the ones before (`pagesIn`, the one reader of the dir); what it is refused for, and where its script runs: its comments
   (`letScript`; `/page/open`, the way out for its links then). A new Chrome that stops holding it fails the e2e's `G1`.
-  Deleting is the user's alone, by the list's form, never the tool's; `fromList` keeps every other page's POST out.
+  Deleting is the user's alone, never the tool's: in the app, with the token (`pageDeleteRoute`), never by the pages' cookie.
   `search`: `search.go`, the Desk's own transcript (`transcriptFile`, no other) read into memory on from where it stopped
   (`lineReader`, `topicIndex`'s too), its keys masked as it is read (`mask`).
 - `agent_prompt` watches the worker (herdr's waits on a closable no-deadline connection, `herdr.Client.Wait`) and wakes

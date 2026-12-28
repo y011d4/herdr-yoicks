@@ -130,9 +130,8 @@ func startBridge(t *testing.T, cfg desk.Config, over override, tweak func(*serve
 }
 
 // headerCheck wraps a test bridge's handler: every answer it gives, whatever test asks for it, must carry the security
-// headers (httpapi.Security) once each, as their head goes out; under /page/ the CSP is pagePolicy (their list's:
-// listPolicy; scriptPolicy with a Connection-Allowlist, and never without), under /crit/ the review's own (crit's scripts
-// have none).
+// headers (httpapi.Security) once each, as their head goes out; under /page/ the CSP is pagePolicy (scriptPolicy
+// with a Connection-Allowlist, and never without), under /crit/ the review's own (crit's scripts have none).
 func headerCheck(t *testing.T, h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cw := &checkedWriter{ResponseWriter: w, t: t, r: r}
@@ -158,9 +157,7 @@ func (c *checkedWriter) check() {
 		got := c.Header().Values(k)
 		if k == "Content-Security-Policy" && strings.HasPrefix(c.r.URL.EscapedPath(), "/page/") {
 			v = pagePolicy
-			if c.r.URL.EscapedPath() == "/page/" {
-				v = listPolicy
-			} else if c.Header().Get("Connection-Allowlist") != "" {
+			if c.Header().Get("Connection-Allowlist") != "" {
 				v = scriptPolicy
 			}
 		}
@@ -279,7 +276,7 @@ func TestEveryAPIRouteAndTheWSNeedTheToken(t *testing.T) {
 	b := startBridge(t, desk.Config{}, nil, nil)
 	n := len(b.fake.Requests())
 	wrong := strings.Repeat("0", len(b.token))
-	fill := strings.NewReplacer(`([^/]+)`, "x", `(\w+)`, "read", `([0-9a-f]{16})`, "0123456789abcdef", "^", "", "$", "")
+	fill := strings.NewReplacer(`([^/]+)`, "x", `(\w+)`, "read", `([0-9a-f]{16})`, "0123456789abcdef", `([0-9a-f]{32})`, strings.Repeat("a", 32), "^", "", "$", "")
 	for _, r := range slices.Concat(routes, []route{{"GET", "/api/nope", nil, nil}}) {
 		path := r.path
 		if r.pattern != nil {

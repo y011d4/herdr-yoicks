@@ -3,7 +3,7 @@
 Every route below and the WebSocket need the bridge's token, the one in the connect URL ([Security
 model](./security)): as `Authorization: Bearer <token>` (the WebSocket, which a browser can't give that header: as
 the subprotocol `yoicks.token.<token>`, offered beside `yoicks`, the one the bridge answers with). A
-`?token=<token>` in the URL isn't read: access logs keep URLs. Without the token the answer is a 401; `GET /healthz` is the only open route. A page a Desk linked, `GET /page/<id>` (its latest version, sent with links to the list and to its other versions added at its end), an older version of it, `GET /page/<id>/<n>`, and the list of them, `GET /page/` (its form, `POST /page/`, deletes the ticked ones, from that page only), and `GET /page/open?u=<address>`, which shows where a link of a page with a script leads, take a cookie instead, which `GET /api/state` sets (404 without it: [HTML pages](./security#pages)). Bodies are JSON. An error answers its HTTP status with
+`?token=<token>` in the URL isn't read: access logs keep URLs. Without the token the answer is a 401; `GET /healthz` is the only open route. A page a Desk linked, `GET /page/<id>` (its latest version, sent with links to its other versions, if it has any, added at its end), an older version of it, `GET /page/<id>/<n>`, and `GET /page/open?u=<address>`, which shows where a link of a page with a script leads, take a cookie instead, which `GET /api/state` sets (404 without it: [HTML pages](./security#pages)). Bodies are JSON. An error answers its HTTP status with
 `{"error": {"code", "message"}}`, the codes (`conflict`, `invalid_params`…) as each route lists them. Samples of the JSON, written
 from the bridge's code by its tests, are in the repository's `testdata/contract/`.
 
@@ -286,7 +286,10 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   chat shows the Desk's own (its topic line first), those of their newest 300 messages together. A topic it doesn't have
   adds none.
 - `GET /api/orchestrators/:name/pages` — the Desk's [HTML pages](../guide/desk#pages), the last updated first, but those
-  past their 30 days: `{ pages: [{ id, title, at }] }`, `at` the last update in ms; `/page/<id>` opens one.
+  past their 30 days: `{ pages: [{ id, title, at, until, versions: [{ n, at }] }] }`, `at` the last update and `until` when
+  it goes, in ms; `/page/<id>` opens one. `versions` are the latest first; `/page/<id>/<n>` opens an older one.
+- `DELETE /api/orchestrators/:name/pages/:id` — deletes that page of the Desk's, every version, for good:
+  `{ "ok": true }`, for one that isn't there too. 404 for an `id` that isn't 32 hex digits. 500 `failed`: its file can't be deleted.
 - `POST /api/orchestrators/:name/activity/seen` `{"id": 12}` — the user has seen the Desk's events up to that one: the
   State's `activity.seen` becomes it (never an earlier one, never past `last`) and `seenAt` now. 400 for an `id` that
   isn't a whole number from 1. Or `{"read": {"at": 1795478403000, "n": 2}}`: the user has read the Desk's chat up to

@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { addDesk } from '../app/nav.ts';
 import type { Topbar } from '../app/shell.ts';
 import { orchestratorLabel, SettingsButton } from '../desk/AgentRow.tsx';
+import { PageList, usePages } from '../pages/Pages.tsx';
 import { orchestratorPost } from '../shared/api.ts';
 import { showToast } from '../shared/notify.ts';
 import { deskNamed, useAppState } from '../shared/store.ts';
@@ -36,13 +37,14 @@ export function NoDesks() {
 /** Its topbar: the app's name, and Settings in reach on a phone (a PC's is in the rail). */
 export const noDesksTopbar = (): Topbar => ({ title: 'Yoicks', right: <SettingsButton /> });
 
-/** #/desk/<name> while that orchestrator isn't running: its account's agents and Start (a headless
+/** #/desk/<name> while that orchestrator isn't running: its account's agents, Start and its pages (a headless
  *  one's warnings too, with `clear`; on a PC its column in the sidebar, desk/DeskPanel.tsx). Once the State shows it running, the shell (app/routing.tsx) opens
  *  its running Desk in place of this. One that has never finished a turn (a first open of the app: the bridge's `default`;
  *  or a Desk just added) says what a Desk is, under that. */
 export function StoppedDesk({ name, clear }: { name: string; clear?: () => void }) {
   const state = useAppState();
   const [busy, setBusy] = useState(false);
+  const pages = usePages(name);
   const start = async (): Promise<void> => {
     setBusy(true); // until the State shows it running
     try {
@@ -60,7 +62,7 @@ export function StoppedDesk({ name, clear }: { name: string; clear?: () => void 
         style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}
       >
         <DeskStatus name={name} state={state} clear={clear} />
-        <Stack flex={1} align="center" justify="center" gap={12} px={16} py={24}>
+        <Stack flex={1} mih={0} align="center" justify="center" gap={12} px={16} py={24}>
           <Text c="dimmed">{`${orchestratorLabel(deskNamed(name, state))} is not running.`}</Text>
           {deskNamed(name, state)?.headless.completionSeq === 0 && (
             <Text id="desk-what" c="dimmed" fz={13} ta="center" maw={440}>
@@ -77,6 +79,18 @@ export function StoppedDesk({ name, clear }: { name: string; clear?: () => void 
           >
             {busy ? 'Starting…' : 'Start'}
           </Button>
+          {!!pages?.length && (
+            // here as it has no chat with a list beside it (topics/Topics.tsx)
+            <section
+              aria-label="Pages"
+              className="mt-3 flex max-h-3/5 w-full max-w-[520px] flex-col overflow-hidden rounded-md border border-(--color-border)"
+            >
+              <Text fw={700} fz={15} px={16} py={10} className="border-b border-(--color-border)">
+                Pages
+              </Text>
+              <PageList desk={name} pages={pages} />
+            </section>
+          )}
         </Stack>
       </div>
     </>
