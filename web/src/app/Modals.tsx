@@ -156,10 +156,13 @@ addEventListener('popstate', () => {
 
 const textInput = { autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false } as const;
 
+// it names the dialog to a screen reader (Mantine's aria-labelledby)
 const Title = ({ children }: { children: string }) => (
-  <Text fz={16} fw={600} mb={14}>
-    {children}
-  </Text>
+  <Modal.Title>
+    <Text span display="block" fz={16} fw={600} mb={14}>
+      {children}
+    </Text>
+  </Modal.Title>
 );
 // a dialog's error (none: no line)
 const ErrorLine = ({ id, children }: { id: string; children: string }) => (
@@ -198,21 +201,28 @@ function Actions({
 
 // ── Confirm ───────────────────────────────────────────────────────────────────
 
-/** Yes/no; resolves false on cancel or dismiss. `danger` styles the confirm button as destructive. */
+const READ_MS = 400; // the action pressed this soon after a `careful` confirm asked: a double tap's second, with nothing read
+
+/** Yes/no; resolves false on cancel or dismiss. `danger` styles the confirm button as destructive. `careful`, for what can't
+ *  be undone: that button does nothing within READ_MS, and the dialog is on a history entry of its own at the same URL (as
+ *  previewImage's), so the phone's Back closes it alone, not the sheet or the screen under it. */
 export function confirmModal(
   title: string,
   message: ReactNode,
   confirmLabel: string,
   danger: boolean,
+  careful = false,
 ): Promise<boolean> {
   return new Promise((resolve) => {
     let result = false;
+    const asked = performance.now();
     const at = location.hash;
     // left for another screen, over which it would still act on this one
     const left = (): void => {
       if (location.hash !== at) close();
     };
     addEventListener('hashchange', left);
+    const mark = Math.random();
     const close = showModal(
       (close) => (
         <>
@@ -226,6 +236,7 @@ export function confirmModal(
             danger={danger}
             close={close}
             onAction={() => {
+              if (careful && performance.now() - asked < READ_MS) return;
               result = true;
               close();
             }}
@@ -234,9 +245,14 @@ export function confirmModal(
       ),
       () => {
         removeEventListener('hashchange', left);
+        removeEventListener('popstate', close);
+        if (history.state?.confirm === mark) back();
         resolve(result);
       },
     );
+    if (!careful) return;
+    history.pushState({ ...history.state, confirm: mark }, ''); // a sheet's mark under it kept: it stays
+    addEventListener('popstate', close);
   });
 }
 

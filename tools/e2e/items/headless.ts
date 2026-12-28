@@ -1190,8 +1190,9 @@ export async function h18(c: Ctx) {
 }
 
 /** A key pressed as the browser types it, held down for `repeats` more. */
-async function key({ pg }: Ctx, k: string, code: string, vk: number, repeats = 0): Promise<void> {
-  const e = { key: k, code, windowsVirtualKeyCode: vk, ...(k.length === 1 ? { text: k } : {}) };
+export async function key({ pg }: Ctx, k: string, code: string, vk: number, repeats = 0): Promise<void> {
+  const text = k === 'Enter' ? '\r' : k.length === 1 ? k : undefined; // with none a key presses no button
+  const e = { key: k, code, windowsVirtualKeyCode: vk, text };
   for (let i = 0; i <= repeats; i++) await pg.S('Input.dispatchKeyEvent', { type: 'keyDown', autoRepeat: i > 0, ...e });
   await pg.S('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk });
 }

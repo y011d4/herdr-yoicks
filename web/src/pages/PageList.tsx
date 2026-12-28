@@ -1,137 +1,276 @@
 /**
- * pages/PageList.tsx — a Desk's pages with all there is to do with them: each opened, its older versions too, and those
- * ticked deleted, once asked and sure. Floating over the chat from Manage on a PC (Pages.tsx's ManagePages), a phone's Pages
- * tab, and on a stopped Desk's screen. A chunk of its own (app/lazy.tsx).
+ * pages/PageList.tsx — a Desk's pages, one list wherever they show (Pages.tsx): each opened by its line; its ⋯ has its older
+ * versions and Delete…, Select ticks several to delete. A chunk of its own (app/lazy.tsx).
  */
-import { Button, CloseButton, Text } from '@mantine/core';
-import { useRef, useState } from 'react';
+import { ActionIcon, Button, CloseButton, Menu, Text } from '@mantine/core';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { confirmModal } from '../app/Modals.tsx';
 import { apiDelete } from '../shared/api.ts';
 import { showToast } from '../shared/notify.ts';
+import { DOTS, icon, useRowMenu } from '../shared/rows.tsx';
 import { dueLabel } from '../todos/todos.ts';
 import type { DeskPage } from '../types.ts';
-import { PageRows } from './Pages.tsx';
 
-const READ_MS = 400; // Delete pressed this soon after it asked: a double tap's second, with nothing read
+const TAB = { target: '_blank', rel: 'noopener' } as const;
 
 const day = (at: number): string => dueLabel(at, Date.now()).text;
 const count = (n: number): string => `${n} page${n === 1 ? '' : 's'}`;
+/** when it was added or last updated (`now`: as its latest version, by number), and the day it is kept until */
+const about = ({ versions: v, at, until }: DeskPage, now = `${v.length} versions, updated`): string =>
+  `${v.length > 1 ? now : 'added'} ${day(at)} · kept until ${day(until).split(' ')[0]}`;
 
-/** `close`: its head's ✕ (the floating one's alone). */
-export function PageList({ desk, pages, close }: { desk: string; pages: DeskPage[]; close?: () => void }) {
-  const top = useRef<HTMLDivElement>(null);
-  const [ticked, setTicked] = useState<string[]>([]);
-  const [step, setStep] = useState<'tick' | 'sure' | 'deleting'>('tick');
-  const picked = pages.filter((p) => ticked.includes(p.id)); // not one gone meanwhile
-  const ask = step !== 'tick' && !!picked.length;
-  const asked = useRef(0); // when it did
-  // the button that had the focus goes: the list keeps it, and Escape with it
-  const go = (to: typeof step): void => {
-    setStep(to);
-    asked.current = performance.now();
-    top.current?.focus();
-  };
-  const drop = async (): Promise<void> => {
-    go('deleting');
-    const url = `/api/orchestrators/${encodeURIComponent(desk)}/pages/`;
-    const done = await Promise.allSettled(picked.map((p) => apiDelete(url + p.id)));
-    const failed = done.filter((d) => d.status === 'rejected');
-    if (failed.length)
-      showToast(`Could not delete ${failed.length} of ${count(picked.length)}`, (failed[0].reason as Error).message);
-    setTicked([]);
-    setStep('tick');
-  };
+/** Asks, with what goes (each title opens its page, for a last look), then deletes; whether it was told to. */
+async function deletePages(desk: string, gone: DeskPage[]): Promise<boolean> {
+  const n = count(gone.length);
+  const sure = await confirmModal(
+    `Delete ${n}?`,
+    <>
+      {/* where the focus starts: not on a button */}
+      <div tabIndex={-1} data-autofocus="" className="outline-none">
+        Every version goes for good, and the links stop working.
+      </div>
+      <div className="mt-3 max-h-[40vh] overflow-y-auto" data-pages-gone="">
+        {gone.map((p) => (
+          <a
+            key={p.id}
+            {...TAB}
+            href={`/page/${p.id}`}
+            className="block py-1.5 text-(--color-accent) no-underline wrap-anywhere"
+          >
+            {p.title}
+            <Text span fz={12} c="dimmed" display="block">
+              {about(p)}
+            </Text>
+          </a>
+        ))}
+      </div>
+    </>,
+    `Delete ${n}`,
+    true,
+    true,
+  );
+  if (!sure) return false;
+  const url = `/api/orchestrators/${encodeURIComponent(desk)}/pages/`;
+  const failed = (await Promise.allSettled(gone.map((p) => apiDelete(url + p.id)))).filter(
+    (d) => d.status === 'rejected',
+  );
+  if (failed.length) showToast(`Could not delete ${failed.length} of ${n}`, (failed[0].reason as Error).message);
+  return true;
+}
+
+const MORE = 'h-12 w-11 shrink-0 mouse:mr-1.5 mouse:h-6 mouse:min-h-0 mouse:w-7 mouse:min-w-0';
+
+/** A page's ⋯: what it is, its older versions, Delete…. */
+function PageMenu({ page: p, remove }: { page: DeskPage; remove: () => void }) {
+  const [menu] = useRowMenu();
+  const [, ...older] = p.versions;
   return (
-    <div ref={top} className="flex min-h-0 flex-col outline-none" tabIndex={-1} data-autofocus data-page-list="">
-      {close && (
-        <div className="flex h-11 shrink-0 items-center border-b border-(--color-border) pr-2 pl-4">
-          <Text fw={700} fz={15}>
-            Pages
+    <Menu {...menu} width={272} middlewares={{ flip: true, shift: true, size: true }}>
+      <Menu.Target>
+        <ActionIcon
+          variant="subtle"
+          color="gray"
+          c="dimmed"
+          className={MORE}
+          data-action="page-more"
+          aria-label={`More for ${p.title}`}
+          title="Older versions, delete"
+        >
+          {icon(DOTS)}
+        </ActionIcon>
+      </Menu.Target>
+      {/* no taller than the room it has: the versions scroll, Delete… stays in reach; too little (a phone on its side): the
+          least height has it open on the other side */}
+      <Menu.Dropdown className={`flex flex-col overflow-hidden ${older.length ? 'min-h-44' : 'min-h-28'}`}>
+        <Menu.Label fw={400} className="shrink-0 wrap-anywhere">
+          <Text fz={13} c="dark.0">
+            {p.title}
           </Text>
-          <CloseButton className="ml-auto" aria-label="Close" onClick={close} />
-        </div>
-      )}
-      <div className="min-h-0 flex-auto overflow-y-auto overscroll-contain">
-        {!pages.length && <PageRows pages={pages} />}
-        {(ask ? picked : pages).map((p) => {
-          const [, ...older] = p.versions;
-          const to = { target: '_blank', rel: 'noopener', className: 'text-(--color-accent) no-underline' };
-          return (
-            <div key={p.id} className="flex border-b border-(--color-border) last:border-0" data-page={p.id}>
-              {!ask && (
-                <label className="cursor-pointer py-3 pl-4">
-                  <input
-                    type="checkbox"
-                    className="m-0 size-5 cursor-pointer accent-(--color-accent)"
-                    aria-label={`Select ${p.title}`}
-                    checked={ticked.includes(p.id)}
-                    onChange={(e) => {
-                      setTicked(e.target.checked ? [...ticked, p.id] : ticked.filter((id) => id !== p.id));
-                      setStep('tick'); // those it asked about had all gone
-                    }}
-                  />
-                </label>
-              )}
-              <div className="min-w-0 flex-1 text-[14px] wrap-anywhere">
-                <a
-                  {...to}
-                  href={`/page/${p.id}`}
-                  className={`${to.className} block py-2.5 pr-4 ${ask ? 'pl-4' : 'pl-3'}`}
+          {about(p, `v${p.versions[0].n},`)}
+        </Menu.Label>
+        {!!older.length && (
+          <>
+            <Menu.Divider />
+            <Menu.Label className="shrink-0">Older versions</Menu.Label>
+            <div className="max-h-60 min-h-0 overflow-y-auto overscroll-contain mouse:max-h-72">
+              {older.map((v) => (
+                <Menu.Item
+                  key={v.n}
+                  component="a"
+                  {...TAB}
+                  href={`/page/${p.id}/${v.n}`}
+                  className="min-h-11 lg:mouse:min-h-8 lg:mouse:py-1"
+                  rightSection={
+                    <Text span fz={12} c="dimmed" className="tabular-nums">
+                      {day(v.at)}
+                    </Text>
+                  }
                 >
-                  {p.title}
-                  <Text span fz={12} c="dimmed" display="block">
-                    {older.length ? `${p.versions.length} versions, updated` : 'added'} {day(p.at)} · until{' '}
-                    {day(p.until).split(' ')[0]}
-                  </Text>
-                </a>
-                {!ask && !!older.length && (
-                  <Text fz={12} c="dimmed" className="-mt-2.5 flex flex-wrap items-center pr-4 pb-1 pl-3">
-                    older:
-                    {older.map((v) => (
-                      <a
-                        key={v.n}
-                        {...to}
-                        href={`/page/${p.id}/${v.n}`}
-                        className={`${to.className} px-2 py-2.5 lg:py-1`}
-                        title={day(v.at)}
-                      >
-                        v{v.n}
-                      </a>
-                    ))}
-                  </Text>
-                )}
-              </div>
+                  v{v.n}
+                </Menu.Item>
+              ))}
+            </div>
+          </>
+        )}
+        <Menu.Divider />
+        <Menu.Item
+          className="min-h-11 shrink-0"
+          color="var(--color-blocked)"
+          data-action="page-delete"
+          onClick={remove}
+        >
+          Delete…
+        </Menu.Item>
+      </Menu.Dropdown>
+    </Menu>
+  );
+}
+
+/** The pages, a line each, under the list's head: `name`, Pages and how many (a phone's tab says both), and Select, which
+ *  ticks several to delete, their lines theirs alone meanwhile. `shown` runs once they are drawn, read by then. */
+export function PageList({
+  desk,
+  pages,
+  name,
+  shown,
+}: {
+  desk: string;
+  pages: DeskPage[] | null;
+  name?: boolean;
+  shown?: () => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const read = !!pages;
+  useLayoutEffect(() => {
+    if (read) shown?.();
+  }, [read]);
+  const [ticked, setTicked] = useState<string[]>(); // none: not selecting
+  const picked = pages?.filter((p) => ticked?.includes(p.id)) ?? []; // not one gone meanwhile
+  const selecting = !!ticked;
+  const was = useRef(selecting);
+  useEffect(() => {
+    // the button that had the focus went
+    if (was.current !== selecting)
+      (
+        box.current!.querySelector<HTMLElement>(selecting ? 'input' : '[data-action="pages-select"]') ?? box.current!
+      ).focus({ preventScroll: true });
+    was.current = selecting;
+  }, [selecting]);
+  const remove = async (gone: DeskPage[]): Promise<void> => {
+    if (!(await deletePages(desk, gone))) return;
+    box.current?.focus({ preventScroll: true }); // its row goes
+    setTicked(undefined);
+  };
+  const row =
+    'flex min-h-12 items-center text-[15px] text-(--color-text) no-underline hover:bg-(--color-surface-2)/55 ' +
+    'has-data-expanded:bg-(--color-surface-2)/55 lg:text-[13.5px] lg:mouse:min-h-8';
+  const button = {
+    size: 'compact-xs',
+    className: 'ml-auto text-[12px] touch:h-11 touch:px-3 touch:text-[15px]',
+  } as const;
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: Escape's alone
+    <div
+      ref={box}
+      tabIndex={-1}
+      className="flex min-h-0 flex-auto flex-col outline-none"
+      data-page-list=""
+      data-own-escape={selecting ? '' : undefined}
+      onKeyDown={(e) => {
+        if (selecting && e.key === 'Escape') setTicked(undefined);
+      }}
+    >
+      <header className="flex h-11 shrink-0 items-center gap-2 pr-3 pl-4 in-data-topic-sheet:sticky in-data-topic-sheet:top-[52px] in-data-topic-sheet:z-1 in-data-topic-sheet:bg-(--color-surface)">
+        {selecting ? (
+          <>
+            <CloseButton
+              className="-ml-2 touch:size-11"
+              aria-label="Stop selecting"
+              onClick={() => setTicked(undefined)}
+            />
+            <Text fz={14} role="status" className="tabular-nums">
+              {picked.length} selected
+            </Text>
+            <Button
+              {...button}
+              color="blocked"
+              data-action="pages-delete"
+              disabled={!picked.length}
+              onClick={() => void remove(picked)}
+            >
+              Delete…
+            </Button>
+          </>
+        ) : (
+          <>
+            {name && (
+              <>
+                <Text fw={700} fz={15}>
+                  Pages
+                </Text>
+                <Text span fz={12} c="dimmed" className="tabular-nums">
+                  {pages?.length}
+                </Text>
+              </>
+            )}
+            {pages && pages.length > 1 && (
+              <Button
+                {...button}
+                variant="subtle"
+                color="gray"
+                c="dimmed"
+                data-action="pages-select"
+                title="Tick several, to delete them"
+                onClick={() => setTicked([])}
+              >
+                Select
+              </Button>
+            )}
+          </>
+        )}
+      </header>
+      <div className="min-h-0 flex-auto overflow-y-auto overscroll-contain pb-2">
+        {pages && !pages.length && (
+          <Text fz={12} c="dimmed" px={16} py={10}>
+            No pages yet: ask the Desk for one, for a table, a chart or a mock-up.
+          </Text>
+        )}
+        {pages?.map((p) => {
+          const line = (
+            <>
+              <span className="line-clamp-2 min-w-0 flex-1 wrap-anywhere lg:mouse:line-clamp-1">{p.title}</span>
+              <Text span fz={11} c="dimmed" className="shrink-0 tabular-nums">
+                {day(p.at).replace(/^today /, '')}
+              </Text>
+            </>
+          );
+          if (ticked)
+            return (
+              <label key={p.id} className={`${row} cursor-pointer gap-2.5 py-1 pr-3.5 pl-4`} data-page={p.id}>
+                <input
+                  type="checkbox"
+                  className="m-0 size-5 shrink-0 cursor-pointer accent-(--color-accent) lg:mouse:size-4"
+                  checked={ticked.includes(p.id)}
+                  onChange={(e) => setTicked(e.target.checked ? [...ticked, p.id] : ticked.filter((id) => id !== p.id))}
+                />
+                {line}
+              </label>
+            );
+          return (
+            <div key={p.id} className={row} data-page={p.id}>
+              <a
+                {...TAB}
+                href={`/page/${p.id}`}
+                title={p.title}
+                className="flex min-w-0 flex-1 items-center gap-2 self-stretch py-1 pl-4 text-inherit no-underline mouse:pr-1"
+              >
+                {line}
+              </a>
+              <PageMenu page={p} remove={() => void remove([p])} />
             </div>
           );
         })}
       </div>
-      {!!pages.length && (
-        // there with none ticked too: coming with the first tick, it moved the rows from under the next one;
-        // in a phone's sheet, over its Cancel (shared/RowTouch.tsx's RowSheet), which is as tall
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-(--color-border) bg-(--color-surface) px-4 py-2.5 in-data-topic-sheet:sticky in-data-topic-sheet:bottom-[calc(var(--safe-bottom)+60px)]">
-          {ask && (
-            <>
-              <Text fz={13} className="basis-full">
-                Every version goes for good, and the links stop working.
-              </Text>
-              <Button variant="default" data-action="pages-back" onClick={() => go('tick')}>
-                Back
-              </Button>
-            </>
-          )}
-          <Button
-            color="red"
-            data-action="pages-delete"
-            disabled={!picked.length || (ask && step === 'deleting')}
-            onClick={() => {
-              if (!ask) go('sure');
-              else if (performance.now() - asked.current >= READ_MS) void drop();
-            }}
-          >
-            {picked.length ? `Delete ${count(picked.length)}` : 'Delete'}
-            {!ask && '…'}
-          </Button>
-        </div>
-      )}
     </div>
   );
 }

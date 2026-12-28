@@ -41,8 +41,8 @@ function bridge(routes: Record<string, { status?: number; body: unknown }>): voi
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string): T => document.querySelector<T>(sel)!;
 const open = (): boolean => !!document.querySelector('[data-modal-backdrop]');
-// a dialog's title: its first line
-const title = (): string => $('.mantine-Modal-body > p').textContent!;
+// a dialog's title, which names it to a screen reader
+const title = (): string => $(`[id="${$('[role="dialog"]').getAttribute('aria-labelledby')}"]`).textContent!;
 // the action button's fill: the theme's blocked (destructive) or the primary
 const fill = (el: HTMLElement): string => el.style.getPropertyValue('--button-bg');
 /** Escape, from the focused element as a browser sends it (Mantine's handler reads its target's attributes). */
@@ -168,6 +168,42 @@ describe('Confirm', () => {
       await fire(() => $('.image-preview-close').click());
       await back;
       assert.ok(document.activeElement === opener);
+    });
+  });
+
+  describe("of what can't be undone (`careful`)", () => {
+    let entries: number;
+    beforeEach(async () => {
+      history.replaceState({ sheet: 1 }, ''); // over a sheet, at the same URL
+      entries = history.length;
+      answered = confirmModal('Delete 1 page?', 'Every version goes.', 'Delete', true, true);
+      await settle();
+    });
+
+    it("answers nothing to a double tap's second, and is answered half a second on", async () => {
+      const clock = vi.spyOn(performance, 'now');
+      onTestFinished(() => {
+        clock.mockRestore();
+      });
+      const now = performance.now();
+      clock.mockReturnValue(now);
+      await fire(() => $('#cf-ok').click());
+      assert.ok(open());
+      clock.mockReturnValue(now + 500);
+      const back = popped();
+      await fire(() => $('#cf-ok').click());
+      assert.equal(await answered, true);
+      await back;
+      assert.deepEqual([open(), history.state], [false, { sheet: 1 }]);
+    });
+
+    it("closes at the phone's Back, alone: what it is over keeps its own entry", async () => {
+      assert.equal(history.length, entries + 1);
+      const [back, at] = [popped(), location.href];
+      await fire(() => history.back());
+      await back;
+      assert.equal(await answered, false);
+      assert.deepEqual([open(), history.state, location.href], [false, { sheet: 1 }, at]);
     });
   });
 

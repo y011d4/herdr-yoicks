@@ -67,7 +67,7 @@ import {
   h19,
   h20,
 } from './items/headless.ts';
-import { g1 } from './items/pages.ts';
+import { g1, g2 } from './items/pages.ts';
 import { m1, m2, m3, p6, p10, p14, p15, p19 } from './items/pane.ts';
 import { p16, s1, s2, s3, s4, s5 } from './items/settings.ts';
 import { ASK_PROMPT, ht2, p4t2, p9, p10t2, p11, p15t2, p17t2, sendPrompt } from './items/tier2.ts';
@@ -131,6 +131,7 @@ const ITEMS: Item[] = [
   { id: 'H20', tier: 1, needs: ['hl'], run: h20 },
   { id: 'W3', tier: 1, needs: ['hl', 'rowstop'], run: w3 }, // wc-h1 running, and setup's workspace for its tab
   { id: 'W4', tier: 1, needs: ['hl', 'rowstop'], run: w4 }, // the same
+  { id: 'G2', tier: 1, needs: ['hl'], run: g2 },
   { id: 'H7', tier: 1, needs: ['hl'], run: h7 },
   { id: 'S2', tier: 1, needs: ['hl'], run: s2 }, // after H7: it restarts the preview too, twice
   { id: 'S3', tier: 1, run: s3 },

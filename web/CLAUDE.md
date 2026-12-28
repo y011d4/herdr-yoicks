@@ -6,7 +6,7 @@ checks. What the user sees is in the docs (`site/docs/en/guide/desk.md`, `app.md
 `reference/api.md`); each file's own rules are in its header comment. The features have a note each: `src/chat/` (the
 pane view and its engines), `src/desk/` (the Desk's frame, the rail, the column, the rows), `src/questions/`,
 `src/todos/`, `src/topics/`, `src/settings/`, `src/schedules/`; a Desk's HTML pages (`pages/`) are listed
-beside its topics, and `ManagePages` (`Pages.tsx`) floats the list with older versions and deleting (`PageList.tsx`); the
+beside its topics, each with its older versions and deleting in its row (`PageList.tsx`, one list wherever they show); the
 review page (`review/`) is internal/review's, the PR screenshots' components (`shots/`) tools/e2e's.
 
 ## Files
@@ -17,7 +17,8 @@ review page (`review/`) is internal/review's, the PR screenshots' components (`s
   and WS message lands there too: `onStateUpdate`, `handleWsMessage`), `nav.ts` (the moves between screens and
   overlays: `openAgent`, `showAgent`, `openWorker`, `openTopic`, `answerAgent`, `go`, `closeOverlay`), `sheet.ts` (a
   sheet on a history entry of its own at the same URL: Rules, Schedules, a phone's drawer of Desks and its list of
-  topics), `AgentDrawer.tsx` (`#/pane/<id>`), `Modals.tsx` (the dialogs, in `#modal-root`), `Toasts.tsx`, `Token.tsx`, `lazy.tsx`.
+  topics), `AgentDrawer.tsx` (`#/pane/<id>`), `Modals.tsx` (the dialogs, in `#modal-root`; a confirm of what can't be undone is
+  `careful`: a history entry of its own, no answer to a double tap), `Toasts.tsx`, `Token.tsx`, `lazy.tsx`.
 - `shared/`: `api.ts` (token, REST, a 401 → the token screen), `store.ts` (State, the link, `view`, seen done, the Desk
   chat on show and its topics; a component reads them by `useStore` or `useAppState`, a Desk by `deskNamed`), `ws.ts` and
   `watch.ts` (the socket, its polling while down, the server-side watches),

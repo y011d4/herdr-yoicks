@@ -235,7 +235,7 @@ export class Page {
         p.request.method !== 'GET' &&
         u.pathname !== '/api/bridge/restart' &&
         u.pathname !== '/api/config' &&
-        !/^\/api\/orchestrators\/(?:wc-h[12]\/(?:start|send|answer|interrupt|clear|stop|reload|rules|activity\/seen|todos\/[0-9a-f]{6}))$/.test(
+        !/^\/api\/orchestrators\/(?:wc-h[12]\/(?:start|send|answer|interrupt|clear|stop|reload|rules|activity\/seen|todos\/[0-9a-f]{6})|wc-(?:h1|o2)\/pages\/[0-9a-f]{32})$/.test(
           u.pathname,
         )
       ) {
