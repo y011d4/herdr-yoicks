@@ -28,7 +28,7 @@ import type { AppState } from '../types.ts';
 import { appShots } from './app.tsx';
 import { chatShots } from './chat.tsx';
 import { deskShots } from './desk.tsx';
-import { $, alone, type Shot, shown, until } from './kit.tsx';
+import { $, alone, BOXES, type Shot, shown, size, until } from './kit.tsx';
 import { questionsShots } from './questions.tsx';
 import { reviewShots } from './review.tsx';
 import { schedulesShots } from './schedules.tsx';
@@ -138,6 +138,7 @@ export async function mount(): Promise<void> {
     };
     root.render(
       <MantineProvider theme={theme} forceColorScheme="dark">
+        {shot.layout?.includes(size()) && <style>{BOXES}</style>}
         <div id="shot" style={{ width, ...box }}>
           {node}
         </div>

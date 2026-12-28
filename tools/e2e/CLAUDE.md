@@ -56,9 +56,13 @@ the statuses, what the approval box approves. Only the user ticks that box (the 
 - **A change to a part changes that part's shots alone**: what a component shot is made for. So it shows one part: a
   list in a column is clipped to the list, its box tall enough that none of it is cut (`topicRows`); a menu is shot
   without what it opened from (`index.tsx` does it), but for the few that show where one opens, which say `place` (a
-  row's: `agent-menu`). How parts sit together is for the few shots of a whole column or sheet, and the full screens.
-  Before a shot is narrowed, see that what leaves it is in another shot or a test. A PR's text names each changed shot
-  that isn't of the part it changes, and why.
+  row's: `agent-menu`). Before a shot is narrowed, see that what leaves it is in another shot or a test. A PR's text
+  names each changed shot that isn't of the part it changes, and why.
+- **How parts sit together is shot with the parts as plain boxes**, all of one height: at the sizes a shot's `layout`
+  names, whatever matches `kit.tsx`'s `PARTS` (by the hooks the app has anyway: it knows nothing of this). One shot of
+  each side column stays as it is, `home-panel` and `topics-pane`: a color or an overlap in that column alone shows
+  nowhere else. A new part of a column or a sheet gets a shot of its own and a selector in `PARTS`; forgotten there, it
+  shows as itself among the boxes.
 - **The same build shoots the same bytes** (`shots.ts`: a browser context per shot, a frozen clock, UTC, images
   decoded, the software raster, glyphs at whole pixels, one origin on port 8397, the entry script under a fixed name),
   so the comparison is the bytes: no threshold, no masks. Trap: animations are off by CSS, not by reduced motion, which

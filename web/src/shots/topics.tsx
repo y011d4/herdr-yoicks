@@ -13,7 +13,7 @@ import {
   topicList,
 } from '../topics/Topics.tsx';
 import { conversationItems } from '../transcript/conversation.ts';
-import { $, alone, blur, Chat, type Shot, shown, tap, transcript } from './kit.tsx';
+import { $, alone, blur, Chat, type Shot, sheetRows, shown, size, tap, transcript, until } from './kit.tsx';
 
 /** work's chat on show, the fixture's chat `id` */
 const onShow = async (id: string): Promise<void> =>
@@ -23,8 +23,12 @@ const longTopics = (): Promise<void> => onShow('long-topics');
 /** the sheet once its other tab counts the Desk's pages */
 const PAGES_TAB = '[data-topic-sheet] [role="tab"]:last-child';
 const PAGED = `[data-topic-sheet]:has([role="tab"]:last-child[data-n])`;
-/** the pane's topics alone: in a pane as tall as a PC's window, so none is cut where the pages begin */
-const topicRows = (): Element | null => $('#topics-list header + div');
+/** the pane's topics alone, its heading gone: in a pane as tall as a PC's window, so none is cut where the pages begin */
+const topicRows = (): Element | null => {
+  const rows = $('#topics-list header + div');
+  if (rows) $('#topics-list header')!.style.display = 'none'; // its height would push them
+  return rows;
+};
 const TALL = 800;
 /** work's pages all came since the user last looked */
 const newPages = (): void => localStorage.setItem('herdr_pages_seen', '{"work":1}');
@@ -185,6 +189,7 @@ export const topicsShots: Shot[] = [
   {
     name: 'topics-sheet-long',
     sizes: ['narrow-phone', 'phone'],
+    layout: ['phone'],
     before: () => {
       setTopic('work', LONG_TOPIC);
       topicList.open('work');
@@ -195,7 +200,7 @@ export const topicsShots: Shot[] = [
       return <TopicSheet desk="work" />;
     },
     act: () => shown(PAGED),
-    clip: () => $('.row-sheet-content'),
+    clip: () => (size() === 'phone' ? $('.row-sheet-content') : sheetRows()),
   },
   // a topic and its branches (the fixture's topic-family): in the pane, the menu and the sheet the branches tied to it by its
   // bar, a pill on the one updated alone (another picked in the pane, whose news would be seen); its own view with their posts
@@ -227,27 +232,35 @@ export const topicsShots: Shot[] = [
   {
     name: 'topics-sheet-family',
     sizes: ['narrow-phone', 'phone'],
-    before: () => topicList.open('work'),
+    layout: ['narrow-phone'],
+    before: () => {
+      topicList.open('work');
+      newPages(); // the tabs at their widest, at 320px
+    },
     draw: async () => {
       await onShow('topic-family');
       return <TopicSheet desk="work" />;
     },
     act: () => shown(`${PAGED}:has([data-branches] [data-topic-new])`),
-    clip: () => $('.row-sheet-content'),
+    clip: () => (size() === 'phone' ? sheetRows() : $('.row-sheet-content')),
   },
-  // a Desk's pages, the pane's part alone (its share the most, so none is cut); then more of them than fit under its topics, the line between dragged down and
-  // each list scrolled, fading under its head; a phone's sheet on its other tab
+  // a Desk's pages, the pane's part alone (its share the most, so none is cut); then more of them than fit under its topics,
+  // the line between dragged down and each list scrolled, fading under its head; a phone's sheet on its other tab
   ...[20, 75].map(
     (share): Shot => ({
       name: share === 20 ? 'pages-pane' : 'pages-pane-dragged',
       sizes: ['pc'],
       pc: 360,
-      height: share === 20 ? TALL : 560,
+      height: share === 20 ? TALL : 400,
       clip: share === 20 ? () => $('[data-pages-pane]') : undefined,
+      layout: share === 20 ? [] : ['pc'],
       before: () => setWidth(PANELS.split, share),
       act: async () => {
         await shown('#topics-pane [data-pages-pane] a');
-        if (share > 20) for (const list of document.querySelectorAll('#topics-pane header + div')) list.scrollTop = 45;
+        if (share === 20) return;
+        const lists = [...document.querySelectorAll('#topics-pane header + div')];
+        for (const list of lists) list.scrollTop = 45;
+        await until(() => lists.length === 2 && lists.every((l) => l.scrollTop === 45), 'both lists scrolled');
       },
       draw: async () => (
         <>
@@ -262,10 +275,16 @@ export const topicsShots: Shot[] = [
   {
     name: 'pages-sheet',
     sizes: ['narrow-phone', 'phone'],
+    layout: ['phone'],
     before: () => topicList.open('personal'),
     draw: pagesSheet,
     act: pagesTab,
-    clip: () => $('.row-sheet-content'),
+    clip: () => {
+      if (size() === 'phone') return $('.row-sheet-content');
+      const list = $('.row-sheet-content [data-page-list]')!;
+      list.style.cssText = 'flex: none; height: 400px; overflow: clip'; // whatever the tabs and Cancel leave it
+      return list;
+    },
   },
   // the list alone: a page's ⋯ open, its older versions in it; two ticked; then what Delete… asks
   ...(

@@ -43,6 +43,7 @@ export const deskShots: Shot[] = [
   {
     name: 'agent-menu',
     place: true,
+    layout: ['phone'], // a PC's row is as it is while open: its color, its actions in place of its status
     sizes: ['phone', 'pc'],
     pc: 320,
     pad: 6,
@@ -136,12 +137,13 @@ export const deskShots: Shot[] = [
 
   // a PC's: a Desk's panel (what waits there, its agents), one with a question put off, and the rail of Desks
   { name: 'home-panel', sizes: ['pc'], pc: 300, height: 800, draw: () => column('personal'), act: () => shown(ASKED) },
-  // too low for both parts: half each, scrolling apart, the headings in sight
+  // the same too low for both parts: half each, scrolling apart, the headings in sight
   {
     name: 'home-panel-low',
+    layout: ['pc'],
     sizes: ['pc'],
     pc: 300,
-    height: 400,
+    height: 340,
     draw: () => column('personal'),
     act: () => shown(ASKED),
   },
