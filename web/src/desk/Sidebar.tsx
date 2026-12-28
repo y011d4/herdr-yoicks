@@ -29,7 +29,7 @@ export function Sidebar({ dot, desk }: { dot: ReactNode; desk: string | null }) 
     <div id="sidebar">
       <Rail dot={dot} desk={desk} />
       <DeskPanel name={desk} />
-      <ResizeHandle panel={PANELS.desk} className="top-[52px] -right-1" />
+      <ResizeHandle panel={PANELS.desk} className="top-(--topbar-h) -right-1" />
     </div>
   );
 }
@@ -47,7 +47,7 @@ export function Rail({ dot, desk, pick }: { dot: ReactNode; desk: string | null;
       {...hold}
       className="flex w-[68px] shrink-0 flex-col items-center gap-2 overflow-y-auto overscroll-contain [overflow-anchor:none] border-r border-(--color-border) bg-(--mantine-color-dark-9) pb-3 [scrollbar-width:none]"
     >
-      <div className="mb-1 grid h-[52px] shrink-0 place-items-center self-stretch border-b border-(--color-border)">
+      <div className="mb-1 grid h-(--topbar-h) shrink-0 place-items-center self-stretch border-b border-(--color-border)">
         <img src="/favicon.svg" alt="Yoicks" className="size-9 rounded-[10px]" />
       </div>
       {state?.orchestrators.map((o) => (

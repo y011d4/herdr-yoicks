@@ -66,8 +66,8 @@ export function DeskPanel({ name, close }: { name: string | null; close?: (focus
       {...hold}
       className={`${close ? 'min-w-0 flex-1 overflow-y-auto overscroll-contain [overflow-anchor:none] pb-4' : 'flex w-[var(--desk-w,300px)] shrink-0 flex-col border-r border-(--color-border) [--color-surface:var(--color-bg)]'} bg-(--color-surface)`}
     >
-      {/* the topbar's height, whose start it is on a PC (style.css); kept in view over the list */}
-      <div className="sticky top-0 z-1 flex h-[52px] items-center border-b border-(--color-border) bg-(--color-surface) px-4">
+      {/* a top bar, the start of the topbar on a PC (style.css); kept in view over the list */}
+      <div className="topbar sticky top-0 z-1 gap-0">
         {o && (
           <Text id="desk-panel-name" fw={700} fz={17} truncate>
             {orchestratorLabel(o)}
