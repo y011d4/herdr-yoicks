@@ -35,6 +35,8 @@ export interface Shot {
   act?: () => Promise<unknown>;
   /** what is shot, when not the whole box: a part of it, or what it opened outside it (a sheet, in #modal-root) */
   clip?: () => Element | null | undefined;
+  /** a menu it opens is shot alone (index.tsx): `place` keeps what it opened from in the shot, to show where it opens */
+  place?: boolean;
 }
 
 export const transcript = async (paneId: string): Promise<TimelineItem[]> =>
@@ -54,6 +56,14 @@ export const withDesk = (s: AppState, name: string, f: (o: OrchestratorView) => 
 });
 
 export const $ = <T extends Element = HTMLElement>(sel: string): T | null => document.querySelector<T>(sel);
+/** a shot's clip: `sel` alone (a menu, a dialog), the box it opened over hidden, which its round corners would show */
+export const alone = (sel: string) => (): HTMLElement | null => {
+  const e = $(sel);
+  if (!e) return null;
+  $('#shot')!.style.visibility = 'hidden';
+  e.style.visibility = 'visible';
+  return e;
+};
 /** what `get` gives, once it gives something (a few seconds at most) */
 export async function until<T>(get: () => T | null | undefined | false, what: string): Promise<T> {
   for (const t0 = performance.now(); ; await new Promise((r) => setTimeout(r, 20))) {

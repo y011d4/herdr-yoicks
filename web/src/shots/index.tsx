@@ -3,19 +3,20 @@
  * (`vite build --mode shots`: main.tsx), never in the app's. #/shot/<name> draws that shot's component on the fixture's
  * State (the stand-in's /api/state, tools/shots-fixture/) at the page's top left, in a box of a fixed width (a phone's:
  * the viewport's; a PC's: `pc`), does its `act` (a tap that opens its menu…) and says how that went on <body data-shot>:
- * `ready`, `unknown` (no such shot) or `failed` (logged). tools/e2e/shots.ts then shoots [data-shot-clip] (the box, or the shot's
- * `clip`) and any dropdown open over it (a menu's, a popover's). Nothing of the app's layout is drawn around it (no
- * topbar, rail or screen), so a change to that layout changes none of these: it shows in the fixture's few full
- * screens (`scenes`) alone. And the data is the fixture's, the same for both builds compared: only the code differs.
+ * `ready`, `unknown` (no such shot) or `failed` (logged). tools/e2e/shots.ts then shoots [data-shot-clip] (the
+ * shot's `clip`, else the menu it opened, else the box) and any dropdown open over it (a menu's, a popover's). Nothing of
+ * the app's layout is drawn around it (no topbar, rail or screen), so a change to that layout changes none of these: it
+ * shows in the fixture's few full screens (`scenes`) alone. And the data is the fixture's, the same for both builds
+ * compared: only the code differs.
  *
  * #/shot lists them, a catalog to look through (`node tools/e2e/main.ts shots --serve DIR`); its <body data-shot="index">
  * gives tools/e2e/shots.ts the list (`window.shotList`).
  *
  * A new component shot: one entry in its feature's list (chat.tsx, todos.tsx…: what it shows; kit.tsx has what more
- * than one uses), drawn on the least of the State that shows it (a menu of one to-do item: a
- * list of that item alone; a frame: an empty Desk), so a change to one thing changes the few shots that show it. No
- * Tailwind class here (app.css leaves this dir out of its sources, so the app's CSS is the same in both kinds of build):
- * inline styles.
+ * than one uses), drawn on the least of the State that shows it (a menu of one to-do item: a list of that item alone; a frame: an
+ * empty Desk) and clipped to it, so a change to a part changes that part's shots alone (tools/e2e/CLAUDE.md, "PR
+ * screenshots"). No Tailwind class here (app.css leaves this dir out of its sources, so the app's CSS is the same in both
+ * kinds of build): inline styles.
  */
 import { MantineProvider } from '@mantine/core';
 import { createRoot } from 'react-dom/client';
@@ -27,7 +28,7 @@ import type { AppState } from '../types.ts';
 import { appShots } from './app.tsx';
 import { chatShots } from './chat.tsx';
 import { deskShots } from './desk.tsx';
-import { $, type Shot, shown, until } from './kit.tsx';
+import { $, alone, type Shot, shown, until } from './kit.tsx';
 import { questionsShots } from './questions.tsx';
 import { reviewShots } from './review.tsx';
 import { schedulesShots } from './schedules.tsx';
@@ -144,7 +145,9 @@ export async function mount(): Promise<void> {
     );
     await shown('#shot');
     await shot.act?.();
-    const clip = shot.clip ? await until(shot.clip, `${name}'s clip`) : $('#shot')!;
+    const clip = shot.clip
+      ? await until(shot.clip, `${name}'s clip`)
+      : (!shot.place && alone('.mantine-Menu-dropdown')()) || $('#shot')!;
     clip.setAttribute('data-shot-clip', '');
     say('ready');
   } catch (err) {
