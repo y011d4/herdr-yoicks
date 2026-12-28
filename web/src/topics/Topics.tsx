@@ -578,7 +578,7 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
     >
       <ResizeHandle panel={PANELS.topics} className="-left-1" />
       <section id="topics-list" className="flex max-h-max min-h-0 flex-[var(--topics-share,50)_1_0px] flex-col">
-        <header className="flex h-[52px] shrink-0 items-center gap-2 border-b border-(--color-border) pr-3 pl-4">
+        <header className="flex h-[52px] shrink-0 items-center gap-2 pr-3 pl-4">
           <Text fw={700} fz={15}>
             Topics
           </Text>
@@ -615,14 +615,16 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
             title="Show the whole chat (Esc)"
             onClick={() => setTopic(desk, null)}
           >
-            <span className="flex items-center gap-2 py-2">
-              <span className="min-w-0 flex-1 truncate font-semibold">Everything</span>
-              <Text span fz={11} c="dimmed" className="shrink-0 tabular-nums">
+            {/* a row as the topics' (TopicRow), its square gray: no topic's color */}
+            <span className="flex items-center gap-1.5 py-2 leading-5">
+              <span className="size-2 rounded-[2px] bg-(--color-text-dim)" />
+              <span className="mr-auto font-semibold">Everything</span>
+              <Text span fz={11} c="dimmed" className="tabular-nums">
                 {t && `${t.items.length} ${t.items.length === 1 ? 'item' : 'items'}`}
               </Text>
+              <Dots workers={[]} />
             </span>
           </UnstyledButton>
-          <div className="mx-4 my-1 h-px bg-(--color-border)" />
           {rows.map((x) => (
             <Fragment key={x.slug}>
               <UnstyledButton
