@@ -181,7 +181,7 @@ export const ROW_TARGET = {
   },
 } as const;
 export const ROW_CLASS = `${ROW_COLOR} group cursor-pointer px-4 py-2 focus-visible:outline-2 focus-visible:outline-(--color-accent)`;
-/** Its menu's items: 44px tall, the touch minimum. */
+/** Its menu's items, those with no icon too (a page's versions): 15px text, 44px tall, the touch minimum. */
 export const ROW_ITEM = { className: 'min-h-11', fz: 'md' } as const;
 /** An action of any other menu (Menu.Item's props), drawn as a row's. */
 export const actionItem = (leftSection: ReactNode) => ({ ...ROW_ITEM, leftSection });

@@ -90,6 +90,7 @@ const MENUS: Record<string, [draw: (s: AppState) => ReactNode, open: string, act
 
 interface Item {
   name: string;
+  size: string;
   icon: string | undefined;
   color: string;
 }
@@ -106,7 +107,8 @@ async function menu(name: string, reviewed = false): Promise<Item[]> {
     const words = [...label.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent); // not the line under them
     const read = words.join('') || label.firstChild!.textContent!;
     if (icon) assert.ok(icon.firstElementChild!.getAttribute('aria-hidden') === 'true', `${read}: its icon is hidden`);
-    return { name: read, icon: icon?.innerHTML, color: e.style.getPropertyValue('--menu-item-color') };
+    const size = `${e.style.fontSize} ${e.className.match(/\S*min-h-\S+/g)}`;
+    return { name: read, size, icon: icon?.innerHTML, color: e.style.getPropertyValue('--menu-item-color') };
   });
   await unmount();
   return items;
@@ -175,4 +177,11 @@ describe('the icons of a menu', () => {
       ['Delete…', 'Stop agent…', 'Stop…'].map((n) => `${n} var(--color-blocked)`),
     );
   });
+});
+
+it("these menus' items are one size, what is picked from a list too (but a repository: RepoPicker.tsx)", async () => {
+  const sizes = new Set<string>();
+  for (const name of Object.keys(MENUS))
+    if (name !== "a Desk's repositories'") for (const i of await menu(name)) sizes.add(i.size);
+  assert.deepEqual([...sizes], ['var(--mantine-font-size-md) min-h-11']);
 });
