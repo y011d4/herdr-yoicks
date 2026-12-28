@@ -476,7 +476,7 @@ func TestPageVersions(t *testing.T) {
 		t.Fatal(err)
 	}
 	put(pages, id("f"), "before makers", time.Hour)
-	want := "each the file " + filepath.Join(pages, "<id>.html") + ":\n" + id("a") + " " + st.ModTime().Format("2006-01-02 15:04") + " w1 three\n" +
+	want := "each the file " + filepath.Join(pages, "<id>.html") + " (if there is none, its highest <id>.<n>.html):\n" + id("a") + " " + st.ModTime().Format("2006-01-02 15:04") + " w1 three\n" +
 		id("f") + " " + start.Add(-time.Hour).Format("2006-01-02 15:04") + " - before makers"
 	if out, isErr := tool(map[string]any{}); isErr || !strings.HasSuffix(out, want) {
 		t.Errorf("its pages: %v %s, want %s", isErr, out, want)

@@ -335,14 +335,14 @@ func pageIn(dir, id string) page {
 // one, as it can't read them: the agent that made it, or one that reads the file. Where that is goes to the Desk alone, in
 // its own tool's answer (its chat draws none), never to a page.
 func (r *headlessRunner) ownPages() string {
-	dir, text := filepath.Join(r.def.Desk, "pages"), ""
+	dir, text := filepath.Join(r.def.Desk, "pages"), "" // the file: in the brackets, after an update cut short (page)
 	for _, p := range pagesIn(dir) {
 		if time.Now().Before(p.Until()) {
 			by, _ := os.ReadFile(makerFile(dir, p.ID)) // none for a page from before it was kept
 			text += "\n" + p.ID + " " + p.Latest().At.Format("2006-01-02 15:04") + " " + model.FirstNonEmpty(string(by), "-") + " " + titleOf(p.Latest().path)
 		}
 	}
-	return "your pages (id, last updated, the agent that made it or -, title), each the file " + filepath.Join(dir, "<id>.html") + ":" + model.FirstNonEmpty(text, " none")
+	return "your pages (id, last updated, the agent that made it or -, title), each the file " + filepath.Join(dir, "<id>.html") + " (if there is none, its highest <id>.<n>.html):" + model.FirstNonEmpty(text, " none")
 }
 
 // publish copies file, the HTML page the agent name (of the Desk's account) made, into the Desk: its path in the app.
