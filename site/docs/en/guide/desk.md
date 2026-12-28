@@ -577,6 +577,9 @@ with a line on what a Desk is and **Start**.
   keeps only its warnings. At the right of a running Desk's chat, the pane of its [topics](#topics) and, under them, its [pages](#pages).
   Drag the edge between the Desk's column and the chat to make the column wider or narrower (or focus that edge with Tab
   and press ← or →); a double click puts its width back. This browser keeps the width, the same for every Desk.
+  In the column, what needs you is over the agents. When the two don't both fit, each has half of the height and scrolls on its own, the
+  heading of what it shows in sight; one that needs less leaves the rest to the other. Drag the line just over **Agents** to share the height otherwise (or focus
+  it with Tab and press ↑ or ↓); a double click puts the halves back. This browser keeps that too, apart from the line between topics and pages.
   **Ctrl+1** to **Ctrl+9** open the first to the ninth Desk in the rail's order, from anywhere, typing in the composer
   too (not during an IME conversion). They work in a browser tab as well as in the installed app and in full screen,
   and never switch the browser's tabs: a number with no Desk, or one pressed while a dialog (Settings, a confirm) is

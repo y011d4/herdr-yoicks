@@ -18,6 +18,13 @@ const putOff = (s: AppState): AppState =>
 /** a blocked agent's row once its screen is read: the fixture's p1 (review), on a question */
 const ASKED = '[data-row-prompt="p1"]';
 
+/** a PC's column of a Desk, as high as its shot: its two parts share that */
+const column = (desk: string) => (
+  <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
+    <DeskPanel name={desk} />
+  </div>
+);
+
 export const deskShots: Shot[] = [
   // a phone's drawer of Desks: the rail (side on show), then side's column, as a PC's sidebar; side empty, so this is the
   // drawer itself (its column's rows and to-do items are home-panel's and todo-list's)
@@ -127,8 +134,17 @@ export const deskShots: Shot[] = [
   },
 
   // a PC's: a Desk's panel (what waits there, its agents), one with a question put off, and the rail of Desks
-  { name: 'home-panel', sizes: ['pc'], pc: 300, draw: () => <DeskPanel name="personal" />, act: () => shown(ASKED) },
-  { name: 'home-panel-later', sizes: ['pc'], pc: 300, state: putOff, draw: () => <DeskPanel name="work" /> },
+  { name: 'home-panel', sizes: ['pc'], pc: 300, height: 800, draw: () => column('personal'), act: () => shown(ASKED) },
+  // too low for both parts: half each, scrolling apart, the headings in sight
+  {
+    name: 'home-panel-low',
+    sizes: ['pc'],
+    pc: 300,
+    height: 400,
+    draw: () => column('personal'),
+    act: () => shown(ASKED),
+  },
+  { name: 'home-panel-later', sizes: ['pc'], pc: 300, height: 440, state: putOff, draw: () => column('work') },
   {
     name: 'rail',
     sizes: ['pc'],

@@ -3,7 +3,9 @@
  * (desk/Sidebar.tsx), in the drawer of Desks on a phone (desk/DeskDrawer.tsx, `close`: ✕ beside its name, and an Ask
  * closes the drawer first, the composer then in sight). Its name, then Needs you (its question, its account's blocked
  * agents, its to-do list), its other agents by urgency, and last Other: the agents no Desk's account lists; each part drawn
- * as the right pane's are (shared/Column.tsx), on a PC on the chat's background too.
+ * as the right pane's are (shared/Column.tsx), on a PC on the chat's background too. There, what needs the
+ * user and the agents share the height as its topics and pages do, each scrolling on its own under its headings, the line
+ * between them moved by its handle (shared/Resize.tsx's PANELS.needs; style.css's PC block); in the drawer all is one list.
  * It holds still while a finger is down (useHeldState), and keeps its scrollTop when a push reorders the rows (no
  * scroll anchoring).
  */
@@ -12,6 +14,7 @@ import { useSyncExternalStore } from 'react';
 import { Head, Note, PART } from '../shared/Column.tsx';
 import { byUrgency, type DashboardCard, deskGroups, deskSummary } from '../shared/dashboard-group.ts';
 import { draftKey, setQuote } from '../shared/drafts.ts';
+import { PANELS, ResizeHandle } from '../shared/Resize.tsx';
 import { StatusCounts } from '../shared/Status.tsx';
 import { deskNamed, store } from '../shared/store.ts';
 import { NeedsList, needsYou, useActed, useMinute } from '../todos/Todos.tsx';
@@ -61,7 +64,7 @@ export function DeskPanel({ name, close }: { name: string | null; close?: (focus
       id="desk-panel"
       aria-label={o ? `${orchestratorLabel(o)}: what needs you, and its agents` : 'Agents'}
       {...hold}
-      className={`${close ? 'min-w-0 flex-1' : 'w-[var(--desk-w,300px)] shrink-0 border-r border-(--color-border) [--color-surface:var(--color-bg)]'} overflow-y-auto overscroll-contain [overflow-anchor:none] bg-(--color-surface) pb-4`}
+      className={`${close ? 'min-w-0 flex-1 overflow-y-auto overscroll-contain [overflow-anchor:none] pb-4' : 'flex w-[var(--desk-w,300px)] shrink-0 flex-col border-r border-(--color-border) [--color-surface:var(--color-bg)]'} bg-(--color-surface)`}
     >
       {/* the topbar's height, kept in view over the list */}
       <div className="sticky top-0 z-1 flex h-[52px] items-center border-b border-(--color-border) bg-(--color-surface) px-4">
@@ -83,7 +86,7 @@ export function DeskPanel({ name, close }: { name: string | null; close?: (focus
       </div>
       {o && (
         <>
-          <section data-panel="needs">
+          <section id="desk-needs" data-panel="needs">
             <Head name="Needs you" n={n} />
             {n || o.todos?.length ? (
               <NeedsList o={o} s={s} now={now} ask={ask} askAgent={askAgent} close={close} />
@@ -91,7 +94,13 @@ export function DeskPanel({ name, close }: { name: string | null; close?: (focus
               <Note>Nothing waits on you.</Note>
             )}
           </section>
-          <section data-panel="agents" className={PART}>
+          {!close && <ResizeHandle panel={PANELS.needs} className="relative -my-1" />}
+        </>
+      )}
+      {/* its line on the box, not on the agents: they scroll under it */}
+      <div className={o && PART}>
+        {o && (
+          <section data-panel="agents">
             <Head name="Agents">
               <StatusCounts n={s} />
             </Head>
@@ -100,16 +109,16 @@ export function DeskPanel({ name, close }: { name: string | null; close?: (focus
             ))}
             {!rest.length && <Note>{s.blocked.length ? 'Only the ones waiting on you.' : 'No agents.'}</Note>}
           </section>
-        </>
-      )}
-      {other.length > 0 && (
-        <section data-panel="other" className={o && PART}>
-          <Head name="Other" />
-          {other.map((c) => (
-            <AgentRow key={c.pane.paneId} card={c} close={close} />
-          ))}
-        </section>
-      )}
+        )}
+        {other.length > 0 && (
+          <section data-panel="other" className={o && PART}>
+            <Head name="Other" />
+            {other.map((c) => (
+              <AgentRow key={c.pane.paneId} card={c} close={close} />
+            ))}
+          </section>
+        )}
+      </div>
     </aside>
   );
 }

@@ -16,19 +16,19 @@ const widths = (p: Panel): [string, string | null] => [pref(p), kept(p)];
 
 /** Column p's handle, rendered, ready for a pointer to capture, over a fake layout: column p as wide as its variable
  *  says, else `def`, at most `room` (what the window leaves it, which `room` returned changes); a part of a column as many
- *  hundredths of its 800px high. */
+ *  hundredths of the 800px under what is over it (100px). */
 async function handle(
   p: Panel,
   def: number,
   room = Infinity,
 ): Promise<{ h: HTMLElement; unmount: () => Promise<void>; room: (r: number) => void }> {
   const column = document.body.appendChild(document.createElement('div'));
-  column.getBoundingClientRect = () => ({ height: 800 }) as DOMRect;
+  column.getBoundingClientRect = () => ({ bottom: 900 }) as DOMRect;
   const el = column.appendChild(document.createElement('div'));
   el.id = p.id;
   el.getBoundingClientRect = () => {
     const n = Math.min(room, parseFloat(pref(p)) || def);
-    return { width: n, height: n * 8 } as DOMRect;
+    return { width: n, height: n * 8, top: 100 } as DOMRect;
   };
   const { container, unmount } = await render(<ResizeHandle panel={p} className="" />);
   const h = container.querySelector<HTMLElement>('[role="separator"]')!;
@@ -60,6 +60,8 @@ describe('widths', () => {
     ['topics', 800, 560],
     ['split', 5, 20],
     ['split', 95, 80],
+    ['needs', 5, 20],
+    ['needs', 95, 80],
   ])('clamps the %s column at %d to its limits, whole pixels', (p, w, want) =>
     assert.equal(clampWidth(PANELS[p], w), want),
   );
@@ -79,8 +81,9 @@ describe('widths', () => {
     localStorage.setItem('herdr_desk_w', '100');
     localStorage.setItem('herdr_thread_w', '720'); // the topics pane's
     localStorage.setItem('herdr_topics_h', '70');
+    localStorage.setItem('herdr_needs_h', '9');
     loadWidths();
-    assert.deepEqual(Object.values(PANELS).map(pref), ['220px', '560px', '70']);
+    assert.deepEqual(Object.values(PANELS).map(pref), ['220px', '560px', '70', '20']);
   });
 
   it('takes junk kept as no width', () => {
@@ -96,6 +99,16 @@ describe('widths', () => {
     assert.match(css, /100vw - 68px - 336px - var\(--topics-room, 0px\)/, "the Desk's column leaves the pane its room");
     assert.match(css, /--topics-room: 280px/);
     assert.deepEqual([PANELS.topics.min, PANELS.desk.min], [280, 220]);
+  });
+
+  it("has the Desk's column in two halves until its handle is moved, on a PC only (style.css)", () => {
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../style.css'), 'utf8');
+    const pc = css.indexOf('@media (min-width: 1024px)');
+    const [upper, lower] = [
+      `flex: var(${PANELS.needs.prop}, 50) 1 0px`,
+      `flex-grow: calc(100 - var(${PANELS.needs.prop}, 50))`,
+    ].map((r) => css.indexOf(r));
+    assert.ok(pc > 0 && upper > pc && lower > upper, String([pc, upper, lower]));
   });
 });
 
@@ -215,8 +228,8 @@ describe('ResizeHandle', () => {
 
     it("moves by a hundredth at least, on a screen so high that an arrow's px are less than half of one", async () => {
       const el = document.getElementById(PANELS.split.id)!;
-      el.parentElement!.getBoundingClientRect = () => ({ height: 4000 }) as DOMRect;
-      el.getBoundingClientRect = () => ({ height: 40 * (parseFloat(pref(PANELS.split)) || 50) }) as DOMRect;
+      el.parentElement!.getBoundingClientRect = () => ({ bottom: 4000 }) as DOMRect;
+      el.getBoundingClientRect = () => ({ top: 0, height: 40 * (parseFloat(pref(PANELS.split)) || 50) }) as DOMRect;
       await key(h, 'ArrowDown');
       assert.deepEqual(widths(PANELS.split), ['51', '51']);
     });
@@ -240,6 +253,41 @@ describe('ResizeHandle', () => {
       await key(h, 'ArrowDown');
       assert.deepEqual([...widths(PANELS.split), h.getAttribute('aria-valuenow')], ['', null, '20']);
     });
+  });
+
+  it("moves the Desk's column's own share, what needs the user over the agents, apart from the topics'", async () => {
+    setWidth(PANELS.split, 70);
+    const { h } = await handle(PANELS.needs, 50);
+    assert.deepEqual(
+      ['aria-orientation', 'aria-controls', 'aria-valuenow'].map((a) => h.getAttribute(a)),
+      ['horizontal', 'desk-needs', '50'],
+    );
+    await key(h, 'ArrowUp');
+    assert.deepEqual(
+      [widths(PANELS.needs), widths(PANELS.split)],
+      [
+        ['48', '48'],
+        ['70', '70'],
+      ],
+    );
+    await pointer(h, 'pointerdown', 0, 1, 484);
+    await pointer(h, 'pointermove', 0, 1, 340);
+    await pointer(h, 'lostpointercapture', 0, 1, 340);
+    assert.deepEqual(
+      [widths(PANELS.needs), widths(PANELS.split)],
+      [
+        ['30', '30'],
+        ['70', '70'],
+      ],
+    );
+    await fire(() => h.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+    assert.deepEqual(
+      [widths(PANELS.needs), widths(PANELS.split)],
+      [
+        ['', null],
+        ['70', '70'],
+      ],
+    );
   });
 
   it('keeps the kept width when a nudge has no room in the window', async () => {

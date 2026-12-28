@@ -143,7 +143,8 @@ Traps:
   `shared/Column.tsx`, on the chat's own background (`--color-bg`; a phone's drawer stays a surface). A line across the
   column is a new part; one within a part stops 16px from the edges. The side
   columns' widths are this browser's (`Resize.tsx`: `--desk-pref`, `--topics-pref`), clamped by style.css against the
-  window; so is the height the topics have over the pages (`--topics-share`).
+  window; so is the height the topics have over the pages (`--topics-share`), and what needs the user over the agents
+  (`--needs-share`: `src/desk/CLAUDE.md`).
 - The connection dot (`#conn-dot`, App.tsx's: on the rail, else in the topbar) shows only while the link is down:
   green, it read as a Desk's status dot.
 
