@@ -108,6 +108,8 @@ drawn as its text alone (`ChatItem.tsx`'s `Fallback`), the chat drawn on.
   colors are Mantine props with the theme's names (`dark.N`, `accent`, the statuses) or `var(--color-*)` in a class.
   `style.css` keeps the tokens, index.html's first paint, the engines' DOM (the terminal, `#chat-log`, `.chat-md`), the
   toasts' box, the drawers', the PC grid's and the Settings sheet's layout. Mantine's portals go into `#modal-root`.
+- **A top bar is style.css's `.topbar`**: the screen's, an agent's drawer's, the Desk's name's. What one has otherwise is a
+  Tailwind class beside it; the height is `--topbar-h`, which the rail's mark, in the same row, takes too.
 - A button given no size and an input at its default size are 44px tall (`--touch-min`), an input's text 16px (below
   that iOS zooms in on focus; the composer keeps 14px): `theme.test.ts` checks it. What is clicked shows the pointer,
   a disabled one `not-allowed`.

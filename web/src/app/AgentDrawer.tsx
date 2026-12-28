@@ -94,7 +94,7 @@ export function AgentDrawer({ sheet, actions }: { sheet: Sheet | null; actions: 
             siblings sharing one key leave the earlier one behind, a header per agent opened) */}
         <Fragment key={sheet.key}>
           {/* the focus starts here, not on ✕: opened by no tap (a notification), ✕ would show its focus ring */}
-          <div className="agent-drawer-head" ref={focusHead} tabIndex={-1} data-autofocus>
+          <div className="topbar agent-drawer-head pl-2" ref={focusHead} tabIndex={-1} data-autofocus>
             <CloseButton
               id="btn-drawer-close"
               aria-label="Close"
