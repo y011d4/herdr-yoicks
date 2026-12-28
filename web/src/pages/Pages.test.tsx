@@ -11,6 +11,7 @@ import { fakeMedia, fire, render } from '../../test/render.ts';
 import { prefetchScreens } from '../app/lazy.tsx';
 import { Modals } from '../app/Modals.tsx';
 import { StoppedDesk } from '../chat/StoppedDesk.tsx';
+import { SettingsSheet } from '../settings/SettingsSheet.tsx';
 import * as notify from '../shared/notify.ts';
 import { emit, setAppState, setDeskChat, store } from '../shared/store.ts';
 import { WIDE_QUERY } from '../theme.ts';
@@ -430,6 +431,7 @@ describe('the list with older versions and deleting', () => {
       <>
         <TopicSheet desk={desk} />
         <Modals />
+        <SettingsSheet open={false}>{null}</SettingsSheet>
       </>,
     ));
     await fire(() => topicList.open(desk));
@@ -550,6 +552,11 @@ describe('the list with older versions and deleting', () => {
   });
 
   it('asks again where a version came as it asked, which it had not said would go', async () => {
+    const back = history.back.bind(history);
+    const late = vi.spyOn(history, 'back').mockImplementation(() => void setTimeout(back, 20)); // as a browser's
+    onTestFinished(() => {
+      late.mockRestore();
+    });
     await pane();
     await remove('a1');
     shelf.personal[1] = { ...page('a1', 'Test times, again', 2), at: MADE + 5000 };

@@ -252,8 +252,11 @@ export function confirmModal(
         removeEventListener('hashchange', left);
         removeEventListener('popstate', close);
         removeEventListener('click', early, true);
-        if (history.state?.confirm === mark) back();
-        resolve(result);
+        const done = (): void => resolve(result);
+        if (history.state?.confirm !== mark) return done();
+        // answered once its entry is gone: the popstate of a Back still on its way would close what asks next
+        addEventListener('popstate', done, { once: true });
+        back();
       },
     );
     if (!careful) return;

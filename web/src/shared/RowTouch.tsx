@@ -258,9 +258,10 @@ export function RowSheet({
   const [out, pick] = usePanel();
   const now = useRef(close);
   now.current = close;
+  // (a Modal's root stays in the page once it has closed, its content not)
   useSheetEscape(
     useCallback(() => now.current(true), []),
-    '.mantine-Modal-root, [role="menu"]',
+    '.mantine-Modal-content, [role="menu"]',
   );
   return (
     <Drawer.Root

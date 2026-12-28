@@ -4,7 +4,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { mobile, Page } from '../cdp.ts';
-import { type Ctx, result } from '../fixtures.ts';
+import { api, type Ctx, result } from '../fixtures.ts';
 import { deskDir } from '../preview.ts';
 import { BASE, loadApp } from '../probes.ts';
 import { env, js, ms, sleep, waitFn } from '../util.ts';
@@ -361,13 +361,40 @@ async function pagesInList(c: Ctx, made: string[]) {
     await open(1, tap);
     await tap(remove);
     await pg.until(`!!${ok}`, 3000);
+    // a version as it asks: it asks again, with that (the app hears of it by another page's deletion)
+    put(desk, 1, 11);
+    put(desk, 9);
+    await api(c, 'DELETE', `/api/orchestrators/${desk}/pages/${id(9)}`);
+    await pg.until(
+      `!!document.querySelector('[data-page="${id(1)}"] [data-action="page-more"][aria-label*="v11"]')`,
+      5000,
+    );
     await sleep(600);
     await tap(ok);
+    const again = await pg.until(`${ok}?.closest('[role="dialog"]').textContent.includes('11 versions')`, 3000);
+    await sleep(600);
+    const asks2 = fs.existsSync(at(desk, 1)) && (await pg.ev(`!!${ok}`));
+    await tap(ok);
     const gone = await pg.until(`!${ok} && !${row(1)}`, 5000);
+    // a keyboard's Escape, one thing a press: the ticks, then the sheet (a stopped Desk's list is no sheet)
+    const sees = `[!!document.querySelector('[data-page] input'), !!document.querySelector(${js(there)})].join()`;
+    const esc: string[] = [];
+    if (name === 'sheet') {
+      await tap(`document.querySelector('[data-action="pages-select"]')`);
+      await pg.until(`!!document.querySelector('[data-page] input')`, 2000);
+    }
     const still = (await pg.ev(`!!document.querySelector(${js(there)})`)) && (await pg.hash()) === hash;
+    for (let i = 0; name === 'sheet' && i < 2; i++) {
+      await key(c, 'Escape', 'Escape', 27);
+      await sleep(400);
+      esc.push(await pg.ev(sees));
+    }
     result(
       c,
       !out &&
+        !again.timeout &&
+        asks2 &&
+        ['', 'false,true|false,false'].includes(esc.join('|')) &&
         !asks.timeout &&
         !back.timeout &&
         passed &&
@@ -377,8 +404,8 @@ async function pagesInList(c: Ctx, made: string[]) {
         still &&
         !fs.existsSync(at(desk, 1)),
       `G2.${name}`,
-      `hidden=${js(out)},back=${ms(back)},passed=${passed},stays=${stays},kept=${kept},gone=${ms(gone)},still=${still}`,
-      `a phone, ${name === 'sheet' ? "wc-h1's Pages tab" : `${DESK}'s stopped screen`}: a page's ⋯ opens its menu whole, on its side (844x390) under a title of 120 characters too; Back closes what Delete… asks within 3s, a Forward passes it by, the page kept and ${there} on ${hash} still there; asked again, Delete deletes it within 5s, that screen staying`,
+      `hidden=${js(out)},back=${ms(back)},passed=${passed},stays=${stays},kept=${kept},again=${ms(again)}:${asks2},gone=${ms(gone)},still=${still},esc=${esc.join('|')}`,
+      `a phone, ${name === 'sheet' ? "wc-h1's Pages tab" : `${DESK}'s stopped screen`}: a page's ⋯ opens its menu whole, on its side (844x390) under a title of 120 characters too; Back closes what Delete… asks within 3s, a Forward passes it by, the page kept and ${there} on ${hash} still there; asked again, with a version put meanwhile, Delete asks once more, with that; then it deletes the page within 5s, that screen staying${name === 'sheet' ? '; Escape stops selecting, a second one closes the sheet' : ''}`,
     );
   }
 }
@@ -389,6 +416,7 @@ export async function g2(c: Ctx) {
     await pagesInList(c, made);
   } finally {
     for (const f of made) fs.rmSync(f, { force: true });
+    await mobile(c.pg, true);
     await c.pg.goto(BASE);
   }
 }
