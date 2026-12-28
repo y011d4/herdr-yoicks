@@ -6,8 +6,8 @@ checks. What the user sees is in the docs (`site/docs/en/guide/desk.md`, `app.md
 `reference/api.md`); each file's own rules are in its header comment. The features have a note each: `src/chat/` (the
 pane view and its engines), `src/desk/` (the Desk's frame, the rail, the column, the rows), `src/questions/`,
 `src/todos/`, `src/topics/`, `src/settings/`, `src/schedules/`; a Desk's HTML pages (`pages/`) are listed
-beside its topics, each with its older versions and deleting in its row (`PageList.tsx`, one list wherever they show); the
-review page (`review/`) is internal/review's, the PR screenshots' components (`shots/`) tools/e2e's.
+beside its topics, each with its older versions, Ask the orchestrator and deleting in its row (`PageList.tsx`, one list
+wherever they show); the review page (`review/`) is internal/review's, the PR screenshots' components (`shots/`) tools/e2e's.
 
 ## Files
 

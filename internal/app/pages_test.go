@@ -475,8 +475,31 @@ func TestPageVersions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out, isErr := tool(map[string]any{}); isErr || !strings.HasSuffix(out, "\n"+id("a")+" "+st.ModTime().Format("2006-01-02 15:04")+" three") || strings.Contains(out, id("c")) {
-		t.Errorf("its pages: %v %s", isErr, out)
+	put(pages, id("f"), "before makers", time.Hour)
+	want := "each the file " + filepath.Join(pages, "<id>.html") + " (if there is none, its highest <id>.<n>.html):\n" + id("a") + " " + st.ModTime().Format("2006-01-02 15:04") + " w1 three\n" +
+		id("f") + " " + start.Add(-time.Hour).Format("2006-01-02 15:04") + " - before makers"
+	if out, isErr := tool(map[string]any{}); isErr || !strings.HasSuffix(out, want) {
+		t.Errorf("its pages: %v %s, want %s", isErr, out, want)
+	}
+	// its maker is the latest version's: none for an agent with no name, as herdr gives a pane's id to another in time
+	nameless := exec.Command("sleep", "60")
+	nameless.Env = []string{"HOME=" + b.home}
+	if err := fakeherdr.StartAgent(nameless); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { nameless.Process.Kill(); nameless.Wait() })
+	b.world.Add(fakeherdr.Pane{ID: "w3p", Tab: "t9", Workspace: "w1", Agent: "claude", Status: "idle", Cwd: b.home, Pid: nameless.Process.Pid})
+	for _, by := range [][]string{{"w1", " w1 v2"}, {"w3p", " - v2"}} {
+		os.WriteFile(filepath.Join(tmp, "r.html"), []byte(text("v2")), 0o600)
+		if out, isErr := tool(map[string]any{"name": by[0], "path": filepath.Join(tmp, "r.html"), "update": id("f")}); isErr {
+			t.Error(out)
+		}
+		if out, _ := tool(map[string]any{}); !strings.HasSuffix(out, by[1]) {
+			t.Errorf("updated by %s: %s", by[0], out)
+		}
+	}
+	if code, _, _ := b.do(t, "DELETE", "/api/orchestrators/"+b.name+"/pages/"+id("f"), b.token, nil); code != 200 {
+		t.Errorf("delete: %d", code)
 	}
 
 	// an update cut short between its two steps: the page is as it was, and the next one goes on from there
@@ -490,8 +513,9 @@ func TestPageVersions(t *testing.T) {
 	if _, body := get("/page/" + id("e")); !strings.HasPrefix(body, text("next")) || !strings.Contains(body, "<summary>v2 · ") {
 		t.Errorf("updated after that: %s", body)
 	}
-	os.Remove(filepath.Join(pages, id("e")+".000001.html"))
-	os.Remove(filepath.Join(pages, id("e")+".html"))
+	if code, _, _ := b.do(t, "DELETE", "/api/orchestrators/"+b.name+"/pages/"+id("e"), b.token, nil); code != 200 {
+		t.Errorf("delete: %d", code)
+	}
 
 	// one the user deleted is no page to update
 	put(pages, id("d"), "deleted", time.Hour)
@@ -512,8 +536,8 @@ func TestPageVersions(t *testing.T) {
 		}
 	}
 	left := names(pages)
-	if len(left) != keptVersions || left[0] != id("a")+".000003.html" || left[keptVersions-1] != id("a")+".html" {
-		t.Errorf("left: %v", left)
+	if len(left) != keptVersions+1 || left[0] != id("a")+".000003.html" || left[keptVersions-1] != id("a")+".by" || left[keptVersions] != id("a")+".html" {
+		t.Errorf("left: %v", left) // the deleted one's maker went with it
 	}
 	if code, _ := get(link + "/2"); code != 404 {
 		t.Errorf("a version over the limit: %d", code)

@@ -534,6 +534,10 @@ says **1 new**. They are the first ones of the list. Each browser counts for its
 earlier one (**v2**, **v1**) with its time: a click opens it in a tab of its own. The list is the same on a phone's tab, and
 under **Start** on the screen of a stopped Desk that has pages.
 
+**Ask the orchestrator** there, on a running Desk, quotes the page (with its id) in the composer, as for a [to-do](#todos), to ask about it;
+a phone's list closes first, and while the Desk's question is open it is off. The Desk can't read the page itself: it asks the worker
+that made it or, once that one is gone, has another read the page's copy (which may ask you to allow that file), and answers in the chat.
+
 To delete a page you no longer need, choose **Delete…** in its **⋯**. For several, press **Select** at the top of the list,
 tick them and press **Delete…** there (✕ or Escape stops selecting). Either way it asks first, with the title of each page
 that would go (press one for a last look) and how many versions it has; **Delete** there deletes them for good, every

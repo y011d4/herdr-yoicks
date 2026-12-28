@@ -47,6 +47,7 @@ import { showToast } from '../shared/notify.ts';
 import { askedToAdd } from '../shared/sound.ts';
 import { deskNamed, deskTopics, findPane, store, useStore } from '../shared/store.ts';
 import {
+  ASKED,
   isTopicSlug,
   parseQuote,
   parseRepo,
@@ -250,6 +251,7 @@ const QUOTING: Record<QuoteOf, string> = {
   notice: 'Replying to a Yoicks notice',
   todo: 'Asking about a to-do',
   agent: 'Asking about an agent',
+  page: 'Asking about a page',
   add: 'Adding to the to-do list', // only as ■ gives one back: Add to to-do sends its line at once
 };
 
@@ -524,13 +526,7 @@ export function Composer({
           </div>
           <CloseButton
             size={28}
-            aria-label={
-              q.of === 'todo'
-                ? 'Cancel the question about the to-do'
-                : q.of === 'agent'
-                  ? 'Cancel the question about the agent'
-                  : 'Cancel the reply'
-            }
+            aria-label={ASKED[q.of] ? `Cancel the question about the ${ASKED[q.of]}` : 'Cancel the reply'}
             onClick={() => setQuote(key, '')}
           />
         </Group>

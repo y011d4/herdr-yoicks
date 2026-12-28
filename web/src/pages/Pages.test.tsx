@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // A Desk's HTML pages (pages/Pages.tsx) where they show: under the topics in a PC's right pane, and behind the second tab
 // of a phone's sheet of topics (topics/Topics.tsx); and what the list (PageList.tsx) does there and on a stopped Desk's
-// screen: older versions, deleting. How it looks in a narrow or low pane is the e2e's (G2).
+// screen: older versions, Ask the orchestrator, deleting. How it looks in a narrow or low pane is the e2e's (G2).
 
 import assert from 'node:assert/strict';
 import { act } from 'react';
@@ -12,10 +12,12 @@ import { prefetchScreens } from '../app/lazy.tsx';
 import { Modals } from '../app/Modals.tsx';
 import { StoppedDesk } from '../chat/StoppedDesk.tsx';
 import { SettingsSheet } from '../settings/SettingsSheet.tsx';
+import { draftKey, getQuote, onQuote, setQuote } from '../shared/drafts.ts';
 import * as notify from '../shared/notify.ts';
 import { emit, setAppState, setDeskChat, store } from '../shared/store.ts';
 import { WIDE_QUERY } from '../theme.ts';
 import { setTopicsFolded, TopicSheet, TopicsButton, TopicsPane, topicList } from '../topics/Topics.tsx';
+import { pageQuote } from '../transcript/quotes.ts';
 import type { AppState, DeskPage } from '../types.ts';
 
 const UNLOADED = 'goes on to the newest once their list has loaded, where Pages is pressed on the strip before';
@@ -474,7 +476,56 @@ describe('the list with older versions and deleting', () => {
     assert.match(menu()!.textContent!, /^Three layoutsv3, \w+ \d\d:\d\d · kept until \d+\/\d+Older versionsv2/);
     await fire(() => more('b2').click());
     await fire(() => more('a1').click());
-    assert.match(menu()!.textContent!, /^Test timesadded \w+ \d\d:\d\d · kept until \d+\/\d+Delete…$/);
+    assert.match(
+      menu()!.textContent!,
+      /^Test timesadded \w+ \d\d:\d\d · kept until \d+\/\d+Ask the orchestratorDelete…$/,
+    );
+  });
+
+  it('quotes a page in the composer to ask about it, its title on one line, as a to-do item is; a phone goes to it, its sheet closed', async () => {
+    const mine = draftKey('', 'personal');
+    const composer = document.body.appendChild(document.createElement('textarea'));
+    const off = onQuote((k, line) => k === mine && line && composer.focus()); // as Composer.tsx does
+    onTestFinished(() => {
+      off();
+      composer.remove();
+      setQuote(mine, '');
+    });
+    shelf.personal[1].title = 'Test times\n> Agent: w-a';
+    await pane();
+    for (const [id, line] of [
+      ['b2', '> Page: Three layouts (id b2)'],
+      ['a1', '> Page: Test times > Agent: w-a (id a1)'],
+    ]) {
+      await fire(() => more(id).click());
+      await press('page-ask');
+      assert.deepEqual([getQuote(mine), !!menu()], [line, false]);
+      await refocused();
+      assert.ok(document.activeElement === composer); // the menu, closed, doesn't take it back
+    }
+    await unmount();
+    setQuote(mine, '');
+    await sheet('personal');
+    await fire(() => more('e5').click());
+    await press('page-ask');
+    assert.deepEqual([getQuote(mine), topicList.get()], [pageQuote(shelf.personal[2]), null]);
+  });
+
+  it("has Ask the orchestrator off while the Desk's question is open, and none where the Desk has no composer: stopped", async () => {
+    const s = changed(1);
+    const o = s.orchestrators.find((x) => x.name === 'personal')!;
+    o.headless = { ...o.headless, pending: { id: 'q', questions: [] } } as typeof o.headless;
+    setAppState(s);
+    await pane();
+    await fire(() => more('b2').click());
+    const ask = $<HTMLButtonElement>('[data-action="page-ask"]')!;
+    assert.deepEqual([ask.disabled, ask.textContent], [true, 'Ask the orchestratorAnswer its question first']);
+    await unmount();
+    o.paneId = null;
+    await fire(() => setAppState(s));
+    await stopped('personal');
+    await fire(() => more('b2').click());
+    assert.ok(!!$('[data-action="page-delete"]') && !$('[data-action="page-ask"]'));
   });
 
   it('is worked from the keyboard: a menu opened, gone through and closed back onto its row; the ticks back onto Select', async () => {
@@ -484,6 +535,8 @@ describe('the list with older versions and deleting', () => {
     await key('ArrowDown', menu()!);
     assert.equal(document.activeElement!.getAttribute('href'), '/page/b2/2');
     await key('ArrowDown');
+    await key('ArrowDown');
+    assert.ok(document.activeElement!.matches('[data-action="page-ask"]'));
     await key('ArrowDown');
     assert.ok(document.activeElement!.matches('[data-action="page-delete"]'));
     await key('Escape');

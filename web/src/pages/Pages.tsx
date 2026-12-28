@@ -1,6 +1,6 @@
 /**
  * pages/Pages.tsx — a Desk's HTML pages (a worker's, shown by the Desk's page tool: internal/app/pages.go), each opened in a
- * tab of its own by its line; its ⋯ has its older versions and Delete…, Select ticks several to delete. One list
+ * tab of its own by its line; its ⋯ has its older versions, Ask the orchestrator and Delete…, Select ticks several to delete. One list
  * (PageList) wherever they show: a PC's right pane, under the topics (PagesPane), the second one of a phone's topics' sheet
  * (topics/Topics.tsx's TopicSheet), and a stopped Desk's screen (chat/StoppedDesk.tsx).
  */

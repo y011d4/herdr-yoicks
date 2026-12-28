@@ -33,6 +33,7 @@ import { type DashboardCard, type DeskSummary, deskSummary, orchestratorStatus }
 import { showToast } from '../shared/notify.ts';
 import { focusLost, panelMark, type RowAction, RowSheet, useRowSheet, useRowTouch } from '../shared/RowTouch.tsx';
 import {
+  askAction,
   BUBBLE,
   CHECK,
   DOTS,
@@ -586,19 +587,7 @@ function Todo({
             },
           ]
         : []),
-      ...(ask
-        ? [
-            {
-              action: 'todo-ask',
-              icon: icon(BUBBLE),
-              label: 'Ask the orchestrator',
-              sub: off ? 'Answer its question first' : undefined,
-              disabled: off,
-              away: true,
-              run: ask,
-            },
-          ]
-        : []),
+      ...(ask ? [{ ...askAction('todo-ask', off, ask), icon: icon(BUBBLE) }] : []),
     ],
   ].filter((g) => g.length);
   // what a swipe left uncovers: its own colors, white on each (Snooze's blue darkened, for its words)

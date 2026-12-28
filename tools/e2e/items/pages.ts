@@ -8,7 +8,7 @@ import { api, type Ctx, result } from '../fixtures.ts';
 import { deskDir } from '../preview.ts';
 import { BASE, loadApp } from '../probes.ts';
 import { env, js, ms, sleep, waitFn } from '../util.ts';
-import { hlDesk, key } from './headless.ts';
+import { compose, hlDesk, hlItemsSince, hlMark, key } from './headless.ts';
 
 const DESK = 'wc-o2';
 
@@ -185,7 +185,8 @@ export async function g1(c: Ctx) {
  * whole and each part of it under the pointer, by the mouse and by the keys alone; an older version opened; a page deleted
  * once asked, not by a press as it asks, the others' times as they were. On a phone, in its sheet and on a stopped Desk's
  * screen: the same menu whole, on its side too, under a title as long as they get; Back closes what Delete… asks alone,
- * deleting nothing, and a Forward shows nothing of it; then one deleted.
+ * deleting nothing, and a Forward shows nothing of it; then one deleted. In that sheet, Ask the orchestrator: the page in the
+ * composer, then in what the Desk gets.
  */
 async function pagesInList(c: Ctx, made: string[]) {
   const { pg } = c;
@@ -410,6 +411,40 @@ async function pagesInList(c: Ctx, made: string[]) {
       `a phone, ${name === 'sheet' ? "wc-h1's Pages tab" : `${DESK}'s stopped screen`}: a page's ⋯ opens its menu whole, on its side (844x390) under a title of 120 characters too; Back closes what Delete… asks within 3s, a Forward passes it by, the page kept and ${there} on ${hash} still there; asked again, with a version put meanwhile, Delete asks once more, with that; then it deletes the page within 5s, that screen staying${name === 'sheet' ? '; Escape stops selecting, a second one closes the sheet' : ''}`,
     );
   }
+
+  // from the sheet's list to the composer, and what the Desk gets
+  await loadApp(c, '#/desk/wc-h1');
+  for (const el of ['[data-action="topics-sheet"]', '[data-topic-sheet] [role="tab"]:last-child']) {
+    if ((await pg.until(`!!document.querySelector(${js(el)})`, 5000)).timeout) throw env(`not there: ${el}`);
+    await pg.tapEl(`document.querySelector(${js(el)})`);
+  }
+  await open(3, (el) => pg.tapEl(el));
+  await pg.tapEl(`${menu}.querySelector('[data-action="page-ask"]')`);
+  const quoted = await pg.until(
+    `!document.querySelector('[data-topic-sheet]') && !!document.getElementById('composer-quote')`,
+    3000,
+  );
+  await sleep(600); // a sheet's and a menu's focus return, had they one
+  const at3 = await pg.ev(`[document.activeElement.id, location.hash].join()`);
+  const mark = await hlMark(c, 'wc-h1');
+  await compose(c, 'why?');
+  const title = `wc page 3 v10${' and a long title'.repeat(7)}`.slice(0, 120).trim();
+  const line = `> Page: ${title} (id ${id(3)})`;
+  const sent = await waitFn(
+    async () => (await hlItemsSince(c, 'wc-h1', mark)).find((i) => i.kind === 'user' && i.text.includes('why?')),
+    8000,
+  );
+  const drawn = await pg.until(
+    `[...document.querySelectorAll('#chat-log [data-quote-of="page"]')].at(-1)?.textContent.includes(${js(title)}) && !document.getElementById('composer-quote')`,
+    8000,
+  );
+  result(
+    c,
+    !quoted.timeout && at3 === 'pane-input,#/desk/wc-h1' && sent.v?.text === `${line}\n\nwhy?` && !drawn.timeout,
+    'G2.ask',
+    `quoted=${ms(quoted)},focus=${at3},sent=${js(sent.v?.text ?? 'timeout')},drawn=${ms(drawn)}`,
+    "a phone, wc-h1's Pages tab: Ask the orchestrator in a page's ⋯ closes the sheet within 3s, the composer focused with the page over it; 'why?' sent reaches the transcript as '> Page: <title> (id <id>)', a blank line and the words within 8s, and the chat shows the page's title over them",
+  );
 }
 
 export async function g2(c: Ctx) {

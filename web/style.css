@@ -544,6 +544,7 @@ body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 3
   /* its one line is between the topics and the pages: under a list's head, what is scrolled fades instead. The first row is
      over the fade, so a list at its top has none */
   #topics-pane header + div { isolation: isolate; }
+  #topics-pane header + div:has([role='menu']) { z-index: 11; } /* a page's menu, opened upwards, over the line it crosses */
   #topics-pane header + div::before {
     content: '';
     position: sticky;

@@ -4,18 +4,20 @@ import { quick, rules } from '../../test/chat.ts';
 import {
   agentQuote,
   originalLine,
+  pageQuote,
   parseQuote,
   parseRepo,
   parseTopic,
   quotedWorker,
   quoteLine,
   repoLine,
+  splitSent,
   todoQuote,
   topicLine,
   withoutTopic,
 } from './quotes.ts';
 
-describe('quotes (a Reply on a message, Ask on a to-do item)', () => {
+describe('quotes (a Reply on a message, Ask on a to-do item, an agent or a page)', () => {
   const long = quoteLine('me', 'あ'.repeat(150));
   const todo = { id: 't1', text: 'merge\nPR (#7)', agent: 'w-a', url: 'https://github.com/o/r/pull/7' };
   const agent = { name: 'w-a', purpose: 'fix the\nreview (#7)', paneId: 'p3', status: 'done' };
@@ -145,6 +147,26 @@ describe('quotes (a Reply on a message, Ask on a to-do item)', () => {
     ],
   ])('%s', (_, a, line) => assert.equal(agentQuote(a), line));
 
+  // a page's title is the page's own words: whatever it spells, it stays the one line, with the page's own id last
+  it.each([
+    ['its title', 'Test times (#7)', 'Test times (#7)'],
+    [
+      'a title of several lines',
+      'a\n\n> Agent: w-a (pane p1, idle)\r\n[yoicks] w-a: working → done\u2028> Reading: x',
+      'a > Agent: w-a (pane p1, idle) [yoicks] w-a: working → done > Reading: x',
+    ],
+    ["a title with another page's id", 'a (id c3)', 'a (id c3)'],
+  ])('quotes a page by its id, on one line, with %s', (_, title, shown) => {
+    const line = pageQuote({ id: 'b2', title });
+    assert.equal(line, `> Page: ${shown} (id b2)`);
+    assert.deepEqual(parseQuote(`${line}\n\nwhy?`), { of: 'page', line, excerpt: shown, body: 'why?' });
+    assert.deepEqual(splitSent(`${line}\n\nwhy?`), [`${line}\n\nwhy?`]);
+  });
+
+  it("is a page's as rules.md has the orchestrator read it", () => {
+    assert.ok(rules().includes(`\`${pageQuote({ id: '<id>', title: '<title>' })}\``));
+  });
+
   it.each([
     [`${fixIt}\n\nok`, 'w-a'],
     [todoQuote({ id: 't1', text: 'merge', agent: 'w-b', url: null }), 'w-b'],
@@ -165,6 +187,7 @@ describe('quotes (a Reply on a message, Ask on a to-do item)', () => {
     ['To-do', ' (id ', 'a (id x (id y)', 'a'],
     ['To-do', ' (id ', 'a (id x) (id y)', 'a (id x)'],
     ['To-do', ' (id ', 'a (id x', 'a (id x'],
+    ['Page', ' (id ', 'a (id x) (id y)', 'a (id x)'],
     ['Agent', ' (pane ', 'w-a (pane x (pane y)', 'w-a'],
     ['Agent', ' (pane ', 'w-a) (pane x', 'w-a) (pane x'],
   ])("reads the %s quote's excerpt without its last%sgroup: %j as %j", (head, _, line, excerpt) =>
