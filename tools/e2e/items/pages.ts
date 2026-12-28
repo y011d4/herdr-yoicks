@@ -341,6 +341,8 @@ async function pagesInList(c: Ctx, made: string[]) {
     }
     // on its side first
     await pg.S('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 3, mobile: true });
+    await pg.until('innerWidth === 844', 3000);
+    await sleep(300); // laid out: a row scrolled into view before is out of the list's view once it shrinks
     await open(3, tap);
     const side = await hidden();
     await tap(more(3));
