@@ -201,6 +201,16 @@ describe("a PC's right pane hidden to its strip", () => {
     assert.deepEqual(strip()[1], ['Show the pages', 'Pages']);
   });
 
+  it('reads them again as it opens, where the read behind the strip failed', async () => {
+    answered = Promise.reject(new Error('offline'));
+    answered.catch(() => {});
+    await draw();
+    answered = Promise.resolve();
+    await press('pages-unfold');
+    await settle();
+    assert.equal(links().length, 2);
+  });
+
   it("takes a stopped Desk's screen for a look at them too", async () => {
     await draw();
     made('d4');

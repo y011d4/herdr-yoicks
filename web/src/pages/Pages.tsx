@@ -15,9 +15,9 @@ import { deskNamed, emit, store, useStore } from '../shared/store.ts';
 import { dueLabel } from '../todos/todos.ts';
 import type { DeskPage, PagesResponse } from '../types.ts';
 
-/** Desk `desk`'s pages, the last updated first (null: not read yet), read while `on`, again as the State's `pages` moves
- *  or the link comes back. */
-export function usePages(desk: string, on = true): DeskPage[] | null {
+/** Desk `desk`'s pages, the last updated first (null: not read yet), read while `on`, again as the State's `pages` moves,
+ *  the link comes back or `again` changes. */
+export function usePages(desk: string, on = true, again?: boolean): DeskPage[] | null {
   const rev = useStore(() => deskNamed(desk)?.pages);
   const up = useStore(() => store.wsConnected);
   const [read, setRead] = useState<PagesResponse & { desk: string }>();
@@ -31,7 +31,7 @@ export function usePages(desk: string, on = true): DeskPage[] | null {
     return () => {
       live = false;
     };
-  }, [desk, rev, up, on]);
+  }, [desk, rev, up, on, again]);
   return read?.desk === desk ? read.pages : null;
 }
 

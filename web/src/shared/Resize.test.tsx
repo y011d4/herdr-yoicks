@@ -213,6 +213,14 @@ describe('ResizeHandle', () => {
       assert.deepEqual(widths(PANELS.split), ['48', '48']);
     });
 
+    it("moves by a hundredth at least, on a screen so high that an arrow's px are less than half of one", async () => {
+      const el = document.getElementById(PANELS.split.id)!;
+      el.parentElement!.getBoundingClientRect = () => ({ height: 4000 }) as DOMRect;
+      el.getBoundingClientRect = () => ({ height: 40 * (parseFloat(pref(PANELS.split)) || 50) }) as DOMRect;
+      await key(h, 'ArrowDown');
+      assert.deepEqual(widths(PANELS.split), ['51', '51']);
+    });
+
     it('is dragged down and up, never past what leaves each list a fifth', async () => {
       await pointer(h, 'pointerdown', ...at(400));
       await pointer(h, 'pointermove', ...at(480));

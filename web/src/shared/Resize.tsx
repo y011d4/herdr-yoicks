@@ -181,7 +181,7 @@ export function ResizeHandle({ panel: p, className }: { panel: Panel; className:
         e.preventDefault();
         const from = width(p),
           before = document.documentElement.style.getPropertyValue(p.prop);
-        show(p, from + (dir * p.grow * STEP) / unit(p));
+        show(p, from + dir * p.grow * Math.max(1, STEP / unit(p))); // 1 at least: it is kept as a whole number
         settle(p, before);
         sync();
       }}

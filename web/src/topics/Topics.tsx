@@ -515,7 +515,7 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
   const fold = useFolded();
   const { events, seen } = useActivity(desk);
   const running = useStore(() => !!deskNamed(desk)?.paneId);
-  const pages = usePages(desk, running);
+  const pages = usePages(desk, running, fold); // again as it opens: the read behind the strip may have failed
   const newPages = useNewPages(desk, pages, !fold);
   const first = useRef(''); // the Desk it made the first look at: once, not again as each read comes before the State
   useEffect(() => {
