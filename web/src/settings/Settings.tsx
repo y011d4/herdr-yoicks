@@ -1,19 +1,6 @@
 /** Settings (#/settings, drawn in SettingsSheet.tsx): a Desk's part and General. */
-import {
-  ActionIcon,
-  Button,
-  Group,
-  Image,
-  NavLink,
-  Paper,
-  SegmentedControl,
-  Switch,
-  Text,
-  Textarea,
-  TextInput,
-  UnstyledButton,
-} from '@mantine/core';
-import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
+import { ActionIcon, Button, Group, Image, NavLink, SegmentedControl, Text, Textarea, TextInput } from '@mantine/core';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { confirmModal } from '../app/Modals.tsx';
 import { NEW_DESK, type SettingsField, settingsDesk, settingsFieldAsked, settingsOpened } from '../app/nav.ts';
 import { defaultDesk } from '../app/routes.ts';
@@ -32,6 +19,7 @@ import { useWide } from '../theme.ts';
 import type { AppState, ClaudeCheck, ConfigEdit, ConfigResponse, OrchestratorView } from '../types.ts';
 import { ConfigStale, type SaveResult, useConfig } from './Config.tsx';
 import { DeskSettings } from './DeskSettings.tsx';
+import { ActionButton, EditBox, EditButton, EditRow, FormButton, LinkRow, Row, Section, SwitchRow } from './parts.tsx';
 import { openRules } from './RulesSheet.tsx';
 import { BUILD } from './SettingsSheet.tsx';
 
@@ -79,39 +67,20 @@ function PublicUrl({
   };
   return (
     <>
-      {/* its value under its name, not beside it: an address is long, and Edit stands at the right */}
-      <Group
-        className="settings-row min-h-11 border-b border-(--color-border) px-4 py-3.5 last:border-b-0"
-        gap={12}
-        wrap="nowrap"
-      >
-        <div className="min-w-0 flex-1">
-          <Text className="settings-row-label" fz={15}>
-            Public URL
-          </Text>
-          <Text id="config-public-url" fz={13} c="dimmed" className="wrap-anywhere">
-            {value || 'Not set (Tailscale is found by itself)'}
-          </Text>
-        </div>
+      <EditRow label="Public URL" value={value || 'Not set (Tailscale is found by itself)'} valueId="config-public-url">
         {!open && (
-          <Button
+          <EditButton
             id="btn-public-url"
-            variant="default"
-            h={32}
-            px={12}
-            fz={13}
             disabled={locked}
             onClick={() => {
               setError('');
               setOpen(true);
             }}
-          >
-            Edit
-          </Button>
+          />
         )}
-      </Group>
+      </EditRow>
       {open && (
-        <div id="public-url-editor" className="settings-row border-b border-(--color-border) bg-(--color-bg) px-4 py-3">
+        <EditBox id="public-url-editor">
           <TextInput
             ref={input}
             aria-label="Public URL"
@@ -128,10 +97,7 @@ function PublicUrl({
             data-field="public-url"
           />
           <Group gap={10}>
-            <Button
-              h={36}
-              px={18}
-              fz={13}
+            <FormButton
               disabled={busy || locked}
               onClick={() => {
                 void save();
@@ -139,19 +105,12 @@ function PublicUrl({
               data-action="public-url-save"
             >
               Save
-            </Button>
-            <Button
-              h={36}
-              px={18}
-              fz={13}
-              variant="default"
-              onClick={() => setOpen(false)}
-              data-action="public-url-cancel"
-            >
+            </FormButton>
+            <FormButton variant="default" onClick={() => setOpen(false)} data-action="public-url-cancel">
               Cancel
-            </Button>
+            </FormButton>
           </Group>
-        </div>
+        </EditBox>
       )}
     </>
   );
@@ -244,11 +203,7 @@ function LaunchProfiles({
   const editor = (p: Profile | null) => {
     const shown = open!.shown; // else, saved from here, its command would change unseen
     return (
-      <div
-        className="settings-row border-b border-(--color-border) bg-(--color-bg) px-4 py-3 last:border-b-0"
-        data-profile-editor={p?.name}
-        data-profile-new={p ? undefined : ''}
-      >
+      <EditBox data-profile-editor={p?.name} data-profile-new={p ? undefined : ''}>
         {!p && (
           <TextInput
             ref={name}
@@ -284,26 +239,14 @@ function LaunchProfiles({
           </Text>
         )}
         <Group gap={10}>
-          <Button h={36} px={18} fz={13} disabled={off || !shown} onClick={save} data-action="profile-save">
+          <FormButton disabled={off || !shown} onClick={save} data-action="profile-save">
             {p ? 'Save' : 'Add'}
-          </Button>
-          <Button
-            h={36}
-            px={18}
-            fz={13}
-            variant="default"
-            disabled={busy}
-            onClick={() => setOpen(null)}
-            data-action="profile-cancel"
-          >
+          </FormButton>
+          <FormButton variant="default" disabled={busy} onClick={() => setOpen(null)} data-action="profile-cancel">
             Cancel
-          </Button>
+          </FormButton>
           {p && !p.builtin && (
-            <Button
-              h={36}
-              px={12}
-              fz={13}
-              variant="default"
+            <ActionButton
               c="blocked"
               ml="auto"
               disabled={off}
@@ -313,45 +256,19 @@ function LaunchProfiles({
               data-action="profile-remove"
             >
               {BUILTIN_PROFILES.includes(p.name) ? 'Put back as built in…' : 'Take out…'}
-            </Button>
+            </ActionButton>
           )}
         </Group>
-      </div>
+      </EditBox>
     );
   };
   return (
     <Section title="Launch profiles">
       {profiles.map((p) => (
         <Fragment key={p.name}>
-          {/* its command under its name, as the public URL's: a command can be long, and Edit stands at the right */}
-          <Group
-            className="settings-row min-h-11 border-b border-(--color-border) px-4 py-3.5 last:border-b-0"
-            gap={12}
-            wrap="nowrap"
-            data-profile={p.name}
-          >
-            <div className="min-w-0 flex-1">
-              <Text className="settings-row-label" fz={15}>
-                {p.name}
-              </Text>
-              <Text className="settings-row-value wrap-anywhere" fz={13} c="dimmed" ff="monospace">
-                {p.argv.join(' ')}
-              </Text>
-            </div>
-            {open?.name !== p.name && (
-              <Button
-                variant="default"
-                h={32}
-                px={12}
-                fz={13}
-                disabled={off}
-                onClick={() => edit(p)}
-                data-action="profile-edit"
-              >
-                Edit
-              </Button>
-            )}
-          </Group>
+          <EditRow label={p.name} value={p.argv.join(' ')} mono data-profile={p.name}>
+            {open?.name !== p.name && <EditButton disabled={off} onClick={() => edit(p)} data-action="profile-edit" />}
+          </EditRow>
           {open?.name === p.name && editor(p)}
         </Fragment>
       ))}
@@ -359,17 +276,9 @@ function LaunchProfiles({
         editor(null)
       ) : (
         <Row>
-          <Button
-            variant="default"
-            h={36}
-            px={12}
-            fz={13}
-            disabled={off}
-            onClick={() => edit(null)}
-            data-action="profile-add"
-          >
+          <ActionButton disabled={off} onClick={() => edit(null)} data-action="profile-add">
             Add a profile
-          </Button>
+          </ActionButton>
         </Row>
       )}
     </Section>
@@ -398,20 +307,16 @@ function Config({ state }: { state: AppState | null }) {
   return (
     <>
       <Section title="Bridge">
-        <Row label="Periodic Claude Code check" hint="The hourly timer's check of Claude Code for the Desks">
-          <Switch
-            id="config-canary"
-            className="toggle"
-            size="lg"
-            withThumbIndicator={false}
-            aria-label="Periodic Claude Code check"
-            checked={config.canary}
-            disabled={!editable || busy}
-            onChange={(e) => {
-              void toggle({ canary: e.currentTarget.checked });
-            }}
-          />
-        </Row>
+        <SwitchRow
+          id="config-canary"
+          label="Periodic Claude Code check"
+          hint="The hourly timer's check of Claude Code for the Desks"
+          checked={config.canary}
+          disabled={!editable || busy}
+          onChange={(canary) => {
+            void toggle({ canary });
+          }}
+        />
         <Row
           label="ntfy"
           value={config.notifyUrl ? `${config.notifyUrl.origin || 'set'}/••••` : 'Off'}
@@ -498,59 +403,35 @@ function General({ onSignedOut }: { onSignedOut: () => void }) {
   return (
     <div id="settings-general">
       <Section title="Notifications">
-        <Row label="Enable notifications">
-          <Switch
-            id="toggle-notif"
-            className="toggle"
-            size="lg"
-            withThumbIndicator={false}
-            aria-label="Enable notifications"
-            checked={notif}
-            onChange={(e) => setNotifications(e.currentTarget.checked)}
-          />
-        </Row>
+        <SwitchRow id="toggle-notif" label="Enable notifications" checked={notif} onChange={setNotifications} />
         <Row label="Permission status" value={PERMISSION[permission] ?? permission} valueId="notif-permission" />
-        <Row
+        <SwitchRow
+          id="toggle-sound"
           label="Play sounds"
           hint={
             isPc()
               ? 'A Desk’s question or new to-do item, while the app is in use'
               : 'A Desk’s question, reply or new to-do item, while the app is open'
           }
-        >
-          <Switch
-            id="toggle-sound"
-            className="toggle"
-            size="lg"
-            withThumbIndicator={false}
-            aria-label="Play sounds"
-            checked={sound}
-            onChange={(e) => {
-              setSounds(e.currentTarget.checked);
-              setSound(e.currentTarget.checked);
-            }}
-          />
-        </Row>
+          checked={sound}
+          onChange={(on) => {
+            setSounds(on);
+            setSound(on);
+          }}
+        />
       </Section>
 
       <Section title="Composer">
-        <Row
+        <SwitchRow
+          id="toggle-terminal-keys"
           label="Terminal editing keys"
           hint="On a PC: Ctrl+W, U, K, A, E and H edit as in a terminal; Ctrl+A no longer selects all. Ctrl+W only in a Chrome-family browser, as an installed app or full screen"
-        >
-          <Switch
-            id="toggle-terminal-keys"
-            className="toggle"
-            size="lg"
-            withThumbIndicator={false}
-            aria-label="Terminal editing keys"
-            checked={termKeys}
-            onChange={(e) => {
-              setTerminalKeys(e.currentTarget.checked);
-              setTermKeys(e.currentTarget.checked);
-            }}
-          />
-        </Row>
+          checked={termKeys}
+          onChange={(on) => {
+            setTerminalKeys(on);
+            setTermKeys(on);
+          }}
+        />
       </Section>
 
       <Section title="Connection">
@@ -587,67 +468,6 @@ function General({ onSignedOut }: { onSignedOut: () => void }) {
         />
       </Section>
     </div>
-  );
-}
-
-export function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <Paper className="settings-section overflow-hidden" withBorder radius={10} bg="dark.7" mb={20}>
-      <Text
-        className="settings-section-title border-b border-(--color-border)"
-        px={16}
-        py={10}
-        bg="dark.6"
-        fz={11}
-        fw={600}
-        c="dimmed"
-        tt="uppercase"
-        lts="0.08em"
-      >
-        {title}
-      </Text>
-      {children}
-    </Paper>
-  );
-}
-
-/** The class names are the hooks e2e reads the rows by. */
-function Row({
-  label,
-  hint,
-  value,
-  valueId,
-  children,
-}: {
-  label?: string;
-  hint?: string;
-  value?: string;
-  valueId?: string;
-  children?: ReactNode;
-}) {
-  return (
-    <Group
-      className="settings-row min-h-11 border-b border-(--color-border) px-4 py-3.5 last:border-b-0"
-      gap={12}
-      wrap="nowrap"
-    >
-      {label ? (
-        <Text className="settings-row-label" flex={1} fz={15}>
-          {label}
-          {hint ? (
-            <Text span display="block" fz={12} c="dimmed" data-hint>
-              {hint}
-            </Text>
-          ) : null}
-        </Text>
-      ) : null}
-      {value !== undefined ? (
-        <Text className="settings-row-value" id={valueId} fz={13} c="dimmed">
-          {value}
-        </Text>
-      ) : null}
-      {children}
-    </Group>
   );
 }
 
@@ -855,44 +675,5 @@ function DeskPart({
       )}
       <DeskSettings name={name} takeField={takeField} onAdded={onAdded} />
     </>
-  );
-}
-
-function LinkRow({
-  action,
-  label,
-  hint,
-  value,
-  danger,
-  onClick,
-}: {
-  action: string;
-  label: string;
-  hint: string;
-  value: string;
-  danger?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <UnstyledButton
-      className="settings-row flex min-h-11 w-full items-center gap-3 border-b border-(--color-border) px-4 py-3.5 last:border-b-0 hover:bg-(--color-surface-2)"
-      onClick={onClick}
-      data-action={action}
-    >
-      <Text className="settings-row-label" flex={1} fz={15}>
-        {label}
-        <Text span display="block" fz={12} c="dimmed" data-hint>
-          {hint}
-        </Text>
-      </Text>
-      {value && (
-        <Text className="settings-row-value" fz={13} c={danger ? 'blocked' : 'dimmed'}>
-          {value}
-        </Text>
-      )}
-      <Text c="dimmed" fz={20} lh={1} aria-hidden>
-        &#8250;
-      </Text>
-    </UnstyledButton>
   );
 }

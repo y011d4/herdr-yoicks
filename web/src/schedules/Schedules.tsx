@@ -17,7 +17,6 @@ import {
   Radio,
   SegmentedControl,
   Stack,
-  Switch,
   Text,
   Textarea,
   TextInput,
@@ -37,7 +36,7 @@ import { confirmModal } from '../app/Modals.tsx';
 import { back as historyBack } from '../app/nav.ts';
 import { useSheetEscape } from '../app/sheet.ts';
 import { useConfig } from '../settings/Config.tsx';
-import { Section } from '../settings/Settings.tsx';
+import { ActionButton, FormButton, Section, Toggle } from '../settings/parts.tsx';
 import { apiPost } from '../shared/api.ts';
 import { icon } from '../shared/rows.tsx';
 import { deskNamed, useAppState } from '../shared/store.ts';
@@ -255,10 +254,7 @@ export function Schedules({ name }: { name: string }) {
                       {st.failed ? `⚠ ${st.text}` : st.text}
                     </Text>
                   </UnstyledButton>
-                  <Switch
-                    className="toggle"
-                    size="lg"
-                    withThumbIndicator={false}
+                  <Toggle
                     aria-label={`${title(c)}: on`}
                     checked={c.enabled}
                     disabled={locked || !!c.problem}
@@ -277,11 +273,7 @@ export function Schedules({ name }: { name: string }) {
             </Text>
           )}
           <Group gap={8} mb={16}>
-            <Button
-              variant="default"
-              h={36}
-              px={12}
-              fz={13}
+            <ActionButton
               disabled={full}
               onClick={() => {
                 setSaved(false);
@@ -291,13 +283,13 @@ export function Schedules({ name }: { name: string }) {
               data-action="schedule-add"
             >
               {list.length >= MAX_SCHEDULES ? `At most ${MAX_SCHEDULES} per Desk` : '+ Add a schedule'}
-            </Button>
+            </ActionButton>
             {!!entry?.templates.length && (
               <Menu position="bottom-start" width={320}>
                 <Menu.Target>
-                  <Button variant="default" h={36} px={12} fz={13} disabled={full} data-action="schedule-from-template">
+                  <ActionButton disabled={full} data-action="schedule-from-template">
                     Add from template…
-                  </Button>
+                  </ActionButton>
                 </Menu.Target>
                 <Menu.Dropdown className="max-w-[calc(100vw-32px)]" data-templates>
                   {entry.templates.map((t) => (
@@ -806,10 +798,7 @@ function ScheduleEditor({
             </Text>
           )}
           <Group gap={12}>
-            <Button
-              h={36}
-              px={18}
-              fz={13}
+            <FormButton
               disabled={off}
               onClick={() => {
                 void save();
@@ -817,7 +806,7 @@ function ScheduleEditor({
               data-action="schedule-save"
             >
               {isNew ? 'Add' : 'Save'}
-            </Button>
+            </FormButton>
             {saved && !dirty && (
               <Text fz={13} c="dimmed" data-field="saved">
                 Saved.
@@ -827,11 +816,7 @@ function ScheduleEditor({
           {!isNew && (
             <div className="mt-3.5 border-t border-(--color-border) pt-3" data-run>
               <Group gap={10}>
-                <Button
-                  variant="default"
-                  h={36}
-                  px={12}
-                  fz={13}
+                <ActionButton
                   disabled={!!why || !!problem || !!pending || run.busy}
                   onClick={() => {
                     void runNow();
@@ -839,7 +824,7 @@ function ScheduleEditor({
                   data-action="schedule-run"
                 >
                   {run.busy ? 'Running…' : 'Run now'}
-                </Button>
+                </ActionButton>
                 {why && (
                   <Text fz={12} c="dimmed" data-field="run-why">
                     {why}
@@ -857,11 +842,7 @@ function ScheduleEditor({
                   {run.result ? `${run.result.ok ? '' : '⚠ '}${run.result.text}` : `⚠ ${run.error}`}
                 </Text>
               )}
-              <Button
-                variant="default"
-                h={36}
-                px={12}
-                fz={13}
+              <ActionButton
                 mt={14}
                 c="blocked"
                 disabled={off}
@@ -871,7 +852,7 @@ function ScheduleEditor({
                 data-action="schedule-delete"
               >
                 Delete…
-              </Button>
+              </ActionButton>
             </div>
           )}
         </fieldset>

@@ -14,6 +14,10 @@ file's header has its rules.
 - `DeskSettings.tsx`: a Desk's entry (desk.json, env.json), `DeskEditor`, keyed by the Desk and the file's rev, so a
   save fills its uncontrolled fields again. `Config.tsx`: config.json for both (`useConfig`, `save`) and the banner,
   `ConfigStale` (the keys the bridge hasn't taken up, Restart the bridge…).
+- `parts.tsx`: what Settings and a Desk's Schedules are drawn with: the section, the rows by what each is for (says,
+  switches, is edited in a box under it, opens another screen) and the buttons (a form's end, an action, a row's Edit).
+  A new one is drawn with these; a row or a button gets its margin from its place, and one that means something else
+  keeps its own look there, not a size passed to these (the buttons' types take none).
 - `RulesSheet.tsx` and `Rules.tsx` (a chunk of its own; `openRules`): a sheet on a history entry of its own at the same
   URL, two tabs, the Desk's `local.md` (edited, with a preview) and the bundled rules, read only.
 
