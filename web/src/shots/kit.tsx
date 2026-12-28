@@ -76,9 +76,10 @@ const PARTS =
 /** over Mantine's inline styles */
 const css = (...rules: string[]): string => rules.map((r) => `${r} !important;`).join('');
 /** `layout`'s style: a part is as tall as any other, whatever it holds, so the shot changes only as where they sit does. Its
- *  height by min and max: a class's `h-…!` beats this `height`; its position is its own: a heading sticks */
+ *  height is a sheet's row's least, so a long list still runs under Cancel, and by min and max, as a class's `h-…!` beats
+ *  this `height`; its position is its own: a heading sticks */
 export const BOXES = `
-  ${PARTS} { ${css('display: block', 'flex: none', 'box-sizing: border-box', 'width: 100%', 'min-height: 44px', 'max-height: 44px', 'margin: 0', 'padding: 0', 'border: 1px solid #99a', 'border-radius: 0', 'overflow: hidden', 'color: transparent', 'background: #667')} }
+  ${PARTS} { ${css('display: block', 'flex: none', 'box-sizing: border-box', 'width: 100%', 'min-height: 48px', 'max-height: 48px', 'margin: 0', 'padding: 0', 'border: 1px solid #99a', 'border-radius: 0', 'overflow: hidden', 'color: transparent', 'background: #667')} }
   ${PARTS} *, ${PARTS}::before, ${PARTS}::after { ${css('visibility: hidden')} }`;
 /** a shot's clip: the rows of a phone's sheet of topics, and the words over them, without what is around those (its tabs, Cancel) */
 export const sheetRows = (): HTMLElement | null => {
