@@ -152,7 +152,7 @@ safeguards react to may be earlier in the conversation, so ordinary messages can
 - A code block in a message (a chat's, a Claude pane's too) has a copy button at its top right. As with the ↩,
   a PC shows it while the pointer is over the block (or the button has the keyboard's focus); a phone shows it once
   you tap the block (that tap opens no menu; a touch elsewhere hides it again). Otherwise it covers none of the code. It copies
-  the block's text as written, without the language name after its opening ```` ``` ````, and shows a check for a
+  the block's text as written, all of it while the message is folded too, without the language name after its opening ```` ``` ````, and shows a check for a
   moment. It works over plain HTTP too, where the browser has no clipboard API.
 
 ### Topics {#topics}

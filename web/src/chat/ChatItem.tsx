@@ -379,7 +379,8 @@ const unfolded = new Set<string>();
  *  scrolls into view; in the user's own it opens the fold). Then Show more · N lines, a pill; Show less once open (a
  *  <details>' summary, a button to a screen reader: the chat's pin hears its toggle, pane-view.ts). The user's own folds by its height as drawn, in lines of its
  *  text: one of a few very long lines too (its N the lines drawn), and never one that only has many as written.
- *  Copy and Reply take the whole message (its Repliable's text); its Show raw text shows all of it, no fold. */
+ *  Copy and Reply take the whole message (its Repliable's text), a code block's Copy the whole block; its Show raw text
+ *  shows all of it, no fold. */
 function Folding({ body, own = false }: { body: string; own?: boolean }) {
   const raw = useContext(Raw);
   const [open, setOpen] = useState(() => unfolded.has(body));
@@ -395,7 +396,7 @@ function Folding({ body, own = false }: { body: string; own?: boolean }) {
     return () => seen.disconnect();
   }, []);
   let fold = foldPost(body);
-  // never cut in two: what is copied from it stays whole, and it is as tall folded as open
+  // never cut in two: it is as tall folded as open
   if (own)
     fold = lines < FOLD_OVER + 0.9 ? null : { head: body, hidden: fold?.hidden ?? Math.round(lines) - FOLD_SHOW };
   if (raw || !(own || fold)) return <Markdown text={body} />;
@@ -425,7 +426,7 @@ function Folding({ body, own = false }: { body: string; own?: boolean }) {
             : undefined
         }
       >
-        <Markdown text={cut ? cut.head : body} />
+        <Markdown text={cut ? cut.head : body} whole={body} />
         {cut && !own && (
           <div className="mt-2" inert>
             <Markdown text={body.slice(cut.head.length)} />
