@@ -376,9 +376,9 @@ const unfolded = new Set<string>();
  *  (`own`: a pasted log): past a few lines (transcript/posts.ts's foldPost) its first lines, then the start of the rest
  *  (decoration: inert), the two cut to FOLD_SHOW lines of its text and one more fading out (in lh, whatever its font size;
  *  half a line more for the space between its blocks); a link of its first lines past them stays in reach (focused, it
- *  scrolls into view). Then Show more · N lines, a pill; Show less once open (a <details>' summary, a button to a screen
+ *  opens the fold). Then Show more · N lines, a pill; Show less once open (a <details>' summary, a button to a screen
  *  reader: the chat's pin hears its toggle, pane-view.ts). The user's own folds by its height as drawn, in lines of its
- *  text: one of a few very long lines too (cut nowhere, its N the lines drawn), and never one that only has many as written.
+ *  text: one of a few very long lines too (its N the lines drawn), and never one that only has many as written.
  *  Copy and Reply take the whole message (its Repliable's text); its Show raw text shows all of it, no fold. */
 function Folding({ body, own = false }: { body: string; own?: boolean }) {
   const raw = useContext(Raw);
@@ -395,7 +395,9 @@ function Folding({ body, own = false }: { body: string; own?: boolean }) {
     return () => seen.disconnect();
   }, []);
   let fold = foldPost(body);
-  if (own) fold = lines < FOLD_OVER + 0.9 ? null : (fold ?? { head: body, hidden: Math.round(lines) - FOLD_SHOW });
+  // never cut in two: what is copied from it stays whole, and it is as tall folded as open
+  if (own)
+    fold = lines < FOLD_OVER + 0.9 ? null : { head: body, hidden: fold?.hidden ?? Math.round(lines) - FOLD_SHOW };
   if (raw || !(own || fold)) return <Markdown text={body} />;
   const cut = !open && fold;
   return (
@@ -404,9 +406,10 @@ function Folding({ body, own = false }: { body: string; own?: boolean }) {
         ref={own ? measured : undefined}
         className={cut ? 'overflow-hidden [mask:linear-gradient(#000_calc(100%-1lh),#0000)]' : undefined}
         style={cut ? { maxHeight: `${FOLD_SHOW + 1.5}lh` } : undefined}
+        onScroll={() => setOpen(true)} // only while cut: a link in it focused
       >
         <Markdown text={cut ? cut.head : body} />
-        {cut && (
+        {cut && !own && (
           <div className="mt-2" inert>
             <Markdown text={body.slice(cut.head.length)} />
           </div>
@@ -422,14 +425,16 @@ function Folding({ body, own = false }: { body: string; own?: boolean }) {
             color={own ? '#fff' : undefined}
             className="[&::-webkit-details-marker]:hidden"
             onClick={(e) => {
-              // opened by React, with its words: its toggle, told after, finds the chat as tall as it is by then
-              e.preventDefault();
-              const item = e.currentTarget.closest('.chat-item')!;
+              e.preventDefault(); // opened by React, with its words
+              const el = e.currentTarget;
+              const item = el.closest('.chat-item')!;
               unfolded[open ? 'delete' : 'add'](body);
               flushSync(() => setOpen(!open));
               // its top stays in view, however far down it was read
-              const top = item.closest('.chat-log')?.getBoundingClientRect().top ?? 0;
-              if (item.getBoundingClientRect().top < top) item.scrollIntoView();
+              const log = (item.closest('.chat-log') ?? item).getBoundingClientRect();
+              const { top } = item.getBoundingClientRect();
+              if (top < log.top || top > log.bottom) item.scrollIntoView();
+              el.parentElement!.dispatchEvent(new Event('toggle')); // the chat's pin hears it before anything else comes
             }}
           >
             {open ? 'Show less' : `Show more · ${fold.hidden} lines`}

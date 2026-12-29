@@ -887,11 +887,25 @@ describe("the user's own long message", () => {
     },
   );
 
-  it("of many lines is cut and counted as a post's, by its lines as written", async () => {
+  it("of many lines is counted as a post's, by its lines as written, and drawn whole under the fold", async () => {
     const d = await mine(`${LOG}\nwrapped`, 40);
     assert.equal(fold(d)!.textContent, 'Show more · 10 lines');
-    assert.equal(d.querySelector('.chat-user .chat-md')!.textContent, '1: ok2: ok3: ok');
-    assert.equal(d.querySelector('.chat-user [inert]')!.textContent!.slice(0, 5), '4: ok');
+    assert.ok(words(d).startsWith('1: ok2: ok') && words(d).endsWith('12: okwrapped'));
+  });
+
+  it('that starts with a code block has all of it under its Copy while folded', async () => {
+    const copied: string[] = [];
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (t: string) => void copied.push(t) } });
+    const d = await mine(`\`\`\`\n${LOG}\n\`\`\``, 14);
+    assert.match(fold(d)!.textContent!, /^Show more/);
+    await fire(() => d.querySelector<HTMLElement>('.chat-code-copy')!.click());
+    assert.deepEqual(copied, [LOG]);
+  });
+
+  it('opens where something in it is scrolled to (a link focused): its start is never out of sight', async () => {
+    const d = await mine(`found ${LOG}`, 40);
+    await fire(() => d.querySelector('.chat-user .chat-md')!.parentElement!.dispatchEvent(new Event('scroll')));
+    assert.deepEqual([fold(d)!.textContent, height(d)], ['Show less', '']);
   });
 
   it.each([
@@ -959,6 +973,7 @@ describe("the user's own long message", () => {
   it.each([
     [-300, 1],
     [20, 0],
+    [620, 1],
   ])(
     'its top %ipx from the top of the chat as it is folded or opened: brought back into view %i times',
     async (y, times) => {
@@ -971,6 +986,7 @@ describe("the user's own long message", () => {
       });
       chat.reset([user(`at ${y} ${LOG}`)]);
       const msg = el.querySelector('.chat-user')!;
+      vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 600));
       vi.spyOn(msg, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, y, 300, 900));
       const went: string[] = [];
       msg.scrollIntoView = () => void went.push(fold(el)!.textContent!);

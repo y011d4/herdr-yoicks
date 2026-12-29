@@ -73,11 +73,12 @@ internal/activity's `TestReports` checks the bridge reads its tags.
   `interrupted` line only where the item over the cut carries neither mark.
 - **A fold** (`Folding` over the pure `foldPost`, tagged posts past six non-blank lines) cuts only where a block
   starts, never inside a code block or a list item; its mask is in `lh`, never pixels. The user's own message (`own`) folds
-  by its height as drawn instead, measured in the commit (the engine scrolls right after) and as its width changes; the
+  by its height as drawn instead, measured in the commit (the engine scrolls right after) and as its width changes, and is
+  clipped, never cut in two: a code block's Copy takes what is drawn, and a cut would change the height measured. The
   tests' happy-dom has no height, the shot `chat-fold-own` has. `Message.tsx`'s `MenuOnTap`
   leaves a summary's tap to it; one opened stays open by its words for the app's life (`unfolded`). Copy, Reply and
-  Show raw text take the whole message. React opens its `<details>`, never the browser: the `toggle` the pin hears would
-  come before the words, and the next item take a chat still pinned to its end.
+  Show raw text take the whole message. React opens its `<details>`, never the browser, and tells the pin at once: the
+  browser's `toggle` comes before the words or a task late, and an item come meanwhile takes a chat still pinned to its end.
 - **The composer is uncontrolled** (`Composer.tsx`): Mantine's Textarea without `autosize`, which would fight the value
   the code sets (`autoGrow` sizes it), and no `value` prop, so a State push never resets what is typed, an IME
   composition included. Enter sends only on a PC (`composer-keys.ts`), never the Enter that confirms an IME conversion
