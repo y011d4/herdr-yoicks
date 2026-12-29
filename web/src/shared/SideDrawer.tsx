@@ -132,7 +132,7 @@ function pullable(el: Element): typeof pulled {
   return d &&
     (over ? over === d.root : d.open && el.closest('#topbar, #screen, .side-drawer')) &&
     !document.documentElement.hasAttribute('data-keyboard') &&
-    (visualViewport?.scale ?? 1) < 1.01 &&
+    (window.visualViewport?.scale ?? 1) < 1.01 &&
     getSelection()!.isCollapsed &&
     !el.closest('input, textarea, select, .chat-prompt, .ask-opt') &&
     !scrollsAcross(el)

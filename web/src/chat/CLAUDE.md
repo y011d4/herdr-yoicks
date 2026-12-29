@@ -55,7 +55,7 @@ internal/activity's `TestReports` checks the bridge reads its tags.
   (a fold's toggle, a card's `load` event; a card being answered unpins it, `unpin`, until the user's own scroll).
 - **Only the user's own scroll reads** what an automatic move brought in sight: a send (a suggestion's too), a question
   answered, and a reply or a topic picked or left that doesn't fit the screen hold what is unread by then (the reader's
-  `hold`), until a finger moves, a wheel, any scroll away from the end or going to the line (`release`). A new way for
+  `hold`), until a finger moves up or down (across is a drawer's), a wheel, any scroll away from the end or going to the line (`release`). A new way for
   the code to move the chat must hold too, and never move the line in sight (e2e's H18).
 - **Read on on another device**, the chat goes to the line's new place as if opened anew (`read-line.ts`'s `sync`), never
   under the user's eyes: only in a page hidden, just come back to, or untouched (no key, finger or wheel) for `LEFT_MS`;

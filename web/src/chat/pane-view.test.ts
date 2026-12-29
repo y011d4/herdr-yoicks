@@ -995,6 +995,23 @@ describe("pane view: how far a Desk's chat is read", () => {
     assert.deepEqual([marks(), above.at(-1)], [[], 18]);
   });
 
+  it('counts nothing at a finger moved across it, which pulls out a drawer, only at one moved up or down', async () => {
+    await opened(4, reply(1, 8));
+    send();
+    const finger = (x: number, y: number): void => {
+      for (const [type, clientX, clientY] of [
+        ['touchstart', 100, 300],
+        ['touchmove', x, y],
+      ] as const)
+        chatLog().dispatchEvent(new TouchEvent(type, { touches: [{ clientX, clientY } as Touch] }));
+      look();
+    };
+    finger(250, 310);
+    assert.deepEqual(marks(), []);
+    finger(110, 250);
+    assert.equal(marks().length, 1);
+  });
+
   it('stays at its end as the link comes back, if posts were unread over it; left there, it goes to the line', async () => {
     await opened(2, reply(1, 20));
     send();
