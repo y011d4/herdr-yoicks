@@ -571,7 +571,7 @@ function Todo({
             {...touch}
             ref={row}
             data-todo={item.id}
-            className={`desk-todo flex min-h-11 items-center gap-2 touch:select-none touch:[-webkit-touch-callout:none] ${LINE} ${ROW_CLASS}`}
+            className={`desk-todo flex min-h-11 touch-manipulation items-center gap-2 touch:select-none touch:[-webkit-touch-callout:none] ${LINE} ${ROW_CLASS}`}
           >
             <UnstyledButton
               data-action="todo-check"

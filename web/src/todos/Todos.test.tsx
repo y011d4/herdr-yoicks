@@ -855,6 +855,38 @@ describe('Todos', () => {
         assert.deepEqual(moves, [false, true]);
       });
 
+      // an event of two fingers at `type`: one on `t`, which it is told, and one on `other`; `down`, those still down
+      const pair = (type: string, t: Element, other: Element, down = 2): void => {
+        const both = [t, other].map(
+          (el, i) => new Touch({ identifier: i, target: el, clientX: 100, clientY: 20 + 60 * i }),
+        );
+        const e = { bubbles: true, touches: both.slice(-down), changedTouches: [both[0]] };
+        t.dispatchEvent(new TouchEvent(type, e));
+      };
+      it.each<[string, (t: HTMLElement) => void]>([
+        ['the browser takes the touch (a scroll of its own)', (t) => touch(t, 'touchcancel', 100, 20, 100)],
+        ['a second finger comes down on it', (t) => pair('touchstart', t, t)],
+        ['a finger moves with a second one on another item (a pinch)', (t) => pair('touchmove', t, row('d4e5f6'))],
+        ['its finger lifts with a second one still on another item', (t) => pair('touchend', t, row('d4e5f6'), 1)],
+      ])('is none where %s before it', async (_, stop) => {
+        const t = row('a1b2c3');
+        await fire(() => {
+          touch(t, 'touchstart', 100, 20, 1);
+          stop(t);
+        });
+        await pass(LONG_PRESS);
+        assert.ok(!sheet());
+      });
+
+      it('is one before the lift at any start, one whose 500 ms on rounds to less too', async () => {
+        assert.ok(4000.4 + LONG_PRESS - 4000.4 < LONG_PRESS);
+        await fire(() => {
+          touch(row('a1b2c3'), 'touchstart', 100, 20, 4000.4);
+        });
+        await pass(LONG_PRESS);
+        assert.ok(sheet());
+      });
+
       it('is one at the lift where a busy page ran no timer before it', async () => {
         const end = await finger(row('a1b2c3'), [100, 20, LONG_PRESS + 100]);
         assert.deepEqual([!!sheet(), end.defaultPrevented], [true, true]);

@@ -100,8 +100,8 @@ export function useLongPress(row: RefObject<HTMLElement | null>, press: () => vo
   const now = useRef(read);
   now.current = read;
   const [own] = useState(() => (e: TouchEvent): void => {
-    if (e.touches.length !== 1) return;
-    now.current(e.touches[0], e.timeStamp);
+    if (e.touches.length === 1) now.current(e.touches[0], e.timeStamp);
+    else cancel(); // a second finger, on another row maybe
     if (e.cancelable && touch.current?.is === 'press') e.preventDefault();
   });
   useEffect(() => row.current?.addEventListener('touchmove', own, { passive: false }));
@@ -110,15 +110,13 @@ export function useLongPress(row: RefObject<HTMLElement | null>, press: () => vo
       cancel(); // a second finger: neither is a press
       if (e.touches.length !== 1) return;
       const { clientX, clientY } = e.touches[0];
-      const t = e.timeStamp;
-      const timer = setTimeout(() => read({ clientX, clientY }, t + LONG_PRESS), LONG_PRESS);
-      touch.current = { x: clientX, y: clientY, t, is: 'still', timer };
+      // (its time is up, whatever a sum of fractions rounds to)
+      const timer = setTimeout(() => read({ clientX, clientY }, Infinity), LONG_PRESS);
+      touch.current = { x: clientX, y: clientY, t: e.timeStamp, is: 'still', timer };
     },
     onTouchEnd: (e: ReactTouchEvent): void => {
-      const s = touch.current;
-      if (!s || e.touches.length) return;
-      read(e.changedTouches[0], e.timeStamp);
-      if (s.is === 'press') e.preventDefault();
+      if (!e.touches.length) read(e.changedTouches[0], e.timeStamp);
+      if (touch.current?.is === 'press') e.preventDefault();
       cancel();
     },
     onTouchCancel: cancel,
@@ -132,7 +130,8 @@ export function useLongPress(row: RefObject<HTMLElement | null>, press: () => vo
 const Plain = ({ children }: { children?: ReactNode }) => <>{children}</>;
 
 // A row's sheet (a long press's): its menu's actions (`groups`) from the screen's bottom, over the list and the
-// screen dimmed, `title` over them (the item's text, the agent's name and status; not a text: drawn as it is, a phone's topics' tabs, what the other one shows as `children`), then `note` in full (a
+// screen dimmed, `title` over them (the item's text, the agent's name and status; not a text: drawn as it is, a phone's
+// topics' tabs, what the other one shows as `children`), then `note` in full (a
 // to-do item's, which its row cuts at two lines); `hook` its data-* attribute. Cancel, a tap on the dimmed screen or Escape closes it (Mantine's: data-modal-backdrop keeps a drawer under
 // it, desk/DeskDrawer.tsx's or an agent's, from closing on the same Escape; a dialog over it and what has an Escape of its own
 // in it take theirs, which Mantine's own would close it on too), as an action does, the focus then back on the
