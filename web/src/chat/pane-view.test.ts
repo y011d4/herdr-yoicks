@@ -718,6 +718,15 @@ describe("pane view: a Desk's suggestions, tapped", () => {
     assert.deepEqual(went, ['> Replying to your message: b?\n\n> Reading: b\n\nok']);
   });
 
+  it("follows its end after a message of the composer's sent with a card open, a fold toggled there too", () => {
+    const item = chatLog().querySelector('.chat-item')!;
+    item.dispatchEvent(new Event('unpin'));
+    sending('typed');
+    item.dispatchEvent(new Event('toggle'));
+    items('hl:personal', [post('c')], 300);
+    assert.equal(chatLog().scrollTop, chatLog().scrollHeight);
+  });
+
   it('sends nothing at the second tap of a double one on a fold, which moved the chat under it', async () => {
     const long = Array.from({ length: 9 }, (_, i) => `Line ${i} of c.`).join('\n\n');
     items('hl:personal', [said(`<!-- topic c -->\n${long}`)], 300);
