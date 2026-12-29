@@ -711,6 +711,18 @@ describe("pane view: a Desk's suggestions, tapped", () => {
     assert.deepEqual(went, ['> Replying to your message: b?\n\n> Reading: b\n\nok']);
   });
 
+  it('sends nothing at the second tap of a double one on a fold, which moved the chat under it', async () => {
+    const long = Array.from({ length: 9 }, (_, i) => `Line ${i} of c.`).join('\n\n');
+    items('hl:personal', [said(`<!-- topic c -->\n${long}`)], 300);
+    vi.advanceTimersByTime(400);
+    await fire(() => chatLog().querySelector<HTMLElement>('[data-fold] > summary')!.click());
+    await tap('b');
+    assert.deepEqual(went, []);
+    vi.advanceTimersByTime(400);
+    await tap('b');
+    assert.equal(went.length, 1);
+  });
+
   it('leaves a chat scrolled up where it is, one after another; a message of the composer’s brings it to its end', async () => {
     chatLog().dispatchEvent(new Event('scroll'));
     chatLog().scrollTop = 300;

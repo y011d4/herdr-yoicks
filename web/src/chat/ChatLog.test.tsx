@@ -819,6 +819,16 @@ describe('a long Desk post', () => {
     await again.unmount();
   });
 
+  it('stays as it is where a link of its first lines is scrolled to: opened, it would be drawn anew, the focus lost', async () => {
+    const { container, unmount } = await render(
+      createElement(ChatItem, { item: post('Scrolled.'), desk: true, today: 0 }),
+    );
+    const box = container.querySelector('.chat-assistant .chat-md')!.parentElement!;
+    await fire(() => box.dispatchEvent(new Event('scroll')));
+    assert.equal(fold(container)!.textContent, 'Show more · 4 lines');
+    await unmount();
+  });
+
   it.each([
     ['without a topic line', post('Untagged.', ''), true],
     ['of six lines', said('<!-- topic site: short -->\n1\n\n2\n\n3\n\n4\n\n5\n\n6'), true],
@@ -902,10 +912,20 @@ describe("the user's own long message", () => {
     assert.deepEqual(copied, [LOG]);
   });
 
-  it('opens where something in it is scrolled to (a link focused): its start is never out of sight', async () => {
-    const d = await mine(`found ${LOG}`, 40);
-    await fire(() => d.querySelector('.chat-user .chat-md')!.parentElement!.dispatchEvent(new Event('scroll')));
-    assert.deepEqual([fold(d)!.textContent, height(d)], ['Show less', '']);
+  it('opens where something in it is scrolled to (a link focused): its start is never out of sight, and stays open drawn anew', async () => {
+    const text = `found ${LOG}`;
+    const scrolled = (d: HTMLElement): Promise<void> =>
+      fire(() => d.querySelector('.chat-user .chat-md')!.parentElement!.dispatchEvent(new Event('scroll')));
+    const d = await mine(text, 40);
+    const p = d.querySelector('.chat-user .chat-md > p')!;
+    let told = 0; // the chat's pin (pane-view.ts)
+    d.addEventListener('toggle', () => told++, true);
+    await scrolled(d);
+    assert.deepEqual([fold(d)!.textContent, height(d), told > 0], ['Show less', '', true]);
+    assert.ok(p.isConnected, 'the same words: what has the focus in them keeps it');
+    await scrolled(d);
+    assert.equal(fold(d)!.textContent, 'Show less', 'open, it has nothing to scroll');
+    assert.equal(fold(await mine(text, 40))!.textContent, 'Show less');
   });
 
   it.each([
@@ -973,7 +993,7 @@ describe("the user's own long message", () => {
   it.each([
     [-300, 1],
     [20, 0],
-    [620, 1],
+    [600, 1],
   ])(
     'its top %ipx from the top of the chat as it is folded or opened: brought back into view %i times',
     async (y, times) => {

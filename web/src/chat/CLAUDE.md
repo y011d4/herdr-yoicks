@@ -65,7 +65,8 @@ internal/activity's `TestReports` checks the bridge reads its tags.
   touched); and just back, on a dead link, the old line's posts are read before the State comes (`on`, `anew`).
 - **What moves under a thumb holds still**: the typing bubble keeps one width (18rem, the label cut short) so ■
   (`#btn-desk-interrupt`, the turn's only stop) never moves (e2e's H4.place); a suggestion tapped within `SETTLE_MS` of the
-  chat going to its end, or being filtered otherwise, sends nothing (pane-view's `moved`), and one sent leaves a chat scrolled up where it is.
+  chat going to its end, being filtered otherwise or a fold's toggle, sends nothing (pane-view's `moved`), and one sent
+  leaves a chat scrolled up where it is.
 - **The suggestions under the posts** (`transcript/topics.ts`'s pure `openReplies`) come from the transcript and the
   outbox alone, never from a state of this device: a reload and another device show the same.
 - **The interrupt marks** must not draw the eye: the user's message says `interrupted` after its time as CSS content in
