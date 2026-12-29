@@ -3,24 +3,11 @@
  * and its list in the Desk's column (NeedsList: its question, its blocked agents, its to-do list). A to-do item
  * (todos.ts) due later waits under Later until its time. A tap on an item opens its menu: Mark done and Dismiss (undone, not needed: its orchestrator takes no next step), Snooze… (under Later until then, its
  * orchestrator not told), then Review diff, Show in chat and Ask the orchestrator where they apply. With a mouse it shows
- * ✓ and ⋯ on hover or focus; on a touch screen ○ ticks it off, a swipe right is Done, a swipe left uncovers Snooze,
- * Dismiss and More, a long press opens its sheet. Done, Dismiss and Snooze turn the item into a line with Undo, and the
- * request goes only once todos.ts's UNDO_WINDOW is over (`act`): an Undo sends nothing, so an undone done never wakes the
+ * ✓ and ⋯ on hover or focus; on a touch screen ○ ticks it off, a long press opens its sheet. Done, Dismiss and Snooze
+ * turn the item into a line with Undo, and the request goes only once todos.ts's UNDO_WINDOW is over (`act`): an Undo sends nothing, so an undone done never wakes the
  * Desk. Meanwhile the item is out of every count (openTodos), back in at an Undo or a failure.
  */
-import {
-  Anchor,
-  Badge,
-  Button,
-  CloseButton,
-  Group,
-  Loader,
-  Menu,
-  Stack,
-  Text,
-  TextInput,
-  UnstyledButton,
-} from '@mantine/core';
+import { Anchor, Badge, Button, Group, Loader, Menu, Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
 import { type ReactNode, type SyntheticEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { openTopic, openWorker } from '../app/nav.ts';
 import { chatTime } from '../chat/ChatItem.tsx';
@@ -31,7 +18,7 @@ import { apiDelete, apiPatch } from '../shared/api.ts';
 import { FOLD_LINE, Head, HeadButton, PART, ROW_COLOR } from '../shared/Column.tsx';
 import { type DashboardCard, type DeskSummary, deskSummary, orchestratorStatus } from '../shared/dashboard-group.ts';
 import { showToast } from '../shared/notify.ts';
-import { focusLost, panelMark, type RowAction, RowSheet, useRowSheet, useRowTouch } from '../shared/RowTouch.tsx';
+import { focusLost, panelMark, type RowAction, RowSheet, useLongPress, useRowSheet } from '../shared/RowTouch.tsx';
 import {
   askAction,
   CHECK,
@@ -389,9 +376,8 @@ const LINK =
 // its link or its buttons, which are theirs) opens its menu under it. Escape closes just the menu: a drawer the item is
 // in leaves an Escape from inside a menu to the menu. The menu stays in the item's DOM, so the drawer of Desks stays open
 // over a Mark done. Ask's quote focuses the composer: the menu then doesn't put the focus back on the item (`leave`).
-// Snooze… opens its choices right under it, in the menu, which stays open (RowAction's `panel`); a swipe's Snooze opens
-// them under the item, in the list, not a modal. Done, Dismiss and Snooze turn it into a line that says so with Undo
-// (`act`): the focus, gone with what was pressed, goes onto Undo, and from there back onto the item.
+// Snooze… opens its choices right under it, in the menu, which stays open (RowAction's `panel`), not in a modal. Done,
+// Dismiss and Snooze turn it into a line that says so with Undo (`act`): the focus, gone with what was pressed, goes onto Undo, and from there back onto the item.
 function Todo({
   desk,
   item,
@@ -410,7 +396,6 @@ function Todo({
   const key = `${desk}/${item.id}`;
   const p = usePending(key);
   const [menu, leave] = useRowMenu();
-  const [snoozing, setSnoozing] = useState(false);
   const row = useRef<HTMLDivElement>(null);
   const undo = useRef<HTMLButtonElement>(null);
   const was = useRef(!!p);
@@ -454,11 +439,10 @@ function Todo({
   const sheet = useRowSheet(row);
   // its sheet too, where Snooze…'s choices were picked (an action of the sheet's own closes it): back with Undo, it stays shut
   const take = (a: TodoAction): void => {
-    setSnoozing(false);
     sheet.close(false);
     act(desk, item.id, a, item.due);
   };
-  const sw = useRowTouch({ press: sheet.show, swipe: { face: row, done: () => take({ kind: 'done' }) } });
+  const touch = useLongPress(row, sheet.show);
   const own = (e: SyntheticEvent): void => e.stopPropagation(); // a link's tap is the link's, not the menu's
   if (p) {
     return (
@@ -578,197 +562,141 @@ function Todo({
       ...(ask ? [askAction('todo-ask', off, ask)] : []),
     ],
   ].filter((g) => g.length);
-  // what a swipe left uncovers: its own colors, white on each (Snooze's blue darkened, for its words)
-  const uncovered = 'flex-1 px-1 text-center text-[13px] font-semibold text-white';
   return (
     <>
       <Menu {...menu} width={312} middlewares={{ size: true }}>
-        {/* the vertical is the list's scroll, the horizontal the swipe's (touch-action) */}
-        <div
-          ref={sw.ref}
-          {...sw.handlers}
-          className={`group/sw ${LINE} touch-pan-y touch-pinch-zoom overflow-hidden touch:select-none touch:[-webkit-touch-callout:none]`}
-        >
+        <Menu.Target>
           <div
-            className="absolute inset-0 hidden items-center gap-2 bg-[color-mix(in_srgb,var(--color-done)_25%,var(--color-surface))] px-4 text-[14px] font-semibold
-          text-(--color-done) group-data-armed/sw:bg-(--color-done) group-data-armed/sw:text-white group-data-[swipe=right]/sw:flex"
-            aria-hidden="true"
-          >
-            &#10003; Done
-          </div>
-          <div
-            ref={sw.acts}
-            data-todo-acts={item.id}
-            className="absolute inset-y-0 right-0 hidden w-[min(13.5rem,calc(100%-1.5rem))] group-data-[swipe=left]/sw:flex"
+            {...ROW_TARGET}
+            {...touch}
+            ref={row}
+            data-todo={item.id}
+            className={`desk-todo flex min-h-11 items-center gap-2 touch:select-none touch:[-webkit-touch-callout:none] ${LINE} ${ROW_CLASS}`}
           >
             <UnstyledButton
-              data-action="swipe-snooze"
-              className={`${uncovered} bg-[color-mix(in_srgb,var(--color-accent)_50%,var(--color-bg))]`}
-              onClick={() => {
-                sw.shut();
-                setSnoozing(true);
+              data-action="todo-check"
+              aria-label="Mark done"
+              title="Mark done"
+              onClick={(e) => {
+                own(e);
+                take({ kind: 'done' });
               }}
+              className="group/ck -my-2 -ml-1.5 -mr-1 grid h-11 w-8 shrink-0 place-items-center self-start mouse:hidden"
             >
-              Snooze
-            </UnstyledButton>
-            <UnstyledButton
-              data-action="swipe-dismiss"
-              className={`${uncovered} bg-(--color-idle)`}
-              onClick={() => take({ kind: 'dismiss' })}
-            >
-              Dismiss
-            </UnstyledButton>
-            <UnstyledButton
-              data-action="swipe-more"
-              className={`${uncovered} bg-(--color-surface-2)`}
-              onClick={() => {
-                sw.shut();
-                sheet.show();
-              }}
-            >
-              More
-            </UnstyledButton>
-          </div>
-          <Menu.Target>
-            <div
-              {...ROW_TARGET}
-              ref={row}
-              data-todo={item.id}
-              className={`desk-todo relative flex min-h-11 items-center gap-2 group-data-[swipe]/sw:bg-(--color-surface) ${ROW_CLASS}`}
-            >
-              <UnstyledButton
-                data-action="todo-check"
-                aria-label="Mark done"
-                title="Mark done"
-                onClick={(e) => {
-                  own(e);
-                  take({ kind: 'done' });
-                }}
-                className="group/ck -my-2 -ml-1.5 -mr-1 grid h-11 w-8 shrink-0 place-items-center self-start mouse:hidden"
+              <span
+                className="grid size-[18px] place-items-center rounded-full border-[1.5px] border-(--color-text-dim) text-[11px] leading-none text-transparent group-hover/ck:border-(--color-done) group-hover/ck:text-(--color-done)"
+                aria-hidden="true"
               >
-                <span
-                  className="grid size-[18px] place-items-center rounded-full border-[1.5px] border-(--color-text-dim) text-[11px] leading-none text-transparent group-hover/ck:border-(--color-done) group-hover/ck:text-(--color-done)"
-                  aria-hidden="true"
-                >
-                  &#10003;
-                </span>
-              </UnstyledButton>
-              <div className="relative min-w-0 flex-1">
-                <Text fz={14} className="break-words">
-                  {item.text}
+                &#10003;
+              </span>
+            </UnstyledButton>
+            <div className="relative min-w-0 flex-1">
+              <Text fz={14} className="break-words">
+                {item.text}
+              </Text>
+              {item.note && (
+                <Text fz={12} c="dimmed" lineClamp={2} className="wrap-anywhere" title={item.note} data-todo-note="">
+                  {item.note}
                 </Text>
-                {item.note && (
-                  <Text fz={12} c="dimmed" lineClamp={2} className="wrap-anywhere" title={item.note} data-todo-note="">
-                    {item.note}
-                  </Text>
-                )}
-                {/* its color and its name (slug), one line, cut short */}
-                {item.topic && (
-                  <Group gap={10} className="gap-y-0">
+              )}
+              {/* its color and its name (slug), one line, cut short */}
+              {item.topic && (
+                <Group gap={10} className="gap-y-0">
+                  <Anchor
+                    component="button"
+                    fz={12}
+                    className="flex max-w-full items-center gap-1.5 text-left"
+                    data-todo-topic={item.topic}
+                    title={`Show only #${item.topic}${summary ? ` — ${summary}` : ''}`}
+                    onClick={(e) => {
+                      own(e);
+                      openTopic(desk, item.topic!, close);
+                    }}
+                  >
+                    <TopicMark slug={item.topic} />
+                    <span className="min-w-0 truncate">
+                      <span className="text-(--color-accent)" aria-hidden="true">
+                        {'# '}
+                      </span>
+                      {item.topic}
+                    </span>
+                  </Anchor>
+                  {added}
+                </Group>
+              )}
+              {(item.agent || link || due || (added && !item.topic)) && (
+                <Group gap={10} className="gap-y-0 text-[12px]">
+                  {item.agent && (
                     <Anchor
                       component="button"
                       fz={12}
-                      className="flex max-w-full items-center gap-1.5 text-left"
-                      data-todo-topic={item.topic}
-                      title={`Show only #${item.topic}${summary ? ` — ${summary}` : ''}`}
+                      className="inline-flex items-center gap-1"
+                      data-agent={item.agent}
                       onClick={(e) => {
                         own(e);
-                        openTopic(desk, item.topic!, close);
+                        openWorker(item.agent!, desk, null, close);
                       }}
                     >
-                      <TopicMark slug={item.topic} />
-                      <span className="min-w-0 truncate">
-                        <span className="text-(--color-accent)" aria-hidden="true">
-                          {'# '}
-                        </span>
-                        {item.topic}
-                      </span>
+                      {icon(PROMPT, 12)}
+                      {item.agent}
                     </Anchor>
-                    {added}
-                  </Group>
-                )}
-                {(item.agent || link || due || (added && !item.topic)) && (
-                  <Group gap={10} className="gap-y-0 text-[12px]">
-                    {item.agent && (
-                      <Anchor
-                        component="button"
-                        fz={12}
-                        className="inline-flex items-center gap-1"
-                        data-agent={item.agent}
-                        onClick={(e) => {
-                          own(e);
-                          openWorker(item.agent!, desk, null, close);
-                        }}
-                      >
-                        {icon(PROMPT, 12)}
-                        {item.agent}
-                      </Anchor>
-                    )}
-                    {link && (
-                      <Anchor
-                        href={item.url!}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        fz={12}
-                        className="inline-flex items-center gap-1 wrap-anywhere"
-                        data-link={link}
-                        data-mark={github ? 'github' : 'link'}
-                        onClick={own}
-                      >
-                        {github ? GITHUB : icon(LINK, 12)}
-                        {`${link} ↗`}
-                      </Anchor>
-                    )}
-                    {due && (
-                      <Text
-                        span
-                        fz={12}
-                        fw={due.past ? 600 : undefined}
-                        c={due.past ? 'blocked' : 'dimmed'}
-                        data-due={due.past ? 'past' : 'later'}
-                      >
-                        {due.past ? `due ${due.text}` : due.text}
-                      </Text>
-                    )}
-                    {!item.topic && added}
-                    {review && <ReviewMark />}
-                  </Group>
-                )}
-                {/* an agent row's buttons (RowIcons), at its x: over the row's right end, on its first line, on what it hovers,
+                  )}
+                  {link && (
+                    <Anchor
+                      href={item.url!}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      fz={12}
+                      className="inline-flex items-center gap-1 wrap-anywhere"
+                      data-link={link}
+                      data-mark={github ? 'github' : 'link'}
+                      onClick={own}
+                    >
+                      {github ? GITHUB : icon(LINK, 12)}
+                      {`${link} ↗`}
+                    </Anchor>
+                  )}
+                  {due && (
+                    <Text
+                      span
+                      fz={12}
+                      fw={due.past ? 600 : undefined}
+                      c={due.past ? 'blocked' : 'dimmed'}
+                      data-due={due.past ? 'past' : 'later'}
+                    >
+                      {due.past ? `due ${due.text}` : due.text}
+                    </Text>
+                  )}
+                  {!item.topic && added}
+                  {review && <ReviewMark />}
+                </Group>
+              )}
+              {/* an agent row's buttons (RowIcons), at its x: over the row's right end, on its first line, on what it hovers,
                   from the row's color: ⋯ is the row's own tap */}
-                <RowIcons className="absolute top-0 -right-1 bg-[linear-gradient(to_right,transparent,var(--color-hover)_12px)] pl-4">
-                  <RowIcon
-                    data-action="todo-row-done"
-                    label="Mark done"
-                    onClick={(e) => {
-                      own(e);
-                      take({ kind: 'done' });
-                    }}
-                  >
-                    {icon(CHECK, 14)}
-                  </RowIcon>
-                  <RowIcon data-action="todo-more" label="More: snooze, dismiss…" title="Snooze, dismiss…">
-                    {icon(DOTS, 14)}
-                  </RowIcon>
-                </RowIcons>
-              </div>
+              <RowIcons className="absolute top-0 -right-1 bg-[linear-gradient(to_right,transparent,var(--color-hover)_12px)] pl-4">
+                <RowIcon
+                  data-action="todo-row-done"
+                  label="Mark done"
+                  onClick={(e) => {
+                    own(e);
+                    take({ kind: 'done' });
+                  }}
+                >
+                  {icon(CHECK, 14)}
+                </RowIcon>
+                <RowIcon data-action="todo-more" label="More: snooze, dismiss…" title="Snooze, dismiss…">
+                  {icon(DOTS, 14)}
+                </RowIcon>
+              </RowIcons>
             </div>
-          </Menu.Target>
-        </div>
+          </div>
+        </Menu.Target>
         {/* the Menu's width: Snooze…'s choices', open or not, so Snooze… stays where it was tapped as they open under it; no
           wider or taller than the room it has (its size middleware): with them out, it scrolls */}
         <Menu.Dropdown data-todo-menu={item.id} className="overflow-y-auto">
           <RowMenuItems groups={groups} leave={leave} />
         </Menu.Dropdown>
       </Menu>
-      {snoozing && (
-        <Snooze
-          item={item}
-          now={now}
-          close={() => setSnoozing(false)}
-          snooze={(due) => take({ kind: 'snooze', due })}
-        />
-      )}
       {sheet.open && (
         <RowSheet
           title={item.text}
@@ -783,34 +711,8 @@ function Todo({
   );
 }
 
-// A swipe's Snooze: its choices under the item, where the finger was, with ✕.
-function Snooze({
-  item,
-  now,
-  close,
-  snooze,
-}: {
-  item: TodoItem;
-  now: number;
-  close: () => void;
-  snooze: (due: number) => void;
-}) {
-  return (
-    <div data-snooze-panel={item.id} className={`${LINE} px-4 pb-2.5`}>
-      <Group justify="space-between" wrap="nowrap">
-        <Text fz={12} fw={600} c="dimmed">
-          Snooze until
-        </Text>
-        <CloseButton aria-label="Cancel snooze" data-action="snooze-cancel" onClick={close} />
-      </Group>
-      <SnoozeChoices item={item} now={now} menu={false} snooze={snooze} />
-    </div>
-  );
-}
-
 // Snooze's choices, where Snooze was picked: in the item's menu (`menu`: Menu.Items, so the arrows go through them as
-// through the rest), in its sheet, or under the item for a swipe's Snooze. Each preset shows the day and time it comes
-// to (whenLabel: at 01:30 "tomorrow morning" alone says too little); Pick a date & time… opens a day and a time of day,
+// through the rest) or in its sheet. Each preset shows the day and time it comes to (whenLabel: at 01:30 "tomorrow morning" alone says too little); Pick a date & time… opens a day and a time of day,
 // 24-hour as the app writes it (a text field: the browser's own time field is 12-hour in some languages). The presets
 // follow the minute's clock (`now`: useMinute's), so choices left open go on saying what each comes to.
 function SnoozeChoices({

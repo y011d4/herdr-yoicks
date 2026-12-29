@@ -23,7 +23,7 @@ row and its menu); each file's header says what it does. The chat itself is `src
   focus: a tap on Send ends that first, and the row would come back under the finger.
 - `AgentRow.tsx`: an agent's row (`AgentRow`, its menu, `StopConfirm`, `waitsOn`), the agents a Desk lists
   (`agentCards`), `useHeldState`, the topbar's ⚙ (`SettingsButton`). What it shares with a to-do item is
-  `shared/rows.tsx` (`useRowMenu`, `ROW_TARGET`, `RowIcons`…) and `shared/RowTouch.tsx` (`useRowTouch`, `RowSheet`);
+  `shared/rows.tsx` (`useRowMenu`, `ROW_TARGET`, `RowIcons`…) and `shared/RowTouch.tsx` (`useLongPress`, `RowSheet`);
   the order and groups `shared/dashboard-group.ts` (`byUrgency`).
 - `desk-keys.ts`: Ctrl+1…9 on a PC. The stopped Desk's screen is `chat/StoppedDesk.tsx`; a running one's is the pane
   view of `hl:<name>` (`deskMode`), its status bar `chat/DeskBar.tsx` (`DeskTools`, `DeskMenu`, `HeadlessWarnings`).
@@ -68,8 +68,7 @@ usable. Chromium reserves none of Ctrl+1…9 (`accelerator_table.cc`'s `kReserve
 
 - No button at rest. A tap anywhere on it (but its Ask or ↗) opens its menu; with a mouse its actions show over its
   time and status while it is hovered, focused or its menu open (`RowActions`: one grid cell as wide as the wider of
-  the two, so the name never moves or runs under them); on a touch screen a long press opens them in `RowSheet`, and a
-  swipe left (it doesn't go right: `useRowTouch`'s `swipe` without `done`) uncovers Ask and More.
+  the two, so the name never moves or runs under them); on a touch screen a long press opens them in `RowSheet`.
 - Stop agent… is the row's only Stop: the row turns into its confirm (`StopConfirm`), no modal (the drawer's ⋮ keeps
   `Modals.tsx`'s `stopAgentFlow`). Its Escape is its own (`data-own-escape`, which the drawers' Escape leaves alone:
   `sheet.ts`'s `ownEscape`); Stop is `DELETE /api/panes/:id`, then a spinner until the State drops the pane.
@@ -94,11 +93,8 @@ usable. Chromium reserves none of Ctrl+1…9 (`accelerator_table.cc`'s `kReserve
   is down and shows the latest State on the macrotask after touchend (`useHeldState`, `setTimeout(0)`, so a still tap's
   click lands first); e2e's P18 checks it on the drawer's column. A blocked row's reads are held the same way (`drawn`,
   `held`): a part of the row replaced under the finger would lose the touch's end and turn a tap into a long press.
-- **A row a finger swipes or presses** (`useRowTouch`: a to-do item's, an agent's): while the finger is down the row
-  moves by its style alone, never drawn anew (a node replaced under it loses its touchend, and the tap after it); what a
-  gesture opens is laid over it (the long press's sheet) or comes at the lift (a swipe's Done), never at a threshold.
-  Nothing waits for a click that may not come (no "swallow the next click" flag): a gesture's own touchend is cancelled
-  instead. Its touchmoves, once a swipe's or a press's, are cancelled by a non-passive listener of its own (React's is
-  passive): left to the browser, a fast swipe leaves a fling going and Chrome takes the next tap (one 300 ms after the
-  lift, not one 600 ms after, over CDP) to stop it, so a Dismiss tapped right after the swipe that uncovered it did
-  nothing (e2e's H9.swipe).
+- **A row does nothing under a finger that moves**, up, down or across (`useLongPress`: a to-do item's, an agent's): a tap
+  and a long press are all it takes, and a swipe over it is never its own. It isn't drawn anew while the finger is down (a
+  node replaced under it loses its touchend, and the tap after it); the sheet a press opens is laid over it. Nothing waits
+  for a click that may not come (no "swallow the next click" flag): the press's own touchend is cancelled instead, and so
+  are its touchmoves, by a non-passive listener of its own (React's is passive), or the list would scroll under the sheet.

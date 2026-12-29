@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // desk/DeskPanel.tsx, the Desk on show's column: its name, Needs you, its other agents by urgency, Other; and an agent's
-// row there (desk/AgentRow.tsx): its menu, its actions on hover, its long press and swipe, its Stop. On test/rows.ts's
+// row there (desk/AgentRow.tsx): its menu, its actions on hover, its long press, its Stop. On test/rows.ts's
 // recorded State.
 
 import assert from 'node:assert/strict';
@@ -437,9 +437,16 @@ describe('DeskPanel', () => {
         vi.useFakeTimers();
       });
 
-      it("does nothing after a swipe right (an agent's row doesn't go right), held long after", async () => {
-        await finger([[160, 22]], 700);
-        assert.deepEqual([!!sheet(), row('p3').style.transform, !!menu()], [false, '', false]);
+      it.each([
+        ['right', 220],
+        ['left', -20],
+      ])('does nothing at a swipe %s, held long after', async (_, x) => {
+        const drawn = row('p3').outerHTML;
+        const end = await finger([[x, 22]], 700);
+        assert.deepEqual(
+          [end.defaultPrevented, !!sheet(), !!menu(), row('p3').outerHTML === drawn, quote()],
+          [false, false, false, true, ''],
+        );
       });
 
       it("opens its menu's actions (a phone's), then Cancel, in a sheet, the row not drawn anew and its lift no click", async () => {
@@ -520,60 +527,6 @@ describe('DeskPanel', () => {
         assert.deepEqual(
           getToasts().map((t) => `${t.title}: ${t.body}`),
           ['Stop failed: herdr is gone'],
-        );
-      });
-    });
-
-    describe("a swipe left on an agent's row (a touch screen)", () => {
-      const acts = (id: string): HTMLElement => $(`[data-agent-acts="${id}"]`)!;
-      const left = (): Promise<void> =>
-        fire(() => {
-          const moves = [
-            ['touchstart', 250, 0],
-            ['touchmove', 200, 20],
-            ['touchmove', 20, 40],
-            ['touchend', 20, 60],
-          ] as const;
-          for (const [type, x, t] of moves) touchRow(type, x, 20, t);
-        });
-      const tap = (action: string): Promise<void> =>
-        fire(() => acts('p3').querySelector<HTMLElement>(`[data-action="${action}"]`)!.click());
-      beforeEach(async () => {
-        await setWide(false);
-        // happy-dom lays nothing out: a row 300px wide, what a swipe left uncovers 144px
-        vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
-          return this.dataset.agentActs != null ? 144 : 300;
-        });
-      });
-
-      it("uncovers a running Desk's Ask and More, as far as its actions", async () => {
-        await left();
-        assert.deepEqual(
-          [row('p3').style.transform, row('p3').parentElement!.dataset.swipe],
-          ['translateX(-144px)', 'left'],
-        );
-        assert.deepEqual(
-          [...acts('p3').querySelectorAll('button')].map((b) => `${b.dataset.action}:${b.textContent}`),
-          ['swipe-ask:Ask', 'swipe-more:More'],
-        );
-      });
-
-      it('quotes the agent at Ask, putting them away', async () => {
-        await left();
-        await tap('swipe-ask');
-        assert.deepEqual([quote(), row('p3').style.transform], [P3_QUOTE, '']);
-      });
-
-      it('opens its sheet at More', async () => {
-        await left();
-        await tap('swipe-more');
-        assert.ok($('[data-agent-sheet="p3"]'));
-      });
-
-      it("has More alone on Other's rows, with no orchestrator to ask", () => {
-        assert.deepEqual(
-          [...acts('p7').querySelectorAll('button')].map((b) => b.dataset.action),
-          ['swipe-more'],
         );
       });
     });

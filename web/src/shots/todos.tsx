@@ -1,6 +1,6 @@
 /** A Desk's to-do list, then each thing an item does, on a list of that item alone. */
 import { Todos } from '../todos/Todos.tsx';
-import { $, blur, desk, noop, press, type Shot, shown, swipe, tap, todoShot } from './kit.tsx';
+import { $, blur, desk, noop, press, type Shot, shown, tap, todoShot } from './kit.tsx';
 
 export const todosShots: Shot[] = [
   // a Desk's to-do list, every kind of item: a PR's (its host and number, its worker, its topic, its note), one due now, and Later
@@ -61,25 +61,7 @@ export const todosShots: Shot[] = [
       blur();
     },
   },
-  // a touch screen's: an item swiped right, past where a lift ticks it off (the finger still down); one swiped left, Snooze,
-  // Dismiss and More out (lifted); and a long press's sheet of its actions
-  {
-    name: 'todo-swipe-done',
-    draw: todoShot('d4e5f6'),
-    act: async () => {
-      await swipe('[data-todo="d4e5f6"]', 0.45, false);
-      await shown('[data-armed]');
-    },
-  },
-  {
-    name: 'todo-swipe-more',
-    draw: todoShot('d4e5f6'),
-    act: async () => {
-      await swipe('[data-todo="d4e5f6"]', -0.9, true);
-      await shown('[data-swipe=left] [data-todo-acts]');
-    },
-  },
-  // (the PR's item: its note in full there)
+  // a touch screen's: a long press's sheet of its actions (the PR's item: its note in full there)
   {
     name: 'todo-longpress',
     draw: todoShot('a1b2c3'),
@@ -89,7 +71,7 @@ export const todosShots: Shot[] = [
     },
     clip: () => $('.row-sheet-content'),
   },
-  // Snooze's choices where it was tapped: under Snooze… in the sheet, and for a swipe's Snooze under the item
+  // Snooze's choices where it was tapped: under Snooze… in the sheet
   {
     name: 'todo-longpress-snooze',
     draw: todoShot('d4e5f6'),
@@ -99,14 +81,5 @@ export const todosShots: Shot[] = [
       blur();
     },
     clip: () => $('.row-sheet-content'),
-  },
-  {
-    name: 'todo-swipe-snooze',
-    draw: todoShot('d4e5f6'),
-    act: async () => {
-      await swipe('[data-todo="d4e5f6"]', -0.9, true);
-      await tap('[data-todo-acts="d4e5f6"] [data-action=swipe-snooze]', '[data-snooze-panel]');
-      blur();
-    },
   },
 ];

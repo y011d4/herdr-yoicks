@@ -5,7 +5,7 @@ import { DeskPanel } from '../desk/DeskPanel.tsx';
 import { DeskTabs } from '../desk/DeskTabs.tsx';
 import { Rail } from '../desk/Sidebar.tsx';
 import type { AppState } from '../types.ts';
-import { $, blur, card, noop, permission, press, type Shot, shown, swipe, tap, withDesk } from './kit.tsx';
+import { $, blur, card, noop, permission, press, type Shot, shown, tap, withDesk } from './kit.tsx';
 
 /** a Desk with nothing in it (side, its to-do item gone), and no agents anywhere: a frame around it shows itself alone */
 const emptyDesk = (s: AppState): AppState => ({ ...withDesk(s, 'side', (o) => ({ ...o, todos: [] })), workspaces: [] });
@@ -52,7 +52,7 @@ export const deskShots: Shot[] = [
   // on a PC (a mouse) a row hovered shows its actions in its time's and status's place, at its right end: Ask (a running
   // Desk's), Open in herdr, ⋯ (here focused from the keyboard, which shows them too: a shot has no pointer); a waiting
   // agent's, its question and answers as they were; one under Other, no Ask. On a touch screen a long press opens its
-  // menu's actions in a sheet, and a swipe left uncovers Ask and More
+  // menu's actions in a sheet
   {
     name: 'agent-hover',
     sizes: ['pc'],
@@ -89,14 +89,6 @@ export const deskShots: Shot[] = [
       await shown('[data-agent-sheet] [data-action=show]');
     },
     clip: () => $('.row-sheet-content'),
-  },
-  {
-    name: 'agent-swipe-more',
-    draw: () => <AgentRow card={card('p2')} ask={noop} />,
-    act: async () => {
-      await swipe('[data-agent-menu="p2"]', -0.9, true);
-      await shown('[data-swipe=left] [data-agent-acts]');
-    },
   },
   // Stop agent…, from its menu: the row asks first, saying a working agent's turn is cut off
   {

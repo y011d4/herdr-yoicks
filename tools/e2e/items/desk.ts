@@ -98,7 +98,7 @@ export async function p8(c: Ctx) {
  *  wc-less's tab (wc- kept), so its row changes: scrolled to 200px the column keeps its node and scrollTop, also when
  *  wc-probe's change reorders the rows; a finger down (moved 50px) holds every row until it lifts; a still tap on
  *  wc-less's row with a push arriving while the finger is down still opens it; a long press on it opens its sheet, whose
- *  first tap is taken (P18.press); a swipe left on it uncovers More, which, tapped at once, opens that sheet (P18.swipe). */
+ *  first tap is taken (P18.press); a swipe on it, either way, does nothing (P18.swipe). */
 export async function p18(c: Ctx) {
   const { pg, rec } = c;
   const less = rec.names.less;
@@ -245,31 +245,31 @@ export async function p18(c: Ctx) {
         "after the lift, on the sheet's Open, opens its drawer (#/pane/<it>) within 2s, the sheet gone",
     );
 
-    // a swipe left (140px, stamped) on wc-less's row: More under it (BASE is stopped: no Ask), tapped as soon as it stands
-    // still, opens its sheet (a fling Chrome left going would take that tap: RowTouch.tsx cancels a swipe's moves)
+    // a swipe left, then one right (140px, stamped), on wc-less's row: neither moves the row nor opens anything, and
+    // a tap then opens its menu
     await deskDrawer(c, less);
-    const rs = await pg.at(CARD);
-    await pg.uncovered(CARD, rs);
-    await pg.drag(rs.x + 60, rs.y, 0, 8, 16, 0, true, -140);
-    const acts = `document.querySelector('[data-desk-drawer] [data-agent-acts=${js(less)}]')`;
-    const out = await pg.until(
-      `${acts}?.checkVisibility() && [...${acts}.querySelectorAll('button')].map((b) => b.textContent).join() === 'More'`,
-      2000,
-    );
-    const bare = await pg.ev(`!document.querySelector('[data-agent-more=${js(less)}]') && !${sheet}`); // the swipe's lift: neither
-    let more = { ms: 0, timeout: true };
-    if (!out.timeout) {
-      await pg.tapEl(`${acts}.querySelector('[data-action=swipe-more]')`);
-      more = await pg.until(`!!${sheet}?.querySelector('[data-action=show]')`, 2000);
+    await pg.ev(`window.__wcRow = ${CARD}, 1`);
+    const still: boolean[] = [];
+    for (const dx of [-140, 140]) {
+      const rs = await pg.at(CARD);
+      await pg.uncovered(CARD, rs);
+      await pg.drag(rs.x - dx / 2, rs.y, 0, 8, 16, 0, true, dx);
+      await sleep(700); // a long press's time, and a fling's, which would take the tap after it
+      still.push(
+        await pg.ev(
+          `${CARD} === window.__wcRow && !${CARD}.style.transform && !${sheet} && !document.querySelector('[data-agent-more=${js(less)}]')`,
+        ),
+      );
     }
-    const noMenu2 = await pg.ev(`!document.querySelector('[data-agent-more=${js(less)}]')`);
+    await pg.tapEl(CARD);
+    const after = await pg.until(`!!${rowItem(less, 'show')}`, 1000);
     result(
       c,
-      !out.timeout && bare && !more.timeout && noMenu2,
+      still.every(Boolean) && !after.timeout,
       'P18.swipe',
-      `out=${ms(out)},bare=${bare},sheet=${ms(more)},noMenu=${noMenu2}`,
-      "a swipe left (140px) on wc-less's row in the drawer uncovers More (no Ask: a stopped Desk) within 2s, no menu or sheet; tapped as " +
-        "soon as it stands still, it opens the row's sheet within 2s, and no menu",
+      `left=${still[0]},right=${still[1]},menu=${ms(after)}`,
+      "a swipe left, then one right (140px) on wc-less's row in the drawer leave it where it was, the same node, no menu or sheet 700ms after each lift; " +
+        'a tap then opens its menu within 1s',
     );
   } finally {
     pg.stateMark = '';

@@ -169,7 +169,8 @@ export function useRowMenu() {
 }
 /** The row itself (`ROW_TARGET`, `ROW_CLASS`, as wide as its column: Column.tsx): a button to assistive tech, focusable,
  *  Enter or Space opening the menu as a click does (a key in a link or a button inside it is that one's), the pointer over
- *  it, the row highlighted while hovered, pressed or its menu open. */
+ *  it, the row highlighted while hovered, pressed or its menu open. What is too long in it (a worker's
+ *  name, a model's) is cut at its edge: else the column would scroll across. */
 export const ROW_TARGET = {
   role: 'button',
   tabIndex: 0,
@@ -180,7 +181,7 @@ export const ROW_TARGET = {
     }
   },
 } as const;
-export const ROW_CLASS = `${ROW_COLOR} group cursor-pointer px-4 py-2 focus-visible:outline-2 focus-visible:outline-(--color-accent)`;
+export const ROW_CLASS = `${ROW_COLOR} group cursor-pointer overflow-hidden px-4 py-2 focus-visible:outline-2 focus-visible:outline-(--color-accent)`;
 /** Its menu's items, those with no icon too (a page's versions): 15px text, 44px tall, the touch minimum. */
 export const ROW_ITEM = { className: 'min-h-11', fz: 'md' } as const;
 /** An action of any other menu (Menu.Item's props), drawn as a row's. */

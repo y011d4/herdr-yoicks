@@ -1,6 +1,6 @@
 /**
- * shared/RowTouch.tsx — a row of a Desk's column under a finger (a touch screen's): its long press and its swipes
- * (useRowTouch, over swipe.ts's pure reading of the finger), and the sheet a long press opens (RowSheet): the row's
+ * shared/RowTouch.tsx — a row of a Desk's column under a finger (a touch screen's): its long press (useLongPress; a finger
+ * that moves is the list's scroll, or nothing) and the sheet that opens (RowSheet): the row's
  * menu's actions (RowAction), from the screen's bottom. A to-do item (todos/Todos.tsx) and an agent's row (desk/AgentRow.tsx's
  * AgentRow) have them; a tap on either still opens its menu.
  */
@@ -17,7 +17,6 @@ import {
   useState,
 } from 'react';
 import { useSheetEscape } from '../app/sheet.ts';
-import { type Gesture, gesture, LONG_PRESS, type Point, swipeEnd } from './swipe.ts';
 
 /** One of a row's actions, as its menu and its sheet show them: `away`, it takes the focus elsewhere (Ask: the composer);
  *  `color`, its words' (Stop's); `current`, it is what is on show (a sheet's: marked, CURRENT); `open`, whether the rows it opens are out (the sheet stays). With `panel` (a to-do item's Snooze…: its choices), picking it opens that right under it,
@@ -65,174 +64,75 @@ export const panelMark = (out: boolean): ReactNode => (
   </span>
 );
 
-const at = (t: { clientX: number; clientY: number }, ms: number): Point => ({ x: t.clientX, y: t.clientY, t: ms });
+/** Under this (px) from where it went down a finger is still; past it, whichever way, the touch is the list's scroll. */
+const SLOP = 10;
+/** Held still this long (ms): a long press. */
+export const LONG_PRESS = 500;
 
-// A finger on a row: a long press calls `press` (its sheet); with `swipe`, a swipe right past swipe.ts's DONE_AT of its
-// width calls `swipe.done` (a to-do item's; an agent's row has none: it doesn't go right), a swipe left uncovers the
-// actions under it (`acts`: they stay out until a tap anywhere puts them away); without, a move across is the list's, as
-// a vertical one always is, and a still tap is its click (its menu). The face (`swipe.face`: the row itself) follows the finger by its style alone, never drawn anew while the
-// finger is down: a row replaced under it would lose the touch's end, and the tap after it with it. That end is cancelled
-// after a press or a swipe (no click follows it: the sheet now under the finger would take it). Nothing waits for a click
-// that may never come. `ref` is the element the handlers go on (the row's wrap, holding what a swipe uncovers: its
-// data-swipe, right or left, and data-armed, past DONE_AT).
-export function useRowTouch({
-  press,
-  swipe,
-}: {
-  press: () => void;
-  swipe?: { face: RefObject<HTMLElement | null>; done?: () => void };
-}) {
-  const wrap = useRef<HTMLElement | null>(null);
-  const acts = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false); // its actions out
+/** A finger on `row`, by these handlers of its: held still for LONG_PRESS it calls `press` (its sheet); moved before that,
+ *  up, down or across, it does nothing to the row; a still tap is its click (its menu). A press's end is cancelled: no
+ *  click follows it, which the sheet now under the finger would take. Nothing waits for a click that may never come. */
+export function useLongPress(row: RefObject<HTMLElement | null>, press: () => void) {
   const touch = useRef<{
-    from: Point;
-    at: Point;
-    g: Gesture;
-    base: number;
+    x: number;
+    y: number;
+    t: number;
+    is: 'still' | 'scroll' | 'press'; // decided once, then it stays
     timer: ReturnType<typeof setTimeout>;
   } | null>(null);
-  const off = useRef(0); // where the face is, px across (right positive)
-  const width = (): number => wrap.current?.offsetWidth ?? 0;
-  const actsWidth = (): number => acts.current?.offsetWidth ?? 0;
-
-  /** The face `to` px across, sliding there or (`slide` false) under the finger. */
-  const place = (to: number, slide: boolean): void => {
-    off.current = to;
-    const w = wrap.current,
-      f = swipe?.face.current;
-    if (!w || !f) return;
-    f.style.transition = slide ? 'transform 150ms ease-out' : 'none';
-    f.style.transform = to ? `translateX(${to}px)` : '';
-    if (to) w.dataset.swipe = to > 0 ? 'right' : 'left';
-    else
-      setTimeout(() => {
-        if (!off.current && !touch.current) delete w.dataset.swipe;
-      }, 200); // what it uncovered, once covered again
-    w.toggleAttribute('data-armed', swipeEnd(to, width()) === 'done');
-  };
-  const shut = (): void => {
-    place(0, true);
-    setOpen(false);
-  };
-  // across, from where the touch began: left as far as its actions, right as far as its width
-  const move = (dx: number): void => {
-    const to = touch.current!.base + dx;
-    if (to < 0 && wrap.current) wrap.current.dataset.swipe = 'left'; // shown, to be measured
-    place(to < 0 ? Math.max(to, -actsWidth()) : Math.min(to, swipe!.done ? width() : 0), false);
-  };
-  const step = (p: Point): void => {
+  const read = (p: { clientX: number; clientY: number }, t: number): void => {
     const s = touch.current;
-    if (!s) return;
-    const was = s.g;
-    const g = gesture(was, s.from, p);
-    s.g = g === 'swipe' && !swipe ? 'scroll' : g; // no swipes: the list's
-    s.at = p;
-    if (s.g !== 'still') clearTimeout(s.timer);
-    if (s.g === 'swipe') move(p.x - s.from.x);
-    if (s.g === 'press' && was !== 'press') {
-      if (s.base) shut();
-      press();
-    }
+    if (s?.is !== 'still') return;
+    const moved = Math.hypot(p.clientX - s.x, p.clientY - s.y) >= SLOP;
+    if (!moved && t - s.t < LONG_PRESS) return;
+    s.is = moved ? 'scroll' : 'press'; // (a press at a move or the lift: its timer was late)
+    clearTimeout(s.timer);
+    if (s.is === 'press') press();
   };
   const cancel = (): void => {
-    const s = touch.current;
-    if (!s) return;
+    clearTimeout(touch.current?.timer);
     touch.current = null;
-    clearTimeout(s.timer);
-    if (s.g === 'swipe') place(s.base, true);
   };
-  useEffect(() => () => clearTimeout(touch.current?.timer), []);
-  // out, they go at a tap anywhere else
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: Event): void => {
-      if (!wrap.current?.contains(e.target as Node)) shut();
-    };
-    addEventListener('pointerdown', away, true);
-    return () => removeEventListener('pointerdown', away, true);
-  }, [open]);
-  // Its moves, on the element itself (React's touchmove is passive): once a swipe's or a press's, cancelled, so the
-  // browser starts no scroll, nor the fling a fast swipe would leave going: Chrome takes the next tap to stop a fling,
-  // and a Dismiss tapped right after the swipe that uncovered it would do nothing.
-  const moved = useRef(step);
-  moved.current = step;
+  useEffect(() => cancel, []);
+  // Its moves, on the element itself (React's touchmove is passive): once a press's, cancelled, so the list doesn't scroll
+  // under the sheet. Added at each render, which does nothing where it is already: a to-do item's row is another element
+  // once it is back from its line with Undo.
+  const now = useRef(read);
+  now.current = read;
   const [own] = useState(() => (e: TouchEvent): void => {
     if (e.touches.length !== 1) return;
-    moved.current(at(e.touches[0], e.timeStamp));
-    const g = touch.current?.g;
-    if (e.cancelable && (g === 'swipe' || g === 'press')) e.preventDefault();
+    now.current(e.touches[0], e.timeStamp);
+    if (e.cancelable && touch.current?.is === 'press') e.preventDefault();
   });
-  // a ref a Menu.Target may merge (called with null as the element goes, no cleanup of its own): gone (a to-do item's row is
-  // its line with Undo now), it starts afresh if that comes back, no actions out, no offset
-  const ref = useCallback(
-    (el: HTMLElement | null) => {
-      if (wrap.current === el) return;
-      if (wrap.current) {
-        wrap.current.removeEventListener('touchmove', own);
-        off.current = 0;
-        setOpen(false);
-      }
-      wrap.current = el;
-      el?.addEventListener('touchmove', own, { passive: false });
-    },
-    [own],
-  );
-  const handlers = {
+  useEffect(() => row.current?.addEventListener('touchmove', own, { passive: false }));
+  return {
     onTouchStart: (e: ReactTouchEvent): void => {
-      cancel(); // a second finger: neither is a gesture
-      if (e.touches.length !== 1 || acts.current?.contains(e.target as Node)) return;
-      const p = at(e.touches[0], e.timeStamp);
-      const s = {
-        from: p,
-        at: p,
-        g: 'still' as Gesture,
-        base: off.current,
-        timer: setTimeout(() => {
-          if (touch.current === s) step({ ...s.at, t: s.from.t + LONG_PRESS });
-        }, LONG_PRESS),
-      };
-      touch.current = s;
+      cancel(); // a second finger: neither is a press
+      if (e.touches.length !== 1) return;
+      const { clientX, clientY } = e.touches[0];
+      const t = e.timeStamp;
+      const timer = setTimeout(() => read({ clientX, clientY }, t + LONG_PRESS), LONG_PRESS);
+      touch.current = { x: clientX, y: clientY, t, is: 'still', timer };
     },
     onTouchEnd: (e: ReactTouchEvent): void => {
       const s = touch.current;
       if (!s || e.touches.length) return;
-      const lift = e.changedTouches[0];
-      step(lift ? at(lift, e.timeStamp) : { ...s.at, t: e.timeStamp }); // a press its timer was late for, too
-      touch.current = null;
-      clearTimeout(s.timer);
-      if (s.g === 'press') e.preventDefault();
-      else if (s.g === 'swipe') {
-        e.preventDefault();
-        const end = swipeEnd(off.current, width());
-        if (end === 'done') {
-          off.current = 0;
-          setOpen(false);
-          swipe!.done!();
-        } // its row is its line with Undo now
-        else if (end === 'open') {
-          place(-actsWidth(), true);
-          setOpen(true);
-        } else shut();
-      } else if (s.g === 'still' && s.base) {
-        e.preventDefault();
-        shut();
-      } // a tap on it, its actions out: they go, no menu
+      read(e.changedTouches[0], e.timeStamp);
+      if (s.is === 'press') e.preventDefault();
+      cancel();
     },
     onTouchCancel: cancel,
     onContextMenu: (e: SyntheticEvent): void => {
       if (touch.current) e.preventDefault();
     }, // the touch screen's own long-press menu
   };
-  return { ref, acts, shut, handlers };
 }
 
 // the sheet's own content, in place of Mantine's scroll area (100vh tall): as tall as its actions
 const Plain = ({ children }: { children?: ReactNode }) => <>{children}</>;
 
-// A row's sheet (a long press's; a to-do item's swipe's More): its menu's actions (`groups`) from the screen's bottom, over
-// the list and the screen dimmed, `title` over them (the item's text, the agent's name and status; not a text: drawn as it
-// is, a phone's topics' tabs, what the other one shows as `children`), then `note` in full (a
+// A row's sheet (a long press's): its menu's actions (`groups`) from the screen's bottom, over the list and the
+// screen dimmed, `title` over them (the item's text, the agent's name and status; not a text: drawn as it is, a phone's topics' tabs, what the other one shows as `children`), then `note` in full (a
 // to-do item's, which its row cuts at two lines); `hook` its data-* attribute. Cancel, a tap on the dimmed screen or Escape closes it (Mantine's: data-modal-backdrop keeps a drawer under
 // it, desk/DeskDrawer.tsx's or an agent's, from closing on the same Escape; a dialog over it and what has an Escape of its own
 // in it take theirs, which Mantine's own would close it on too), as an action does, the focus then back on the

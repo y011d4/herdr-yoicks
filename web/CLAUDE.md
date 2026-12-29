@@ -24,9 +24,9 @@ wherever they show); the review page (`review/`) is internal/review's, the PR sc
   `watch.ts` (the socket, its polling while down, the server-side watches),
   `drafts.ts` (a composer's unsent text, quote and repository per Desk or pane), `notify.ts` (toasts, OS
   notifications), `sound.ts` with `desk-news.ts` (a Desk's news, by sound), `Column.tsx` (what the side columns' parts are
-  drawn with, both sides alike), `rows.tsx` and `RowTouch.tsx` (a row's menu and gestures: `src/desk/CLAUDE.md`),
-  `swipe.ts` (a finger on a row, read: `src/todos/CLAUDE.md`), `Resize.tsx`, `Status.tsx`, `composer-keys.ts`
-  (`DESKTOP_QUERY`), `ansi.ts` (pure ANSI → HTML), `image.ts`, `topic-colors.ts`, `storage.ts`.
+  drawn with, both sides alike), `rows.tsx` and `RowTouch.tsx` (a row's menu and long press: `src/desk/CLAUDE.md`),
+  `Resize.tsx`, `Status.tsx`, `composer-keys.ts` (`DESKTOP_QUERY`), `ansi.ts` (pure ANSI → HTML), `image.ts`,
+  `topic-colors.ts`, `storage.ts`.
 - `transcript/`: the pure transcript readers (the chat's markdown, notices, posts, quotes, what a Desk's chat keeps,
   its topics). `sw.ts`: the service worker. `web/public/`: the manifest and the icons, which `scripts/icons.mjs` draws
   from one mark, run by hand, its output committed.
