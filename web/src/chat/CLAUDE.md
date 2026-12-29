@@ -65,16 +65,21 @@ internal/activity's `TestReports` checks the bridge reads its tags.
   touched); and just back, on a dead link, the old line's posts are read before the State comes (`on`, `anew`).
 - **What moves under a thumb holds still**: the typing bubble keeps one width (18rem, the label cut short) so ■
   (`#btn-desk-interrupt`, the turn's only stop) never moves (e2e's H4.place); a suggestion tapped within `SETTLE_MS` of the
-  chat going to its end, or being filtered otherwise, sends nothing (pane-view's `moved`), and one sent leaves a chat scrolled up where it is.
+  chat going to its end, being filtered otherwise or a fold's toggle, sends nothing (pane-view's `moved`), and one sent
+  leaves a chat scrolled up where it is.
 - **The suggestions under the posts** (`transcript/topics.ts`'s pure `openReplies`) come from the transcript and the
   outbox alone, never from a state of this device: a reload and another device show the same.
 - **The interrupt marks** must not draw the eye: the user's message says `interrupted` after its time as CSS content in
   the time's letters (`data-mark`; `data-cut` the hook), the reply `cut off`, both a shade lighter, no badge; a dim
   `interrupted` line only where the item over the cut carries neither mark.
 - **A fold** (`Folding` over the pure `foldPost`, tagged posts past six non-blank lines) cuts only where a block
-  starts, never inside a code block or a list item; its mask is in `lh`, never pixels. `Message.tsx`'s `MenuOnTap`
+  starts, never inside a code block or a list item; its mask is in `lh`, never pixels. The user's own message (`own`) folds
+  by its height as drawn instead, measured in the commit (the engine scrolls right after) and as its width changes, and is
+  clipped, never cut in two: a code block's Copy takes what is drawn, and a cut would change the height measured. The
+  tests' happy-dom has no height, the shot `chat-fold-own` has. `Message.tsx`'s `MenuOnTap`
   leaves a summary's tap to it; one opened stays open by its words for the app's life (`unfolded`). Copy, Reply and
-  Show raw text take the whole post.
+  Show raw text take the whole message. React opens its `<details>`, never the browser, and tells the pin at once: the
+  browser's `toggle` comes before the words or a task late, and an item come meanwhile takes a chat still pinned to its end.
 - **The composer is uncontrolled** (`Composer.tsx`): Mantine's Textarea without `autosize`, which would fight the value
   the code sets (`autoGrow` sizes it), and no `value` prop, so a State push never resets what is typed, an IME
   composition included. Enter sends only on a PC (`composer-keys.ts`), never the Enter that confirms an IME conversion

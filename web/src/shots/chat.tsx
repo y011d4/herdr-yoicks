@@ -86,6 +86,16 @@ const LONG_POST: TimelineItem = {
     'Nothing else waits on you.',
   ].join('\n'),
 };
+/** the user's own, pasted: many lines, and one very long */
+const PASTED: TimelineItem[] = [
+  [
+    quoteLine('you', 'Which step of the build failed?'),
+    '',
+    'Here is the log:',
+    ...Array.from({ length: 40 }, (_, i) => `[${i + 1}/40] compiled sample-${i + 1}.ts and wrote it to build/`),
+  ].join('\n'),
+  `This one too: ${'{"level":"info","step":"compile","file":"sample.ts"} '.repeat(12)}`,
+].map((text) => ({ kind: 'user', text, sidechain: false, ts: null }));
 /** the menu of OPTIONS's message, from a phone's tap or a PC's right click */
 const openMenu = async (): Promise<void> => {
   const msg = await shown('[data-chat] .chat-assistant');
@@ -445,6 +455,9 @@ export const chatShots: Shot[] = [
     draw: () => <Chat desk items={[LONG_POST]} />,
     act: () => tap('[data-chat] [data-fold] > summary', '[data-chat] [data-fold][open]'),
   },
+  // the user's own long messages: a log pasted under a few words, in a reply (its quote over the lines shown), and one of a
+  // very long line, which only its height tells
+  { name: 'chat-fold-own', draw: () => <Chat desk items={PASTED} /> },
   {
     name: 'chat-images',
     draw: () => deskChat('hl:personal', (items) => items.filter((it) => it.kind === 'user' && !!it.images?.length)),

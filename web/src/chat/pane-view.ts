@@ -234,6 +234,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
   let moved = -SETTLE_MS; // when what is on show last moved: the chat went to its end, or items came (and others' buttons went)
   const toEnd = (): void => {
     pinned = true;
+    held = false;
     const was = chatEl.scrollTop;
     chatEl.scrollTop = chatEl.scrollHeight;
     if (chatEl.scrollTop !== was) moved = performance.now();
@@ -260,7 +261,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
   };
   // `held`: a card opened in the chat to be answered there (questions/QuestionCard.tsx's `unpin` event) unpinned it, and the chat
   // reaching its end doesn't pin it again (opening may scroll it there, a short chat): what comes in meanwhile would carry the
-  // card away. The user's own scroll (a finger moving, a wheel) or the ↓ ends it.
+  // card away. The user's own scroll (a finger moving, a wheel), a message sent or the ↓ ends it.
   let held = false;
   chatEl.addEventListener(
     'unpin',
@@ -301,8 +302,9 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
   chatEl.addEventListener(
     'toggle',
     () => {
-      // a <details>: the user's own change to the log
-      pinned = fromBottom() < NEAR_BOTTOM_PX;
+      // a <details>: the user's own change to the log, which moves what is under it
+      moved = performance.now();
+      pinned = !held && fromBottom() < NEAR_BOTTOM_PX;
       reportJump();
     },
     { signal, capture: true },

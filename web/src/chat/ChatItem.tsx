@@ -1,12 +1,13 @@
 /** chat/ChatItem.tsx — one item of a chat log (ChatItem): a user turn, the assistant's words, a thinking block, a tool
  *  call or its result, and a compaction's divider. */
 import { Box, Button, Code, Divider, Group, Image, Paper, Text, UnstyledButton } from '@mantine/core';
-import { Component, Fragment, memo, type ReactNode, type Ref, useContext, useState } from 'react';
+import { Component, Fragment, memo, type ReactNode, type Ref, useCallback, useContext, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { previewImage } from '../app/Modals.tsx';
 import { dueLabel } from '../todos/todos.ts';
 import { inlineMarkdown, oneLine } from '../transcript/markdown.ts';
 import { COMPACTION, type Cut, FOLDED, isInterrupt, splitNotices, WORKER_NOTICE } from '../transcript/notices.ts';
-import { FOLD_SHOW, foldPost, splitThread } from '../transcript/posts.ts';
+import { FOLD_OVER, FOLD_SHOW, foldPost, splitThread } from '../transcript/posts.ts';
 import { parseQuote, parseRepo, parseTopic, withoutTopic } from '../transcript/quotes.ts';
 import type { AskQuestion, TimelineItem, TodoEntry } from '../transcript.ts';
 import type { HeadlessCompaction } from '../types.ts';
@@ -215,7 +216,7 @@ function ItemBody({ item, desk = false, today, cut, note, waiting = false, compa
                   data-repo={r.path}
                 >{`In ${r.path}`}</Text>
               )}
-              {words ? <Markdown text={words} /> : null}
+              {words ? <Folding body={words} own /> : null}
             </Paper>
           </Repliable>
         );
@@ -368,54 +369,87 @@ function ItemBody({ item, desk = false, today, cut, note, waiting = false, compa
   }
 }
 
-// the Desk's posts opened (Folding), by their words: one drawn again (a reset, the Desk opened again) stays open, for the app's life
+// the messages opened (Folding), by their words: one drawn again (a reset, the Desk opened again) stays open, for the app's life
 const unfolded = new Set<string>();
 
-/** A Desk's post under its head (its tag's summary or workers: a post with no tag never folds): past a few lines
- *  (transcript/posts.ts's foldPost) its first lines, then the start of the rest (decoration: inert), the two cut to
- *  FOLD_SHOW lines of its text and one more fading out (in lh, whatever its font size; half a line more for the space
- *  between its blocks); a link of its first lines past them stays in reach (focused, it scrolls into view). Then Show
- *  more · N lines, a pill; Show less once open (a <details>' summary, a button to a screen reader: the chat's pin hears
- *  its toggle, pane-view.ts). Copy and Reply take the whole post (its Repliable's text); its Show raw text shows all of
- *  it, no fold. */
-function Folding({ body }: { body: string }) {
+/** A Desk's post under its head (its tag's summary or workers: a post with no tag never folds), or the user's own message
+ *  (`own`: a pasted log): past a few lines (transcript/posts.ts's foldPost) its first lines, then the start of the rest
+ *  (decoration: inert), the two cut to FOLD_SHOW lines of its text and one more fading out (in lh, whatever its font size;
+ *  half a line more for the space between its blocks); a link of its first lines past them stays in reach (focused, it
+ *  scrolls into view; in the user's own it opens the fold). Then Show more · N lines, a pill; Show less once open (a
+ *  <details>' summary, a button to a screen reader: the chat's pin hears its toggle, pane-view.ts). The user's own folds by its height as drawn, in lines of its
+ *  text: one of a few very long lines too (its N the lines drawn), and never one that only has many as written.
+ *  Copy and Reply take the whole message (its Repliable's text); its Show raw text shows all of it, no fold. */
+function Folding({ body, own = false }: { body: string; own?: boolean }) {
   const raw = useContext(Raw);
   const [open, setOpen] = useState(() => unfolded.has(body));
-  const fold = foldPost(body);
-  if (!fold || raw) return <Markdown text={body} />;
+  const [lines, setLines] = useState(0); // the user's own: how many it is tall
+  // measured as it is drawn (before the engine scrolls to it), and again as its width changes; not while hidden
+  const measured = useCallback((el: HTMLDivElement) => {
+    const measure = (): void => {
+      if (el.scrollHeight) setLines(el.scrollHeight / parseFloat(getComputedStyle(el).lineHeight));
+    };
+    measure();
+    const seen = new ResizeObserver(() => flushSync(measure));
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, []);
+  let fold = foldPost(body);
+  // never cut in two: what is copied from it stays whole, and it is as tall folded as open
+  if (own)
+    fold = lines < FOLD_OVER + 0.9 ? null : { head: body, hidden: fold?.hidden ?? Math.round(lines) - FOLD_SHOW };
+  if (raw || !(own || fold)) return <Markdown text={body} />;
+  const cut = !open && fold;
+  const toggle = (el: Element): void => {
+    const item = el.closest('.chat-item')!;
+    unfolded[open ? 'delete' : 'add'](body);
+    flushSync(() => setOpen(!open));
+    // its top stays in view, however far down it was read
+    const log = (item.closest('.chat-log') ?? item).getBoundingClientRect();
+    const { top } = item.getBoundingClientRect();
+    if (top < log.top || top >= log.bottom) item.scrollIntoView();
+    item.dispatchEvent(new Event('toggle')); // the chat's pin hears it before anything else comes
+  };
   return (
     <>
       <div
-        className={open ? undefined : 'overflow-hidden [mask:linear-gradient(#000_calc(100%-1lh),#0000)]'}
-        style={open ? undefined : { maxHeight: `${FOLD_SHOW + 1.5}lh` }}
+        ref={own ? measured : undefined}
+        className={cut ? 'overflow-hidden [mask:linear-gradient(#000_calc(100%-1lh),#0000)]' : undefined}
+        style={cut ? { maxHeight: `${FOLD_SHOW + 1.5}lh` } : undefined}
+        onScroll={
+          own && cut
+            ? (e) => {
+                toggle(e.currentTarget); // a link in it focused: open, and to it
+                document.activeElement?.scrollIntoView({ block: 'nearest' });
+              }
+            : undefined
+        }
       >
-        <Markdown text={open ? body : fold.head} />
-        {!open && (
+        <Markdown text={cut ? cut.head : body} />
+        {cut && !own && (
           <div className="mt-2" inert>
-            <Markdown text={body.slice(fold.head.length)} />
+            <Markdown text={body.slice(cut.head.length)} />
           </div>
         )}
       </div>
-      <details
-        className="mt-1.5"
-        data-fold=""
-        open={open}
-        onToggle={(e) => {
-          const now = e.currentTarget.open;
-          unfolded[now ? 'add' : 'delete'](body);
-          setOpen(now);
-        }}
-      >
-        <Button
-          component="summary"
-          variant="outline"
-          size="compact-sm"
-          radius="xl"
-          className="[&::-webkit-details-marker]:hidden"
-        >
-          {open ? 'Show less' : `Show more · ${fold.hidden} lines`}
-        </Button>
-      </details>
+      {fold && (
+        <details className="mt-1.5" data-fold="" open={open}>
+          <Button
+            component="summary"
+            variant="outline"
+            size="compact-sm"
+            radius="xl"
+            color={own ? '#fff' : undefined}
+            className="[&::-webkit-details-marker]:hidden"
+            onClick={(e) => {
+              e.preventDefault(); // opened by React, with its words
+              toggle(e.currentTarget);
+            }}
+          >
+            {open ? 'Show less' : `Show more · ${fold.hidden} lines`}
+          </Button>
+        </details>
+      )}
     </>
   );
 }

@@ -504,6 +504,13 @@ describe('pane view: the chat’s ↓', () => {
       assert.equal(log.scrollTop, 1500);
     });
 
+    it('holds it too as something in the chat is folded, its end still in sight', async () => {
+      const { log } = await unpinned();
+      log.querySelector('.chat-item')!.dispatchEvent(new Event('toggle'));
+      more('one');
+      assert.equal(log.scrollTop, 1500);
+    });
+
     it.each([
       [
         "the user's own scroll to the end",
@@ -550,6 +557,30 @@ describe('pane view: the chat’s ↓', () => {
     more('next');
     assert.equal(log.scrollTop, 1600, "what comes next doesn't move the reader");
     assert.deepEqual(calls.jump, ['away', 'end', 'away', 'away+new']);
+  });
+
+  it("unpins the chat as a long message's fold opens past its end, before anything else comes, and is at its end once it is folded again", async () => {
+    const log = await opened();
+    document.body.style.lineHeight = '20px';
+    const spy = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(800); // the message's: 40 lines
+    onTestFinished(() => {
+      document.body.style.lineHeight = '';
+      spy.mockRestore();
+    });
+    items('p1', [user(`the log: ${'x '.repeat(900)}`)], 300);
+    const summary = [...log.querySelectorAll<HTMLElement>('.chat-user')].at(-1)!.querySelector('summary')!;
+    // (the browser's own toggle comes later, in a task of its own; happy-dom's before React has drawn the rest)
+    // the log is as tall as what it draws
+    Object.defineProperty(log, 'scrollHeight', {
+      get: () => 1800 + 100 * drawn() + (summary.textContent === 'Show less' ? 700 : 0),
+    });
+    scroll(1600); // as a browser clamps it and tells it
+    await fire(() => summary.click());
+    await fire(() => summary.click());
+    assert.deepEqual(calls.jump, ['away', 'end']);
+    await fire(() => summary.click());
+    more('next');
+    assert.equal(log.scrollTop, 1600, "what comes next doesn't move the reader");
   });
 });
 
@@ -685,6 +716,27 @@ describe("pane view: a Desk's suggestions, tapped", () => {
     vi.advanceTimersByTime(1);
     await tap('b');
     assert.deepEqual(went, ['> Replying to your message: b?\n\n> Reading: b\n\nok']);
+  });
+
+  it("follows its end after a message of the composer's sent with a card open, a fold toggled there too", () => {
+    const item = chatLog().querySelector('.chat-item')!;
+    item.dispatchEvent(new Event('unpin'));
+    sending('typed');
+    item.dispatchEvent(new Event('toggle'));
+    items('hl:personal', [post('c')], 300);
+    assert.equal(chatLog().scrollTop, chatLog().scrollHeight);
+  });
+
+  it('sends nothing at the second tap of a double one on a fold, which moved the chat under it', async () => {
+    const long = Array.from({ length: 9 }, (_, i) => `Line ${i} of c.`).join('\n\n');
+    items('hl:personal', [said(`<!-- topic c -->\n${long}`)], 300);
+    vi.advanceTimersByTime(400);
+    await fire(() => chatLog().querySelector<HTMLElement>('[data-fold] > summary')!.click());
+    await tap('b');
+    assert.deepEqual(went, []);
+    vi.advanceTimersByTime(400);
+    await tap('b');
+    assert.equal(went.length, 1);
   });
 
   it('leaves a chat scrolled up where it is, one after another; a message of the composer’s brings it to its end', async () => {

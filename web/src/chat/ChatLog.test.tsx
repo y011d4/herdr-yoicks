@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { act, createElement } from 'react';
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, onTestFinished, vi } from 'vitest';
 import { asking, PNG, STOP, said, user } from '../../test/chat.ts';
 import { chatDom, drawn, fire, render } from '../../test/render.ts';
 import { getToasts } from '../shared/notify.ts';
@@ -819,6 +819,16 @@ describe('a long Desk post', () => {
     await again.unmount();
   });
 
+  it('stays as it is where a link of its first lines is scrolled to: opened, it would be drawn anew, the focus lost', async () => {
+    const { container, unmount } = await render(
+      createElement(ChatItem, { item: post('Scrolled.'), desk: true, today: 0 }),
+    );
+    const box = container.querySelector('.chat-assistant .chat-md')!.parentElement!;
+    await fire(() => box.dispatchEvent(new Event('scroll')));
+    assert.equal(fold(container)!.textContent, 'Show more · 4 lines');
+    await unmount();
+  });
+
   it.each([
     ['without a topic line', post('Untagged.', ''), true],
     ['of six lines', said('<!-- topic site: short -->\n1\n\n2\n\n3\n\n4\n\n5\n\n6'), true],
@@ -828,12 +838,188 @@ describe('a long Desk post', () => {
     assert.ok(fold(d) === null);
     assert.ok(/(Seven\.|6)$/.test(words(d)));
   });
+});
 
-  it("never folds the user's own message", () => {
-    assert.ok(
-      chatDom([user(['One.', 'Two.', 'Three.', 'Four.', 'Five.', 'Six.', 'Seven.'].join('\n\n'))], true).querySelector(
-        '[data-fold]',
-      ) === null,
+describe("the user's own long message", () => {
+  // happy-dom lays nothing out: a box is as tall as `lines` of its text, 20px each
+  let lines: number;
+  let resized: Set<() => void>; // the ResizeObservers' callbacks
+  beforeEach(() => {
+    resized = new Set();
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(() => lines * 20);
+    document.body.style.lineHeight = '20px';
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        fn: () => void;
+        constructor(fn: () => void) {
+          this.fn = fn;
+        }
+        observe(): void {
+          resized.add(this.fn);
+        }
+        disconnect(): void {
+          resized.delete(this.fn);
+        }
+      },
     );
   });
+  afterEach(() => {
+    document.body.style.lineHeight = '';
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+  /** the message `text` drawn `tall` lines tall */
+  const mine = async (text: string, tall: number, desk = true): Promise<HTMLElement> => {
+    lines = tall;
+    const { container, unmount } = await render(createElement(ChatItem, { item: user(text), desk, today: 0 }));
+    onTestFinished(unmount);
+    return container;
+  };
+  const fold = (d: HTMLElement): HTMLElement | null => d.querySelector('.chat-user [data-fold] > summary');
+  const words = (d: HTMLElement): string =>
+    [...d.querySelectorAll('.chat-user .chat-md')].map((e) => e.textContent).join('');
+  const height = (d: HTMLElement): string =>
+    d.querySelector<HTMLElement>('.chat-user .chat-md')!.parentElement!.style.maxHeight;
+  const LOG = Array.from({ length: 12 }, (_, i) => `${i + 1}: ok`).join('\n');
+
+  it.each([true, false])(
+    'of a few very long lines shows its first, the rest behind Show more · N lines as drawn; a tap shows all, another folds it again (desk %s)',
+    async (desk) => {
+      const text = `here is the log ${desk}:\n${'x '.repeat(900)}`;
+      const d = await mine(text, 40, desk);
+      assert.deepEqual([fold(d)!.textContent, height(d)], ['Show more · 37 lines', '4.5lh']);
+      assert.ok(words(d).startsWith('here is the log'));
+      await fire(() => fold(d)!.click());
+      assert.deepEqual([fold(d)!.textContent, height(d)], ['Show less', '']);
+      await fire(() => fold(d)!.click());
+      assert.deepEqual([fold(d)!.textContent, height(d)], ['Show more · 37 lines', '4.5lh']);
+    },
+  );
+
+  it("of many lines is counted as a post's, by its lines as written, and drawn whole under the fold", async () => {
+    const d = await mine(`${LOG}\nwrapped`, 40);
+    assert.equal(fold(d)!.textContent, 'Show more · 10 lines');
+    assert.ok(words(d).startsWith('1: ok2: ok') && words(d).endsWith('12: okwrapped'));
+  });
+
+  it('that starts with a code block has all of it under its Copy while folded', async () => {
+    const copied: string[] = [];
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (t: string) => void copied.push(t) } });
+    const d = await mine(`\`\`\`\n${LOG}\n\`\`\``, 14);
+    assert.match(fold(d)!.textContent!, /^Show more/);
+    await fire(() => d.querySelector<HTMLElement>('.chat-code-copy')!.click());
+    assert.deepEqual(copied, [LOG]);
+  });
+
+  it('opens as a link in it is focused (the browser scrolls it there), brings it into view and stays open drawn anew', async () => {
+    const text = `${LOG}\n\nhttps://example.com/far`;
+    const scrolled = (d: HTMLElement): Promise<void> =>
+      fire(() => d.querySelector('.chat-user .chat-md')!.parentElement!.dispatchEvent(new Event('scroll')));
+    const d = await mine(text, 40);
+    const link = d.querySelector<HTMLElement>('.chat-user .chat-md a')!;
+    const into = vi.spyOn(link, 'scrollIntoView');
+    const told: (string | null)[] = []; // to the chat's pin (pane-view.ts): not the <details>' own toggle, a task late in a browser
+    d.addEventListener(
+      'toggle',
+      (e) => (e.target as Element).matches('.chat-item') && told.push(fold(d)!.textContent),
+      true,
+    );
+    link.focus();
+    await scrolled(d);
+    assert.deepEqual([fold(d)!.textContent, height(d), told], ['Show less', '', ['Show less']]);
+    assert.ok(document.activeElement === link, 'the same words: it keeps the focus');
+    assert.equal(into.mock.calls.length, 1);
+    await scrolled(d);
+    assert.equal(fold(d)!.textContent, 'Show less', 'open, it has nothing to scroll');
+    assert.equal(fold(await mine(text, 40))!.textContent, 'Show less');
+  });
+
+  it.each([
+    ['a few words', 'ok', 1],
+    ['short of seven lines tall', 'Six.\n\nWith\n\nspace\n\nbetween.', 6.8],
+    ['of many lines as written, few as drawn', `\`\`\`\n${'x\n'.repeat(6)}\`\`\``, 6],
+  ])('%s: whole, no button', async (_, text, tall) => {
+    const d = await mine(text, tall);
+    assert.ok(fold(d) === null);
+    assert.equal(height(d), '');
+    assert.equal(d.querySelectorAll('.chat-user .chat-md').length, 1);
+  });
+
+  it('keeps what it replies to and its repository over the fold, out of its lines', async () => {
+    const d = await mine(`${quoteLine('you', 'Which one?')}\n\n> Repository: /home/u/src/app\n\nfirst\n${LOG}`, 40);
+    const box = d.querySelector('.chat-user .chat-md')!.parentElement!;
+    assert.ok(box.textContent!.startsWith('first'));
+    assert.ok(!box.contains(d.querySelector('.chat-quote-ref')) && !box.contains(d.querySelector('.chat-repo')));
+    assert.ok(d.querySelector('.chat-quote-ref') && d.querySelector('.chat-repo'));
+  });
+
+  it('is measured again as its width changes; hidden (its terminal on show), it stays as it was', async () => {
+    const d = await mine('turned '.repeat(60), 5);
+    const again = (tall: number): Promise<void> =>
+      fire(() => {
+        lines = tall;
+        for (const fn of resized) fn();
+      });
+    assert.ok(fold(d) === null);
+    await again(9);
+    assert.equal(fold(d)!.textContent, 'Show more · 6 lines');
+    await again(0);
+    assert.equal(fold(d)!.textContent, 'Show more · 6 lines');
+    await again(5);
+    assert.ok(fold(d) === null);
+  });
+
+  it('opened, stays open as more comes and as the chat is drawn anew', async () => {
+    lines = 40;
+    const el = document.body.appendChild(document.createElement('div'));
+    const chat = createChatLog(el, { desk: true });
+    onTestFinished(() => {
+      chat.destroy();
+      el.remove();
+    });
+    const text = `kept ${LOG}`;
+    chat.reset([user(text)]);
+    await fire(() => fold(el)!.click());
+    chat.append([said('Got it.')]);
+    assert.equal(fold(el)!.textContent, 'Show less');
+    chat.reset([user(text), said('Got it.')]);
+    assert.equal(fold(el)!.textContent, 'Show less');
+  });
+
+  it('is replied to by its whole words, and Show raw text shows all of it', async () => {
+    const text = `raw ${LOG}`;
+    const d = await mine(text, 40);
+    assert.equal(d.querySelector<HTMLElement>('.chat-user')!.dataset.quote, quoteLine('me', text));
+    await fire(() => d.querySelector<HTMLElement>('.chat-more')!.click());
+    await fire(() => document.querySelector<HTMLElement>('[data-action="raw"]')!.click());
+    assert.equal(d.querySelector('.chat-raw')!.textContent, text);
+    assert.ok(fold(d) === null);
+  });
+
+  it.each([
+    [-300, 1],
+    [20, 0],
+    [600, 1],
+  ])(
+    'its top %ipx from the top of the chat as it is folded or opened: brought back into view %i times',
+    async (y, times) => {
+      lines = 40;
+      const el = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'chat-log' }));
+      const chat = createChatLog(el);
+      onTestFinished(() => {
+        chat.destroy();
+        el.remove();
+      });
+      chat.reset([user(`at ${y} ${LOG}`)]);
+      const msg = el.querySelector('.chat-user')!;
+      vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 600));
+      vi.spyOn(msg, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, y, 300, 900));
+      const went: string[] = [];
+      msg.scrollIntoView = () => void went.push(fold(el)!.textContent!);
+      await fire(() => fold(el)!.click());
+      await fire(() => fold(el)!.click());
+      assert.deepEqual(went, times ? ['Show less', 'Show more · 9 lines'] : []); // its words drawn by then
+    },
+  );
 });

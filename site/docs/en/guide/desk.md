@@ -60,7 +60,7 @@ safeguards react to may be earlier in the conversation, so ordinary messages can
   second Escape does. What you typed, the images, the repository and the message selected stay. Each press does one
   thing, and what else it closes goes first: a menu, a dialog, an agent's drawer, the view of a [topic](#topics).
 - On a PC, with a message selected by j or k: **r** replies to it (from its ⋮ focused too), as its ↩ does (its line
-  over the composer, the composer focused for you to type), and **Enter** opens a long post's fold, or folds it again, as
+  over the composer, the composer focused for you to type), and **Enter** opens a long message's fold, or folds it again, as
   its **Show more** and **Show less** do; on a message with no fold Enter does nothing. With one selected or not, **i**
   goes to the composer, the cursor after what you typed there (a quote stays too), so Escape and i take you out and back;
   while a question is open or the Desk is stopped it does nothing. In an agent's drawer it works while the terminal
@@ -123,8 +123,11 @@ safeguards react to may be earlier in the conversation, so ordinary messages can
 - A message with such a line that runs past six lines as written (blank ones aside; a long paragraph is one) shows
   four lines of its text under its summary, the fourth fading out, and a **Show more · N lines** button; open, all of it, **Show less** under it. One you open stays open
   while the app is. The bundled rules have the orchestrator put what you must do or watch out for in those first lines.
-  Copy, Reply and **Show raw text** take the whole message. A message without such a line, a short one, a question, a `[yoicks]` line, your own
-  messages and an agent's chat always show in full.
+  Copy, Reply and **Show raw text** take the whole message. A message without such a line, a short one, a question, a `[yoicks]` line and what
+  an agent says in its own chat always show in full.
+- A long message of yours (a pasted command or log) folds the same way, in an agent's chat too: from seven lines tall on your screen, so a few very
+  long lines fold as well. Its first lines, what you typed before the paste, stay in view; the message it replies to is over them and takes none of
+  them. Only what the chat shows is cut: the orchestrator gets all of it. Opened or folded again, a message keeps its top in view.
 - **■** on a Desk (shown while it works) interrupts the turn and brings the message you just sent back into the
   composer, with its reply line, its repository and images, so a slip of Enter or a typo is fixed and sent again. It is your last
   message, until its turn has ended (so nothing comes back for a turn a `[yoicks]` line began, unless you wrote into it). A draft already in the
