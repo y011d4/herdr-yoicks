@@ -11,8 +11,9 @@ import { Raw } from './chat-context.ts';
 
 /** A message's prose, formatted; or, its menu's Show raw text chosen (Raw, Message.tsx), its Markdown as written,
  *  wrapped: what an ordinary selection and copy then take as it is. Its first lines wrap clear of the message's ↩ and ⋮
- *  (over its top right, on a PC's hover; a phone has none), so a drag can start anywhere in its words. */
-export function Markdown(props: { className?: string; text: string }) {
+ *  (over its top right, on a PC's hover; a phone has none), so a drag can start anywhere in its words. `whole`: the
+ *  text that `text` is the start of (a folded post's), which its code blocks are copied from. */
+export function Markdown(props: { className?: string; text: string; whole?: string }) {
   return useContext(Raw) ? (
     <div className={`chat-raw whitespace-pre-wrap wrap-anywhere font-mono text-[13px] ${props.className ?? ''}`}>
       <span className="float-right h-8 w-16 pointer-coarse:hidden" />
@@ -26,7 +27,7 @@ export function Markdown(props: { className?: string; text: string }) {
 // the prose: renderMarkdown's escaped HTML in Mantine's Typography (style.css's .chat-md tunes it for chat). Each code
 // block's box gets its Copy (CodeCopy) through a portal, found once the HTML is in: React sets the HTML anew only when
 // it changes, so the buttons stay.
-function Prose({ className = '', text }: { className?: string; text: string }) {
+function Prose({ className = '', text, whole = text }: { className?: string; text: string; whole?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const html = renderMarkdown(text);
   const [boxes, setBoxes] = useState<HTMLElement[]>([]);
@@ -36,6 +37,12 @@ function Prose({ className = '', text }: { className?: string; text: string }) {
     ); // an empty one: nothing to copy
     setBoxes((was) => (found.length || was.length ? found : was)); // none before or now: no second render
   }, [html]);
+  // a block's text as `whole` has it: `text` may end inside the block, and what is drawn with it
+  const code = (box: HTMLElement): string => {
+    const n = [...ref.current!.querySelectorAll('.chat-code-box')].indexOf(box);
+    const doc = new DOMParser().parseFromString(renderMarkdown(whole), 'text/html');
+    return doc.querySelectorAll('.chat-code-box code')[n].textContent!;
+  };
   return (
     <>
       <Typography
@@ -44,16 +51,16 @@ function Prose({ className = '', text }: { className?: string; text: string }) {
         // biome-ignore lint/plugin/inner-html: renderMarkdown's (html above)
         dangerouslySetInnerHTML={{ __html: html }}
       />
-      {boxes.map((box, i) => createPortal(<CodeCopy box={box} />, box, String(i)))}
+      {boxes.map((box, i) => createPortal(<CodeCopy box={box} code={code} />, box, String(i)))}
     </>
   );
 }
 
-/** A code block's Copy, over its box's top right: the block's text as written, without its ```lang line; a check for
- *  a moment once it is on the clipboard. Shown as a message's ↩ is, on a PC's hover (of the block) or keyboard focus,
- *  so it hides none of the code otherwise. A phone has no hover: a tap on the block shows it (data-shown; and opens
+/** A code block's Copy, over its box's top right: the block's text as written (`code`), without its ```lang line; a
+ *  check for a moment once it is on the clipboard. Shown as a message's ↩ is, on a PC's hover (of the block) or keyboard
+ *  focus, so it hides none of the code otherwise. A phone has no hover: a tap on the block shows it (data-shown; and opens
  *  no menu of the message, MenuOnTap), until a touch elsewhere; hidden, it takes no tap (the block's tap shows it). */
-function CodeCopy({ box }: { box: HTMLElement }) {
+function CodeCopy({ box, code }: { box: HTMLElement; code: (box: HTMLElement) => string }) {
   const [copied, setCopied] = useState(false);
   const [shown, setShown] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -73,7 +80,7 @@ function CodeCopy({ box }: { box: HTMLElement }) {
     return () => document.removeEventListener('pointerdown', hide);
   }, [box, shown]);
   const copy = (): void => {
-    copyText(box.querySelector('code')?.textContent ?? '').then(() => {
+    copyText(code(box)).then(() => {
       setCopied(true);
       clearTimeout(timer.current);
       timer.current = setTimeout(() => setCopied(false), 1500);

@@ -117,6 +117,15 @@ describe("a code block's Copy", () => {
     assert.deepEqual([empty.querySelectorAll('.chat-code-box').length, copies(empty).length], [1, 0]);
   });
 
+  it('copies the block it is over, one after an empty block too', async () => {
+    const copied = clipboard();
+    const item = said('```\n```\n\n```\none\n```\n\n> ```\n> two\n> ```');
+    const { container, unmount } = await render(createElement(ChatItem, { item, desk: true, today: 0 }));
+    for (const b of copies(container)) await fire(() => b.click());
+    assert.deepEqual(copied, ['one', 'two']);
+    await unmount();
+  });
+
   it('copies through a hidden textarea where there is no navigator.clipboard, the focus put back', async () => {
     const copied = execCopy(true);
     const { container, unmount } = await drawCode();
@@ -828,6 +837,30 @@ describe('a long Desk post', () => {
     assert.equal(fold(container)!.textContent, 'Show more · 4 lines');
     await unmount();
   });
+
+  const SH = ['set -e  ', '', 'for i in 1 2; do', '  echo "<$i>" &&', '    sleep 1', 'done', '', 'echo end\t'];
+  it.each([
+    ['its first line', '', ''],
+    ['a list item', '1. Run:\n', '   '],
+    ['a quote', '> Run:\n', '> '],
+  ])(
+    'copies all of a code block that starts at %s and goes on under the fold, as when open; it stays folded',
+    async (_, before, indent) => {
+      const copied: string[] = [];
+      vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (t: string) => void copied.push(t) } });
+      onTestFinished(() => void vi.unstubAllGlobals());
+      const block = ['```sh', ...SH, '```'].map((l) => indent + l).join('\n');
+      const item = said(`<!-- topic site: to run -->\n${before}${block}\n\nThen:\n\n\`\`\`\nls\n\`\`\``);
+      const { container, unmount } = await render(createElement(ChatItem, { item, desk: true, today: 0 }));
+      onTestFinished(unmount);
+      const copy = (): Promise<void> => fire(() => container.querySelector<HTMLElement>('.chat-code-copy')!.click());
+      await copy();
+      assert.match(fold(container)!.textContent!, /^Show more/);
+      await fire(() => fold(container)!.click());
+      await copy();
+      assert.deepEqual(copied, [SH.join('\n'), SH.join('\n')]);
+    },
+  );
 
   it.each([
     ['without a topic line', post('Untagged.', ''), true],
