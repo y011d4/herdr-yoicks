@@ -126,6 +126,14 @@ describe("a code block's Copy", () => {
     await unmount();
   });
 
+  it('reads the message no further for its empty blocks, however many, where all of it is drawn', () => {
+    const parse = vi.spyOn(DOMParser.prototype, 'parseFromString');
+    onTestFinished(() => parse.mockRestore());
+    const empty = chatDom([said('```\n```\n\n'.repeat(50))], true);
+    assert.deepEqual([empty.querySelectorAll('.chat-code-box').length, copies(empty).length], [50, 0]);
+    assert.equal(parse.mock.calls.length, 0);
+  });
+
   it('copies through a hidden textarea where there is no navigator.clipboard, the focus put back', async () => {
     const copied = execCopy(true);
     const { container, unmount } = await drawCode();

@@ -39,8 +39,8 @@ function Prose({ className = '', text, whole = text }: { className?: string; tex
   };
   useLayoutEffect(() => {
     const found = [...ref.current!.querySelectorAll<HTMLElement>('.chat-code-box')].filter(
-      (b) => b.textContent!.trim() || code(b).trim(),
-    ); // an empty one: nothing to copy
+      (b) => b.textContent!.trim() || (whole !== text && code(b).trim()),
+    ); // an empty one: nothing to copy, unless `text` ends in it
     setBoxes((was) => (found.length || was.length ? found : was)); // none before or now: no second render
   }, [html]);
   return (
