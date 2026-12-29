@@ -97,7 +97,7 @@ export function DeskPanel({
           <section id="desk-needs" data-panel="needs">
             <Head name="Needs you" n={n} />
             {n || o.todos?.length ? (
-              <NeedsList o={o} s={s} now={now} ask={ask} askAgent={askAgent} close={close} />
+              <NeedsList o={o} s={s} now={now} ask={ask} askAgent={askAgent} close={close} behind={behind} />
             ) : (
               <Note>Nothing waits on you.</Note>
             )}

@@ -54,6 +54,7 @@ beforeEach(async () => {
       </SideDrawer>
     </>,
   );
+  for (const e of box.querySelectorAll('.side-panel')) Object.defineProperty(e, 'offsetWidth', { value: 300 });
   Object.defineProperty($('#table').parentElement, 'scrollWidth', { value: 900 }); // (nothing is laid out here)
 });
 afterEach(async () => {
@@ -273,6 +274,12 @@ describe('a drawer pulled by a finger', () => {
       [250, 300],
     ]);
     const root = $('.side-drawer[data-side="left"]');
+    const at = [...root.children].map((e) => (e as HTMLElement).style.cssText);
+    assert.deepEqual(
+      at,
+      ['opacity: 0.275;', 'transform: translateX(-150px);'],
+      'half of it out, as far as the finger went',
+    );
     assert.deepEqual([root.dataset.pull, open(), history.state?.testLeft], ['', '- -', undefined]);
     await pull('#chat', [], 'touchend');
     assert.deepEqual(
@@ -358,6 +365,8 @@ describe('a drawer pulled by a finger', () => {
     assert.deepEqual([$('.side-drawer[data-pull]'), $('.side-panel').style.cssText, open()], [null, '', '- -']);
     await pull('#chat', [], 'touchend');
     assert.equal(open(), 'left -');
+    await wait();
+    assert.equal($('.side-panel').inert, false, 'a tap in it is heard at once');
   });
 
   it('keeps what the first finger in it touches, opened by its button as the app starts', async () => {

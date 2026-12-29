@@ -91,7 +91,7 @@ const openMenu = async (): Promise<void> => {
   const msg = await shown('[data-chat] .chat-assistant');
   const { left, top } = msg.getBoundingClientRect();
   const at = { bubbles: true, cancelable: true, clientX: left + 40, clientY: top + 24 };
-  msg.dispatchEvent(new Event('touchstart', { bubbles: true }));
+  msg.dispatchEvent(new TouchEvent('touchstart', { bubbles: true }));
   msg.dispatchEvent(new MouseEvent(matchMedia(DESKTOP_QUERY).matches ? 'contextmenu' : 'click', at));
   await shown('[data-action="todo"]');
 };

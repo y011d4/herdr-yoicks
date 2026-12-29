@@ -456,7 +456,7 @@ screen has no hover: there each item has a **○** at its left instead, and a ta
 get follows the pointer, not the screen's width.
 
 On a touch screen, **press and hold** an item (half a second, without moving) for a sheet from the bottom with all of its
-actions, the menu's below. Cancel, or a tap above it, closes it. Moving a finger over an item only scrolls the list.
+actions, the menu's below. Cancel, or a tap above it, closes it. Moving a finger up or down over an item only scrolls the list, and moving it left [closes the drawer](#phone-swipes): neither does anything to the item.
 
 A tap or a click anywhere else on an item opens its menu:
 
@@ -598,7 +598,7 @@ Over a Desk, a finger going **right** pulls that drawer out from the left, and o
 drawer follows the finger: let go 80px on or more (about a fifth of the screen) and it opens, before that it goes back. The
 swipe back closes it, as do a tap outside it and Back.
 
-- A swipe does nothing when it starts within 32px of the screen's left or right edge, where the phone's own Back starts; on the
-  composer, a question's answers, or a table or code that scrolls sideways; nor while the keyboard is up, text is selected or the page
+- A swipe does nothing when it starts within 32px of the screen's left or right edge, where the phone's own Back starts; on a
+  text field, a question's answers, or a table or code that scrolls sideways; nor while the keyboard is up, text is selected or the page
   is zoomed.
 - With the phone set to reduce motion, the drawer doesn't move along: it opens or closes as you let go.

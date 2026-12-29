@@ -18,8 +18,10 @@ const EDGE = 32;
 const SLOP = 10;
 /** Let go this far across (px), the drawer goes on to where the finger took it; before that, back. */
 const FAR = 80;
+/** For who asks for less motion nothing moves: it opens or closes at once, as the finger lifts. */
+const still = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** How long one slides (ms; style.css's .side-drawer). */
-const SLIDE = 200;
+const slide = (): number => (still() ? 0 : 200);
 /** Before this (ms) a new one draws nothing unless a finger comes: the app is starting, or a Desk's chat coming. */
 const START = 2000;
 
@@ -64,7 +66,7 @@ export function SideDrawer({
   useEffect(() => {
     if (open) {
       used.current = true;
-      const t = setTimeout(setLive, SLIDE, true);
+      const t = setTimeout(setLive, slide(), true);
       return () => clearTimeout(t);
     }
     if (!used.current) {
@@ -76,7 +78,7 @@ export function SideDrawer({
       setLive(false);
       reset?.();
       setDrawn((n) => (n || 1) + 1);
-    }, SLIDE);
+    }, slide());
     return () => clearTimeout(t);
   }, [open]);
   useEffect(() => {
@@ -130,7 +132,7 @@ function pullable(el: Element): typeof pulled {
   return d &&
     (over ? over === d.root : d.open && el.closest('#topbar, #screen, .side-drawer')) &&
     !document.documentElement.hasAttribute('data-keyboard') &&
-    visualViewport!.scale < 1.01 &&
+    (visualViewport?.scale ?? 1) < 1.01 &&
     getSelection()!.isCollapsed &&
     !el.closest('input, textarea, select, .chat-prompt, .ask-opt') &&
     !scrollsAcross(el)
@@ -192,7 +194,7 @@ addEventListener(
     // the browser's no more: it would leave a fling going, which takes the next tap to stop
     if (e.cancelable) e.preventDefault();
     far = Math.max(0, dx * way);
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; // it opens or closes as the finger lifts, unmoved
+    if (still()) return;
     const [dim, panel] = pulled.children as unknown as HTMLElement[];
     const width = panel.offsetWidth;
     const out = Math.min(width, opening ? far : Math.max(0, width - far)); // px of it on the screen

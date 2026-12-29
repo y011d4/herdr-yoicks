@@ -147,6 +147,7 @@ export function NeedsList({
   ask,
   askAgent,
   close,
+  behind,
 }: {
   o: OrchestratorView;
   s: DeskSummary;
@@ -154,6 +155,7 @@ export function NeedsList({
   ask?: (it: TodoItem) => void;
   askAgent?: (c: DashboardCard) => void;
   close?: (focus?: boolean) => void;
+  behind?: () => boolean;
 }) {
   return (
     <>
@@ -166,7 +168,7 @@ export function NeedsList({
           {`${putOff(o) > 1 ? `${putOff(o)} questions wait` : 'A question waits'} for your answer later, ${o.paneId ? 'below the chat' : 'once it is started'}.`}
         </Text>
       )}
-      <Blocked cards={s.blocked} ask={askAgent} askOff={!!o.headless?.pending} close={close} />
+      <Blocked cards={s.blocked} ask={askAgent} askOff={!!o.headless?.pending} close={close} behind={behind} />
       {(o.todos?.length ?? 0) > 0 && (
         // the heading right in the part that scrolls, which on a PC keeps it in sight (style.css)
         <>
@@ -186,11 +188,13 @@ function Blocked({
   ask,
   askOff,
   close,
+  behind,
 }: {
   cards: DashboardCard[];
   ask?: (c: DashboardCard) => void;
   askOff?: boolean;
   close?: (focus?: boolean) => void;
+  behind?: () => boolean;
 }) {
   if (!cards.length) return null;
   return (
@@ -199,7 +203,7 @@ function Blocked({
         Waiting on you
       </Text>
       {cards.map((c) => (
-        <AgentRow key={c.pane.paneId} card={c} ask={ask} askOff={askOff} close={close} />
+        <AgentRow key={c.pane.paneId} card={c} ask={ask} askOff={askOff} close={close} behind={behind} />
       ))}
     </>
   );
