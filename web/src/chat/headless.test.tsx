@@ -1971,7 +1971,7 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     // `select`: a selection made between its touchstart and its click (a long press's); else a tap drops any
     const tap = (el: Element, { held = 0, select = false } = {}): Promise<void> =>
       fire(() => {
-        const down = new Event('touchstart', { bubbles: true });
+        const down = new TouchEvent('touchstart', { bubbles: true });
         el.dispatchEvent(down);
         if (select) getSelection()!.selectAllChildren(msg.querySelector('.chat-md')!);
         else getSelection()!.removeAllRanges(); // what a tap does to a selection, maybe before its click
@@ -2030,7 +2030,7 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     const tap = (el: Element): Promise<void> =>
       fire(() => {
         el.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-        el.dispatchEvent(new Event('touchstart', { bubbles: true }));
+        el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true }));
         el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       });
     const copy = $('#chat-log .chat-assistant .chat-code-copy');
@@ -2054,7 +2054,7 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     ]);
     const fold = $('#chat-log .chat-assistant [data-fold] > summary');
     await fire(() => {
-      fold.dispatchEvent(new Event('touchstart', { bubbles: true }));
+      fold.dispatchEvent(new TouchEvent('touchstart', { bubbles: true }));
       fold.click();
     });
     assert.deepEqual([fold.textContent, items()], ['Show less', []]);

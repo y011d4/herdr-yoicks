@@ -20,7 +20,7 @@ export const READ_EVERY = 10_000;
 export const READ_SOON = 1500;
 
 const asked = new Map<string, QuestionResponse>(); // a pane's last read ({id: ''}: none)
-const shown = new Map<string, number>(); // the cards showing each blocked pane
+const shown = new Set<{ paneId: string; behind?: () => boolean }>(); // the cards showing a blocked pane
 const reading = new Set<string>();
 const fns = new Set<() => void>();
 let drawn = new Map(asked); // the reads the cards and rows draw: none while a finger is down (blocked-prompts.ts's held)
@@ -94,19 +94,19 @@ export async function readQuestion(paneId: string, again = false): Promise<void>
     }, READ_SOON);
 }
 
-/** Pane `paneId`'s question while it is `isBlocked`, read as long as a card shows it; null before the first read counts. */
-export function useQuestion(paneId: string, isBlocked: boolean): QuestionResponse | null {
+/** Pane `paneId`'s question while it is `isBlocked`, read as long as a card shows it, only once while that is `behind`
+ *  (a closed drawer's: shared/SideDrawer.tsx); null before the first read counts. */
+export function useQuestion(paneId: string, isBlocked: boolean, behind?: () => boolean): QuestionResponse | null {
   useEffect(() => {
     if (!isBlocked) return;
-    shown.set(paneId, (shown.get(paneId) ?? 0) + 1);
+    const it = { paneId, behind };
+    shown.add(it);
     void readQuestion(paneId);
     timer ??= setInterval(() => {
-      if (!document.hidden) for (const id of shown.keys()) void readQuestion(id);
+      if (!document.hidden) for (const s of shown) if (!s.behind?.()) void readQuestion(s.paneId);
     }, READ_EVERY);
     return () => {
-      const n = shown.get(paneId)! - 1;
-      if (n) shown.set(paneId, n);
-      else shown.delete(paneId);
+      shown.delete(it);
       if (!shown.size) {
         clearInterval(timer);
         timer = undefined;

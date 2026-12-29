@@ -10,6 +10,7 @@ import {
   type MouseEvent,
   type ReactNode,
   type Ref,
+  startTransition,
   type TouchEvent,
   useEffect,
   useRef,
@@ -115,17 +116,20 @@ export function relativeTime(ms: number): string {
 /**
  * The State a list of agents draws and the touch handlers for its scroll container. While a finger is down the list
  * doesn't change at all (a rewrite mid-drag can cancel the scroll); the latest State shows on the macrotask after the
- * last finger lifts, so a still tap's click lands first, on the row it pressed.
+ * last finger lifts, so a still tap's click lands first, on the row it pressed. While `behind` says so (a closed drawer's
+ * list: shared/SideDrawer.tsx) it is drawn in slices, once there is nothing else to draw.
  */
-export function useHeldState(): [
-  AppState | null,
-  Pick<HTMLAttributes<HTMLElement>, 'onTouchStart' | 'onTouchEnd' | 'onTouchCancel'>,
-] {
+export function useHeldState(
+  behind?: () => boolean,
+): [AppState | null, Pick<HTMLAttributes<HTMLElement>, 'onTouchStart' | 'onTouchEnd' | 'onTouchCancel'>] {
   const [state, setState] = useState(store.appState);
   const touching = useRef(false);
   useEffect(() => {
     const apply = (): void => {
-      if (!touching.current) setState(store.appState);
+      const draw = (): void => setState(store.appState);
+      if (touching.current) return;
+      if (behind?.()) startTransition(draw);
+      else draw();
     };
     apply();
     return subscribe(apply);
@@ -162,11 +166,13 @@ export function AgentRow({
   ask,
   askOff = false,
   close,
+  behind,
 }: {
   card: DashboardCard;
   ask?: (card: DashboardCard) => void;
   askOff?: boolean;
   close?: (focus?: boolean) => void;
+  behind?: () => boolean;
 }) {
   const { pane, purpose } = card;
   const { paneId } = pane;
@@ -179,8 +185,8 @@ export function AgentRow({
   const touch = useLongPress(row, sheet.show);
   const [stopping, setStopping] = useState<'ask' | 'sent'>(); // its confirm on show, then its request on its way
   const status = shownStatus(pane, store.seenDone) || 'unknown';
-  const q = useQuestion(paneId, status === 'blocked');
-  const asks = waitsOn(q, usePrompt(paneId, status === 'blocked' && q?.id === ''));
+  const q = useQuestion(paneId, status === 'blocked', behind);
+  const asks = waitsOn(q, usePrompt(paneId, status === 'blocked' && q?.id === '', behind));
   // the focus, gone with what was picked (Stop agent…, Keep), onto the confirm's Keep and from there back onto the row
   const was = useRef(stopping);
   const keep = useRef<HTMLButtonElement>(null);

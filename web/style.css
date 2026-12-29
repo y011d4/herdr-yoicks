@@ -460,12 +460,29 @@ body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 3
 }
 .agent-drawer-fill { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .agent-drawer-head:focus { outline: none; } /* the start of the focus (app/AgentDrawer.tsx), not a control */
-/* A phone's drawer of Desks (desk/DeskDrawer.tsx): from the left, the whole height, the rail and the Desk's column; 88% of
-   the screen wide at most, as wide as a PC's sidebar (368px) where there is more room. Clear of a notch and the home
-   indicator. */
-.desk-drawer { --drawer-size: min(88vw, 368px); }
-.desk-drawer-content { --color-hover: var(--color-border); padding: var(--safe-top) 0 var(--safe-bottom); background: var(--color-surface); }
-/* A row's sheet (shared/RowTouch.tsx's RowSheet: a long press on a to-do item or an agent's row; a phone's topics): from the
+/* A phone's two side drawers (shared/SideDrawer.tsx), the whole height, 88% of the screen wide at most, as wide as a PC's sidebar
+   (368px) where there is more room; closed, past the screen's edge. What moves is a transform and an opacity alone, each on a
+   layer of its own, so nothing is laid out or painted again on the way. */
+.side-drawer {
+  position: fixed; inset: 0; z-index: 200; contain: strict; pointer-events: none; /* over the topbar's badges (Mantine's Indicator, 200 too), before it in the page; under its dialogs, after it */
+  > * { position: absolute; inset-block: 0; will-change: transform, opacity; transition: transform 200ms ease, opacity 200ms ease; }
+  &[data-pull] > * { transition: none; } /* under the finger */
+}
+.side-dim { inset-inline: 0; background: #000; opacity: 0; }
+[data-open] > .side-dim { opacity: 0.55; pointer-events: auto; }
+.side-panel { pointer-events: auto; width: min(88vw, 368px); padding: var(--safe-top) 0 var(--safe-bottom); background: var(--color-surface); outline: none; }
+[data-side='left'] > .side-panel { left: 0; transform: translateX(-100%); }
+[data-side='right'] > .side-panel { right: 0; transform: translateX(100%); }
+[data-open] > .side-panel.side-panel { transform: none; }
+.side-drawer:not([data-open]) > .side-panel::after { content: ''; position: absolute; inset: 0; } /* on its way out: no row's to take a tap */
+@media (prefers-reduced-motion: reduce) { .side-drawer > * { transition: none; } }
+/* a move across is the drawers' to follow, not the browser's: left to it, it is no act of the user's to Chrome, whose Back then
+   skips the drawer's history entry and leaves the app. Again on what scrolls in them (it starts anew there); a table that scrolls
+   sideways still does. */
+#topbar, #screen, .chat-log, .side-drawer, #desk-rail, #desk-panel, [data-topics-list], [data-page-list] > :last-child { touch-action: pan-y pinch-zoom; }
+/* The left one, of Desks (desk/DeskDrawer.tsx): the rail and the Desk's column. */
+.desk-drawer-content { --color-hover: var(--color-border); }
+/* A row's sheet (shared/RowTouch.tsx's RowSheet: a long press on a to-do item or an agent's row): from the
    bottom, as tall as its actions, Cancel stuck to its bottom, clear of the home indicator (what is focused scrolls clear
    of Cancel); 30rem wide at most, in the middle, where there is more room. */
 .row-sheet { --drawer-size: auto; }
@@ -473,11 +490,6 @@ body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 3
   --color-hover: color-mix(in srgb, var(--color-surface-2) 50%, var(--color-surface));
   max-width: 30rem; margin-inline: auto; scroll-padding-bottom: calc(var(--safe-bottom) + 60px);
   border-radius: 16px 16px 0 0; background: var(--color-surface);
-}
-/* the topics' has tabs: as tall for either list, so that they stay where they are */
-.row-sheet-content:has([role="tablist"]) {
-  display: flex; flex-direction: column; height: 85%; scroll-padding-top: 52px;
-  > * { flex-shrink: 0; }
 }
 /* ── Settings sheet (settings/SettingsSheet.tsx: Mantine's Modal) ──
    A phone's: the whole screen, its header below the notch; Settings' own column scrolls in it. */

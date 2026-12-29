@@ -519,7 +519,7 @@ export async function h8(c: Ctx) {
  *  hour): a PATCH with a due an hour ahead, sent once the window is over, the item out of the Needs you count, and wc-h1
  *  not woken. Dismiss on another (its menu's) sends DELETE ?dismiss=1, ○ on a third a plain DELETE; each after the window,
  *  each item leaves the list, and wc-h1 is woken with a line of its own for each: dismissed (no next step) or done. A swipe
- *  across a fourth, either way, does nothing (H9.swipe). On the fifth, a vertical drag is the list's scroll and does
+ *  across a fourth is never the item's: right nothing, left the drawer closes (H9.swipe). On the fifth, a vertical drag is the list's scroll and does
  *  nothing to it, and a long press opens its sheet, whose first tap (Snooze…) is taken, its choices then right under it in the
  *  sheet (H9.press). The items are written into its list while the preview is stopped: its orchestrator has no todo tool here. */
 export async function h9(c: Ctx) {
@@ -644,13 +644,16 @@ export async function h9(c: Ctx) {
       pg.ev(
         `!!${item(id)} && !${item(id)}.style.transform && !document.querySelector('[data-todo-sheet], [data-todo-menu], [data-todo-undo="${id}"]')`,
       );
-    // a swipe left on the fourth, then one right (160px, stamped), each looked at once a long press would have come
+    // a swipe right on the fourth, then one left (160px, stamped), which closes the drawer, each looked at once a long
+    // press would have come; the drawer open again, the item is as it was
     const swiped: boolean[] = [];
     const t3 = Date.now();
-    for (const dx of [-160, 160]) {
+    for (const dx of [160, -160]) {
       const p3 = await on(ids[3]);
       await pg.drag(p3.x - dx / 2, p3.y, 0, 10, 16, 0, true, dx);
       await sleep(700);
+      if (dx < 0) swiped.push(await pg.ev(`!document.querySelector('[data-desk-drawer]')`));
+      await drawer();
       swiped.push(await calm(ids[3]));
     }
     const t0 = await pick(ids[0], 'todo-dismiss');
@@ -715,8 +718,8 @@ export async function h9(c: Ctx) {
       c,
       swiped.every(Boolean) && sent3 === 0 && kept3,
       'H9.swipe',
-      `left=${swiped[0]},right=${swiped[1]},sent=${sent3},listed=${kept3}`,
-      'in the drawer, a swipe left, then one right (160px) on the fourth item leave it as it was, no menu, sheet or line with Undo ' +
+      `right=${swiped[0]},left=${swiped.slice(1)},sent=${sent3},listed=${kept3}`,
+      'in the drawer, a swipe right, then one left (160px), which closes the drawer, leave the fourth item as it was, no menu, sheet or line with Undo ' +
         '700ms after each lift; nothing is sent for it, and it is still in /api/state once the first and the second are gone',
     );
     // the fifth: a vertical drag on it (scrollable, as P18's: 1500px more at the column's end) scrolls the column and does
@@ -1068,7 +1071,8 @@ export async function h16(c: Ctx) {
 }
 
 /** H17: a phone's list of topics longer than the screen: its Cancel in sight however far it is scrolled; Back closes the
- *  list alone; closed by Cancel or by a pick, the next Back leaves the Desk. */
+ *  list alone; closed by Cancel or by a pick, the next Back leaves the Desk. H17.swipe: the list pulled out by a finger going
+ *  left over the chat, and pushed back. */
 export async function h17(c: Ctx) {
   const { pg } = c;
   await pg.goto(BASE); // where the last Back lands
@@ -1083,9 +1087,13 @@ export async function h17(c: Ctx) {
       if ((await pg.until(`!!${el}`, 5000)).timeout) throw env(`not there: ${el}`);
       if (el !== row) await pg.tapEl(el);
     }
-    await sleep(400); // its slide up
+    await sleep(400); // its slide in
   };
-  const closed = () => pg.until(`!${sheet} && history.state?.topicSheet === undefined`, 2000);
+  const closed = async () => {
+    const t = await pg.until(`!${sheet} && history.state?.topicSheet === undefined`, 2000);
+    await sleep(300); // its slide out, over the button that opens it
+    return t;
+  };
   // whole, and what is on the screen at its middle
   const inSight = (): Promise<boolean> =>
     pg.ev(`(() => { const e = ${cancel}, r = e.getBoundingClientRect();
@@ -1095,7 +1103,7 @@ export async function h17(c: Ctx) {
   const top = await inSight();
   await pg.drag(195, 600, -300, 10, 16, 0, true);
   await sleep(500);
-  const y = await pg.ev(`${sheet}.scrollTop`);
+  const y = await pg.ev(`${sheet}.querySelector('[data-topics-list]').scrollTop`);
   const scrolled = await inSight();
   await pg.ev('history.back()'); // the phone's Back
   const back = await closed();
@@ -1107,6 +1115,11 @@ export async function h17(c: Ctx) {
     taps.push(await closed());
   }
   await pg.ev(`document.querySelector('[data-action="topic-clear"]')?.click(), 1`); // no pick left for the next check
+  await pg.drag(310, 400, 0, 10, 16, 60, true, -180);
+  const pulled = await pg.until(`!!${row} && typeof history.state?.topicSheet === 'number'`, 2000);
+  await sleep(400);
+  await pg.drag(120, 400, 0, 10, 16, 60, true, 180);
+  const pushed = await closed();
   await pg.ev('history.back()');
   const left = await pg.until(`location.hash === ${js(BASE)}`, 2000);
   result(
@@ -1116,6 +1129,13 @@ export async function h17(c: Ctx) {
     `cancel=${top}/${scrolled}@${y},back=${ms(back)}:${stays},closed=${taps.map(ms).join('/')},left=${ms(left)}`,
     "a phone's list of wc-h1's topics, longer than the screen: Cancel in sight at its top and scrolled; Back closes the list within 2s, the " +
       'Desk staying; closed by Cancel, then by a pick, within 2s each, one Back leaves the Desk within 2s',
+  );
+  result(
+    c,
+    ![pulled, pushed].some((t) => t.timeout),
+    'H17.swipe',
+    `out=${ms(pulled)},in=${ms(pushed)}`,
+    "a finger going 180px left over wc-h1's chat opens the list of its topics, on a history entry of its own, within 2s; 180px right over the list closes it, off that entry, within 2s",
   );
 }
 

@@ -16,8 +16,8 @@ row and its menu); each file's header says what it does. The chat itself is `src
   `#desk-needs` and the `div` after the handle (`shared/Resize.tsx`'s `PANELS.needs`) are one each, sharing the height as
   the right pane's two (`--needs-share`, half each unmoved), by style.css's PC block. A new part goes in one of the two: its
   heading (`Head`) sticks to that one's top, To-do's to its bottom too, being right in `#desk-needs`.
-- `DeskDrawer.tsx`: a phone's drawer of Desks (below `WIDE_QUERY`; the rail and the column in Mantine's Drawer), opened
-  from the topbar's square (`DesksButton`) or Needs you (`NeedsOpen`).
+- `DeskDrawer.tsx`: a phone's drawer of Desks (below `WIDE_QUERY`; the rail and the column in `shared/SideDrawer.tsx`'s
+  left one), opened by a swipe right over the Desk, from the topbar's square (`DesksButton`) or Needs you (`NeedsOpen`).
 - `DeskTabs.tsx`: a phone's row of Desks at the bottom (`#desk-tabs`, right after `#screen`, whose `--safe-bottom` it takes
   over: style.css), from two Desks on; hidden by the root's `data-keyboard` (App.tsx's `bindViewportHeight`), not by the
   focus: a tap on Send ends that first, and the row would come back under the finger.
@@ -45,14 +45,14 @@ row and its menu); each file's header says what it does. The chat itself is `src
 
 ## A phone's drawer of Desks
 
-A sheet on a history entry of its own at the same URL (`sheet.ts`'s `historySheet('deskDrawer')`): Back, ✕, the dimmed
+A sheet on a history entry of its own at the same URL (`sheet.ts`'s `historySheet('deskDrawer')`): Back, ✕, a swipe left, the dimmed
 screen and Escape (`useSheetEscape`: a row's menu open in it takes Escape first) close it; leaving for another screen
 closes it, and Back onto its entry shows it again (an agent answered or closed lands on the drawer it came from).
 
 - A Desk picked on its rail is `sheet.move`: `location.replace` to it, the entry marked again, the popstate that a
   fragment navigation fires at once let by (`moving`), so the drawer stays open over the new Desk; a close after a move
   only takes the mark off (`replaceState`), the entry being the Desk's now.
-- An Ask closes it first, without Mantine's `returnFocus` (`closeDeskDrawer(false)`), so the composer is in sight and
+- An Ask closes it first, the focus not given back (`closeDeskDrawer(false)`), so the composer is in sight and
   keeps the focus. It carries `data-desk-drawer` and no `#sidebar`.
 
 ## Ctrl+1…9 (`desk-keys.ts`)

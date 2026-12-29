@@ -1,4 +1,4 @@
-/** A Desk's topics: the chat filtered to one, the PC's pane and menu, a phone's sheet. */
+/** A Desk's topics: the chat filtered to one, the PC's pane and menu, a phone's drawer. */
 import { Modals } from '../app/Modals.tsx';
 import { PageList, usePages } from '../pages/Pages.tsx';
 import { PANELS, setWidth } from '../shared/Resize.tsx';
@@ -200,7 +200,7 @@ export const topicsShots: Shot[] = [
       return <TopicSheet desk="work" />;
     },
     act: () => shown(PAGED),
-    clip: () => (size() === 'phone' ? $('.row-sheet-content') : sheetRows()),
+    clip: () => (size() === 'phone' ? $('.topic-drawer') : sheetRows()),
   },
   // a topic and its branches (the fixture's topic-family): in the pane, the menu and the sheet the branches tied to it by its
   // bar, a pill on the one updated alone (another picked in the pane, whose news would be seen); its own view with their posts
@@ -242,10 +242,10 @@ export const topicsShots: Shot[] = [
       return <TopicSheet desk="work" />;
     },
     act: () => shown(`${PAGED}:has([data-branches] [data-topic-new])`),
-    clip: () => (size() === 'phone' ? sheetRows() : $('.row-sheet-content')),
+    clip: () => (size() === 'phone' ? sheetRows() : $('.topic-drawer')),
   },
   // a Desk's pages, the pane's part alone (its share the most, so none is cut); then more of them than fit under its topics,
-  // the line between dragged down and each list scrolled, fading under its head; a phone's sheet on its other tab
+  // the line between dragged down and each list scrolled, fading under its head; a phone's drawer on its other tab
   ...[20, 75].map(
     (share): Shot => ({
       name: share === 20 ? 'pages-pane' : 'pages-pane-dragged',
@@ -280,8 +280,8 @@ export const topicsShots: Shot[] = [
     draw: pagesSheet,
     act: pagesTab,
     clip: () => {
-      if (size() === 'phone') return $('.row-sheet-content');
-      const list = $('.row-sheet-content [data-page-list]')!;
+      if (size() === 'phone') return $('.topic-drawer');
+      const list = $('.topic-drawer [data-page-list]')!;
       list.style.cssText = 'flex: none; height: 400px; overflow: clip'; // whatever the tabs and Cancel leave it
       return list;
     },

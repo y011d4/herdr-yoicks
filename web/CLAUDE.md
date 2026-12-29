@@ -24,7 +24,7 @@ wherever they show); the review page (`review/`) is internal/review's, the PR sc
   `watch.ts` (the socket, its polling while down, the server-side watches),
   `drafts.ts` (a composer's unsent text, quote and repository per Desk or pane), `notify.ts` (toasts, OS
   notifications), `sound.ts` with `desk-news.ts` (a Desk's news, by sound), `Column.tsx` (what the side columns' parts are
-  drawn with, both sides alike), `rows.tsx` and `RowTouch.tsx` (a row's menu and long press: `src/desk/CLAUDE.md`),
+  drawn with, both sides alike), `SideDrawer.tsx` (a phone's two drawers, and the finger that pulls them), `rows.tsx` and `RowTouch.tsx` (a row's menu and long press: `src/desk/CLAUDE.md`),
   `Resize.tsx`, `Status.tsx`, `composer-keys.ts` (`DESKTOP_QUERY`), `ansi.ts` (pure ANSI → HTML), `image.ts`,
   `topic-colors.ts`, `storage.ts`.
 - `transcript/`: the pure transcript readers (the chat's markdown, notices, posts, quotes, what a Desk's chat keeps,
@@ -158,6 +158,12 @@ Traps:
 
 - **The page never scrolls, not even by script**: `body` is `position: relative; overflow: clip` (style.css says why
   not `hidden`).
+- **A phone's two drawers are in the page while closed too** (`shared/SideDrawer.tsx`: drawn ahead, past the screen's edge,
+  so a finger pulls one out without a stop): `#desk-rail`, `#desk-panel` and the list of topics are found there, and an open
+  one is `[data-desk-drawer]` or `[data-topic-sheet]`. A tap lands in one once it has slid in (`inert` until then). What a
+  closed one's lists show of a State is drawn in slices (`useHeldState`'s `behind`). A swipe across is theirs over the whole
+  Desk: a part with one of its own cancels its touchmove, and one that scrolls inside `#screen` or a drawer needs the
+  `touch-action` of style.css's list, or the browser takes the swipe.
 - **A node replaced under a finger cancels its gesture** (and a tap's touchend with it): the terminal holds its renders
   (`src/chat/CLAUDE.md`), the lists and rows hold their State (`src/desk/CLAUDE.md`).
 - **Gesture work** is verified with CDP touch emulation (the root's rule). "The screen changed" is no proof on a busy

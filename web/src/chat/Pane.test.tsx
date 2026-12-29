@@ -695,7 +695,7 @@ describe('read-only chat', () => {
     await onChat();
     const msg = $('#chat-log .chat-assistant');
     await fire(() => {
-      msg.dispatchEvent(new Event('touchstart', { bubbles: true }));
+      msg.dispatchEvent(new TouchEvent('touchstart', { bubbles: true }));
       msg.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
     assert.deepEqual(actions(), ['copy', 'raw']);

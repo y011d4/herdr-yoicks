@@ -19,7 +19,7 @@ import {
 import { useSheetEscape } from '../app/sheet.ts';
 
 /** One of a row's actions, as its menu and its sheet show them: `away`, it takes the focus elsewhere (Ask: the composer);
- *  `color`, its words' (Stop's); `current`, it is what is on show (a sheet's: marked, CURRENT); `open`, whether the rows it opens are out (the sheet stays). With `panel` (a to-do item's Snooze…: its choices), picking it opens that right under it,
+ *  `color`, its words' (Stop's). With `panel` (a to-do item's Snooze…: its choices), picking it opens that right under it,
  *  in the menu or the sheet as it is (`menu` true in the menu: its items are Menu.Items), and picking it again closes it,
  *  in place of `run`. */
 export interface RowAction {
@@ -30,16 +30,9 @@ export interface RowAction {
   disabled?: boolean;
   away?: boolean;
   color?: string;
-  current?: boolean;
-  open?: boolean;
   run?: () => void;
   panel?: (menu: boolean) => ReactNode;
 }
-
-/** A list's row of what is on show, by its aria-current: brighter, a bar at its left edge. */
-export const CURRENT = `relative aria-[current=true]:bg-(--color-surface-2)
-  aria-[current=true]:before:absolute aria-[current=true]:before:inset-y-1.5 aria-[current=true]:before:left-0 aria-[current=true]:before:w-[3px]
-  aria-[current=true]:before:rounded-r-[3px] aria-[current=true]:before:bg-(--color-accent) aria-[current=true]:before:content-['']`;
 
 /** Which of a row's actions has its panel out (RowAction's `panel`, one at a time; none again as the menu or sheet closes,
  *  which unmounts it), and the pick of an action: its panel in or out, else `run` (after `before`). */
@@ -130,8 +123,7 @@ export function useLongPress(row: RefObject<HTMLElement | null>, press: () => vo
 const Plain = ({ children }: { children?: ReactNode }) => <>{children}</>;
 
 // A row's sheet (a long press's): its menu's actions (`groups`) from the screen's bottom, over the list and the
-// screen dimmed, `title` over them (the item's text, the agent's name and status; not a text: drawn as it is, a phone's
-// topics' tabs, what the other one shows as `children`), then `note` in full (a
+// screen dimmed, `title` over them (the item's text, the agent's name and status), then `note` in full (a
 // to-do item's, which its row cuts at two lines); `hook` its data-* attribute. Cancel, a tap on the dimmed screen or Escape closes it (Mantine's: data-modal-backdrop keeps a drawer under
 // it, desk/DeskDrawer.tsx's or an agent's, from closing on the same Escape; a dialog over it and what has an Escape of its own
 // in it take theirs, which Mantine's own would close it on too), as an action does, the focus then back on the
@@ -143,15 +135,13 @@ export function RowSheet({
   label,
   hook,
   groups,
-  children,
   close,
 }: {
-  title: ReactNode;
+  title: string;
   note?: string | null;
   label: string;
   hook: Record<`data-${string}`, string>;
   groups: RowAction[][];
-  children?: ReactNode;
   close: (focus: boolean) => void;
 }) {
   const [out, pick] = usePanel();
@@ -176,23 +166,9 @@ export function RowSheet({
       <Drawer.Overlay color="#000" backgroundOpacity={0.55} data-modal-backdrop />
       <Drawer.Content aria-label={label} {...hook}>
         {/* where the focus starts: not an action (its ring would show) */}
-        {typeof title === 'string' ? (
-          <Text
-            fz={13}
-            c="dimmed"
-            truncate
-            px={16}
-            pt={14}
-            pb={6}
-            tabIndex={-1}
-            data-autofocus
-            className="outline-none"
-          >
-            {title}
-          </Text>
-        ) : (
-          title
-        )}
+        <Text fz={13} c="dimmed" truncate px={16} pt={14} pb={6} tabIndex={-1} data-autofocus className="outline-none">
+          {title}
+        </Text>
         {note && (
           <Text fz={12} c="dimmed" px={16} pb={6} className="wrap-anywhere" data-sheet-note="">
             {note}
@@ -206,11 +182,10 @@ export function RowSheet({
                 <UnstyledButton
                   data-action={a.action}
                   disabled={a.disabled}
-                  onClick={() => pick(a, () => a.open === undefined && close(!a.away))}
+                  onClick={() => pick(a, () => close(!a.away))}
                   c={a.color}
-                  aria-expanded={a.panel ? out === a.action : a.open}
-                  aria-current={a.current}
-                  className={`${CURRENT} flex min-h-12 w-full items-center gap-3 px-4 text-left text-[16px] hover:bg-(--color-border) active:bg-(--color-border) disabled:cursor-not-allowed disabled:opacity-50`}
+                  aria-expanded={a.panel && out === a.action}
+                  className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-[16px] hover:bg-(--color-border) active:bg-(--color-border) disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {a.icon}
                   <span className="min-w-0 flex-1">
@@ -228,7 +203,6 @@ export function RowSheet({
             ))}
           </Fragment>
         ))}
-        {children}
         {/* in reach however long the sheet is: what is over it scrolls under it */}
         <div className="sticky bottom-0 mt-auto bg-(--color-surface) pt-1 pb-[calc(var(--safe-bottom)+8px)]">
           <UnstyledButton

@@ -319,6 +319,9 @@ describe("a PC's right pane hidden to its strip", () => {
   });
 });
 
+/** the phone's drawer in or out: its focus moved, or its content started over */
+const slid = (): Promise<void> => act(() => new Promise<void>((r) => void setTimeout(r, 250)));
+
 describe("a phone's sheet of topics", () => {
   const tabs = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-topic-sheet] [role="tab"]')];
   const state = (): string[] => tabs().map((t) => `${t.textContent} ${t.getAttribute('aria-selected')}`);
@@ -339,13 +342,14 @@ describe("a phone's sheet of topics", () => {
 
   it('has the pages behind its other tab, from their top, and opens on the topics again', async () => {
     assert.deepEqual([state(), topics(), links().length], [['Topics 1 true', 'Pages 2 false'], 1, 0]);
-    const sheet = document.querySelector<HTMLElement>('[data-topic-sheet]')!;
-    sheet.scrollTop = 40;
+    const list = document.querySelector<HTMLElement>('[data-topics-list]')!;
+    list.scrollTop = 40;
     await fire(() => tabs()[1].click());
     await settle();
-    assert.deepEqual([state(), topics(), sheet.scrollTop], [['Topics 1 false', 'Pages 2 true'], 0, 0]);
+    assert.deepEqual([state(), topics(), list.scrollTop], [['Topics 1 false', 'Pages 2 true'], 0, 0]);
     assert.deepEqual(links()[0], ['/page/b2', '_blank', 'Three layouts']);
     await fire(() => topicList.close());
+    await slid();
     await fire(() => topicList.open('personal'));
     assert.deepEqual([tabs()[0].getAttribute('aria-selected'), topics()], ['true', 1]);
     await fire(() => topicList.close());
@@ -437,7 +441,7 @@ describe('the list with older versions and deleting', () => {
       </>,
     ));
     await fire(() => topicList.open(desk));
-    await settle();
+    await slid();
     await fire(() => $('[data-topic-sheet] [role="tab"]:last-child')!.click());
   };
   const stopped = async (desk: string): Promise<void> => {

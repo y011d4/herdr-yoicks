@@ -79,15 +79,13 @@ const css = (...rules: string[]): string => rules.map((r) => `${r} !important;`)
 export const BOXES = `
   ${PARTS} { ${css('display: block', 'flex: none', 'box-sizing: border-box', 'width: 100%', 'min-height: 48px', 'max-height: 48px', 'margin: 0', 'padding: 0', 'border: 1px solid #99a', 'border-radius: 0', 'overflow: hidden', 'color: transparent', 'background: #667')} }
   ${PARTS} *, ${PARTS}::before, ${PARTS}::after { ${css('visibility: hidden')} }`;
-/** a shot's clip: the rows of a phone's sheet of topics, and the words over them, without what is around those (its tabs, Cancel) */
+/** a shot's clip: the rows of a phone's drawer of topics, and the words over them, without what is around those (Show everything, its tabs, Cancel) */
 export const sheetRows = (): HTMLElement | null => {
-  const sheet = $('.row-sheet-content');
-  if (!sheet) return null;
-  sheet.style.cssText = 'top: 0; bottom: auto; height: auto; padding: 0; border-radius: 0';
-  for (const e of sheet.children)
-    if (!e.matches('[data-sheet-note], :has([data-topic-mark], [data-branches])'))
-      (e as HTMLElement).style.display = 'none';
-  return sheet;
+  const list = $('.topic-drawer [data-topics-list]');
+  if (!list) return null;
+  list.style.cssText = 'flex: none; padding: 0'; // whatever the tabs and Cancel leave it
+  $('.topic-drawer div:has(> [data-action=show-all])')?.remove();
+  return list;
 };
 /** what `get` gives, once it gives something (a few seconds at most) */
 export async function until<T>(get: () => T | null | undefined | false, what: string): Promise<T> {

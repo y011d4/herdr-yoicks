@@ -98,7 +98,7 @@ export async function p8(c: Ctx) {
  *  wc-less's tab (wc- kept), so its row changes: scrolled to 200px the column keeps its node and scrollTop, also when
  *  wc-probe's change reorders the rows; a finger down (moved 50px) holds every row until it lifts; a still tap on
  *  wc-less's row with a push arriving while the finger is down still opens it; a long press on it opens its sheet, whose
- *  first tap is taken (P18.press); a swipe on it, either way, does nothing (P18.swipe). */
+ *  first tap is taken (P18.press); a swipe on it, either way, does nothing (P18.swipe: the drawer's own is off, the screen as low as over a keyboard). */
 export async function p18(c: Ctx) {
   const { pg, rec } = c;
   const less = rec.names.less;
@@ -769,7 +769,8 @@ export async function w4(c: Ctx) {
  *  screen wide (282px), the whole height; a Desk picked on its rail is shown under it (#/desk/<it>), the drawer staying
  *  open on that Desk's column and on its one history entry (the popstate Chrome fires at once for the fragment's
  *  navigation doesn't close it); ✕ then closes it there, and Back goes to the Desk before. P20.tabs: the row of Desks at
- *  the screen's bottom, a tap on one opens it; gone while the screen is as low as over a keyboard. */
+ *  the screen's bottom, a tap on one opens it; gone while the screen is as low as over a keyboard. P20.swipe: the drawer
+ *  pulled out by a finger over the Desk and pushed back, on its history entry, never from the screen's edge or half-way. */
 export async function p20(c: Ctx) {
   const { pg } = c;
   const names: string[] = (await api(c, 'GET', '/api/state')).orchestrators.map((o: any) => o.name);
@@ -783,12 +784,37 @@ export async function p20(c: Ctx) {
   const on = `document.querySelector('[data-desk-drawer] #desk-rail [aria-current="page"]')?.dataset.desk`;
   let got = '',
     ok = false;
+  const pulls: string[] = [];
   try {
     await pg.S('Emulation.setDeviceMetricsOverride', { width: 320, height: 700, deviceScaleFactor: 3, mobile: true });
     await pg.goto(`#/desk/${enc(from)}`);
     if ((await pg.until(`!!${DESKS_BTN}`, 3000)).timeout) throw new Error(`no Desk square in #/desk/${from}'s topbar`);
+    // where the drawer is at rest, its entry on top or not, and the entries over the first look's
+    const n = await pg.ev('history.length');
+    const rest = async (): Promise<void> => {
+      await sleep(500); // it slides 200ms
+      pulls.push(
+        await pg.ev(`(() => { const r = ${DRAWER}.getBoundingClientRect();
+          return [Math.round(r.right) === 0 ? 'shut' : r.left === 0 ? 'open' : 'at ' + r.left, history.state?.deskDrawer === undefined ? '' : '+', history.length - ${n}, location.hash === ${js(`#/desk/${enc(from)}`)}].join(''); })()`),
+      );
+    };
+    for (const [x, dx] of [
+      [16, 200], // from the edge, which is the phone's Back's
+      [80, 60], // not far enough
+      [80, 160], // out
+      [240, -160], // back in
+      [80, 160], // out, then Back
+    ]) {
+      await pg.drag(x, 300, 0, 10, 16, 60, true, dx);
+      await rest();
+    }
+    await pg.ev('history.back()');
+    await rest();
     await pg.tapEl(DESKS_BTN);
-    const open = await pg.until(`!!${DRAWER} && !!${pick} && ${on} === ${js(from)}`, 3000);
+    const open = await pg.until(
+      `!!document.querySelector('[data-desk-drawer]') && !!${pick} && ${on} === ${js(from)}`,
+      3000,
+    );
     await sleep(400); // its slide-in
     const [left, width, height, len] = await pg.ev(`(() => { const r = ${DRAWER}.getBoundingClientRect();
       return [Math.round(r.left), Math.round(r.width), Math.round(r.height), history.length]; })()`);
@@ -796,11 +822,11 @@ export async function p20(c: Ctx) {
     const moved = await pg.until(`location.hash === ${js(`#/desk/${enc(to)}`)} && ${on} === ${js(to)}`, 3000);
     await sleep(400); // a close would have run by now
     const [still, len1, marked] = await pg.ev(
-      `[!!${DRAWER}, history.length, typeof history.state?.deskDrawer === 'number']`,
+      `[!!document.querySelector('[data-desk-drawer]'), history.length, typeof history.state?.deskDrawer === 'number']`,
     );
     await pg.tapEl(`document.getElementById('btn-desk-drawer-close')`);
     const closed = await pg.until(
-      `!${DRAWER} && location.hash === ${js(`#/desk/${enc(to)}`)} && history.state?.deskDrawer === undefined`,
+      `!document.querySelector('[data-desk-drawer]') && location.hash === ${js(`#/desk/${enc(to)}`)} && history.state?.deskDrawer === undefined`,
       3000,
     );
     await pg.ev('history.back()');
@@ -828,6 +854,14 @@ export async function p20(c: Ctx) {
     got,
     `320px: #/desk/<the first>: its topbar's square opens its drawer of Desks within 3s, from the left, 282px wide (88%), 700px tall; a tap on the second on its rail opens #/desk/<it> within 3s, ` +
       'the drawer still open on its column, on the same history entry (its mark, no new one); ✕ closes it there (no mark left) within 3s, and Back opens #/desk/<the first> within 3s',
+  );
+  result(
+    c,
+    pulls.join() === 'shut0true,shut0true,open+1true,shut1true,open+1true,shut1true',
+    'P20.swipe',
+    pulls.join(),
+    '320px, on #/desk/<the first>: a finger going right from 16px at the left edge, then 60px from 80px, leaves the drawer of Desks shut; ' +
+      '160px opens it, on one new history entry; 160px left over it shuts it, off that entry; opened so again, Back shuts it, on the same Desk (each 500ms after the lift)',
   );
   const tab = `document.querySelector('#desk-tabs [data-tab=${js(to)}]')`;
   await pg.goto(`#/desk/${enc(from)}`);
