@@ -145,7 +145,7 @@ export const shows = (post: string): boolean => {
 // line fading out a fold hides three lines at the least: a post only a line or two longer than the fold shows whole.
 // ponytail: a long paragraph is one line, however many it wraps to; count by its length if such posts go unfolded.
 export const FOLD_SHOW = 3;
-const FOLD_OVER = FOLD_SHOW + 1 + 2;
+export const FOLD_OVER = FOLD_SHOW + 1 + 2;
 const BLOCK_START = /^(?:(?:[-*+]|\d+[.)]|#{1,6})\s|```|~~~)/; // at the margin: a list item, a heading, a code block's fence
 
 /** A post's (its body's) first lines when it folds, and how many lines the rest has; null: it shows whole. */

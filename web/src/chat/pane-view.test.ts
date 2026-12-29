@@ -551,6 +551,42 @@ describe('pane view: the chat’s ↓', () => {
     assert.equal(log.scrollTop, 1600, "what comes next doesn't move the reader");
     assert.deepEqual(calls.jump, ['away', 'end', 'away', 'away+new']);
   });
+
+  it("unpins the chat as a long message's fold opens past its end, and is at its end once it is folded again", async () => {
+    document.body.style.lineHeight = '20px';
+    const spy = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(800); // the message's: 40 lines
+    onTestFinished(() => {
+      document.body.style.lineHeight = '';
+      spy.mockRestore();
+    });
+    const log = await opened();
+    items('p1', [user(`the log: ${'x '.repeat(900)}`)], 300);
+    const summary = log.querySelector<HTMLElement>('[data-fold] > summary')!;
+    // a browser tells its toggle in a task of its own; happy-dom at once, before React has drawn the rest
+    const details = summary.parentElement!;
+    const tell = details.dispatchEvent.bind(details);
+    const told = new Set<Event>();
+    details.dispatchEvent = (e) => {
+      if (e.type !== 'toggle' || told.has(e)) return tell(e);
+      told.add(e);
+      return !!setTimeout(() => tell(e));
+    };
+    // the log is as tall as what it draws
+    Object.defineProperty(log, 'scrollHeight', {
+      get: () => 1800 + 100 * drawn() + (summary.textContent === 'Show less' ? 700 : 0),
+    });
+    scroll(1600); // as a browser clamps it and tells it
+    const tap = async (): Promise<void> => {
+      await fire(() => summary.click());
+      await new Promise((r) => setTimeout(r, 5)); // its toggle told
+    };
+    await tap();
+    await tap();
+    assert.deepEqual(calls.jump, ['away', 'end']);
+    await tap();
+    more('next');
+    assert.equal(log.scrollTop, 1600, "what comes next doesn't move the reader");
+  });
 });
 
 describe('pane view: answer panel', () => {
