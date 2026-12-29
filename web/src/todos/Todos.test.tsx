@@ -7,8 +7,8 @@ import { holdBridge, type Req, sent } from '../../test/bridge.ts';
 import { state as recorded } from '../../test/contract.gen.ts';
 import { fakeMedia, fire, render } from '../../test/render.ts';
 import { clearToasts, getToasts } from '../shared/notify.ts';
+import { LONG_PRESS } from '../shared/RowTouch.tsx';
 import { setAppState, setDeskChat, setTopic, store } from '../shared/store.ts';
-import { LONG_PRESS } from '../shared/swipe.ts';
 import { topicColor } from '../shared/topic-colors.ts';
 import { WIDE_QUERY } from '../theme.ts';
 import { conversationItems } from '../transcript/conversation.ts';
@@ -692,16 +692,10 @@ describe('Todos', () => {
   });
 
   describe('a finger on an item (a touch screen)', () => {
-    // happy-dom lays nothing out: an item 300px wide, the actions a swipe left uncovers 216px
     beforeEach(() => {
       vi.useFakeTimers();
-      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
-        return this.dataset.todoActs != null ? 216 : 300;
-      });
     });
-    const wrap = (id: string): HTMLElement => row(id).parentElement!;
     const sheet = (): HTMLElement | null => container.querySelector<HTMLElement>('[data-todo-sheet]');
-    const acts = (id: string): HTMLElement => container.querySelector<HTMLElement>(`[data-todo-acts="${id}"]`)!;
     const actions = (el: HTMLElement): string[] =>
       [...el.querySelectorAll<HTMLElement>('[data-action]')].map((b) => b.dataset.action!);
     const touch = (el: Element, type: string, x: number, y: number, t?: number): TouchEvent => {
@@ -716,10 +710,10 @@ describe('Todos', () => {
       el.dispatchEvent(e);
       return e;
     };
-    // a finger on `el` at time 0: each point `[x, y, ms]` a move, the last one where it lifts; returns that touchend
+    // a finger on `el` at 1 ms (React reads a time of 0 as none): each point `[x, y, ms]` a move, the last one where it lifts; returns that touchend
     const finger = async (el: Element, ...pts: [number, number, number][]): Promise<TouchEvent> => {
       await fire(() => {
-        touch(el, 'touchstart', 100, 20, 0);
+        touch(el, 'touchstart', 100, 20, 1);
       });
       for (const [x, y, t] of pts.slice(0, -1))
         await fire(() => {
@@ -734,7 +728,7 @@ describe('Todos', () => {
     // a finger held still on `el` past LONG_PRESS, its timer run, then lifted
     const press = async (el: Element): Promise<TouchEvent> => {
       await fire(() => {
-        touch(el, 'touchstart', 100, 20, 0);
+        touch(el, 'touchstart', 100, 20, 1);
       });
       await pass(LONG_PRESS);
       let end!: TouchEvent;
@@ -754,174 +748,68 @@ describe('Todos', () => {
       assert.deepEqual(actions(sheet()!), ['todo-done', 'todo-dismiss', 'todo-snooze', 'todo-show', 'sheet-cancel']);
     });
 
-    describe('a swipe right', () => {
+    describe('a move before a long press', () => {
+      // [the touchmoves and the touchend cancelled, how the item is drawn, its sheet, its menu, the list]
+      const after = async (...pts: [number, number, number][]): Promise<unknown[]> => {
+        const t = row('a1b2c3');
+        const drawn = t.outerHTML;
+        const cancelled: boolean[] = [];
+        const saw = (e: Event): void => {
+          cancelled.push(e.defaultPrevented);
+        };
+        for (const type of ['touchmove', 'touchend']) container.addEventListener(type, saw);
+        await finger(t, ...pts);
+        for (const type of ['touchmove', 'touchend']) container.removeEventListener(type, saw);
+        await pass(LONG_PRESS + UNDO_WINDOW);
+        return [cancelled.some(Boolean), row('a1b2c3') === t && t.outerHTML === drawn, !!sheet(), !!menu(), rows()];
+      };
+      const NOTHING = [false, true, false, false, ['a1b2c3:merge it', 'd4e5f6:log in']];
       beforeEach(two);
 
-      it('goes back short of DONE_AT of its width, no click after it', async () => {
-        const end = await finger(row('d4e5f6'), [130, 22, 20], [160, 22, 40], [200, 22, 60]); // 100px: past it at 105
-        assert.ok(end.defaultPrevented);
-        assert.equal(row('d4e5f6').style.transform, '');
-      });
-
-      it('ticks it off past DONE_AT, sent after the undo window, no click after it', async () => {
-        const end = await finger(row('a1b2c3'), [120, 21, 20], [160, 22, 40], [220, 24, 60]); // 120px
-        assert.ok(end.defaultPrevented);
-        assert.deepEqual([rows(), menu()], [['a1b2c3~Done: merge it', 'd4e5f6:log in'], null]);
-        await pass(UNDO_WINDOW - 1);
-        assert.deepEqual(reqs, []);
-        await pass(1);
-        assert.deepEqual(sent(reqs), [DELETE_A]);
-      });
-    });
-
-    describe('a drag', () => {
-      let t: HTMLElement;
-      // each event sent: whether it was cancelled
-      let cancelled: boolean[];
-      const send = (type: string, x: number, y: number): void => {
-        cancelled.push(touch(t, type, x, y).defaultPrevented);
-      };
-      const across = (): Promise<void> =>
-        fire(() => {
-          send('touchstart', 100, 20);
-          send('touchmove', 104, 20);
-          send('touchmove', 150, 20);
-        });
-      beforeEach(async () => {
-        await show(desk([item('a1b2c3', 'merge it')]));
-        t = row('a1b2c3');
-        cancelled = [];
-      });
-
-      it("cancels a swipe's moves once it is one, not before (no scroll, no fling: Chrome would take the next tap to stop it)", async () => {
-        await across();
-        assert.deepEqual(cancelled, [false, false, true]);
-      });
-
-      it('moves the face with the finger, its done armed past DONE_AT and disarmed back under it', async () => {
-        await across();
-        assert.deepEqual(
-          [t.style.transform, wrap('a1b2c3').dataset.swipe, wrap('a1b2c3').hasAttribute('data-armed')],
-          ['translateX(50px)', 'right', false],
-        );
-        await fire(() => {
-          send('touchmove', 210, 20);
-        });
-        assert.deepEqual([t.style.transform, wrap('a1b2c3').hasAttribute('data-armed')], ['translateX(110px)', true]);
-        await fire(() => {
-          send('touchmove', 100, 20);
-        });
-        assert.equal(wrap('a1b2c3').hasAttribute('data-armed'), false);
-      });
-
-      it('puts the face back at a touchcancel', async () => {
-        await across();
-        await fire(() => {
-          t.dispatchEvent(new TouchEvent('touchcancel', { bubbles: true }));
-        });
-        assert.equal(t.style.transform, '');
-      });
-
-      it("leaves a vertical drag's moves to the list's scroll", async () => {
-        await fire(() => {
-          send('touchstart', 100, 20);
-          send('touchmove', 102, 40);
-          send('touchmove', 160, 50);
-          t.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true }));
-        });
-        assert.deepEqual(cancelled, [false, false, false]);
-      });
-
-      it('stays a scroll going down then across, held past a long press too', async () => {
-        const end = await finger(t, [102, 40, 20], [180, 60, 40], [240, 60, LONG_PRESS + 200]);
-        await pass(LONG_PRESS);
-        assert.equal(end.defaultPrevented, false, "the list's");
-        assert.deepEqual([t.style.transform, !!sheet(), !!menu(), rows()], ['', false, false, ['a1b2c3:merge it']]);
-      });
-    });
-
-    describe('a swipe left', () => {
-      const uncover = async (): Promise<void> => {
-        await finger(row('a1b2c3'), [80, 20, 20], [20, 21, 40], [-200, 22, 60]);
-      };
-      const tapAct = (action: string): Promise<void> =>
-        fire(() => acts('a1b2c3').querySelector<HTMLElement>(`[data-action="${action}"]`)!.click());
-      beforeEach(async () => {
-        await two();
-        await uncover();
-      });
-
-      it('uncovers Snooze, Dismiss and More, as far as its actions and no further', () => {
-        assert.deepEqual([row('a1b2c3').style.transform, wrap('a1b2c3').dataset.swipe], ['translateX(-216px)', 'left']);
-        assert.deepEqual(
-          [...acts('a1b2c3').querySelectorAll('button')].map((b) => `${b.dataset.action}:${b.textContent}`),
-          ['swipe-snooze:Snooze', 'swipe-dismiss:Dismiss', 'swipe-more:More'],
-        );
-      });
-
-      it('puts them away at a tap on the item, which is no click (its menu stays shut)', async () => {
-        const tap = await finger(row('a1b2c3'), [100, 20, 50]);
-        assert.ok(tap.defaultPrevented);
-        assert.equal(row('a1b2c3').style.transform, '');
-      });
-
-      it('puts them away at a tap elsewhere', async () => {
-        await fire(() => {
-          row('d4e5f6').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-        });
-        assert.equal(row('a1b2c3').style.transform, '');
-      });
-
-      it("shows Snooze's choices under the item, where the finger was, ✕ putting them away", async () => {
-        await tapAct('swipe-snooze');
-        const panel = container.querySelector<HTMLElement>('[data-snooze-panel="a1b2c3"]');
-        assert.ok(panel !== null && wrap('a1b2c3').nextElementSibling === panel, 'its panel, next to the item');
-        assert.deepEqual(
-          [...panel!.querySelectorAll<HTMLElement>('[data-snooze-at], [data-action="snooze-own"]')].map(
-            (b) => b.textContent,
-          ),
+      it.each<[string, [number, number, number][]]>([
+        [
+          'right across the item',
           [
-            'In 1 hourFri 11/27 13:00',
-            'In 3 hoursFri 11/27 15:00',
-            'This eveningFri 11/27 18:00',
-            'Tomorrow morningSat 11/28 09:00',
-            'Pick a date & time…›',
+            [130, 21, 20],
+            [200, 22, 40],
+            [390, 24, 60],
           ],
-        );
-        assert.equal(row('a1b2c3').style.transform, '', 'they went');
-        await fire(() => panel!.querySelector<HTMLElement>('[data-action="snooze-cancel"]')!.click());
-        assert.ok(container.querySelector('[data-snooze-panel]') === null);
-      });
-
-      it('opens its sheet at More, which Cancel closes', async () => {
-        await tapAct('swipe-more');
-        assert.ok(sheet());
-        await fire(() => sheet()!.querySelector<HTMLElement>('[data-action="sheet-cancel"]')!.click());
-        assert.ok(!sheet());
-      });
-
-      it('dismisses it at Dismiss, sent after the window', async () => {
-        await tapAct('swipe-dismiss');
-        assert.deepEqual(rows(), ['a1b2c3~Dismissed: merge it', 'd4e5f6:log in']);
-        await pass(UNDO_WINDOW);
-        assert.deepEqual(sent(reqs), [`${DELETE_A}?dismiss=1`]);
-      });
-
-      it('brings it back as it was before the swipe at a failed Dismiss, no actions out and no offset', async () => {
-        await tapAct('swipe-dismiss');
-        await pass(UNDO_WINDOW);
-        await fire(() => reqs[0].answer(500, { error: { code: 'error', message: 'disk full' } }));
-        assert.deepEqual(rows(), ['a1b2c3:merge it', 'd4e5f6:log in']);
-        const still = await finger(row('a1b2c3'), [100, 20, 50]);
-        assert.equal(still.defaultPrevented, false, 'a tap is its click (its menu), not one putting actions away');
-        await fire(() => {
-          touch(row('a1b2c3'), 'touchstart', 100, 20);
-          touch(row('a1b2c3'), 'touchmove', 140, 20);
-        });
-        assert.equal(row('a1b2c3').style.transform, 'translateX(40px)', 'a swipe from where it rests');
-        await fire(() => {
-          row('a1b2c3').dispatchEvent(new TouchEvent('touchcancel', { bubbles: true }));
-        });
+        ],
+        [
+          'left across the item',
+          [
+            [70, 21, 20],
+            [20, 22, 40],
+            [-190, 24, 60],
+          ],
+        ],
+        [
+          'right, held past a long press',
+          [
+            [130, 21, 20],
+            [390, 24, 40],
+            [390, 24, LONG_PRESS + 200],
+          ],
+        ],
+        [
+          'down, then across, held past a long press',
+          [
+            [102, 40, 20],
+            [180, 60, 40],
+            [240, 60, LONG_PRESS + 200],
+          ],
+        ],
+        [
+          'up',
+          [
+            [100, 0, 20],
+            [102, -40, 40],
+            [102, -80, 60],
+          ],
+        ],
+      ])('does nothing going %s: the browser has the moves, nothing opens, nothing is sent', async (_, pts) => {
+        assert.deepEqual(await after(...pts), NOTHING);
+        assert.deepEqual(reqs, []);
       });
     });
 
@@ -949,6 +837,72 @@ describe('Todos', () => {
         assert.ok(!menu());
         assert.equal(sheet()!.dataset.todoSheet, 'a1b2c3');
         assert.deepEqual(actions(sheet()!), ['todo-done', 'todo-dismiss', 'todo-snooze', 'todo-ask', 'sheet-cancel']);
+      });
+
+      it('is one with the finger a little unsteady (under 10px), its moves from then on cancelled: no scroll under the sheet', async () => {
+        const t = row('a1b2c3');
+        const moves: boolean[] = [];
+        await fire(() => {
+          touch(t, 'touchstart', 100, 20, 1);
+          moves.push(touch(t, 'touchmove', 106, 27, 100).defaultPrevented);
+        });
+        await pass(LONG_PRESS);
+        assert.ok(sheet());
+        await fire(() => {
+          moves.push(touch(t, 'touchmove', 100, 90, LONG_PRESS + 50).defaultPrevented);
+          touch(t, 'touchend', 100, 90, LONG_PRESS + 100);
+        });
+        assert.deepEqual(moves, [false, true]);
+      });
+
+      // an event of two fingers at `type`: one on `t`, which it is told, and one on `other`; `down`, those still down
+      const pair = (type: string, t: Element, other: Element, down = 2): void => {
+        const both = [t, other].map(
+          (el, i) => new Touch({ identifier: i, target: el, clientX: 100, clientY: 20 + 60 * i }),
+        );
+        const e = { bubbles: true, touches: both.slice(-down), changedTouches: [both[0]] };
+        t.dispatchEvent(new TouchEvent(type, e));
+      };
+      it.each<[string, (t: HTMLElement) => void]>([
+        ['the browser takes the touch (a scroll of its own)', (t) => touch(t, 'touchcancel', 100, 20, 100)],
+        ['a second finger comes down on it', (t) => pair('touchstart', t, t)],
+        ['a finger moves with a second one on another item (a pinch)', (t) => pair('touchmove', t, row('d4e5f6'))],
+        ['its finger lifts with a second one still on another item', (t) => pair('touchend', t, row('d4e5f6'), 1)],
+      ])('is none where %s before it', async (_, stop) => {
+        const t = row('a1b2c3');
+        await fire(() => {
+          touch(t, 'touchstart', 100, 20, 1);
+          stop(t);
+        });
+        await pass(LONG_PRESS);
+        assert.ok(!sheet());
+      });
+
+      it('is one before the lift at any start, one whose 500 ms on rounds to less too', async () => {
+        assert.ok(4000.4 + LONG_PRESS - 4000.4 < LONG_PRESS);
+        await fire(() => {
+          touch(row('a1b2c3'), 'touchstart', 100, 20, 4000.4);
+        });
+        await pass(LONG_PRESS);
+        assert.ok(sheet());
+      });
+
+      it('is one at the lift where a busy page ran no timer before it', async () => {
+        const end = await finger(row('a1b2c3'), [100, 20, LONG_PRESS + 100]);
+        assert.deepEqual([!!sheet(), end.defaultPrevented], [true, true]);
+      });
+
+      it('is one on an item back from its line with Undo, a new element', async () => {
+        await check('a1b2c3');
+        await fire(() => undoOf('a1b2c3')!.click());
+        await press(row('a1b2c3'));
+        assert.equal(sheet()!.dataset.todoSheet, 'a1b2c3');
+        let move!: TouchEvent;
+        await fire(() => {
+          touch(row('a1b2c3'), 'touchstart', 100, 20, 1);
+          move = touch(row('a1b2c3'), 'touchmove', 100, 20, LONG_PRESS + 50);
+        });
+        assert.ok(move.defaultPrevented, 'its touchmove listener is on the new element');
       });
 
       it('takes the first tap in its sheet, Mark done closing it with the focus on Undo', async () => {
@@ -983,12 +937,6 @@ describe('Todos', () => {
         await fire(() => [...choices!.querySelectorAll<HTMLElement>('[data-snooze-at]')].at(-1)!.click()); // tomorrow morning
         assert.ok(!sheet());
         assert.deepEqual(rows(), ['a1b2c3:merge it', 'd4e5f6~Snoozed until Sat 11/28 09:00: log in']);
-      });
-
-      it("isn't one after a move before LONG_PRESS", async () => {
-        await finger(row('d4e5f6'), [100, 40, 100], [100, 40, LONG_PRESS + 100]);
-        await pass(LONG_PRESS);
-        assert.ok(!sheet());
       });
     });
   });

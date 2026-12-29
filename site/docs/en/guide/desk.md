@@ -453,15 +453,10 @@ At rest an item shows only what it is: no button at its end. With a mouse, an it
 keyboard) shows **✓**, which ticks it off as **Mark done** does, and **⋯** (its menu) at the right end of its first
 line, over the text, so nothing moves: the same small buttons, at the same place, as an agent row's. A touch
 screen has no hover: there each item has a **○** at its left instead, and a tap on it ticks the item off. Which one you
-get follows the pointer, not the screen's width. On a touch screen a finger does more:
+get follows the pointer, not the screen's width.
 
-- **Swipe right** past about a third of the item: **Done** shows under it as you go, turning solid once letting go ticks
-  it off.
-- **Swipe left**: **Snooze**, **Dismiss** and **More** (the sheet below) come out under it, and stay until you tap one,
-  the item, or anywhere else. **Snooze** shows Snooze's choices (below) right under the item, with ✕ to cancel.
-- **Press and hold** (half a second, without moving): a sheet from the bottom with all of the item's actions, the menu's
-  below. Cancel, or a tap above it, closes it.
-- Moving up or down is the list's scroll: a swipe only starts when the finger goes clearly sideways.
+On a touch screen, **press and hold** an item (half a second, without moving) for a sheet from the bottom with all of its
+actions, the menu's below. Cancel, or a tap above it, closes it. Moving a finger over an item only scrolls the list.
 
 A tap or a click anywhere else on an item opens its menu:
 

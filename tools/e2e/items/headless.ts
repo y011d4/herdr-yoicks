@@ -517,12 +517,11 @@ export async function h8(c: Ctx) {
  *  (a mouse) an item has no ○: hovered, it shows ✓ Done and ⋯; ✓ Done there, then Undo, sends nothing. Then on a phone, in
  *  its drawer of Desks: Snooze… (its menu, its choices opening right under it) on one item and its first preset (in 1
  *  hour): a PATCH with a due an hour ahead, sent once the window is over, the item out of the Needs you count, and wc-h1
- *  not woken. A swipe left on another uncovers its actions, whose Dismiss sends DELETE ?dismiss=1; ○ on a third and a swipe
- *  right on a fourth each send a plain DELETE; each after the window, each item leaves the list, and wc-h1 is woken with a
- *  line of its own for each: dismissed (no next step) or done (H9.swipe: the swipes). On the fifth, a vertical drag is the
- *  list's scroll and does nothing to it, and a long press opens its sheet, whose first tap (Snooze…) is taken, its choices
- *  then right under it in the sheet (H9.press). The items are written into its list while the
- *  preview is stopped: its orchestrator has no todo tool here. */
+ *  not woken. Dismiss on another (its menu's) sends DELETE ?dismiss=1, ○ on a third a plain DELETE; each after the window,
+ *  each item leaves the list, and wc-h1 is woken with a line of its own for each: dismissed (no next step) or done. A swipe
+ *  across a fourth, either way, does nothing (H9.swipe). On the fifth, a vertical drag is the list's scroll and does
+ *  nothing to it, and a long press opens its sheet, whose first tap (Snooze…) is taken, its choices then right under it in the
+ *  sheet (H9.press). The items are written into its list while the preview is stopped: its orchestrator has no todo tool here. */
 export async function h9(c: Ctx) {
   const { pg } = c;
   if (!c.preview) throw env('no preview record: H9 restarts the preview to give wc-h1 five to-do items');
@@ -640,37 +639,31 @@ export async function h9(c: Ctx) {
     const left = await pg.until(count(4), 3000);
     const patches = reqs('PATCH', ids[2], ts);
     const patch = patches.map((q) => typeof q.body?.due);
-    // a swipe left on the first (140px, stamped): its actions out, Snooze, Dismiss and More, and its Dismiss tapped at once
-    // (as soon as it stands still: a tap Chrome took to stop the swipe's fling, one 300ms after the lift, did nothing before the fix)
-    const p0 = await on(ids[0]);
-    await pg.drag(p0.x + 60, p0.y, 0, 8, 16, 0, true, -140);
-    const acts = `document.querySelector('[data-desk-drawer] [data-todo-acts="${ids[0]}"]')`;
-    const out = await pg.until(
-      `${acts}?.checkVisibility() && [...${acts}.querySelectorAll('button')].map((b) => b.textContent).join() === 'Snooze,Dismiss,More'`,
-      2000,
-    );
-    const t0 = await tapClear(`${acts}.querySelector('[data-action="swipe-dismiss"]')`);
+    // nothing opened over item `id`, nor its line with Undo in its place
+    const calm = (id: string): Promise<boolean> =>
+      pg.ev(
+        `!!${item(id)} && !${item(id)}.style.transform && !document.querySelector('[data-todo-sheet], [data-todo-menu], [data-todo-undo="${id}"]')`,
+      );
+    // a swipe left on the fourth, then one right (160px, stamped), each looked at once a long press would have come
+    const swiped: boolean[] = [];
+    const t3 = Date.now();
+    for (const dx of [-160, 160]) {
+      const p3 = await on(ids[3]);
+      await pg.drag(p3.x - dx / 2, p3.y, 0, 10, 16, 0, true, dx);
+      await sleep(700);
+      swiped.push(await calm(ids[3]));
+    }
+    const t0 = await pick(ids[0], 'todo-dismiss');
     const gone0 = await waitFn(
       async () => !(await hlView(c, 'wc-h1'))?.todos?.some((t: any) => t.id === ids[0]),
       9000,
       100,
     );
-    // ○ on a phone: one DELETE, the one undone on the PC none; a swipe right on the fourth (160px, past 35% of its row) another
+    // ○ on a phone: one DELETE, the one undone on the PC none
     await drawer();
     const t1 = await tapClear(item(ids[1], ' [data-action="todo-check"]'));
-    const p3 = await on(ids[3]);
-    const t3 = await pg.drag(p3.x - 60, p3.y, 0, 10, 16, 0, true, 160);
-    const lined3 = await pg.until(
-      `!!document.querySelector('[data-desk-drawer] [data-todo-undo="${ids[3]}"] [data-action="todo-undo"]')`,
-      2000,
-    );
     const gone1 = await waitFn(
       async () => !(await hlView(c, 'wc-h1'))?.todos?.some((t: any) => t.id === ids[1]),
-      9000,
-      100,
-    );
-    const gone3 = await waitFn(
-      async () => !(await hlView(c, 'wc-h1'))?.todos?.some((t: any) => t.id === ids[3]),
       9000,
       100,
     );
@@ -678,16 +671,15 @@ export async function h9(c: Ctx) {
       (await hlItemsSince(c, 'wc-h1', mark)).some((i: any) => i.text?.includes(line));
     const dismissed = await waitFn(said(`[yoicks] to-do dismissed by the user: ${tag} not needed`), 10_000, 300);
     const done = await waitFn(said(`[yoicks] to-do done by the user: ${tag} did it`), 10_000, 300);
-    const done3 = await waitFn(said(`[yoicks] to-do done by the user: ${tag} swiped`), 10_000, 300);
     const wrong = await said(`[yoicks] to-do done by the user: ${tag} not needed`)();
     const woken = await said(`${tag} later`)(); // the done and dismissed lines are in: a wake-up for the snooze would be too
     const d0 = reqs('DELETE', ids[0], t0),
-      d1 = reqs('DELETE', ids[1], tu),
-      d3 = reqs('DELETE', ids[3], t3 - 2000);
+      d1 = reqs('DELETE', ids[1], tu);
     const q0 = d0.map((q) => new URL(q.url).search),
-      q1 = d1.map((q) => new URL(q.url).search),
-      q3 = d3.map((q) => new URL(q.url).search);
-    const waited = [after(patches, tp), after(d0, t0), after(d1, t1)]; // the fourth's is H9.swipe's
+      q1 = d1.map((q) => new URL(q.url).search);
+    const waited = [after(patches, tp), after(d0, t0), after(d1, t1)];
+    const sent3 = [...reqs('DELETE', ids[3], t3), ...reqs('PATCH', ids[3], t3)].length; // the undo window long over
+    const kept3 = (await hlView(c, 'wc-h1'))?.todos?.some((t: any) => t.id === ids[3]) === true;
     const pcOk = pc.check === 'none' && pc.bare && pc.hover && pc.undo && pc.back;
     result(
       c,
@@ -715,25 +707,17 @@ export async function h9(c: Ctx) {
         'none) and no ✓ Done until the second item is under the pointer, then ✓ Done and ⋯ within 2s; a click on ✓ Done gives its line with Undo, a ' +
         'click on Undo the item back, within 2s each, and nothing sent; on the phone again, Snooze… on the third, In 1 hour: its ' +
         "row says so with Undo within 2s, one PATCH {due: a number}, /api/state's due an hour ahead within 9s and Needs you · 4 3s on, no " +
-        "wake-up naming it; Dismiss on the first (from its swipe) sends DELETE …/todos/<it>?dismiss=1, ○ on the second one plain DELETE (none for the PC's undone one), " +
+        "wake-up naming it; Dismiss on the first (its menu's) sends DELETE …/todos/<it>?dismiss=1, ○ on the second one plain DELETE (none for the PC's undone one), " +
         'each request ≥4.5s after its tap (the undo window), each item off /api/state within 9s; its transcript gets ' +
         '"[yoicks] to-do dismissed by the user: <first>" and "[yoicks] to-do done by the user: <second>" within 10s, and never a done line for the first',
     );
     result(
       c,
-      !out.timeout &&
-        q0.join('|') === '?dismiss=1' &&
-        !lined3.timeout &&
-        q3.join('|') === '' &&
-        after(d3, t3) >= 4500 &&
-        !gone3.timeout &&
-        !done3.timeout,
+      swiped.every(Boolean) && sent3 === 0 && kept3,
       'H9.swipe',
-      `left=${ms(out)}+dismiss:${q0.join('|') || 'none'},right=line:${ms(lined3)}+delete:${q3.length ? q3.map((s) => s || 'plain').join('|') : 'none'}+after:${after(d3, t3)}ms+gone:${ms(gone3)}+woken:${ms(done3)}`,
-      'in the drawer, a swipe left (140px) on the first item shows its Snooze, Dismiss and More within 2s, and its Dismiss, tapped ' +
-        'as soon as it stands still, is taken (DELETE ?dismiss=1, as H9 times it); a swipe right ' +
-        '(160px) on the fourth gives its line with Undo within 2s, then one plain DELETE ≥4.5s after the lift, the item off /api/state within 9s ' +
-        'and "[yoicks] to-do done by the user: <fourth>" in the transcript within 10s',
+      `left=${swiped[0]},right=${swiped[1]},sent=${sent3},listed=${kept3}`,
+      'in the drawer, a swipe left, then one right (160px) on the fourth item leave it as it was, no menu, sheet or line with Undo ' +
+        '700ms after each lift; nothing is sent for it, and it is still in /api/state once the first and the second are gone',
     );
     // the fifth: a vertical drag on it (scrollable, as P18's: 1500px more at the column's end) scrolls the column and does
     // nothing to it; then a long press (700ms still) opens its sheet, whose first tap, Snooze…, shows its choices under it, in the sheet
@@ -745,9 +729,7 @@ export async function h9(c: Ctx) {
     await pg.drag(p4.x, p4.y, -120, 10, 16, 0, true, 20);
     await sleep(500);
     const top1 = await pg.ev(`${DRAWER_LIST}.scrollTop`);
-    const calm =
-      await pg.ev(`(() => { const r = ${item(ids[4])}; return !!r && !r.style.transform && !document.querySelector('[data-todo-sheet], [data-todo-menu], [data-todo-undo="${ids[4]}"]') &&
-      !document.querySelector('[data-todo-acts="${ids[4]}"]')?.checkVisibility(); })()`);
+    const calm4 = await calm(ids[4]);
     const p5 = await on(ids[4]);
     await pg.touch('touchStart', [[p5.x, p5.y]]);
     await sleep(700);
@@ -768,10 +750,10 @@ export async function h9(c: Ctx) {
     const sent4 = [...reqs('DELETE', ids[4], tf), ...reqs('PATCH', ids[4], tf)].length;
     result(
       c,
-      top1 > top0 && calm && !up.timeout && noMenu && !first.timeout && sent4 === 0,
+      top1 > top0 && calm4 && !up.timeout && noMenu && !first.timeout && sent4 === 0,
       'H9.press',
-      `drag=scrollTop:${top0}->${top1}+calm:${calm},press=sheet:${ms(up)}+noMenu:${noMenu},firstTap=${ms(first)},sent=${sent4}`,
-      'on the fifth item, a vertical drag (120px up, 20px across, stamped) scrolls the column and leaves the item as it was (no swipe, sheet, menu ' +
+      `drag=scrollTop:${top0}->${top1}+calm:${calm4},press=sheet:${ms(up)}+noMenu:${noMenu},firstTap=${ms(first)},sent=${sent4}`,
+      'on the fifth item, a vertical drag (120px up, 20px across, stamped) scrolls the column and leaves the item as it was (no sheet, menu ' +
         "or line); a long press (700ms) opens its sheet within 2s and no menu; the first tap after the lift, on the sheet's Snooze…, shows its " +
         'presets under it, in the sheet, within 2s (then Cancel); nothing is sent for it',
     );

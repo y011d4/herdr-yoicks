@@ -4,8 +4,8 @@ import { type ReactNode, useEffect, useRef } from 'react';
 import { createChatLog } from '../chat/ChatLog.tsx';
 import { agentCards } from '../desk/AgentRow.tsx';
 import { apiGet } from '../shared/api.ts';
+import { LONG_PRESS } from '../shared/RowTouch.tsx';
 import { store } from '../shared/store.ts';
-import { LONG_PRESS } from '../shared/swipe.ts';
 import { WIDE_QUERY } from '../theme.ts';
 import { Todos } from '../todos/Todos.tsx';
 import { conversationItems } from '../transcript/conversation.ts';
@@ -104,14 +104,14 @@ export async function tap(sel: string, then: string): Promise<void> {
   await shown(then);
 }
 export const blur = (): void => (document.activeElement as HTMLElement | null)?.blur();
-/** a finger on `el` (a function sending `type` at `dx` px across from its middle as it is now: as it went down) */
-function finger(el: HTMLElement): (type: string, dx?: number) => void {
+/** a finger on `el` (a function sending `type` at its middle as it is now: as it went down) */
+function finger(el: HTMLElement): (type: string) => void {
   const r = el.getBoundingClientRect();
-  return (type, dx = 0) => {
+  return (type) => {
     const t = new Touch({
       identifier: 1,
       target: el,
-      clientX: r.left + r.width / 2 + dx,
+      clientX: r.left + r.width / 2,
       clientY: r.top + r.height / 2,
     });
     el.dispatchEvent(
@@ -124,16 +124,7 @@ function finger(el: HTMLElement): (type: string, dx?: number) => void {
     );
   };
 }
-/** `sel` swiped across by `part` of its width (left negative), in four moves, then lifted (`lift`) or held */
-export async function swipe(sel: string, part: number, lift: boolean): Promise<void> {
-  const el = await shown(sel);
-  const send = finger(el),
-    w = el.getBoundingClientRect().width;
-  send('touchstart');
-  for (let i = 1; i <= 4; i++) send('touchmove', (part * w * i) / 4);
-  if (lift) send('touchend', part * w);
-}
-/** `sel` pressed long: held past swipe.ts's LONG_PRESS, then lifted */
+/** `sel` pressed long: held past LONG_PRESS, then lifted */
 export async function press(sel: string): Promise<void> {
   const send = finger(await shown(sel));
   send('touchstart');

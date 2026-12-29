@@ -2,15 +2,13 @@
 
 A Desk's to-do list in its column: `Todos.tsx` (also `needsYou`, the count on a Desk's square and a phone's Needs you)
 over the pure `todos.ts`. What the user sees is the docs' (`guide/desk.md#todos`); the list's rules and its PR checks
-internal/todo's note. A row's menu, icons and gestures are shared with an agent's row (`shared/rows.tsx`,
-`shared/RowTouch.tsx`, `shared/swipe.ts`): their rules are `src/desk/CLAUDE.md`'s.
+internal/todo's note. A row's menu, icons and long press are shared with an agent's row (`shared/rows.tsx`,
+`shared/RowTouch.tsx`): their rules are `src/desk/CLAUDE.md`'s.
 
 - **Mouse or touch goes by the pointer, never the width**: app.css's `mouse` variant (`(hover: hover) and (pointer:
   fine)`, as `composer-keys.ts`'s `DESKTOP_QUERY`; `theme.test.ts` checks they agree) and `touch`, the rest. A mouse gets
   ✓ and ⋯ over the first line's end (the row's `RowIcons`, `h-[1lh]`, so its height stays); a touch screen ○ at its
-  left, a swipe right (Done, past `DONE_AT` of its width), a swipe left (Snooze, Dismiss, More) and a long press
-  (`RowSheet`). A touch is decided once (`swipe.ts`'s `gesture`: a swipe when at least twice as far across as down,
-  else the list's scroll). The menu and the sheet are built from one `RowAction[][]`.
+  left and a long press (`RowSheet`). The menu and the sheet are built from one `RowAction[][]`.
 - **The order** (`Order`, by the heading) is this device's (localStorage, as `terminalKeysOn`), of the items due now only;
   the State's and the `todo` tool's stays the oldest first.
 - **Done, Dismiss and Snooze wait `UNDO_WINDOW`** (5 s) on a line with Undo before their request (`todoRequest`) goes,

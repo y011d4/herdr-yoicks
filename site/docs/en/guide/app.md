@@ -24,10 +24,9 @@ Agents are started by the orchestrators, not by hand. Each Desk lists its own Cl
   row under the pointer (or focused from the keyboard, then Tab goes on to them) shows its actions at the right end of
   its first line, where a to-do item's are, in place of its time and status: **Ask the orchestrator** (a speech bubble,
   on a running Desk's rows), **Open in herdr** (↗, on a PC) and **⋯** (its menu). The row's height and its name stay as
-  they are. On a touch screen, **swipe a row left** for **Ask** (on a running Desk's rows) and **More**, or **press and
-  hold** it (half a second, without moving), for its menu's actions in a sheet from the bottom, as on a to-do item. Ask
-  is off while the Desk's own question waits for your answer (the composer is the question's then), and a PC's sidebar
-  has none while an agent's drawer covers the composer.
+  they are. On a touch screen, **press and hold** a row (half a second, without moving) for its menu's actions in a
+  sheet from the bottom, as on a to-do item. Ask is off while the Desk's own question waits for your answer (the
+  composer is the question's then), and a PC's sidebar has none while an agent's drawer covers the composer.
 - **A blocked agent's row leads to its question** (the one exception to the above: **Answer…**). In place of its dim
   line it says what the agent waits on: how many questions and their headers (or **Asks for permission**), the first
   question (or the command), and **Answer…**. While the row is on screen the app reads that from the agent's transcript
