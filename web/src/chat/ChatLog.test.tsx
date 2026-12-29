@@ -843,6 +843,7 @@ describe('a long Desk post', () => {
     ['its first line', '', ''],
     ['a list item', '1. Run:\n', '   '],
     ['a quote', '> Run:\n', '> '],
+    ['the last line shown, its box drawn empty', '1. Run:\n   in the app\n', '   '],
   ])(
     'copies all of a code block that starts at %s and goes on under the fold, as when open; it stays folded',
     async (_, before, indent) => {

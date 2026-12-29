@@ -31,18 +31,18 @@ function Prose({ className = '', text, whole = text }: { className?: string; tex
   const ref = useRef<HTMLDivElement>(null);
   const html = renderMarkdown(text);
   const [boxes, setBoxes] = useState<HTMLElement[]>([]);
-  useLayoutEffect(() => {
-    const found = [...ref.current!.querySelectorAll<HTMLElement>('.chat-code-box')].filter((b) =>
-      b.textContent!.trim(),
-    ); // an empty one: nothing to copy
-    setBoxes((was) => (found.length || was.length ? found : was)); // none before or now: no second render
-  }, [html]);
   // a block's text as `whole` has it: `text` may end inside the block, and what is drawn with it
   const code = (box: HTMLElement): string => {
     const n = [...ref.current!.querySelectorAll('.chat-code-box')].indexOf(box);
     const doc = new DOMParser().parseFromString(renderMarkdown(whole), 'text/html');
     return doc.querySelectorAll('.chat-code-box code')[n].textContent!;
   };
+  useLayoutEffect(() => {
+    const found = [...ref.current!.querySelectorAll<HTMLElement>('.chat-code-box')].filter(
+      (b) => b.textContent!.trim() || code(b).trim(),
+    ); // an empty one: nothing to copy
+    setBoxes((was) => (found.length || was.length ? found : was)); // none before or now: no second render
+  }, [html]);
   return (
     <>
       <Typography
