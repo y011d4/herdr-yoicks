@@ -35,9 +35,19 @@ export function Sidebar({ dot, desk }: { dot: ReactNode; desk: string | null }) 
 }
 
 /** The rail of Desks, the Desk on show (`desk`) marked. A Desk picked opens it (its link), or with `pick` (the phone's
- *  drawer) is that one's. */
-export function Rail({ dot, desk, pick }: { dot: ReactNode; desk: string | null; pick?: (name: string) => void }) {
-  const [state, hold] = useHeldState();
+ *  drawer) is that one's; `behind`: useHeldState's. */
+export function Rail({
+  dot,
+  desk,
+  pick,
+  behind,
+}: {
+  dot: ReactNode;
+  desk: string | null;
+  pick?: (name: string) => void;
+  behind?: () => boolean;
+}) {
+  const [state, hold] = useHeldState(behind);
   const now = useMinute();
   useActed(); // its counts leave out the items acted on
   return (

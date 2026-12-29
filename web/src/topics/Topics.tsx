@@ -1,7 +1,7 @@
 /**
  * topics/Topics.tsx — a running Desk's chat by topic (store.ts's deskTopics): the bar over the chat while it is filtered
  * to one (TopicBar), and the list to pick one from: a PC's right pane (TopicsPane), or the topbar's Topics ▾ while that is
- * folded (TopicsMenu); a phone's sheet (TopicSheet), from its topbar's Topics (TopicsButton). The list is newest update
+ * folded (TopicsMenu); a phone's drawer (TopicSheet), by a swipe or its topbar's Topics (TopicsButton). The list is newest update
  * first, a topic's branches tied to it by a bar (TopicRow; the family where its newest is), shut under a line that says what
  * they hide until it is picked or that tapped (useRows, Branches), the time of each topic updated since the user last looked
  * in a pill (When; useNews, over activity.ts). A topic's view has its branches' posts too; a branch's a link back (BranchedFrom).
@@ -10,7 +10,7 @@
  * Closing a list is that look (markSeen), so the pills stay while it is open; the pane is never closed: the topics on show
  * there are looked at on this device (lookAt), and its head's "n updated" is the look at all of them.
  */
-import { ActionIcon, Box, Button, Indicator, Menu, Text, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Box, Button, Indicator, Menu, OptionalPortal, Text, UnstyledButton } from '@mantine/core';
 import {
   type CSSProperties,
   Fragment,
@@ -29,8 +29,9 @@ import { historySheet, useSheetEscape } from '../app/sheet.ts';
 import { PageList, PagesPane, useNewPages, usePages } from '../pages/Pages.tsx';
 import { FOLD_LINE, Head, Note, ROW_COLOR } from '../shared/Column.tsx';
 import { PANELS, ResizeHandle } from '../shared/Resize.tsx';
-import { CURRENT, panelMark, RowSheet } from '../shared/RowTouch.tsx';
+import { panelMark } from '../shared/RowTouch.tsx';
 import { icon } from '../shared/rows.tsx';
+import { SideDrawer } from '../shared/SideDrawer.tsx';
 import { StatusDot } from '../shared/Status.tsx';
 import { stored } from '../shared/storage.ts';
 import { deskNamed, deskTopics, emit, olderPosts, setTopic, store, type TopicInfo, useStore } from '../shared/store.ts';
@@ -110,7 +111,7 @@ const Dots = ({ workers }: { workers: string[] }) => (
 function TopicRow({ x, on, names }: { x: News; on: boolean; names?: boolean }) {
   return (
     <span
-      className="relative flex flex-col justify-center py-2 whitespace-normal in-data-topic-sheet:min-h-12 data-under:pl-6"
+      className="relative flex flex-col justify-center py-2 whitespace-normal in-[.topic-drawer]:min-h-12 data-under:pl-6"
       data-under={x.parent}
     >
       {(x.parent || x.branched) && (
@@ -159,7 +160,7 @@ function TopicRow({ x, on, names }: { x: News; on: boolean; names?: boolean }) {
 /** The line under topic `slug`'s row that opens and shuts its `n` branches (`open`), its button's whole content; of those it
  *  hides (`hidden`), the newest news, else the newest time, and the workers' statuses. */
 const Branches = ({ slug, n, open, hidden }: { slug: string; n: number; open: boolean; hidden: News[] }) => (
-  <span className={`${FOLD_LINE} relative pl-3.5 in-data-topic-sheet:min-h-12`} data-branches={slug}>
+  <span className={`${FOLD_LINE} relative pl-3.5 in-[.topic-drawer]:min-h-12`} data-branches={slug}>
     <Box component="span" bg={topicColor(slug)} className="absolute inset-y-0 left-[3px] w-0.5" />
     {panelMark(open)}
     {`${n} branch${n === 1 ? '' : 'es'}`}
@@ -486,6 +487,11 @@ const Updated = ({ n, children }: { n: number; children: ReactNode }) =>
       {children}
     </span>
   );
+
+/** A list's row of what is on show, by its aria-current: brighter, a bar at its left edge. */
+const CURRENT = `relative aria-[current=true]:bg-(--color-surface-2)
+  aria-[current=true]:before:absolute aria-[current=true]:before:inset-y-1.5 aria-[current=true]:before:left-0 aria-[current=true]:before:w-[3px]
+  aria-[current=true]:before:rounded-r-[3px] aria-[current=true]:before:bg-(--color-accent) aria-[current=true]:before:content-['']`;
 // a row of the pane: the one picked with a bar at its left edge
 const ROW = `${CURRENT} ${ROW_COLOR} block w-full px-4 text-left text-[14px]`;
 
@@ -646,10 +652,15 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
   );
 }
 
-/** A phone's list of Desk `desk`'s topics (topicList), a sheet from the bottom: a pick filters the chat to it. Its other tab
- *  has the Desk's pages (pages/Pages.tsx); it opens on the topics. */
+// stable, for useSheetEscape
+const closeList = (): void => topicList.close(false);
+
+/** A phone's list of Desk `desk`'s topics (topicList), a drawer from the right (shared/SideDrawer.tsx), where a PC has them: a
+ *  finger going left over the chat pulls it out. A pick filters the chat to it. Its other tab has the Desk's pages
+ *  (pages/Pages.tsx); it opens on the topics. The tabs are at its bottom, in the thumb's reach. */
 export function TopicSheet({ desk }: { desk: string }) {
   const open = useListOpen(desk);
+  const wide = useWide();
   useEffect(
     () => () => {
       if (topicList.get()?.name === desk) topicList.close(false);
@@ -657,37 +668,37 @@ export function TopicSheet({ desk }: { desk: string }) {
     [desk],
   ); // gone with its Desk: not open again on the next one (another Desk's list, which a Back is just showing, stays)
   const t = useTopics(desk);
-  const { slug, rows: topics } = useRows(desk);
+  const { slug, rows } = useRows(desk);
   const pages = usePages(desk, open);
   const [onPages, setOnPages] = useState(false);
   const newPages = useNewPages(desk, pages, open && onPages);
+  const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!open) return;
-    return () => {
-      markSeen(desk);
-      setOnPages(false);
-    };
+    if (open) return () => markSeen(desk);
   }, [open, desk]); // closed: looked at
-  if (!open || !t) return null;
-  const rows = topics.flatMap((x) => [
-    {
-      action: `topic-${x.slug}`,
-      label: <TopicRow x={x} on={x.slug === slug} />,
-      current: x.slug === slug,
-      run: () => setTopic(desk, x.slug),
-    },
-    ...(x.fold
-      ? [{ action: `branches-${x.slug}`, label: x.fold.children, open: x.fold['aria-expanded'], run: x.fold.onClick }]
-      : []),
-  ]);
+  if (!t || (wide && !open)) return null;
+  const row = (action: string, what: ReactNode, onClick: () => void, aria?: { [aria: `aria-${string}`]: boolean }) => (
+    <UnstyledButton
+      data-action={action}
+      className={`${CURRENT} block min-h-12 w-full px-4 text-[16px] hover:bg-(--color-border) active:bg-(--color-border)`}
+      onClick={onClick}
+      {...aria}
+    >
+      {what}
+    </UnstyledButton>
+  );
+  const pick = (to: string | null) => () => {
+    closeList();
+    setTopic(desk, to);
+  };
   const tab = (name: string, n: number | undefined, on: boolean, fresh = 0) => (
     <UnstyledButton
       role="tab"
       aria-selected={on}
       data-n={n}
-      className="h-11 flex-1 border-b-2 border-transparent text-center text-(--color-text-dim) aria-selected:border-(--color-accent) aria-selected:text-(--color-text)"
-      onClick={(e) => {
-        e.currentTarget.closest('[data-topic-sheet]')!.scrollTop = 0; // the other list from its top
+      className="h-11 flex-1 border-t-2 border-transparent text-center text-(--color-text-dim) aria-selected:border-(--color-accent) aria-selected:text-(--color-text)"
+      onClick={() => {
+        list.current!.scrollTop = 0; // the other list from its top
         setOnPages(name === 'Pages');
       }}
     >
@@ -696,34 +707,60 @@ export function TopicSheet({ desk }: { desk: string }) {
       <Updated n={fresh}>{`${fresh} new`}</Updated>
     </UnstyledButton>
   );
-  const all = slug ? [{ action: 'show-all', label: 'Show everything', run: () => setTopic(desk, null) }] : [];
   return (
-    <RowSheet
-      title={
-        <div
-          role="tablist"
-          className="sticky top-0 z-1 mb-1.5 flex border-b border-(--color-border) bg-(--color-surface) pt-1.5 outline-none"
-          tabIndex={-1}
-          data-autofocus
-        >
+    <OptionalPortal>
+      <SideDrawer
+        side="right"
+        sheet={topicList}
+        open={() => topicList.open(desk)}
+        close={closeList}
+        reset={() => setOnPages(false)}
+        label="Topics"
+        hook="data-topic-sheet"
+        className="topic-drawer flex flex-col"
+      >
+        <div ref={list} data-topics-list="" className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-2">
+          {onPages ? (
+            pages && <PageList desk={desk} pages={pages} close={closeList} />
+          ) : (
+            <>
+              <Text fz={12} c="dimmed" px={16} pb={6} data-sheet-note="">
+                {t.list.length
+                  ? `${t.none} ${t.none === 1 ? 'item is' : 'items are'} in no topic.`
+                  : 'No topics yet: the Desk tags its posts with them.'}
+              </Text>
+              {rows.map((x) => (
+                <Fragment key={x.slug}>
+                  {row(`topic-${x.slug}`, <TopicRow x={x} on={x.slug === slug} />, pick(x.slug), {
+                    'aria-current': x.slug === slug,
+                  })}
+                  {x.fold &&
+                    row(`branches-${x.slug}`, x.fold.children, x.fold.onClick, {
+                      'aria-expanded': x.fold['aria-expanded'],
+                    })}
+                </Fragment>
+              ))}
+              {slug && (
+                <div className="mt-1 border-t border-(--color-border) pt-1">
+                  {row('show-all', 'Show everything', pick(null))}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+        <div role="tablist" className="flex shrink-0 border-t border-(--color-border)">
           {tab('Topics', t.list.length, !onPages)}
           {tab('Pages', pages?.length, onPages, newPages)}
         </div>
-      }
-      note={
-        onPages
-          ? null
-          : t.list.length
-            ? `${t.none} ${t.none === 1 ? 'item is' : 'items are'} in no topic.`
-            : 'No topics yet: the Desk tags its posts with them.'
-      }
-      label="Topics"
-      hook={{ 'data-topic-sheet': '' }}
-      groups={onPages ? [] : [rows, all].filter((g) => g.length)}
-      close={() => topicList.close(false)}
-    >
-      {onPages && pages && <PageList desk={desk} pages={pages} close={() => topicList.close(false)} />}
-    </RowSheet>
+        <UnstyledButton
+          data-action="sheet-cancel"
+          onClick={closeList}
+          className="mb-2 flex min-h-12 shrink-0 items-center justify-center text-[16px] text-(--color-text-dim) hover:bg-(--color-border) active:bg-(--color-border)"
+        >
+          Cancel
+        </UnstyledButton>
+      </SideDrawer>
+    </OptionalPortal>
   );
 }
 

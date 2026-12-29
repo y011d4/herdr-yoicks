@@ -39,17 +39,18 @@ const settle = (): Promise<void> =>
   });
 
 /** Every agent's row, as a list of them draws it: the held State, keyed by pane. */
-function Rows() {
-  const [state, hold] = useHeldState();
+function Rows({ behind }: { behind?: () => boolean }) {
+  const [state, hold] = useHeldState(behind);
   return (
     <div id="rows" {...hold}>
       {agentCards(state).map((c) => (
-        <AgentRow key={c.pane.paneId} card={c} />
+        <AgentRow key={c.pane.paneId} card={c} behind={behind} />
       ))}
     </div>
   );
 }
-const show = (state: AppState | null): Promise<HTMLElement> => mount(<Rows />, state);
+const show = (state: AppState | null, behind?: () => boolean): Promise<HTMLElement> =>
+  mount(<Rows behind={behind} />, state);
 const ids = (): string[] => [...document.querySelectorAll<HTMLElement>('.agent-row')].map((e) => e.dataset.paneId!);
 
 let setWide: (on: boolean) => Promise<void>;
@@ -233,6 +234,21 @@ describe("A blocked agent's row", () => {
       await flush();
       assert.deepEqual([gets('/question'), entry()![1]], [['p6', 'p6'], 'Which branch?']);
     });
+  });
+
+  it('reads its question once in a closed drawer, then every 10 s while that is open', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    bridge.questions.p6 = ASK;
+    let closed = true;
+    await show(fresh(), () => closed);
+    await flush();
+    await every();
+    await flush();
+    assert.deepEqual([gets('/question'), entry()![1]], [['p6'], 'Which branch?']);
+    closed = false;
+    await every();
+    await flush();
+    assert.deepEqual(gets('/question'), ['p6', 'p6']);
   });
 
   it("reads its screen at once where its transcript can't be read", async () => {

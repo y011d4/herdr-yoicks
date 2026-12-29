@@ -4,14 +4,17 @@
 // recorded State.
 
 import assert from 'node:assert/strict';
+import { act } from 'react';
 import { afterEach, beforeEach, describe, it, onTestFinished, vi } from 'vitest';
 import { fire } from '../../test/render.ts';
 import {
+  ASK,
   bridge,
   choose,
   cleanup,
   edited,
   fresh,
+  gets,
   item,
   menu,
   menuItems,
@@ -23,6 +26,7 @@ import {
   urls,
   wait,
 } from '../../test/rows.ts';
+import { READ_EVERY } from '../questions/questions.ts';
 import { modelLabel } from '../shared/dashboard-group.ts';
 import { draftKey, getQuote, setQuote } from '../shared/drafts.ts';
 import { getToasts } from '../shared/notify.ts';
@@ -78,6 +82,24 @@ describe('DeskPanel', () => {
     assert.ok(!$('[role="separator"]'), 'nothing over it to share the height with');
     assert.equal($('aside#desk-panel')!.getAttribute('aria-label'), 'Agents');
     assert.deepEqual(ids('[data-panel="other"] .agent-row'), ['p6', 'p7']);
+  });
+
+  it('in a closed drawer, reads what each blocked agent waits on once, not again until it is open', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    onTestFinished(() => void vi.useRealTimers());
+    const s = fresh();
+    s.workspaces[0].tabs[0].panes[0].agent!.status = 'blocked'; // p1, in Needs you; p6 is in Other
+    bridge.questions.p1 = bridge.questions.p6 = ASK;
+    let closed = true;
+    c = await mount(<DeskPanel name="personal" behind={() => closed} />, s);
+    const later = async (): Promise<string[]> => {
+      await act(async () => void vi.advanceTimersByTime(READ_EVERY));
+      await wait();
+      return gets('/question').sort();
+    };
+    assert.deepEqual(await later(), ['p1', 'p6']);
+    closed = false;
+    assert.deepEqual(await later(), ['p1', 'p1', 'p6', 'p6']);
   });
 
   describe('with a blocked agent and items', () => {

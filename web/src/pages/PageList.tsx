@@ -218,7 +218,7 @@ export function PageList({
       <Head
         name={!selecting && name && 'Pages'}
         n={pages?.length}
-        className="in-data-topic-sheet:sticky in-data-topic-sheet:top-[52px] in-data-topic-sheet:z-1 in-data-topic-sheet:bg-(--color-surface)"
+        className="in-[.topic-drawer]:sticky in-[.topic-drawer]:-top-2 in-[.topic-drawer]:z-1 in-[.topic-drawer]:bg-(--color-surface)"
       >
         {selecting ? (
           <>

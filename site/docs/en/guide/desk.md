@@ -204,7 +204,7 @@ orchestrator, the composer as ever.
   the topic it came from (↰), with its latest summary, and its time (in a blue pill if it was updated). A message that moves a topic
   under the one on show, or out of it, brings its messages in or takes them out at once; a topic on show itself stays on
   show wherever it moves.
-- On a PC the chat's topics are a pane at the right of it, **Topics**, and on a phone **Topics** at the right of the top bar
+- On a PC the chat's topics are a pane at the right of it, **Topics**, and on a phone a [swipe](#phone-swipes) left over the chat, **Topics** at the right of the top bar
   or a tap on the topic in the bar lists them: last updated first, each with its latest summary and, at the right, its time and a dot in the status of each
   of its workers (none for one that is gone; the pane has their names too), a topic's branches under it, indented along a bar of its color (an update of any of them takes them all up).
   The branches are shut away at first, under a line that says how many there are (**› 4 branches**) and, of those it hides, their workers' dots and
@@ -456,7 +456,7 @@ screen has no hover: there each item has a **○** at its left instead, and a ta
 get follows the pointer, not the screen's width.
 
 On a touch screen, **press and hold** an item (half a second, without moving) for a sheet from the bottom with all of its
-actions, the menu's below. Cancel, or a tap above it, closes it. Moving a finger over an item only scrolls the list.
+actions, the menu's below. Cancel, or a tap above it, closes it. Moving a finger up or down over an item only scrolls the list, and moving it left [closes the drawer](#phone-swipes): neither does anything to the item.
 
 A tap or a click anywhere else on an item opens its menu:
 
@@ -515,7 +515,7 @@ a page has two versions, a button at the bottom right says which one you see and
 it lists them all to open: **(old)**, in amber, is one that isn't the latest. The newest 10 stay, and go with their page.
 
 To find one again, look beside the chat of the running Desk that made it: on a PC, **Pages** is under the [topics](#topics) in the pane
-at the right; on a phone, it is the second tab of the list that **Topics** opens. It has that Desk's own pages, the last
+at the right; on a phone, it is the second tab, at the bottom, of the list that **Topics** or a [swipe](#phone-swipes) left opens. It has that Desk's own pages, the last
 updated first, each with the time of that update, and a click opens one in a tab of its own (close it to come back). In the pane, topics and pages
 take at most half the height each, unless the other needs less, and scroll apart. Drag the line between them to give one of them more
 (or focus that line with Tab and press ↑ or ↓; a double click puts the halves back); this browser keeps it. While both fit, there is
@@ -586,7 +586,19 @@ with a line on what a Desk is and **Start**.
   (**+** and **⚙** on it too) and the Desk's column; Other's agents a phone has as their notifications. A Desk picked
   on the rail shows under the drawer, which stays open on that Desk's column. A tap on an agent or a to-do item opens
   its menu there; **Open** shows the agent (closing it goes back to the drawer), **Ask the orchestrator** closes the
-  drawer and quotes it in the composer. ✕, a tap on the dimmed chat, Escape and Back close the drawer. Under the top
+  drawer and quotes it in the composer. ✕, a tap on the dimmed chat, a swipe left, Escape and Back close the drawer. Under the top
   bar, the Desk's status bar has its usage and model and, while it runs, **⋮**, then its warnings. With two or more
   Desks, a row of them at the bottom, under the composer, opens one with a tap, each with its status dot and what waits
   on you there; it hides while the keyboard is up, and scrolls sideways when they don't fit.
+
+### Swipes on a phone {#phone-swipes}
+
+Over a Desk, a finger going **right** pulls that drawer out from the left, and one going **left** pulls the list of
+[topics](#topics) and [pages](#pages) out from the right (while the Desk runs), so neither takes a reach to the top bar. The
+drawer follows the finger: let go 80px on or more (about a fifth of the screen) and it opens, before that it goes back. The
+swipe back closes it, as do a tap outside it and Back.
+
+- A swipe does nothing when it starts within 32px of the screen's left or right edge, where the phone's own Back starts; on a
+  text field, a question's answers, or a table or code that scrolls sideways; nor while the keyboard is up, text is selected or the page
+  is zoomed.
+- With the phone set to reduce motion, the drawer doesn't move along: it opens or closes as you let go.

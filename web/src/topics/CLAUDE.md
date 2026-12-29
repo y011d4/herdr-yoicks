@@ -1,7 +1,7 @@
 # web/src/topics
 
 A running Desk's chat by topic: `Topics.tsx` (the bar over a filtered chat `TopicBar`, a PC's right pane `TopicsPane`,
-the topbar's Topics ▾ `TopicsMenu`, a phone's sheet `TopicSheet`, their rows `useRows`, `TopicRow` and `Branches`, a
+the topbar's Topics ▾ `TopicsMenu`, a phone's drawer `TopicSheet`, their rows `useRows`, `TopicRow` and `Branches`, a
 branch's link back `BranchedFrom`, the square `TopicMark`) and `activity.ts` (the Desk's activity log, for the news). What the user sees is
 the docs' (`guide/desk.md#topics`); the tags the chat reads are rules.md's (`src/chat/CLAUDE.md`). Each file's header has
 its rules.
@@ -49,7 +49,7 @@ its rules.
   on show (no column coming and going as a Desk loads); `inert` under an overlay; the toasts sit left of it. Its width:
   `shared/Resize.tsx`'s `PANELS.topics`, under the right pane's old key `herdr_thread_w`; folded, `herdr_topics_folded`,
   its strip has a button for the topics and one for the pages (the last takes the rest: no dead end), and only then Topics ▾
-  is in the topbar. Under the topics, the Desk's pages (`pages/Pages.tsx`), as behind the sheet's
+  is in the topbar. Under the topics, the Desk's pages (`pages/Pages.tsx`), as behind the drawer's
   second tab: the two share the height by CSS alone (`max-h-max` on both, each growing by its share, half unless
   `PANELS.split`'s handle set `--topics-share`), so what each draws must be in its flow.
 - **The news** (`When`'s pills): closing a list is the user's look (`markSeen`, the bridge's mark per Desk), so they

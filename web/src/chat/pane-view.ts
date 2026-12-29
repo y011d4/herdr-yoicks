@@ -271,10 +271,15 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     },
     { signal, capture: true },
   );
-  for (const user of ['touchmove', 'wheel'])
+  let down: Touch | undefined;
+  chatEl.addEventListener('touchstart', (e) => (down = e.touches[0]), { signal, passive: true });
+  for (const user of ['touchmove', 'wheel'] as const)
     chatEl.addEventListener(
       user,
-      () => {
+      (e) => {
+        const t = (e as TouchEvent).touches?.[0];
+        // across is no scroll of it: a phone's drawer pulled out (shared/SideDrawer.tsx)
+        if (t && down && Math.abs(t.clientX - down.clientX) > Math.abs(t.clientY - down.clientY)) return;
         held = false;
         reader?.release();
       },

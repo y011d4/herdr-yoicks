@@ -6,7 +6,7 @@
  * as the right pane's are (shared/Column.tsx), on a PC on the chat's background too. There, what needs the
  * user and the agents share the height as its topics and pages do, each scrolling on its own under its headings, the line
  * between them moved by its handle (shared/Resize.tsx's PANELS.needs; style.css's PC block); in the drawer all is one list.
- * It holds still while a finger is down (useHeldState), and keeps its scrollTop when a push reorders the rows (no
+ * It holds still while a finger is down (useHeldState, which `behind` is for), and keeps its scrollTop when a push reorders the rows (no
  * scroll anchoring).
  */
 import { CloseButton, Text } from '@mantine/core';
@@ -27,8 +27,16 @@ const subscribeHash = (fn: () => void): (() => void) => {
   return () => removeEventListener('hashchange', fn);
 };
 
-export function DeskPanel({ name, close }: { name: string | null; close?: (focus?: boolean) => void }) {
-  const [state, hold] = useHeldState();
+export function DeskPanel({
+  name,
+  close,
+  behind,
+}: {
+  name: string | null;
+  close?: (focus?: boolean) => void;
+  behind?: () => boolean;
+}) {
+  const [state, hold] = useHeldState(behind);
   const now = useMinute();
   useActed(); // its counts leave out the items acted on
   const o = deskNamed(name, state);
@@ -89,7 +97,7 @@ export function DeskPanel({ name, close }: { name: string | null; close?: (focus
           <section id="desk-needs" data-panel="needs">
             <Head name="Needs you" n={n} />
             {n || o.todos?.length ? (
-              <NeedsList o={o} s={s} now={now} ask={ask} askAgent={askAgent} close={close} />
+              <NeedsList o={o} s={s} now={now} ask={ask} askAgent={askAgent} close={close} behind={behind} />
             ) : (
               <Note>Nothing waits on you.</Note>
             )}
@@ -105,7 +113,7 @@ export function DeskPanel({ name, close }: { name: string | null; close?: (focus
               <StatusCounts n={s} />
             </Head>
             {rest.map((c) => (
-              <AgentRow key={c.pane.paneId} card={c} ask={askAgent} askOff={askOff} />
+              <AgentRow key={c.pane.paneId} card={c} ask={askAgent} askOff={askOff} behind={behind} />
             ))}
             {!rest.length && <Note>{s.blocked.length ? 'Only the ones waiting on you.' : 'No agents.'}</Note>}
           </section>
@@ -114,7 +122,7 @@ export function DeskPanel({ name, close }: { name: string | null; close?: (focus
           <section data-panel="other" className={o && PART}>
             <Head name="Other" />
             {other.map((c) => (
-              <AgentRow key={c.pane.paneId} card={c} close={close} />
+              <AgentRow key={c.pane.paneId} card={c} close={close} behind={behind} />
             ))}
           </section>
         )}

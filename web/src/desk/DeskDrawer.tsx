@@ -1,16 +1,17 @@
 /**
  * desk/DeskDrawer.tsx — a phone's drawer of Desks (below WIDE_QUERY; a PC has the same in its sidebar, desk/Sidebar.tsx):
- * the rail and the Desk on show's column in Mantine's Drawer from the left. A Desk's topbar opens it from the Desk's
- * square (DesksButton) or its "Needs you · n" (NeedsOpen). It is on a history entry of its own at the same URL
- * (app/sheet.ts's historySheet), so Back closes it and no route changes; a Desk picked on its rail is shown under it and
- * it stays open (sheet.ts's `move`). Its Escape is its own (useSheetEscape), so a menu open in it takes the first. The
- * focus goes back to what opened it, unless an Ask took it into the composer.
+ * the rail and the Desk on show's column in a drawer from the left (shared/SideDrawer.tsx). A finger going right over the Desk
+ * pulls it out; its topbar opens it from the Desk's square (DesksButton) or its "Needs you · n" (NeedsOpen). It is on a
+ * history entry of its own at the same URL (app/sheet.ts's historySheet), so Back closes it and no route changes; a Desk picked
+ * on its rail is shown under it and it stays open (sheet.ts's `move`). A menu open in it takes the first Escape
+ * (useSheetEscape). The focus goes back to what opened it, unless an Ask took it into the composer.
  */
-import { Button, Drawer, UnstyledButton } from '@mantine/core';
+import { Button, UnstyledButton } from '@mantine/core';
 import { type ReactNode, useSyncExternalStore } from 'react';
 import { deskHash } from '../app/routes.ts';
-import { historySheet, useSheetEscape } from '../app/sheet.ts';
+import { historySheet } from '../app/sheet.ts';
 import { deskSummary } from '../shared/dashboard-group.ts';
+import { SideDrawer } from '../shared/SideDrawer.tsx';
 import { deskNamed, store, useAppState } from '../shared/store.ts';
 import { useWide } from '../theme.ts';
 import { needsYou, openTodos, useActed, useMinute } from '../todos/Todos.tsx';
@@ -19,7 +20,7 @@ import { DeskPanel } from './DeskPanel.tsx';
 import { DeskSquare, Rail } from './Sidebar.tsx';
 
 const sheet = historySheet('deskDrawer');
-// whether its close gives the focus back to its opener (Mantine's returnFocus): not after an Ask, which took it
+// whether its close gives the focus back to its opener: not after an Ask, which took it
 let giveBack = true;
 
 export function openDeskDrawer(name: string): void {
@@ -29,41 +30,32 @@ export function openDeskDrawer(name: string): void {
 /** Closes the drawer; with `focus` false the focus stays where it is (an Ask's: in the composer). */
 export function closeDeskDrawer(focus = true): void {
   giveBack = focus;
-  sheet.close(false); // the focus is Mantine's to give back
+  sheet.close(false); // the focus is SideDrawer's to give back
 }
 // a close by ✕, the dimmed screen or Escape: stable, for useSheetEscape
 const close = (): void => closeDeskDrawer();
 // a Desk picked on its rail: shown under the drawer, which stays
 const pick = (name: string): void => sheet.move(deskHash(name));
+const closed = (): boolean => !sheet.get();
 
 /** The drawer, over Desk `desk` (the one on show, app/App.tsx's), `dot` the connection's at its rail's bottom. */
 export function DeskDrawer({ desk, dot }: { desk: string | null; dot: ReactNode }) {
-  const open = !!useSyncExternalStore(sheet.subscribe, sheet.get);
-  useSheetEscape(open ? close : null);
   return (
-    <Drawer.Root
-      opened={open}
-      onClose={close}
-      position="left"
-      closeOnEscape={false}
-      lockScroll={false}
-      returnFocus={giveBack}
-      scrollAreaComponent={Fill}
-      classNames={{ root: 'desk-drawer', content: 'desk-drawer-content' }}
+    <SideDrawer
+      side="left"
+      sheet={sheet}
+      open={desk ? () => openDeskDrawer(desk) : undefined}
+      close={close}
+      giveBack={() => giveBack}
+      label="Desks"
+      hook="data-desk-drawer"
+      className="desk-drawer-content flex"
     >
-      <Drawer.Overlay color="#000" backgroundOpacity={0.55} />
-      <Drawer.Content aria-label="Desks" data-desk-drawer="">
-        {/* where the focus starts: not ✕ (its ring would show), nor a row (its menu would seem to wait) */}
-        <div className="absolute size-0 outline-none" tabIndex={-1} data-autofocus />
-        <Rail dot={dot} desk={desk} pick={pick} />
-        <DeskPanel name={desk} close={closeDeskDrawer} />
-      </Drawer.Content>
-    </Drawer.Root>
+      <Rail dot={dot} desk={desk} pick={pick} behind={closed} />
+      <DeskPanel name={desk} close={closeDeskDrawer} behind={closed} />
+    </SideDrawer>
   );
 }
-
-// the content's one child, in place of Mantine's scroll area (100vh tall): the two columns side by side, each scrolling
-const Fill = ({ children }: { children?: ReactNode }) => <div className="flex h-full min-h-0">{children}</div>;
 
 /** A phone's Desk topbar's left: the Desk's square, on its corner what waits on the user at the other Desks; it opens
  *  the drawer. None on a PC, whose sidebar has the rail. */
