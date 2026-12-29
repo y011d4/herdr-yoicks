@@ -504,6 +504,13 @@ describe('pane view: the chat’s ↓', () => {
       assert.equal(log.scrollTop, 1500);
     });
 
+    it('holds it too as something in the chat is folded, its end still in sight', async () => {
+      const { log } = await unpinned();
+      log.querySelector('.chat-item')!.dispatchEvent(new Event('toggle'));
+      more('one');
+      assert.equal(log.scrollTop, 1500);
+    });
+
     it.each([
       [
         "the user's own scroll to the end",

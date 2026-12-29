@@ -303,7 +303,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     () => {
       // a <details>: the user's own change to the log, which moves what is under it
       moved = performance.now();
-      pinned = fromBottom() < NEAR_BOTTOM_PX;
+      pinned = !held && fromBottom() < NEAR_BOTTOM_PX;
       reportJump();
     },
     { signal, capture: true },

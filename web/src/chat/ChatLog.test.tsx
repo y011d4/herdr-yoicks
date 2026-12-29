@@ -912,17 +912,24 @@ describe("the user's own long message", () => {
     assert.deepEqual(copied, [LOG]);
   });
 
-  it('opens where something in it is scrolled to (a link focused): its start is never out of sight, and stays open drawn anew', async () => {
-    const text = `found ${LOG}`;
+  it('opens as a link in it is focused (the browser scrolls it there), brings it into view and stays open drawn anew', async () => {
+    const text = `${LOG}\n\nhttps://example.com/far`;
     const scrolled = (d: HTMLElement): Promise<void> =>
       fire(() => d.querySelector('.chat-user .chat-md')!.parentElement!.dispatchEvent(new Event('scroll')));
     const d = await mine(text, 40);
-    const p = d.querySelector('.chat-user .chat-md > p')!;
-    let told = 0; // the chat's pin (pane-view.ts)
-    d.addEventListener('toggle', () => told++, true);
+    const link = d.querySelector<HTMLElement>('.chat-user .chat-md a')!;
+    const into = vi.spyOn(link, 'scrollIntoView');
+    const told: (string | null)[] = []; // to the chat's pin (pane-view.ts): not the <details>' own toggle, a task late in a browser
+    d.addEventListener(
+      'toggle',
+      (e) => (e.target as Element).matches('.chat-item') && told.push(fold(d)!.textContent),
+      true,
+    );
+    link.focus();
     await scrolled(d);
-    assert.deepEqual([fold(d)!.textContent, height(d), told > 0], ['Show less', '', true]);
-    assert.ok(p.isConnected, 'the same words: what has the focus in them keeps it');
+    assert.deepEqual([fold(d)!.textContent, height(d), told], ['Show less', '', ['Show less']]);
+    assert.ok(document.activeElement === link, 'the same words: it keeps the focus');
+    assert.equal(into.mock.calls.length, 1);
     await scrolled(d);
     assert.equal(fold(d)!.textContent, 'Show less', 'open, it has nothing to scroll');
     assert.equal(fold(await mine(text, 40))!.textContent, 'Show less');
