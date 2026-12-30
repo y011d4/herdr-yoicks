@@ -481,7 +481,12 @@ body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 3
    sideways still does. */
 #topbar, #screen, .chat-log, .side-drawer, #desk-rail, #desk-panel, [data-topics-list], [data-page-list] > :last-child { touch-action: pan-y pinch-zoom; }
 /* The left one, of Desks (desk/DeskDrawer.tsx): the rail and the Desk's column. */
-.desk-drawer-content { --color-hover: var(--color-border); }
+.desk-drawer-content {
+  --color-hover: var(--color-border);
+  #desk-panel { scroll-padding-block: var(--topbar-h) 45px; } /* the name over what scrolls, the tabs under it: no row focused under one */
+  #desk-needs > p:first-child { padding-top: 12px; } /* right under the name: no heading over it, as on a PC */
+  [role='tab'] > .desk-needs { vertical-align: text-bottom; }
+}
 /* A row's sheet (shared/RowTouch.tsx's RowSheet: a long press on a to-do item or an agent's row): from the
    bottom, as tall as its actions, Cancel stuck to its bottom, clear of the home indicator (what is focused scrolls clear
    of Cancel); 30rem wide at most, in the middle, where there is more room. */

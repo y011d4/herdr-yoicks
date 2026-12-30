@@ -166,13 +166,11 @@ export function AgentRow({
   ask,
   askOff = false,
   close,
-  behind,
 }: {
   card: DashboardCard;
   ask?: (card: DashboardCard) => void;
   askOff?: boolean;
   close?: (focus?: boolean) => void;
-  behind?: () => boolean;
 }) {
   const { pane, purpose } = card;
   const { paneId } = pane;
@@ -185,8 +183,8 @@ export function AgentRow({
   const touch = useLongPress(row, sheet.show);
   const [stopping, setStopping] = useState<'ask' | 'sent'>(); // its confirm on show, then its request on its way
   const status = shownStatus(pane, store.seenDone) || 'unknown';
-  const q = useQuestion(paneId, status === 'blocked', behind);
-  const asks = waitsOn(q, usePrompt(paneId, status === 'blocked' && q?.id === '', behind));
+  const q = useQuestion(paneId, status === 'blocked');
+  const asks = waitsOn(q, usePrompt(paneId, status === 'blocked' && q?.id === ''));
   // the focus, gone with what was picked (Stop agent…, Keep), onto the confirm's Keep and from there back onto the row
   const was = useRef(stopping);
   const keep = useRef<HTMLButtonElement>(null);

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// desk/DeskPanel.tsx, the Desk on show's column: its name, Needs you, its other agents by urgency, Other; and an agent's
-// row there (desk/AgentRow.tsx): its menu, its actions on hover, its long press, its Stop. On test/rows.ts's
+// desk/DeskPanel.tsx, the Desk on show's column: its name, Needs you, its other agents by urgency, Other, the two as tabs in a
+// phone's drawer (desk/DeskDrawer.tsx); and an agent's row there (desk/AgentRow.tsx): its menu, its actions on hover, its long press, its Stop. On test/rows.ts's
 // recorded State.
 
 import assert from 'node:assert/strict';
@@ -26,7 +26,6 @@ import {
   urls,
   wait,
 } from '../../test/rows.ts';
-import { READ_EVERY } from '../questions/questions.ts';
 import { modelLabel } from '../shared/dashboard-group.ts';
 import { draftKey, getQuote, setQuote } from '../shared/drafts.ts';
 import { getToasts } from '../shared/notify.ts';
@@ -34,6 +33,7 @@ import { setAppState, setDeskChat } from '../shared/store.ts';
 import { conversationItems } from '../transcript/conversation.ts';
 import { agentQuote, todoQuote } from '../transcript/quotes.ts';
 import type { AppState, OrchestratorView } from '../types.ts';
+import { closeDeskDrawer, DeskDrawer, DesksButton, NeedsOpen } from './DeskDrawer.tsx';
 import { DeskPanel } from './DeskPanel.tsx';
 
 /** `s` with personal's question open */
@@ -84,22 +84,105 @@ describe('DeskPanel', () => {
     assert.deepEqual(ids('[data-panel="other"] .agent-row'), ['p6', 'p7']);
   });
 
-  it('in a closed drawer, reads what each blocked agent waits on once, not again until it is open', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-    onTestFinished(() => void vi.useRealTimers());
-    const s = fresh();
-    s.workspaces[0].tabs[0].panes[0].agent!.status = 'blocked'; // p1, in Needs you; p6 is in Other
-    bridge.questions.p1 = bridge.questions.p6 = ASK;
-    let closed = true;
-    c = await mount(<DeskPanel name="personal" behind={() => closed} />, s);
-    const later = async (): Promise<string[]> => {
-      await act(async () => void vi.advanceTimersByTime(READ_EVERY));
-      await wait();
-      return gets('/question').sort();
+  describe("in a phone's drawer of Desks", () => {
+    const p1Blocked = (s: AppState): void => {
+      s.workspaces[0].tabs[0].panes[0].agent!.status = 'blocked';
     };
-    assert.deepEqual(await later(), ['p1', 'p6']);
-    closed = false;
-    assert.deepEqual(await later(), ['p1', 'p1', 'p6', 'p6']);
+    const twoTodos = (s: AppState): void => {
+      s.orchestrators[0].todos = [item('t1', 'Merge the PR'), item('t2', 'Later on', Date.now() + 3_600_000)];
+    };
+    const putOff = (s: AppState): void => {
+      s.orchestrators[0].headless.deferred = [{ id: 'q', questions: [] }];
+    };
+    const drawer = async (...edits: ((s: AppState) => void)[]): Promise<void> => {
+      await setWide(false);
+      c = await mount(
+        <>
+          <DesksButton name="personal" />
+          <NeedsOpen name="personal" />
+          <DeskDrawer desk="personal" dot={null} />
+        </>,
+        edited((s) => {
+          for (const edit of edits) edit(s);
+        }),
+      );
+    };
+    const tap = (sel: string): Promise<void> => fire(() => $(sel)!.click());
+    const agents = (): Promise<void> => tap('[role="tab"]:last-child');
+    const tabs = (): string[] =>
+      [...c.querySelectorAll('[role="tablist"] [role="tab"]')].map(
+        (t) => `${t.textContent}${t.getAttribute('aria-selected') === 'true' ? ', on show' : ''}`,
+      );
+    afterEach(() => fire(() => closeDeskDrawer())); // its registry outlives a test
+
+    it('has the to-do list and the agents as two tabs, each with how many: its own, blocked first, then Other', async () => {
+      await drawer(p1Blocked, twoTodos);
+      await tap('#btn-desks');
+      assert.deepEqual(tabs(), ['To-do 2, on show', 'Agents 5 2 waiting on you']); // p1, and Other's p6
+      assert.deepEqual([ids('.desk-todo'), ids('.agent-row')], [['t1'], []]);
+      await agents();
+      assert.deepEqual(tabs(), ['To-do 2', 'Agents 5 2 waiting on you, on show']);
+      assert.deepEqual([ids('.desk-todo'), ids('.agent-row')], [[], ['p1', 'p3', 'p4', 'p6', 'p7']]);
+    });
+
+    it.each([
+      ['To-do', 'its square', '#btn-desks', [p1Blocked, twoTodos]],
+      ['Agents', 'Needs you, one of its agents waiting', '[data-action="needs"]', [p1Blocked, twoTodos]],
+      ['To-do', 'Needs you, only items due', '[data-action="needs"]', [twoTodos]],
+      ['To-do', 'Needs you, its own question put off', '[data-action="needs"]', [putOff]],
+    ])('opens on %s from %s', async (tab, _, from, edits) => {
+      await drawer(...edits);
+      await tap(from);
+      assert.ok(
+        tabs()
+          .find((t) => t.endsWith(', on show'))!
+          .startsWith(tab),
+      );
+    });
+
+    it('is on To-do again once it has slid out, on the tab it was on until then', async () => {
+      await drawer();
+      // a tap's finger, at which the drawer keeps its content while closed (shared/SideDrawer.tsx)
+      const at = new Touch({ identifier: 1, target: $('#btn-desks')!, clientX: 100, clientY: 20 });
+      await fire(() => $('#btn-desks')!.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [at] })));
+      await tap('#btn-desks');
+      await agents();
+      await fire(() => closeDeskDrawer());
+      assert.match(tabs()[1], /, on show$/);
+      await wait(250);
+      assert.match(tabs()[0], /, on show$/);
+    });
+
+    it("scrolls to a tab's top as it is picked", async () => {
+      await drawer();
+      await tap('#btn-desks');
+      $('#desk-panel')!.scrollTop = 40;
+      await agents();
+      assert.equal($('#desk-panel')!.scrollTop, 0);
+    });
+
+    it("says what its orchestrator itself waits for over either tab, and what a tab doesn't have", async () => {
+      await drawer(putOff, (s) => {
+        s.orchestrators[0].agents = [];
+        s.workspaces = [];
+      });
+      await tap('#btn-desks');
+      assert.ok($('[data-put-off]') && $('#desk-panel')!.textContent!.includes('No to-dos.'));
+      assert.deepEqual(tabs(), ['To-do 0, on show', 'Agents 0']);
+      await agents();
+      assert.ok($('[data-put-off]') && $('#desk-panel')!.textContent!.includes('No agents.'));
+    });
+
+    it('reads what a blocked agent waits on only as its row shows', async () => {
+      bridge.questions.p1 = bridge.questions.p6 = ASK;
+      await drawer(p1Blocked);
+      await tap('#btn-desks');
+      await wait();
+      assert.deepEqual(gets('/question'), []);
+      await agents();
+      await wait();
+      assert.deepEqual(gets('/question').sort(), ['p1', 'p6']);
+    });
   });
 
   describe('with a blocked agent and items', () => {
@@ -162,7 +245,7 @@ describe('DeskPanel', () => {
     assert.deepEqual(shown(), newest);
   });
 
-  it('has the handle between what needs you and the agents (shared/Resize.tsx) on a PC, none in the drawer of Desks', async () => {
+  it('has the handle between what needs you and the agents (shared/Resize.tsx) on a PC, tabs in the drawer of Desks', async () => {
     await show('personal', fresh());
     const handle = $('[role="separator"]')!;
     assert.deepEqual(
@@ -172,7 +255,7 @@ describe('DeskPanel', () => {
     assert.ok(handle.nextElementSibling!.querySelector('[data-panel="agents"]'));
     await unmountAll();
     c = await mount(<DeskPanel name="personal" close={() => {}} />, fresh());
-    assert.ok($('[data-panel="agents"]') && !$('[role="separator"]'));
+    assert.ok($('[role="tablist"]') && !$('[role="separator"]'));
   });
 
   it('has the to-do heading right in the part that scrolls: style.css keeps it in sight at both its ends', async () => {

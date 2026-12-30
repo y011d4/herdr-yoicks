@@ -1,7 +1,7 @@
 # web/src/topics
 
 A running Desk's chat by topic: `Topics.tsx` (the bar over a filtered chat `TopicBar`, a PC's right pane `TopicsPane`,
-the topbar's Topics ▾ `TopicsMenu`, a phone's drawer `TopicSheet`, their rows `useRows`, `TopicRow` and `Branches`, a
+the topbar's Topics ▾ `TopicsMenu`, a phone's drawer `TopicSheet`, its tabs `shared/Column.tsx`'s, their rows `useRows`, `TopicRow` and `Branches`, a
 branch's link back `BranchedFrom`, the square `TopicMark`) and `activity.ts` (the Desk's activity log, for the news). What the user sees is
 the docs' (`guide/desk.md#topics`); the tags the chat reads are rules.md's (`src/chat/CLAUDE.md`). Each file's header has
 its rules.

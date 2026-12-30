@@ -12,12 +12,13 @@ row and its menu); each file's header says what it does. The chat itself is `src
   Desk on show's column with its resize handle.
 - `DeskPanel.tsx`: the Desk on show's column (`#desk-panel`): its needs (`NeedsList`: its question, its blocked agents,
   its to-do list), its other agents by urgency, then Other, the agents no Desk's account lists (`deskGroups`); its parts are
-  drawn as the right pane's (`shared/Column.tsx`: web/CLAUDE.md, the PC layout). In the drawer it is one scroll box; on a PC
-  `#desk-needs` and the `div` after the handle (`shared/Resize.tsx`'s `PANELS.needs`) are one each, sharing the height as
+  drawn as the right pane's (`shared/Column.tsx`: web/CLAUDE.md, the PC layout). In the drawer it is one scroll box with two
+  tabs stuck to its bottom (below); on a PC `#desk-needs` and the `div` after the handle (`shared/Resize.tsx`'s `PANELS.needs`) are one each, sharing the height as
   the right pane's two (`--needs-share`, half each unmoved), by style.css's PC block. A new part goes in one of the two: its
   heading (`Head`) sticks to that one's top, To-do's to its bottom too, being right in `#desk-needs`.
 - `DeskDrawer.tsx`: a phone's drawer of Desks (below `WIDE_QUERY`; the rail and the column in `shared/SideDrawer.tsx`'s
-  left one), opened by a swipe right over the Desk, from the topbar's square (`DesksButton`) or Needs you (`NeedsOpen`).
+  left one), opened by a swipe right over the Desk, from the topbar's square (`DesksButton`) or Needs you (`NeedsOpen`: on
+  Agents while one of the Desk's waits, else on To-do as the others).
 - `DeskTabs.tsx`: a phone's row of Desks at the bottom (`#desk-tabs`, right after `#screen`, whose `--safe-bottom` it takes
   over: style.css), from two Desks on; hidden by the root's `data-keyboard` (App.tsx's `bindViewportHeight`), not by the
   focus: a tap on Send ends that first, and the row would come back under the finger.
@@ -45,10 +46,16 @@ row and its menu); each file's header says what it does. The chat itself is `src
 
 ## A phone's drawer of Desks
 
-A sheet on a history entry of its own at the same URL (`sheet.ts`'s `historySheet('deskDrawer')`): Back, ✕, a swipe left, the dimmed
+A sheet on a history entry of its own at the same URL (`DeskPanel.tsx`'s `deskSheet`): Back, ✕, a swipe left, the dimmed
 screen and Escape (`useSheetEscape`: a row's menu open in it takes Escape first) close it; leaving for another screen
 closes it, and Back onto its entry shows it again (an agent answered or closed lands on the drawer it came from).
 
+- **To-do and Agents are tabs** (`shared/Column.tsx`'s `Tabs`, the right drawer's too), and only the one on show is drawn, so a
+  closed drawer has no agent's row and reads no question of one. The blocked agents are under Agents, not Needs you as on a PC,
+  their number on its tab in `NeedsBadge`: words, as Pages' `1 new`, don't fit beside the rail. What the Desk itself waits for
+  (`data-asks`, `data-put-off`) is over both.
+- **The tab is the sheet's `name`** (`sheet.turn`), so it is its history entry's: Back onto it is on the tab it was on, and
+  every other opening says its own. `DeskPanel` holds it while the drawer slides out, until `SideDrawer` draws it anew.
 - A Desk picked on its rail is `sheet.move`: `location.replace` to it, the entry marked again, the popstate that a
   fragment navigation fires at once let by (`moving`), so the drawer stays open over the new Desk; a close after a move
   only takes the mark off (`replaceState`), the entry being the Desk's now.

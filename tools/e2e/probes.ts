@@ -21,9 +21,10 @@ export const cachesJs = `(async () => { const ks = await caches.keys(); const ur
 export const notifsJs = `navigator.serviceWorker.ready.then((r) => r.getNotifications()).then((ns) => ns.map((n) => n.tag))`;
 
 /** The screen the checks start from and come back to: wc-o2's Desk, never started. Its drawer of Desks (a phone's: its
- *  topbar's square opens it) lists its account's agents in its column: the run's (one account, as theirs). */
+ *  topbar's square opens it, on its to-do list) lists its account's agents on its other tab: the run's (one account, as theirs). */
 export const BASE = '#/desk/wc-o2';
 export const DESKS_BTN = `document.getElementById('btn-desks')`;
+export const AGENTS_TAB = `document.querySelector('[data-desk-drawer] [role="tab"]:last-child')`;
 /** The drawer's Desk column, its scroll box, and an agent's row there (its Desk's, not Other's; a tap on it opens its
  *  menu: on a phone Open, the drawer, then Stop). */
 export const DRAWER_LIST = `document.querySelector('[data-desk-drawer] #desk-panel')`;
@@ -33,14 +34,21 @@ export const drawerRow = (pane: string) =>
 export const rowItem = (pane: string, action: string) =>
   `document.querySelector('[data-agent-more=${js(pane)}] [data-action=${action}]')`;
 
+/** The drawer of Desks opened from the topbar's square, on its agents; false: it isn't. */
+export async function openAgents(c: Ctx): Promise<boolean> {
+  await c.pg.tapEl(DESKS_BTN);
+  if ((await c.pg.until(`!!${AGENTS_TAB}`, 5000)).timeout) return false;
+  await sleep(300); // its slide-in: a tap lands where the tab ends up
+  await c.pg.tapEl(AGENTS_TAB);
+  return !(await c.pg.until(`${AGENTS_TAB}?.ariaSelected === 'true'`, 2000)).timeout;
+}
+
 /** BASE on screen, its drawer of Desks open (no row's menu open: goto closes one left open) with `pane`'s row in it. */
 export async function deskDrawer(c: Ctx, pane: string): Promise<void> {
   await c.pg.goto(BASE);
   if ((await c.pg.until(`!!${DESKS_BTN}`, 5000)).timeout) throw new Error(`no Desk square in ${BASE}'s topbar`);
-  await c.pg.tapEl(DESKS_BTN);
-  if ((await c.pg.until(`!!${drawerRow(pane)}`, 5000)).timeout)
+  if (!(await openAgents(c)) || (await c.pg.until(`!!${drawerRow(pane)}`, 5000)).timeout)
     throw new Error(`no row of ${pane} in ${BASE}'s drawer of Desks`);
-  await sleep(300); // its slide-in: a tap lands where the row ends up
 }
 
 /** Opens `pane` from its row in BASE's open drawer of Desks, as a phone does: a tap on the row, then its menu's Open. */

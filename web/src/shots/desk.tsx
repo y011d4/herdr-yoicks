@@ -32,11 +32,23 @@ export const deskShots: Shot[] = [
     name: 'desk-drawer',
     sizes: ['phone', 'narrow-phone'],
     state: emptyDesk,
-    before: () => openDeskDrawer('side'),
+    before: () => openDeskDrawer(),
     draw: () => <DeskDrawer desk="side" dot={<div className="conn-dot connected" />} />,
-    act: () => shown('[data-desk-drawer] #desk-panel [data-panel=agents]'),
+    act: () => shown('[data-desk-drawer] #desk-panel [role=tab]'),
     clip: () => $('.desk-drawer-content'),
   },
+  // its column on each of its tabs: how what is there sits over them, and the count of the agents waiting on the user
+  ...['To-do', 'Agents'].map(
+    (tab): Shot => ({
+      name: `desk-drawer-${tab === 'Agents' ? 'agents' : 'todo'}`,
+      sizes: tab === 'Agents' ? ['phone', 'narrow-phone'] : ['phone'],
+      layout: ['phone', 'narrow-phone'],
+      before: () => openDeskDrawer(tab),
+      draw: () => <DeskDrawer desk="personal" dot={null} />,
+      act: () => shown(`[data-desk-drawer] ${tab === 'Agents' ? '.agent-row' : '.desk-todo'}`),
+      clip: () => $('.desk-drawer-content #desk-panel'),
+    }),
+  ),
   // a phone's row of Desks, personal on show
   { name: 'desk-tabs', sizes: ['phone', 'narrow-phone'], draw: () => <DeskTabs desk="personal" /> },
   // an agent row's menu: on a phone Open, Ask, Stop; on a PC Open in herdr and Show here first

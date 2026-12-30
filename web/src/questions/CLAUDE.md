@@ -7,7 +7,7 @@ user sees is the docs' (`guide/desk.md#questions`, `#worker-asks`); the answers'
 
 - **Reads**: `questions.ts`'s `useQuestion` (the transcript's open AskUserQuestion, `GET /api/panes/:id/question`) and
   `blocked-prompts.ts`'s `usePrompt` (the screen's prompt, where the transcript has none), only for a blocked pane a
-  card or a row (`desk/AgentRow.tsx`) shows (once for one in a closed drawer, `behind`); a read landing while a finger is down is drawn once it lifts (`drawn`,
+  card or a row (`desk/AgentRow.tsx`) shows; a read landing while a finger is down is drawn once it lifts (`drawn`,
   `held`: `src/desk/CLAUDE.md`'s rows).
 - **Where a card is** (`chat/Workers.tsx`'s `WorkerAsks`, `EndAsks`): under the worker's last `→ blocked` notice while
   the chat has it (`notices.ts`'s `lastBlocked`), else at the chat's end, where it then stays until the wait is over
