@@ -4,7 +4,6 @@
 // recorded State.
 
 import assert from 'node:assert/strict';
-import { act } from 'react';
 import { afterEach, beforeEach, describe, it, onTestFinished, vi } from 'vitest';
 import { fire } from '../../test/render.ts';
 import {
@@ -176,7 +175,7 @@ describe('DeskPanel', () => {
     it('reads nothing with no Desk under it (an agent opened by its link), Other having a blocked one', async () => {
       bridge.questions.p6 = ASK;
       await setWide(false);
-      c = await mount(<DeskDrawer desk={null} dot={null} />);
+      c = await mount(<DeskDrawer desk={null} dot={null} />, fresh());
       await fire(() => {
         const at = new Touch({ identifier: 1, target: document.body, clientX: 100, clientY: 20 });
         document.body.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [at] })); // draws its content
