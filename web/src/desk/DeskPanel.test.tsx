@@ -173,6 +173,19 @@ describe('DeskPanel', () => {
       assert.ok($('[data-put-off]') && $('#desk-panel')!.textContent!.includes('No agents.'));
     });
 
+    it('reads nothing with no Desk under it (an agent opened by its link), Other having a blocked one', async () => {
+      bridge.questions.p6 = ASK;
+      await setWide(false);
+      c = await mount(<DeskDrawer desk={null} dot={null} />);
+      await fire(() => {
+        const at = new Touch({ identifier: 1, target: document.body, clientX: 100, clientY: 20 });
+        document.body.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [at] })); // draws its content
+      });
+      await wait();
+      assert.ok($('#desk-panel'));
+      assert.deepEqual([ids('.agent-row'), gets('/question')], [[], []]);
+    });
+
     it('reads what a blocked agent waits on only as its row shows', async () => {
       bridge.questions.p1 = bridge.questions.p6 = ASK;
       await drawer(p1Blocked);

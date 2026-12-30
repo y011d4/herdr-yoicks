@@ -116,7 +116,7 @@ export function DeskPanel({
         </>
       )}
       {/* its line on the box, not on the agents: they scroll under it */}
-      {!(close && o && list) && (
+      {!(close && list) && (
         <div className={o && !close ? PART : undefined}>
           {o && (
             <section data-panel="agents">

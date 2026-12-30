@@ -13,9 +13,10 @@ row and its menu); each file's header says what it does. The chat itself is `src
 - `DeskPanel.tsx`: the Desk on show's column (`#desk-panel`): its needs (`NeedsList`: its question, its blocked agents,
   its to-do list), its other agents by urgency, then Other, the agents no Desk's account lists (`deskGroups`); its parts are
   drawn as the right pane's (`shared/Column.tsx`: web/CLAUDE.md, the PC layout). In the drawer it is one scroll box with two
-  tabs stuck to its bottom (below); on a PC `#desk-needs` and the `div` after the handle (`shared/Resize.tsx`'s `PANELS.needs`) are one each, sharing the height as
-  the right pane's two (`--needs-share`, half each unmoved), by style.css's PC block. A new part goes in one of the two: its
-  heading (`Head`) sticks to that one's top, To-do's to its bottom too, being right in `#desk-needs`.
+  tabs stuck to its bottom (below); on a PC `#desk-needs` and the `div` after the handle (`shared/Resize.tsx`'s
+  `PANELS.needs`) are one each, sharing the height as the right pane's two (`--needs-share`, half each unmoved), by
+  style.css's PC block. A new part goes in one of the two: its heading (`Head`) sticks to that one's top, To-do's to its
+  bottom too, being right in `#desk-needs`.
 - `DeskDrawer.tsx`: a phone's drawer of Desks (below `WIDE_QUERY`; the rail and the column in `shared/SideDrawer.tsx`'s
   left one), opened by a swipe right over the Desk, from the topbar's square (`DesksButton`) or Needs you (`NeedsOpen`: on
   Agents while one of the Desk's waits, else on To-do as the others).
