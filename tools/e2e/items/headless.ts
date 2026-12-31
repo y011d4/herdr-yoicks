@@ -725,7 +725,7 @@ export async function h9(c: Ctx) {
     // the fifth: a vertical drag on it (scrollable, as P18's: 1500px more at the column's end) scrolls the column and does
     // nothing to it; then a long press (700ms still) opens its sheet, whose first tap, Snooze…, shows its choices under it, in the sheet
     await pg.ev(`(() => { const st = document.createElement('style'); st.id = 'wc-pad';
-      st.textContent = '[data-desk-drawer] #desk-panel::after { content: ""; display: block; height: 1500px; }'; document.head.append(st); })()`);
+      st.textContent = '[data-desk-drawer] #desk-panel::after { content: ""; flex: none; height: 1500px; }'; document.head.append(st); })()`);
     const tf = Date.now();
     const p4 = await on(ids[4]);
     const top0 = await pg.ev(`${DRAWER_LIST}.scrollTop`);

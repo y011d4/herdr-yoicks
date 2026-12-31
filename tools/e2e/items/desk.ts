@@ -3,7 +3,17 @@ import path from 'node:path';
 import { mobile } from '../cdp.ts';
 import { allPanes, api, type Ctx, newTab, paneOf, reportLess, result, screen } from '../fixtures.ts';
 import { guard, herdr, mutate, save } from '../herdr.ts';
-import { BASE, DESKS_BTN, DRAWER_LIST, deskDrawer, drawerRow, expectedCards, loadApp, rowItem } from '../probes.ts';
+import {
+  BASE,
+  DESKS_BTN,
+  DRAWER_LIST,
+  deskDrawer,
+  drawerRow,
+  expectedCards,
+  loadApp,
+  openAgents,
+  rowItem,
+} from '../probes.ts';
 import { E2E_ROOT, enc, env, js, ms, sleep, WORK, waitFn } from '../util.ts';
 import { CHAT, compose, hlDesk, hlUp } from './headless.ts';
 
@@ -81,8 +91,7 @@ export async function p8(c: Ctx) {
   const desk = await stoppedDesk(c, first, 3000);
   const g1 = await pg.ev('history.length');
   // its agents: in its drawer of Desks (the history read before it opens: it has an entry of its own)
-  const opened = !(await pg.until(`!!${DESKS_BTN}`, 3000)).timeout;
-  if (opened) await pg.tapEl(DESKS_BTN);
+  const opened = !(await pg.until(`!!${DESKS_BTN}`, 3000)).timeout && (await openAgents(c));
   const rows = opened ? await deskRows(c, first) : { ok: false, s: 'no square' };
   result(
     c,
@@ -120,7 +129,7 @@ export async function p18(c: Ctx) {
     // scrolled to 200px: a 1500px ::after at its end makes room however many agents herdr has (padding on it would grow
     // its box, and a spacer child would be a node React moves rows past)
     await pg.ev(`(() => { const st = document.createElement('style'); st.id = 'wc-pad';
-      st.textContent = '[data-desk-drawer] #desk-panel::after { content: ""; display: block; height: 1500px; }'; document.head.append(st);
+      st.textContent = '[data-desk-drawer] #desk-panel::after { content: ""; flex: none; height: 1500px; }'; document.head.append(st);
       const s = ${SC}; s.scrollTop = 200; window.__wcSc = s; })()`);
     await sleep(300);
     const top0 = await pg.ev(`${SC}.scrollTop`);
@@ -691,9 +700,9 @@ export async function w4(c: Ctx) {
   try {
     await loadApp(c, '#/desk/wc-h1');
     const shown = await pg.until(`!!${CARD}?.querySelector('[data-action=question-open]')`, 15_000);
-    // from its row in the drawer of Desks: Answer… closes the drawer, opens the card and marks it
+    // from its row in the drawer of Desks, which Needs you opens on it: Answer… closes the drawer, opens the card and marks it
     const ROW = `document.querySelector('[data-desk-drawer] [data-row-prompt=${js(ask)}] [data-action=answer]')`;
-    if (!shown.timeout) await pg.tapEl(DESKS_BTN);
+    if (!shown.timeout) await pg.tapEl(`document.querySelector('#topbar [data-action="needs"]')`);
     const entry = await pg.until(`!!${ROW}`, 5000);
     if (!entry.timeout) {
       await sleep(300);

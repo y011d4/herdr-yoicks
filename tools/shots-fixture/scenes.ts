@@ -46,12 +46,12 @@ export const scenes: Scene[] = [
     sizes: ['pc'],
     ready: `${items('#screen')} && (!!document.querySelector('#screen-settings [data-desk-editor]') || void (location.hash = '#/settings')) && ${asked} && ${chatAsked} && ${paged}`,
   },
-  // the landing's: a phone's drawer of Desks open over the running Desk, personal's column with what waits there
+  // the landing's: a phone's drawer of Desks open over the running Desk by its Needs you, on personal's agents, one waiting
   {
     name: 'screen-drawer',
     hash: '#/desk/personal',
     sizes: ['phone'],
     extra: true,
-    ready: `${items('#screen')} && (!!document.querySelector('[data-desk-drawer] #desk-panel [data-row-prompt="p1"]') || void (document.querySelector('[data-desk-drawer]') || document.getElementById('btn-desks')?.click()))`,
+    ready: `${items('#screen')} && (!!document.querySelector('[data-desk-drawer] #desk-panel [data-row-prompt="p1"]') || void (document.querySelector('[data-desk-drawer]') || document.querySelector('[data-action="needs"]')?.click()))`,
   },
 ];

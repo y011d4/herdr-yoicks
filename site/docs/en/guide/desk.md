@@ -423,7 +423,7 @@ wait for you under "Needs you" rather than in a notification.
 
 ## The to-do list {#todos}
 
-The orchestrator keeps a to-do list for you (its `todo` tool), under "Needs you" on its Desk: what only you can do,
+The orchestrator keeps a to-do list for you (its `todo` tool), under "Needs you" on its Desk (on a phone, the [drawer](#layout)'s **To-do** tab): what only you can do,
 such as a PR to merge, a login or a decision you still owe it, each checked and reminded once when it comes due. A PR's link shows
 the GitHub mark, its repository and number (`herdr-yoicks#250 ↗`), any other link a chain link and its host; an item's worker
 has a terminal's `>_` before its name. You can have one added too: **Add to to-do** in the menu of one of its messages
@@ -586,9 +586,12 @@ with a line on what a Desk is and **Start**.
 - **On a phone** the top bar has the Desk's square at its left (on its corner, what waits on you at the other Desks),
   then its name and status, and at its right **Needs you · n**, what waits on you at this Desk (**To-do · n**, dim,
   while only items due later wait). Either opens a drawer from the left with a PC's two columns: the rail of Desks
-  (**+** and **⚙** on it too) and the Desk's column; Other's agents a phone has as their notifications. A Desk picked
+  (**+** and **⚙** on it too) and the Desk's column, here in two tabs at its bottom, as topics and pages have. **To-do** is
+  the to-do list, its number every item, those under Later too; **Agents** its agents, the blocked ones first, then Other's,
+  with an orange number on the tab, which shows from the other one too, for those that wait on you. What the Desk itself asks
+  you is a line over both. The drawer opens on **To-do**, but on **Agents** from **Needs you** while an agent of the Desk waits on you. A Desk picked
   on the rail shows under the drawer, which stays open on that Desk's column. A tap on an agent or a to-do item opens
-  its menu there; **Open** shows the agent (closing it goes back to the drawer), **Ask the orchestrator** closes the
+  its menu there; **Open** shows the agent (closing it goes back to the drawer, on the same tab), **Ask the orchestrator** closes the
   drawer and quotes it in the composer. ✕, a tap on the dimmed chat, a swipe left, Escape and Back close the drawer. Under the top
   bar, the Desk's status bar has its usage and model and, while it runs, **⋮**, then its warnings. With two or more
   Desks, a row of them at the bottom, under the composer, opens one with a tap, each with its status dot and what waits

@@ -912,6 +912,7 @@ describe('Desk', () => {
     beforeEach(async () => {
       await desk();
       await fire(() => $('#btn-desks').click());
+      await fire(() => $('[data-desk-drawer] [role="tab"]:last-child').click()); // Agents
       await fire(() => $('[data-desk-drawer] [data-agent-menu="p3"]').click());
     });
     const choose = (action: string): Promise<void> =>

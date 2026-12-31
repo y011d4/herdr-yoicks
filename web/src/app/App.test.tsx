@@ -208,6 +208,11 @@ afterEach(async () => {
 // the lazy screens (app/lazy.tsx) loaded, as the app has them a moment after it starts: drawn at once
 beforeAll(() => prefetchScreens());
 
+/** The drawer of Desks' tab on show, and the way to its agents. */
+const tabOn = (): string | undefined =>
+  $('[data-desk-drawer] [role="tab"][aria-selected="true"]')?.textContent?.split(' ')[0];
+const agentsTab = (): Promise<void> => click($('[data-desk-drawer] [role="tab"]:last-child'));
+
 describe('App', () => {
   it("draws over index.html's first paint; until the first State the screen is empty, then a fresh open lands on the Desk used last", async () => {
     const html = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../index.html'), 'utf8');
@@ -304,6 +309,7 @@ describe('App', () => {
     await go(BASE);
     await click($('#topbar-left #btn-desks'));
     const desk = $('#screen #screen-desk-stopped');
+    await agentsTab();
     await click($('[data-desk-drawer] .agent-row[data-pane-id="p1"]')); // its menu
     await click($('[data-agent-more="p1"] [data-action="show"]')); // Open
     assert.equal(location.hash, '#/pane/p1');
@@ -318,6 +324,7 @@ describe('App', () => {
       $('[data-desk-drawer]') && $('#screen #screen-desk-stopped') === desk,
       'Back onto its entry: the drawer of Desks it was opened from, over the same Desk',
     );
+    assert.equal(tabOn(), 'Agents', 'on the tab it was on');
     await click($('#btn-desk-drawer-close'));
     assert.ok(!$('[data-desk-drawer]') && hash() === BASE);
     // opened over it (a sidebar row, a notification): in the entry the one before left ahead
@@ -457,6 +464,7 @@ describe('App', () => {
     browserReplace();
     await go(BASE);
     await click($('#topbar-left #btn-desks'));
+    await agentsTab();
     await click($('[data-desk-drawer] .agent-row[data-pane-id="p1"]')); // the drawer of Desks: the row's menu
     await click($('[data-agent-more="p1"] [data-action="show"]')); // its Open
     const before = history.length;
@@ -1046,6 +1054,7 @@ describe('App', () => {
     );
     assert.ok(document.activeElement === $('#btn-desks'), 'the focus back on what opened it');
     await click($('#btn-desks'));
+    await agentsTab();
     await click($('[data-desk-drawer] .agent-row[data-pane-id="p1"]')); // its menu
     await esc($('[data-agent-more="p1"] [role="menuitem"]')!);
     assert.ok(drawer() && !$('[data-agent-more="p1"]'), "an Escape in a row's menu: the menu's");
@@ -1055,8 +1064,10 @@ describe('App', () => {
     history.back(); // the phone's Back
     await settle();
     assert.ok(!drawer() && location.hash === '#/desk/personal', 'Back');
-    // a Desk picked on its rail: shown under it, the drawer open on its column, on the same entry
+    // a Desk picked on its rail: shown under it, the drawer open on its column, on the same entry and tab
     await click($('#btn-desks'));
+    assert.equal(tabOn(), 'To-do', 'opened anew: on its to-do list, whatever it was on before');
+    await agentsTab();
     const open = history.length;
     await click($('[data-desk-drawer] #desk-rail a[data-desk="work"]'));
     assert.ok(
@@ -1067,12 +1078,14 @@ describe('App', () => {
       $('#screen #screen-desk-stopped') && $('[data-desk-drawer] #desk-panel-name')?.textContent === 'work',
       "work's screen under it, its column in it",
     );
+    assert.equal(tabOn(), 'Agents');
     // an agent opened from it and closed again: the drawer back on its entry, still known as moved
     await click($('[data-desk-drawer] .agent-row[data-pane-id="p1"]'));
     await click($('[data-agent-more="p1"] [data-action="show"]'));
     assert.ok(hash() === '#/pane/p1' && !drawer(), "the agent's drawer in its place");
     await click($('#btn-drawer-close'));
     assert.ok(drawer() && hash() === '#/desk/work', 'closed: the drawer of Desks again, over work');
+    assert.equal(tabOn(), 'Agents');
     const back = vi.spyOn(history, 'back');
     await click($('#btn-desk-drawer-close'));
     assert.ok(

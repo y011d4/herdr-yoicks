@@ -41,7 +41,7 @@ export function pressOption(paneId: string, send: string, id: string): Promise<u
 }
 
 const prompts = new Map<string, RowPrompt | null>(); // a pane's last read (null: nothing a row offers)
-const shown = new Set<{ paneId: string; behind?: () => boolean }>(); // the rows showing a blocked pane
+const shown = new Set<{ paneId: string }>(); // the rows showing a blocked pane
 const reading = new Set<string>();
 const fns = new Set<() => void>();
 // What the rows draw: the reads as they land, but none while a finger is down (a row's part replaced under it would lose
@@ -112,15 +112,15 @@ export async function read(paneId: string): Promise<void> {
   }
 }
 
-/** Pane `paneId`'s prompt while it is `isBlocked`, read as long as a row shows it (`behind`: useQuestion's). */
-export function usePrompt(paneId: string, isBlocked: boolean, behind?: () => boolean): RowPrompt | null {
+/** Pane `paneId`'s prompt while it is `isBlocked`, read as long as a row shows it. */
+export function usePrompt(paneId: string, isBlocked: boolean): RowPrompt | null {
   useEffect(() => {
     if (!isBlocked) return;
-    const it = { paneId, behind };
+    const it = { paneId };
     shown.add(it);
     void read(paneId);
     timer ??= setInterval(() => {
-      if (!document.hidden) for (const s of shown) if (!s.behind?.()) void read(s.paneId);
+      if (!document.hidden) for (const s of shown) void read(s.paneId);
     }, READ_EVERY);
     return () => {
       shown.delete(it);

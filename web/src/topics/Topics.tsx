@@ -27,7 +27,7 @@ import { paneNamed } from '../app/nav.ts';
 import { isOverlay } from '../app/routes.ts';
 import { historySheet, useSheetEscape } from '../app/sheet.ts';
 import { PageList, PagesPane, useNewPages, usePages } from '../pages/Pages.tsx';
-import { FOLD_LINE, Head, Note, ROW_COLOR } from '../shared/Column.tsx';
+import { FOLD_LINE, Head, Note, ROW_COLOR, Tabs } from '../shared/Column.tsx';
 import { PANELS, ResizeHandle } from '../shared/Resize.tsx';
 import { panelMark } from '../shared/RowTouch.tsx';
 import { icon } from '../shared/rows.tsx';
@@ -691,22 +691,6 @@ export function TopicSheet({ desk }: { desk: string }) {
     closeList();
     setTopic(desk, to);
   };
-  const tab = (name: string, n: number | undefined, on: boolean, fresh = 0) => (
-    <UnstyledButton
-      role="tab"
-      aria-selected={on}
-      data-n={n}
-      className="h-11 flex-1 border-t-2 border-transparent text-center text-(--color-text-dim) aria-selected:border-(--color-accent) aria-selected:text-(--color-text)"
-      onClick={() => {
-        list.current!.scrollTop = 0; // the other list from its top
-        setOnPages(name === 'Pages');
-      }}
-    >
-      {name} {n}
-      {!!fresh && ' '}
-      <Updated n={fresh}>{`${fresh} new`}</Updated>
-    </UnstyledButton>
-  );
   return (
     <OptionalPortal>
       <SideDrawer
@@ -748,10 +732,17 @@ export function TopicSheet({ desk }: { desk: string }) {
             </>
           )}
         </div>
-        <div role="tablist" className="flex shrink-0 border-t border-(--color-border)">
-          {tab('Topics', t.list.length, !onPages)}
-          {tab('Pages', pages?.length, onPages, newPages)}
-        </div>
+        <Tabs
+          at={onPages ? 'Pages' : 'Topics'}
+          pick={(name) => {
+            list.current!.scrollTop = 0; // the other list from its top
+            setOnPages(name === 'Pages');
+          }}
+          tabs={[
+            ['Topics', t.list.length],
+            ['Pages', pages?.length, !!newPages && <Updated n={newPages}>{`${newPages} new`}</Updated>],
+          ]}
+        />
         <UnstyledButton
           data-action="sheet-cancel"
           onClick={closeList}

@@ -3,9 +3,9 @@
  * right pane's (topics/Topics.tsx, pages/PageList.tsx) alike, so that the two look like one: a part's heading (Head) with a
  * button at its end (HeadButton), the line over each part but the first (PART), a row's colors (ROW_COLOR), a line that
  * opens more rows (FOLD_LINE) and what an empty list says (Note). A column's words are 16px from its edges, its rows as
- * wide as it is.
+ * wide as it is. On a phone, whose drawers have one part at a time, the parts are tabs (Tabs).
  */
-import { Button, Text } from '@mantine/core';
+import { Button, Text, UnstyledButton } from '@mantine/core';
 import type { ComponentPropsWithoutRef, ReactNode } from 'react';
 
 /** A part's heading: its `name` (none where a phone's tab says it), how many it has right after it (`n`), then the rest: what
@@ -61,6 +61,38 @@ export const ROW_COLOR =
 
 /** A line that opens and shuts the rows under it: its mark (RowTouch.tsx's panelMark), then what they are. */
 export const FOLD_LINE = `${DIM} flex min-h-7 items-center gap-1.5 text-[12px]`;
+
+/** A phone's drawer's parts as tabs, at its bottom, in the thumb's reach, over what scrolls there: each its name, how many it
+ *  has, and a mark for what is to be looked at in it. `at`: the name of the one on show. */
+export const Tabs = ({
+  at,
+  pick,
+  tabs,
+}: {
+  at: string;
+  pick: (name: string) => void;
+  tabs: [name: string, n?: number, mark?: ReactNode][];
+}) => (
+  <div
+    role="tablist"
+    className="sticky bottom-0 z-1 mt-auto flex shrink-0 border-t border-(--color-border) bg-(--color-surface)"
+  >
+    {tabs.map(([name, n, mark]) => (
+      <UnstyledButton
+        key={name}
+        role="tab"
+        aria-selected={name === at}
+        data-n={n}
+        className="h-11 flex-1 border-t-2 border-transparent text-center text-(--color-text-dim) aria-selected:border-(--color-accent) aria-selected:text-(--color-text)"
+        onClick={() => pick(name)}
+      >
+        {name} {n}
+        {mark && ' '}
+        {mark}
+      </UnstyledButton>
+    ))}
+  </div>
+);
 
 /** A list with nothing in it, or what its rows leave out, in words, where a row's would be. */
 export const Note = ({ children }: { children: ReactNode }) => (

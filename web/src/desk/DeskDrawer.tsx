@@ -9,23 +9,22 @@
 import { Button, UnstyledButton } from '@mantine/core';
 import { type ReactNode, useSyncExternalStore } from 'react';
 import { deskHash } from '../app/routes.ts';
-import { historySheet } from '../app/sheet.ts';
 import { deskSummary } from '../shared/dashboard-group.ts';
 import { SideDrawer } from '../shared/SideDrawer.tsx';
 import { deskNamed, store, useAppState } from '../shared/store.ts';
 import { useWide } from '../theme.ts';
 import { needsYou, openTodos, useActed, useMinute } from '../todos/Todos.tsx';
 import { agentCards } from './AgentRow.tsx';
-import { DeskPanel } from './DeskPanel.tsx';
+import { DeskPanel, deskSheet as sheet } from './DeskPanel.tsx';
 import { DeskSquare, Rail } from './Sidebar.tsx';
 
-const sheet = historySheet('deskDrawer');
 // whether its close gives the focus back to its opener: not after an Ask, which took it
 let giveBack = true;
 
-export function openDeskDrawer(name: string): void {
+/** Opens the drawer on `tab` (DeskPanel's): the to-do list's, unless what opens it is about an agent. */
+export function openDeskDrawer(tab = 'To-do'): void {
   giveBack = true;
-  sheet.open(name);
+  sheet.open(tab);
 }
 /** Closes the drawer; with `focus` false the focus stays where it is (an Ask's: in the composer). */
 export function closeDeskDrawer(focus = true): void {
@@ -44,7 +43,7 @@ export function DeskDrawer({ desk, dot }: { desk: string | null; dot: ReactNode 
     <SideDrawer
       side="left"
       sheet={sheet}
-      open={desk ? () => openDeskDrawer(desk) : undefined}
+      open={desk ? () => openDeskDrawer() : undefined}
       close={close}
       giveBack={() => giveBack}
       label="Desks"
@@ -76,7 +75,7 @@ export function DesksButton({ name }: { name: string }) {
       aria-expanded={open}
       aria-label={others ? `Desks, ${others} waiting on you at the others` : 'Desks'}
       title="Desks"
-      onClick={() => openDeskDrawer(name)}
+      onClick={() => openDeskDrawer()}
     >
       <DeskSquare o={o} n={others} on />
     </UnstyledButton>
@@ -84,7 +83,8 @@ export function DesksButton({ name }: { name: string }) {
 }
 
 /** A phone's Desk topbar's right: "Needs you · n" while something waits on the user at this Desk, "To-do · n" (dim)
- *  while only items due later wait, else nothing. It opens the drawer. None on a PC, whose sidebar has them. */
+ *  while only items due later wait, else nothing. It opens the drawer, on its agents while one of them waits. None on a PC,
+ *  whose sidebar has them. */
 export function NeedsOpen({ name }: { name: string }) {
   const state = useAppState();
   const now = useMinute();
@@ -95,6 +95,7 @@ export function NeedsOpen({ name }: { name: string }) {
   const n = needsYou(o, state, now);
   const todos = openTodos(o).length;
   if (!n && !todos) return null;
+  const { blocked } = deskSummary(agentCards(state, o), store.seenDone);
   return (
     <Button
       className="shrink-0"
@@ -106,9 +107,9 @@ export function NeedsOpen({ name }: { name: string }) {
       variant={n ? 'filled' : 'default'}
       color="blocked"
       c={n ? 'white' : 'dimmed'}
-      data-blocked={deskSummary(agentCards(state, o), store.seenDone).blocked.length}
+      data-blocked={blocked.length}
       aria-haspopup="dialog"
-      onClick={() => openDeskDrawer(name)}
+      onClick={() => openDeskDrawer(blocked.length ? 'Agents' : 'To-do')}
     >
       {n ? `Needs you · ${n}` : `To-do · ${todos}`}
     </Button>

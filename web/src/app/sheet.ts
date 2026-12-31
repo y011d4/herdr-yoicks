@@ -53,7 +53,7 @@ export function useSheetEscape(close: (() => void) | null, over = '[data-modal-b
   }, [close, over]);
 }
 
-/** The sheet on show: what it is of (a Desk's name), its history entry's mark, what had the focus (it gets it back), and
+/** The sheet on show: what it is of (a Desk's name; the drawer of Desks: its tab), its history entry's mark, what had the focus (it gets it back), and
  *  the URL it was opened at (`at`: moved on from it, its entry is no longer one of its own). */
 interface OpenSheet {
   name: string;
@@ -123,6 +123,12 @@ export function historySheet(key: string) {
         moving = false;
       }
       history.replaceState({ [key]: open.mark }, '');
+    },
+    /** The sheet on show is of `name` from now on (a drawer's tab), and so is its entry: Back onto it shows that. */
+    turn(name: string): void {
+      if (!current) return;
+      marks.get(current.mark)!.name = name;
+      set({ ...current, name });
     },
     /** Closes the sheet, takes its history entry back off when it is still the one on top (moved on, `move`: only the
      *  mark, the entry being the route's now), and gives the focus back, unless `focus` is false (what closed it took

@@ -139,7 +139,8 @@ function Order() {
 const WAITS = { fz: 13, c: 'blocked', fw: 600, px: 16, pb: 8 } as const;
 
 /** What waits on the user at Desk `o` (`s`: its agents' summary): its orchestrator's question, its blocked agents (whose
- *  menu asks about one with `askAgent`) and its to-do list. */
+ *  menu asks about one with `askAgent`; in a phone's drawer, which `close` closes, they are under its Agents tab) and, with
+ *  `list`, its to-do list, there without its name, which its tab says. */
 export function NeedsList({
   o,
   s,
@@ -147,7 +148,7 @@ export function NeedsList({
   ask,
   askAgent,
   close,
-  behind,
+  list,
 }: {
   o: OrchestratorView;
   s: DeskSummary;
@@ -155,7 +156,7 @@ export function NeedsList({
   ask?: (it: TodoItem) => void;
   askAgent?: (c: DashboardCard) => void;
   close?: (focus?: boolean) => void;
-  behind?: () => boolean;
+  list: boolean;
 }) {
   return (
     <>
@@ -168,11 +169,11 @@ export function NeedsList({
           {`${putOff(o) > 1 ? `${putOff(o)} questions wait` : 'A question waits'} for your answer later, ${o.paneId ? 'below the chat' : 'once it is started'}.`}
         </Text>
       )}
-      <Blocked cards={s.blocked} ask={askAgent} askOff={!!o.headless?.pending} close={close} behind={behind} />
-      {(o.todos?.length ?? 0) > 0 && (
+      {!close && <Blocked cards={s.blocked} ask={askAgent} askOff={!!o.headless?.pending} />}
+      {list && !!o.todos?.length && (
         // the heading right in the part that scrolls, which on a PC keeps it in sight (style.css)
         <>
-          <Head name="To-do" className={`${PART} box-content`}>
+          <Head name={!close && 'To-do'} className={close ? '' : `${PART} box-content`}>
             <Order />
           </Head>
           <Todos o={o} now={now} ask={ask} close={close} />
@@ -182,19 +183,15 @@ export function NeedsList({
   );
 }
 
-/** Agents waiting on the user, under "Waiting on you", as rows. Nothing without any. */
+/** A PC's: agents waiting on the user, under "Waiting on you", as rows. Nothing without any. */
 function Blocked({
   cards,
   ask,
   askOff,
-  close,
-  behind,
 }: {
   cards: DashboardCard[];
   ask?: (c: DashboardCard) => void;
   askOff?: boolean;
-  close?: (focus?: boolean) => void;
-  behind?: () => boolean;
 }) {
   if (!cards.length) return null;
   return (
@@ -203,7 +200,7 @@ function Blocked({
         Waiting on you
       </Text>
       {cards.map((c) => (
-        <AgentRow key={c.pane.paneId} card={c} ask={ask} askOff={askOff} close={close} behind={behind} />
+        <AgentRow key={c.pane.paneId} card={c} ask={ask} askOff={askOff} />
       ))}
     </>
   );
