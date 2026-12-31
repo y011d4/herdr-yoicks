@@ -9,7 +9,7 @@
  * State or history with it. Only as it lifts, FAR enough, is the drawer open or closed, style.css sliding it the rest of the way.
  */
 import { CloseButton } from '@mantine/core';
-import { useFocusReturn, useFocusTrap } from '@mantine/hooks';
+import { useFocusTrap } from '@mantine/hooks';
 import { Fragment, type ReactNode, useDeferredValue, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { type historySheet, useSheetEscape } from '../app/sheet.ts';
 
@@ -75,6 +75,7 @@ export function SideDrawer({
       const t = setTimeout(draw, START);
       return () => clearTimeout(t);
     }
+    sheet.giveFocus();
     const t = setTimeout(() => {
       used.current = false;
       setLive(false);
@@ -90,7 +91,6 @@ export function SideDrawer({
     };
   });
   useSheetEscape(open ? close : null);
-  useFocusReturn({ opened: open, shouldReturnFocus: sheet.givesFocus() });
   const trap = useFocusTrap(open && live);
   const content = useDeferredValue(drawn || open ? <Fragment key={drawn || 1}>{children}</Fragment> : null);
   return (

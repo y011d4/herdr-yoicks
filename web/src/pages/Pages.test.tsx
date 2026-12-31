@@ -348,6 +348,14 @@ describe("a phone's sheet of topics", () => {
     await settle();
     assert.deepEqual([state(), topics(), list.scrollTop], [['Topics 1 false', 'Pages 2 true'], 0, 0]);
     assert.deepEqual(links()[0], ['/page/b2', '_blank', 'Three layouts']);
+    const names = [...document.querySelectorAll('[data-topic-sheet] button')].map(
+      (b) => b.getAttribute('aria-label') ?? b.textContent!,
+    );
+    assert.deepEqual(
+      names.filter((n) => /close|cancel/i.test(n)),
+      ['Close'],
+      "the drawer's own ✕ alone, over the pages too",
+    );
     await fire(() => topicList.close());
     await slid();
     await fire(() => topicList.open('personal'));

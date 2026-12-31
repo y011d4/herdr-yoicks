@@ -804,7 +804,7 @@ export async function p20(c: Ctx) {
       await sleep(500); // it slides 200ms
       pulls.push(
         await pg.ev(`(() => { const r = ${DRAWER}.getBoundingClientRect();
-          return [Math.round(r.right) === 0 ? 'shut' : r.left === 0 ? 'open' : 'at ' + r.left, history.state?.deskDrawer === undefined ? '' : '+', history.length - ${n}, location.hash === ${js(`#/desk/${enc(from)}`)}].join(''); })()`),
+          return [r.right <= 0 ? 'shut' : r.left === 0 ? 'open' : 'at ' + r.left, history.state?.deskDrawer === undefined ? '' : '+', history.length - ${n}, location.hash === ${js(`#/desk/${enc(from)}`)}].join(''); })()`),
       );
     };
     for (const [x, dx] of [

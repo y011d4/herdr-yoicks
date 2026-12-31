@@ -30,7 +30,6 @@ beforeEach(async () => {
         </div>
       </div>
       <p id="toast" />
-      <button type="button" id="opener" />
       <SideDrawer side="left" sheet={left} open={() => left.open('left')} label="L" hook="data-l" className="">
         <p id="in-left" />
       </SideDrawer>
@@ -39,6 +38,7 @@ beforeEach(async () => {
       </SideDrawer>
     </>,
   );
+  box.insertAdjacentHTML('beforeend', '<button id="opener"></button><button id="btn-desks"></button>'); // a topbar's
   for (const e of box.querySelectorAll('.side-panel')) Object.defineProperty(e, 'offsetWidth', { value: 300 });
   Object.defineProperty($('#table').parentElement, 'scrollWidth', { value: 900 }); // (nothing is laid out here)
 });
@@ -104,6 +104,13 @@ describe.each([
     await wait(50);
     assert.deepEqual([open(), history.state?.[side === 'left' ? 'testLeft' : 'testRight']], ['- -', undefined]);
     assert.equal(document.activeElement?.id, 'opener');
+  });
+
+  it("gives the focus to the Desk's square at Back, once what opened it has gone", async () => {
+    $('#opener').remove(); // its Desk's topbar, another picked on the rail
+    await act(async () => history.back());
+    await wait(50);
+    assert.equal(document.activeElement?.id, 'btn-desks');
   });
 
   it('leaves the focus where an Ask took it, and gives it back again at the next close', async () => {

@@ -53,12 +53,11 @@ export function useSheetEscape(close: (() => void) | null, over = '[data-modal-b
   }, [close, over]);
 }
 
-/** The sheet on show: what it is of (a Desk's name; the drawer of Desks: its tab), its history entry's mark, what had the focus (it gets it back), and
- *  the URL it was opened at (`at`: moved on from it, its entry is no longer one of its own). */
+/** The sheet on show: what it is of (a Desk's name; the drawer of Desks: its tab), its history entry's mark, and the URL it was
+ *  opened at (`at`: moved on from it, its entry is no longer one of its own). */
 interface OpenSheet {
   name: string;
   mark: number;
-  opener: HTMLElement | null;
   at: string;
 }
 
@@ -72,11 +71,21 @@ export function historySheet(key: string) {
   let current: OpenSheet | null = null;
   const listeners = new Set<() => void>();
   const marks = new Map<number, { name: string; at: string }>();
-  let gives = true; // the focus, back to its opener: not a close with `focus` false
+  let opener: HTMLElement | null = null; // what had the focus as the one on show, or the last one, was opened
+  let gives = true; // whether a close gives it back: not one with `focus` false
   const set = (next: OpenSheet | null): void => {
     if (next) gives = true;
     current = next;
     for (const fn of listeners) fn();
+  };
+  // With no opener (shown again from its history entry), or one gone (its topbar drawn anew for a Desk picked in the drawer):
+  // a phone's square of Desks, else ⚙, where such sheets are reached from.
+  const giveFocus = (): void => {
+    if (gives)
+      (opener?.isConnected
+        ? opener
+        : (document.getElementById('btn-desks') ?? document.getElementById('btn-settings'))
+      )?.focus({ preventScroll: true });
   };
   const onTop = (): unknown => history.state?.[key];
   let moving = false; // move's own navigation: its popstate is no leaving
@@ -89,7 +98,10 @@ export function historySheet(key: string) {
     const mark = onTop();
     if (current && mark !== current.mark) set(null);
     const known = typeof mark === 'number' ? marks.get(mark) : undefined;
-    if (!current && known) set({ ...known, mark: mark as number, opener: null });
+    if (!current && known) {
+      opener = null;
+      set({ ...known, mark: mark as number });
+    }
   });
   addEventListener('hashchange', () => {
     if (current && onTop() !== current.mark) set(null);
@@ -103,15 +115,16 @@ export function historySheet(key: string) {
       };
     },
     get: (): OpenSheet | null => current,
-    /** Whether its last close gave the focus back: a drawer (shared/SideDrawer.tsx) does it itself, for a Back too. */
-    givesFocus: (): boolean => gives,
+    /** Gives the focus back, unless its last close was not to: `close` has; a drawer (shared/SideDrawer.tsx) after a Back too. */
+    giveFocus,
     open(name: string): void {
       if (current) return;
       const mark = Math.random(); // this sheet's entry, not one a reload left behind
       marks.set(mark, { name, at: location.href });
       if (marks.size > MARKS_KEPT) marks.delete(marks.keys().next().value!);
       history.pushState({ [key]: mark }, '');
-      set({ name, mark, opener: focused(), at: location.href });
+      opener = focused();
+      set({ name, mark, at: location.href });
     },
     /** Takes the sheet on show along to route `hash`, still on show: its entry becomes that route's (the route before it
      *  stays under it, as a link's would), so Back closes it onto that one. The URL changes at once (a fragment), so the
@@ -148,11 +161,7 @@ export function historySheet(key: string) {
           back(history.state.confirm ? 2 : 1); // one of Modals.tsx's over it goes too
         else history.replaceState(null, '');
       }
-      if (!focus) return;
-      // a sheet shown again from its history entry has no opener: ⚙, where such sheets are reached from
-      (open.opener?.isConnected ? open.opener : document.getElementById('btn-settings'))?.focus({
-        preventScroll: true,
-      });
+      giveFocus();
     },
   };
 }
