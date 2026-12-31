@@ -27,7 +27,7 @@ import { paneNamed } from '../app/nav.ts';
 import { isOverlay } from '../app/routes.ts';
 import { historySheet, useSheetEscape } from '../app/sheet.ts';
 import { PageList, PagesPane, useNewPages, usePages } from '../pages/Pages.tsx';
-import { FOLD_LINE, Head, Note, ROW_COLOR, Tabs } from '../shared/Column.tsx';
+import { DRAWER_TOP, FOLD_LINE, Head, Note, ROW_COLOR, Tabs } from '../shared/Column.tsx';
 import { PANELS, ResizeHandle } from '../shared/Resize.tsx';
 import { panelMark } from '../shared/RowTouch.tsx';
 import { icon } from '../shared/rows.tsx';
@@ -652,9 +652,6 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
   );
 }
 
-// stable, for useSheetEscape
-const closeList = (): void => topicList.close(false);
-
 /** A phone's list of Desk `desk`'s topics (topicList), a drawer from the right (shared/SideDrawer.tsx), where a PC has them: a
  *  finger going left over the chat pulls it out. A pick filters the chat to it. Its other tab has the Desk's pages
  *  (pages/Pages.tsx); it opens on the topics. The tabs are at its bottom, in the thumb's reach. */
@@ -688,7 +685,7 @@ export function TopicSheet({ desk }: { desk: string }) {
     </UnstyledButton>
   );
   const pick = (to: string | null) => () => {
-    closeList();
+    topicList.close();
     setTopic(desk, to);
   };
   return (
@@ -697,22 +694,27 @@ export function TopicSheet({ desk }: { desk: string }) {
         side="right"
         sheet={topicList}
         open={() => topicList.open(desk)}
-        close={closeList}
         reset={() => setOnPages(false)}
         label="Topics"
         hook="data-topic-sheet"
         className="topic-drawer flex flex-col"
       >
-        <div ref={list} data-topics-list="" className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-2">
+        <div
+          ref={list}
+          data-topics-list=""
+          className="min-h-0 flex-1 scroll-pt-(--topbar-h) overflow-y-auto overscroll-contain"
+        >
           {onPages ? (
-            pages && <PageList desk={desk} pages={pages} close={closeList} />
+            pages && <PageList desk={desk} pages={pages} close={topicList.close} />
           ) : (
             <>
-              <Text fz={12} c="dimmed" px={16} pb={6} data-sheet-note="">
-                {t.list.length
-                  ? `${t.none} ${t.none === 1 ? 'item is' : 'items are'} in no topic.`
-                  : 'No topics yet: the Desk tags its posts with them.'}
-              </Text>
+              <Head className={DRAWER_TOP}>
+                <Text fz={12} c="dimmed" data-sheet-note="">
+                  {t.list.length
+                    ? `${t.none} ${t.none === 1 ? 'item is' : 'items are'} in no topic.`
+                    : 'No topics yet: the Desk tags its posts with them.'}
+                </Text>
+              </Head>
               {rows.map((x) => (
                 <Fragment key={x.slug}>
                   {row(`topic-${x.slug}`, <TopicRow x={x} on={x.slug === slug} />, pick(x.slug), {
@@ -743,13 +745,6 @@ export function TopicSheet({ desk }: { desk: string }) {
             ['Pages', pages?.length, !!newPages && <Updated n={newPages}>{`${newPages} new`}</Updated>],
           ]}
         />
-        <UnstyledButton
-          data-action="sheet-cancel"
-          onClick={closeList}
-          className="mb-2 flex min-h-12 shrink-0 items-center justify-center text-[16px] text-(--color-text-dim) hover:bg-(--color-border) active:bg-(--color-border)"
-        >
-          Cancel
-        </UnstyledButton>
       </SideDrawer>
     </OptionalPortal>
   );

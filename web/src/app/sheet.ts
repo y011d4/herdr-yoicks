@@ -72,7 +72,9 @@ export function historySheet(key: string) {
   let current: OpenSheet | null = null;
   const listeners = new Set<() => void>();
   const marks = new Map<number, { name: string; at: string }>();
+  let gives = true; // the focus, back to its opener: not a close with `focus` false
   const set = (next: OpenSheet | null): void => {
+    if (next) gives = true;
     current = next;
     for (const fn of listeners) fn();
   };
@@ -101,6 +103,8 @@ export function historySheet(key: string) {
       };
     },
     get: (): OpenSheet | null => current,
+    /** Whether its last close gave the focus back: a drawer (shared/SideDrawer.tsx) does it itself, for a Back too. */
+    givesFocus: (): boolean => gives,
     open(name: string): void {
       if (current) return;
       const mark = Math.random(); // this sheet's entry, not one a reload left behind
@@ -137,6 +141,7 @@ export function historySheet(key: string) {
     close(focus = true): void {
       const open = current;
       if (!open) return;
+      gives = focus;
       set(null);
       if (onTop() === open.mark) {
         if (location.href === open.at)

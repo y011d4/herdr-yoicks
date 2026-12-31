@@ -7,7 +7,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { confirmModal } from '../app/Modals.tsx';
 import { apiDelete } from '../shared/api.ts';
-import { HEAD_BUTTON, Head, HeadButton, Note, ROW_COLOR } from '../shared/Column.tsx';
+import { DRAWER_TOP, HEAD_BUTTON, Head, HeadButton, Note, ROW_COLOR } from '../shared/Column.tsx';
 import { draftKey, setQuote } from '../shared/drafts.ts';
 import { showToast } from '../shared/notify.ts';
 import { askAction, DOTS, icon, ROW_ITEM, RowMenuItems, useRowMenu } from '../shared/rows.tsx';
@@ -169,7 +169,7 @@ export function PageList({
   pages: DeskPage[] | null;
   name?: boolean;
   shown?: () => void;
-  close?: () => void;
+  close?: (focus?: boolean) => void;
 }) {
   const o = useStore(() => deskNamed(desk));
   const box = useRef<HTMLDivElement>(null);
@@ -215,11 +215,7 @@ export function PageList({
         if (selecting && e.key === 'Escape') select(false);
       }}
     >
-      <Head
-        name={!selecting && name && 'Pages'}
-        n={pages?.length}
-        className="in-[.topic-drawer]:sticky in-[.topic-drawer]:-top-2 in-[.topic-drawer]:z-1 in-[.topic-drawer]:bg-(--color-surface)"
-      >
+      <Head name={!selecting && name && 'Pages'} n={pages?.length} className={close && DRAWER_TOP}>
         {selecting ? (
           <>
             <CloseButton className="-ml-2 touch:size-11" aria-label="Stop selecting" onClick={() => select(false)} />
@@ -283,7 +279,7 @@ export function PageList({
                 ask={
                   o?.paneId
                     ? () => {
-                        close?.();
+                        close?.(false);
                         setQuote(draftKey('', desk), pageQuote(p));
                       }
                     : undefined

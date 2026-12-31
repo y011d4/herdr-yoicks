@@ -602,7 +602,7 @@ with a line on what a Desk is and **Start**.
 Over a Desk, a finger going **right** pulls that drawer out from the left, and one going **left** pulls the list of
 [topics](#topics) and [pages](#pages) out from the right (while the Desk runs), so neither takes a reach to the top bar. The
 drawer follows the finger: let go 80px on or more (about a fifth of the screen) and it opens, before that it goes back. The
-swipe back closes it, as do a tap outside it and Back.
+swipe back closes it, as do the ✕ at its top right, a tap outside it, Escape and Back.
 
 - A swipe does nothing when it starts within 32px of the screen's left or right edge, where the phone's own Back starts; on a
   text field, a question's answers, or a table or code that scrolls sideways; nor while the keyboard is up, text is selected or the page

@@ -161,7 +161,8 @@ Traps:
 - **A phone's two drawers are in the page while closed too** (`shared/SideDrawer.tsx`: drawn ahead, past the screen's edge,
   so a finger pulls one out without a stop): `#desk-rail`, `#desk-panel` and the list of topics are found there, and an open
   one is `[data-desk-drawer]` or `[data-topic-sheet]`. A tap lands in one once it has slid in (`inert` until then). What a
-  closed one's lists show of a State is drawn in slices (`useHeldState`'s `behind`). A swipe across is theirs over the whole
+  closed one's lists show of a State is drawn in slices (`useHeldState`'s `behind`). Both close alike, focus included
+  (`SideDrawer`'s comment): what closes one is added there, for both. A swipe across is theirs over the whole
   Desk: a part with one of its own cancels its touchmove, and one that scrolls inside `#screen` or a drawer needs the
   `touch-action` of style.css's list, or the browser takes the swipe.
 - **A node replaced under a finger cancels its gesture** (and a tap's touchend with it): the terminal holds its renders

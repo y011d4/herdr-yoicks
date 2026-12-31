@@ -513,6 +513,8 @@ describe('the list with older versions and deleting', () => {
     await fire(() => more('e5').click());
     await press('page-ask');
     assert.deepEqual([getQuote(mine), topicList.get()], [pageQuote(shelf.personal[2]), null]);
+    await refocused();
+    assert.ok(document.activeElement === composer); // nor does the drawer give it back to what opened it
   });
 
   it("has Ask the orchestrator off while the Desk's question is open, and none where the Desk has no composer: stopped", async () => {

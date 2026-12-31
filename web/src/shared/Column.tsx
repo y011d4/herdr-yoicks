@@ -62,6 +62,10 @@ export const ROW_COLOR =
 /** A line that opens and shuts the rows under it: its mark (RowTouch.tsx's panelMark), then what they are. */
 export const FOLD_LINE = `${DIM} flex min-h-7 items-center gap-1.5 text-[12px]`;
 
+/** The first line of a phone's drawer's list (a Head), as the Desk's name is the other's: in view over what scrolls, its end left
+ *  to the drawer's ✕ (SideDrawer.tsx). */
+export const DRAWER_TOP = 'sticky top-0 z-1 min-h-(--topbar-h) bg-(--color-surface) pr-13!';
+
 /** A phone's drawer's parts as tabs, at its bottom, in the thumb's reach, over what scrolls there: each its name, how many it
  *  has, and a mark for what is to be looked at in it. `at`: the name of the one on show. */
 export const Tabs = ({
