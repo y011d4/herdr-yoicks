@@ -30,30 +30,15 @@ beforeEach(async () => {
         </div>
       </div>
       <p id="toast" />
-      <SideDrawer
-        side="left"
-        sheet={left}
-        open={() => left.open('left')}
-        close={() => left.close(false)}
-        label="L"
-        hook="data-l"
-        className=""
-      >
+      <SideDrawer side="left" sheet={left} open={() => left.open('left')} label="L" hook="data-l" className="">
         <p id="in-left" />
       </SideDrawer>
-      <SideDrawer
-        side="right"
-        sheet={right}
-        open={() => right.open('right')}
-        close={() => right.close(false)}
-        label="R"
-        hook="data-r"
-        className=""
-      >
+      <SideDrawer side="right" sheet={right} open={() => right.open('right')} label="R" hook="data-r" className="">
         <p id="in-right" />
       </SideDrawer>
     </>,
   );
+  box.insertAdjacentHTML('beforeend', '<button id="opener"></button><button id="btn-desks"></button>'); // a topbar's
   for (const e of box.querySelectorAll('.side-panel')) Object.defineProperty(e, 'offsetWidth', { value: 300 });
   Object.defineProperty($('#table').parentElement, 'scrollWidth', { value: 900 }); // (nothing is laid out here)
 });
@@ -86,6 +71,63 @@ async function pull(el: string, at: At[], end?: 'touchend' | 'touchcancel'): Pro
   await wait();
   return moved;
 }
+
+describe.each([
+  ['left', left, 'l'],
+  ['right', right, 'r'],
+] as const)('the %s drawer', (side, sheet, hook) => {
+  const drawer = (): HTMLElement => $(`.side-drawer[data-side="${side}"]`);
+  const x = (): HTMLElement => drawer().querySelector<HTMLElement>('button[aria-label="Close"]')!;
+  beforeEach(async () => {
+    $('#opener').focus();
+    await act(async () => sheet.open(side));
+    await wait(250); // slid in,
+    await wait(); // the focus in it
+    assert.ok(drawer().contains(document.activeElement));
+  });
+
+  it('has a ✕ named Close, before what is in it', () => {
+    assert.equal(x().id, `btn-${hook}-close`);
+    assert.ok(x().compareDocumentPosition($(`#in-${side}`)) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it.each<[string, () => unknown]>([
+    ['its ✕', () => x().click()],
+    ['a tap outside it', () => drawer().querySelector<HTMLElement>('.side-dim')!.click()],
+    [
+      'Escape',
+      () => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+    ],
+    ['Back', () => history.back()],
+  ])('closes by %s, off its history entry, the focus back on what opened it', async (_, close) => {
+    await act(async () => void close());
+    await wait(50);
+    assert.deepEqual([open(), history.state?.[side === 'left' ? 'testLeft' : 'testRight']], ['- -', undefined]);
+    assert.equal(document.activeElement?.id, 'opener');
+  });
+
+  it("gives the focus to the Desk's square at Back, once what opened it has gone", async () => {
+    $('#opener').remove(); // its Desk's topbar, another picked on the rail
+    await act(async () => history.back());
+    await wait(50);
+    assert.equal(document.activeElement?.id, 'btn-desks');
+  });
+
+  it('leaves the focus where an Ask took it, and gives it back again at the next close', async () => {
+    await act(async () => {
+      sheet.close(false);
+      $('#field').focus();
+    });
+    await wait(50);
+    assert.equal(document.activeElement?.id, 'field');
+    $('#opener').focus();
+    await act(async () => sheet.open(side));
+    await wait(250);
+    await act(async () => history.back());
+    await wait(50);
+    assert.equal(document.activeElement?.id, 'opener');
+  });
+});
 
 describe('a drawer pulled by a finger', () => {
   it.each<[string, string, At[], string]>([

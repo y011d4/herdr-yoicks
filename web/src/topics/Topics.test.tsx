@@ -14,6 +14,8 @@ import { createChatLog } from '../chat/ChatLog.tsx';
 import { showTodoSource } from '../chat/Message.tsx';
 import type { ChatLog } from '../chat/pane-view.ts';
 import '../chat/post-keys.ts';
+import { DeskDrawer } from '../desk/DeskDrawer.tsx';
+import { deskSheet } from '../desk/DeskPanel.tsx';
 import { DESKTOP_QUERY } from '../shared/composer-keys.ts';
 import { clearToasts, getToasts } from '../shared/notify.ts';
 import { setAppState, setTopic, store } from '../shared/store.ts';
@@ -586,6 +588,27 @@ describe("a phone's topbar Topics and its sheet", () => {
     assert.ok($(bar, '[data-topics-new]') === null && button()!.getAttribute('aria-label') === 'Topics and pages');
   });
 
+  it("closes as the other drawer, the Desks', on every tab: by a ✕ named Close at its top, nothing under the tabs", async () => {
+    await draw(<DeskDrawer desk="personal" dot={null} />);
+    for (const [sheet, drawer] of [
+      [deskSheet, '[data-desk-drawer]'],
+      [topicList, '[data-topic-sheet]'],
+    ] as const) {
+      await fire(() => sheet.open('personal'));
+      for (const tab of [0, 1]) {
+        await fire(() => document.querySelectorAll<HTMLElement>(`${drawer} [role="tab"]`)[tab].click());
+        const buttons = [...document.querySelectorAll<HTMLElement>(`${drawer} button`)];
+        const names = buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent!);
+        assert.deepEqual(
+          [names[0], names.filter((n) => /close|cancel/i.test(n)), buttons.at(-1)!.role],
+          ['Close', ['Close'], 'tab'],
+          `${drawer}, tab ${tab}`,
+        );
+      }
+      await fire(() => sheet.close());
+    }
+  });
+
   it("isn't there on a PC, whose pane has them", async () => {
     await setWide(true);
     assert.ok(button() === null);
@@ -595,7 +618,7 @@ describe("a phone's topbar Topics and its sheet", () => {
     const sheet = (): HTMLElement | null => $(document.body, '[data-topic-sheet]');
     const marked = (): boolean => history.state?.topicSheet !== undefined;
     const onDesk = (): boolean => history.state?.desk === desk; // its entry on top, and no other: the next Back leaves it
-    const pick = (action: string): Promise<void> => fire(() => $(sheet()!, `[data-action="${action}"]`)!.click());
+    const pick = (sel: string): Promise<void> => fire(() => $(sheet()!, sel)!.click());
     let len: number;
     let desk: number; // its entry's own mark: the test before has one too
     beforeEach(async () => {
@@ -614,11 +637,14 @@ describe("a phone's topbar Topics and its sheet", () => {
       assert.deepEqual(seenPosts, [{ id: 3 }]);
     });
 
-    it.each(['sheet-cancel', 'topic-img'])('takes its entry back off, closed by %s', async (action) => {
-      await pick(action);
-      await settle();
-      assert.ok(!sheet() && onDesk());
-    });
+    it.each(['#btn-topic-sheet-close', '[data-action="topic-img"]'])(
+      'takes its entry back off, closed by %s',
+      async (sel) => {
+        await pick(sel);
+        await settle();
+        assert.ok(!sheet() && onDesk());
+      },
+    );
 
     it('goes with its Desk, its entry too', async () => {
       await unmounts.pop()!();

@@ -18,21 +18,12 @@ import { agentCards } from './AgentRow.tsx';
 import { DeskPanel, deskSheet as sheet } from './DeskPanel.tsx';
 import { DeskSquare, Rail } from './Sidebar.tsx';
 
-// whether its close gives the focus back to its opener: not after an Ask, which took it
-let giveBack = true;
-
 /** Opens the drawer on `tab` (DeskPanel's): the to-do list's, unless what opens it is about an agent. */
 export function openDeskDrawer(tab = 'To-do'): void {
-  giveBack = true;
   sheet.open(tab);
 }
 /** Closes the drawer; with `focus` false the focus stays where it is (an Ask's: in the composer). */
-export function closeDeskDrawer(focus = true): void {
-  giveBack = focus;
-  sheet.close(false); // the focus is SideDrawer's to give back
-}
-// a close by ✕, the dimmed screen or Escape: stable, for useSheetEscape
-const close = (): void => closeDeskDrawer();
+export const closeDeskDrawer = sheet.close;
 // a Desk picked on its rail: shown under the drawer, which stays
 const pick = (name: string): void => sheet.move(deskHash(name));
 const closed = (): boolean => !sheet.get();
@@ -44,8 +35,6 @@ export function DeskDrawer({ desk, dot }: { desk: string | null; dot: ReactNode 
       side="left"
       sheet={sheet}
       open={desk ? () => openDeskDrawer() : undefined}
-      close={close}
-      giveBack={() => giveBack}
       label="Desks"
       hook="data-desk-drawer"
       className="desk-drawer-content flex"

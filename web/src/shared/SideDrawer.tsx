@@ -8,7 +8,8 @@
  * (React's deferred renders, in slices). The finger moves it by its transform, and the dimmed screen by its opacity, alone: no
  * State or history with it. Only as it lifts, FAR enough, is the drawer open or closed, style.css sliding it the rest of the way.
  */
-import { useFocusReturn, useFocusTrap } from '@mantine/hooks';
+import { CloseButton } from '@mantine/core';
+import { useFocusTrap } from '@mantine/hooks';
 import { Fragment, type ReactNode, useDeferredValue, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { type historySheet, useSheetEscape } from '../app/sheet.ts';
 
@@ -30,33 +31,34 @@ type Side = 'left' | 'right';
 const drawers: Partial<Record<Side, { root: HTMLElement; draw: () => void; open?: () => void; close: () => void }>> =
   {};
 
-/** A drawer at `side`, open while `sheet` is; `open` opens it for a finger (none: it can't be pulled out now), `close` closes it.
+/** A drawer at `side`, open while `sheet` is; `open` opens it for a finger (none: it can't be pulled out now).
  *  Open, it carries `hook` (and is a dialog: keys look for one). Its content starts over once it has closed (`reset`: what the
- *  caller keeps of it), scrolled to its top. `giveBack`: whether a close gives the focus back to what had it. */
+ *  caller keeps of it), scrolled to its top.
+ *
+ *  Both close alike, by the sheet's own `close`: ✕ at the top right, over the first line of what is in it (DRAWER_TOP in
+ *  shared/Column.tsx keeps its end free), the swipe back, a tap outside, Escape and Back; the focus then goes back to what had
+ *  it, unless the close was told not to (an Ask's, into the composer). */
 export function SideDrawer({
   side,
   sheet,
   open: pullOut,
-  close,
   label,
   hook,
   className,
   reset,
-  giveBack,
   children,
 }: {
   side: Side;
   sheet: ReturnType<typeof historySheet>;
   open?: () => void;
-  close: () => void;
   label: string;
   hook: `data-${string}`;
   className: string;
   reset?: () => void;
-  giveBack?: () => boolean;
   children: ReactNode;
 }) {
   const open = !!useSyncExternalStore(sheet.subscribe, sheet.get);
+  const { close } = sheet;
   const root = useRef<HTMLDivElement>(null);
   const [drawn, setDrawn] = useState(0); // how many times its content was drawn from the start; 0: not yet
   const draw = (): void => setDrawn((n) => n || 1);
@@ -73,6 +75,7 @@ export function SideDrawer({
       const t = setTimeout(draw, START);
       return () => clearTimeout(t);
     }
+    sheet.giveFocus();
     const t = setTimeout(() => {
       used.current = false;
       setLive(false);
@@ -88,7 +91,6 @@ export function SideDrawer({
     };
   });
   useSheetEscape(open ? close : null);
-  useFocusReturn({ opened: open, shouldReturnFocus: !!giveBack?.() });
   const trap = useFocusTrap(open && live);
   const content = useDeferredValue(drawn || open ? <Fragment key={drawn || 1}>{children}</Fragment> : null);
   return (
@@ -106,6 +108,14 @@ export function SideDrawer({
       >
         {/* where the focus starts: not on a control (its ring would show), nor on a row (its menu would seem to wait) */}
         <div className="absolute size-0 outline-none" tabIndex={-1} data-autofocus />
+        <CloseButton
+          id={`btn-${hook.slice(5)}-close`}
+          aria-label="Close"
+          size="xl"
+          iconSize={18}
+          className="absolute right-2 z-2 mt-1 text-(--color-text-dim) hover:text-(--color-text)"
+          onClick={() => close()}
+        />
         {content}
       </section>
     </div>

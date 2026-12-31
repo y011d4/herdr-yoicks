@@ -282,7 +282,7 @@ export const topicsShots: Shot[] = [
     clip: () => {
       if (size() === 'phone') return $('.topic-drawer');
       const list = $('.topic-drawer [data-page-list]')!;
-      list.style.cssText = 'flex: none; height: 400px; overflow: clip'; // whatever the tabs and Cancel leave it
+      list.style.cssText = 'flex: none; height: 400px; overflow: clip'; // whatever the tabs leave it
       return list;
     },
   },

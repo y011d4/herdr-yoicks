@@ -1092,6 +1092,10 @@ describe('App', () => {
       !drawer() && hash() === '#/desk/work' && history.state?.deskDrawer === undefined && back.mock.calls.length === 0,
       "✕: closed there, its entry the Desk's own (no Back, which would leave it)",
     );
+    assert.ok(
+      document.activeElement === $('#btn-desks'),
+      "the focus on work's square: what opened it went with personal's topbar",
+    );
     history.back();
     await settle();
     assert.equal(location.hash, '#/desk/personal', 'Back then: the Desk before, as after a link');

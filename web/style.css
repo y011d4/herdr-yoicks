@@ -471,8 +471,8 @@ body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 3
 .side-dim { inset-inline: 0; background: #000; opacity: 0; }
 [data-open] > .side-dim { opacity: 0.55; pointer-events: auto; }
 .side-panel { pointer-events: auto; width: min(88vw, 368px); padding: var(--safe-top) 0 var(--safe-bottom); background: var(--color-surface); outline: none; }
-[data-side='left'] > .side-panel { left: 0; transform: translateX(-100%); }
-[data-side='right'] > .side-panel { right: 0; transform: translateX(100%); }
+[data-side='left'] > .side-panel { left: 0; transform: translateX(calc(-100% - 1px)); } /* a pixel more: 88vw is seldom whole, and what is left of one showed at the edge */
+[data-side='right'] > .side-panel { right: 0; transform: translateX(calc(100% + 1px)); }
 [data-open] > .side-panel.side-panel { transform: none; }
 .side-drawer:not([data-open]) > .side-panel::after { content: ''; position: absolute; inset: 0; } /* on its way out: no row's to take a tap */
 @media (prefers-reduced-motion: reduce) { .side-drawer > * { transition: none; } }

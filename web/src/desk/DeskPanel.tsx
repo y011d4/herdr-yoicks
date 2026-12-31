@@ -1,7 +1,7 @@
 /**
  * desk/DeskPanel.tsx — the Desk on show's column (`name`; none before a State or with no Desk): beside the rail on a PC
- * (desk/Sidebar.tsx), in the drawer of Desks on a phone (desk/DeskDrawer.tsx, `close`: ✕ beside its name, and an Ask
- * closes the drawer first, the composer then in sight). Its name, then Needs you (its question, its account's blocked
+ * (desk/Sidebar.tsx), in the drawer of Desks on a phone (desk/DeskDrawer.tsx, `close`: an Ask closes the
+ * drawer first, the composer then in sight; its ✕, beside the name, is shared/SideDrawer.tsx's). Its name, then Needs you (its question, its account's blocked
  * agents, its to-do list), its other agents by urgency, and last Other: the agents no Desk's account lists; each part drawn
  * as the right pane's are (shared/Column.tsx), on a PC on the chat's background too. There, what needs the
  * user and the agents share the height as its topics and pages do, each scrolling on its own under its headings, the line
@@ -11,7 +11,7 @@
  * It holds still while a finger is down (useHeldState, which `behind` is for), and keeps its scrollTop when a push reorders the rows (no
  * scroll anchoring).
  */
-import { CloseButton, Text } from '@mantine/core';
+import { Text } from '@mantine/core';
 import { useRef, useSyncExternalStore } from 'react';
 import { historySheet } from '../app/sheet.ts';
 import { Head, Note, PART, Tabs } from '../shared/Column.tsx';
@@ -88,21 +88,11 @@ export function DeskPanel({
       className={`flex flex-col ${close ? 'min-w-0 flex-1 overflow-y-auto overscroll-contain [overflow-anchor:none]' : 'w-[var(--desk-w,300px)] shrink-0 border-r border-(--color-border) [--color-surface:var(--color-bg)]'} bg-(--color-surface)`}
     >
       {/* a top bar, the start of the topbar on a PC (style.css); kept in view over the list */}
-      <div className="topbar sticky top-0 z-1 gap-0">
+      <div className={`topbar sticky top-0 z-1 gap-0 ${close ? 'pr-13' : ''}`}>
         {o && (
           <Text id="desk-panel-name" fw={700} fz={17} truncate>
             {orchestratorLabel(o)}
           </Text>
-        )}
-        {close && (
-          <CloseButton
-            id="btn-desk-drawer-close"
-            aria-label="Close"
-            size="xl"
-            iconSize={18}
-            className="-mr-2 ml-auto shrink-0 text-(--color-text-dim) hover:text-(--color-text)"
-            onClick={() => close()}
-          />
         )}
       </div>
       {o && (
