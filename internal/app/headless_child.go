@@ -441,10 +441,12 @@ func (r *headlessRunner) reap() {
 	}
 }
 
-// scriptError is the end of what a Desk's own command wrote to stderr, as its errors tell it: the user's script may print
-// its key (set -x).
+// scriptError is the end of what a Desk's own command wrote to stderr, as its errors tell it: what may be a key hidden,
+// and the lines a `set -x` traces, which may have one in any form, left out.
 func scriptError(stderr string) string {
-	return model.Clip(hideSecrets(model.OneLine(model.StripANSI(stderr))), 200)
+	lines := slices.DeleteFunc(strings.Split(model.StripANSI(stderr), "\n"), func(l string) bool { return strings.HasPrefix(l, "+") })
+	said := []rune(hideSecrets(model.OneLine(strings.Join(lines, "\n"))))
+	return string(said[max(0, len(said)-200):])
 }
 
 // check runs its claude (command) with args under the child's env, in its dir (≤15 s).

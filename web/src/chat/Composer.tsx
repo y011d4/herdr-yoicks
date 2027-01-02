@@ -549,8 +549,7 @@ export function Composer({
       )}
       {locked && (
         <Text id="composer-locked" fz={12} c="blocked" pt={8} className="px-3 lg:px-(--wide-gutter)">
-          Answer the question above{locked === 'run' ? ' or' : ','} press Chat about this to write about it
-          {locked === 'run' ? '' : ', or Answer later to go on without it'}.
+          {`Answer the question above${locked === 'run' ? ' or' : ','} press Chat about this to write about it${locked === 'run' ? '' : ', or Answer later to go on without it'}.`}
         </Text>
       )}
       <Group gap={6} wrap="nowrap" pt={8} pb={6} className="px-3 lg:px-(--wide-gutter)">

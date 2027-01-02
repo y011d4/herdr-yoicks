@@ -146,8 +146,9 @@ func (r *headlessRunner) approve(ctx context.Context, req *mcp.CallToolRequest, 
 // The two options of a permissionQuestion.
 const allowTool, denyTool = "Run it", "Don't run it"
 
-// braceLineRE is a line that looks like the start of the JSON permissionQuestion puts under a command.
-var braceLineRE = regexp.MustCompile(`(?m)^[\s\x{3000}]*\{`)
+// braceLineRE is what may look like the start of the JSON permissionQuestion puts under a command: a brace at a line's
+// start, or after spaces enough to wrap one there.
+var braceLineRE = regexp.MustCompile(`(?m)(?:^|[\s\x{3000}]{2})[\s\x{3000}]*\{`)
 
 // permissionQuestion is what a use of one of the Desk's own tools asks the user: all of its input, nothing left out. A
 // command is its own words, the rest under it as JSON; one that could be taken for either (what is under it not its own)

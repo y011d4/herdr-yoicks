@@ -416,6 +416,19 @@ func TestDeskToolsTakeTurns(t *testing.T) {
 	}
 }
 
+func TestScriptError(t *testing.T) {
+	for stderr, want := range map[string]string{
+		"lab.sh: no such host\n": "lab.sh: no such host",
+		"+ curl --api-key short-1 x\n++ date\ncurl: (6) no such host\n": "curl: (6) no such host",
+		"TOKEN=abc": "[hidden]",
+		strings.Repeat("noise ", 100) + "\nthe end": (strings.Repeat("noise ", 100) + "the end")[607-200:],
+	} {
+		if got := scriptError(stderr); got != want {
+			t.Errorf("%.40q: %q, want %q", stderr, got, want)
+		}
+	}
+}
+
 func TestPermissionQuestion(t *testing.T) {
 	for input, want := range map[string]string{
 		`{"command":"ls -l\n\techo"}`:                      "ls -l\n\techo",
@@ -435,7 +448,7 @@ func TestPermissionQuestion(t *testing.T) {
 			t.Errorf("%s: %q, want %q", input, got, want)
 		}
 	}
-	for _, looks := range []string{"ls\n \n{", "ls\n\t\n{", "ls\n\n {", "ls\n　\n　{", "ls\n{", " {"} {
+	for _, looks := range []string{"ls\n \n{", "ls\n\t\n{", "ls\n\n {", "ls\n　\n　{", "ls\n{", " {", "ls" + strings.Repeat(" ", 80) + "{"} {
 		if got := permissionQuestion(map[string]any{"command": looks}); !strings.HasPrefix(got, "{\n  \"command\": ") {
 			t.Errorf("%q reads as something under a command: %q", looks, got)
 		}
