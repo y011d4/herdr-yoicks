@@ -80,7 +80,8 @@
   file Claude Code reads sets one or an `apiKeyHelper`, and when `claude auth status` names anything but a claude.ai
   subscription; and it is stopped when Claude Code then reports that it uses an API key.
 - Only a Desk whose `desk.json` says [`"billing": "any"`](./config#desk-run) skips these checks, and still gets no key
-  from the PC's environment. A `command` or `tools` of its own takes none of them away.
+  from the PC's environment. A `command` or `tools` of its own takes none of them away: the command is checked as it
+  runs, for all it may set but an `ANTHROPIC_BASE_URL`, which Claude Code doesn't report.
 - A Desk has Yoicks' tools and no other, or exactly the `tools` its `desk.json` lists: it is stopped when Claude Code
   reports any other set, and a use of a tool that isn't listed is refused.
 

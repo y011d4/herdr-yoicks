@@ -194,28 +194,31 @@ doesn't set), or have its `command` set it: a key in the PC's own environment re
 
 **`command`**: the command that runs in `claude`'s place, a list of words. The first is the program: a name on the
 `PATH`, or a path from `/` or `~/` (a leading `~/` is expanded in every word). No shell reads it. The bridge's arguments
-come after yours, and it has to end in Claude Code run with them:
+come after yours, and it has to end in Claude Code run with them, all of them:
 
 ```sh
 #!/bin/sh
 # ~/bin/lab-claude.sh
 shift   # its own word, desk
-exec claude "$@" --mcp-config "$HOME/lab-mcp.json"
+exec claude --mcp-config="$HOME/lab-mcp.json" "$@"
 ```
 
-It is also run with `--version` and with `auth status --json` before each start, so the subscription is checked through
-it: a Desk with a `command` and no `billing` is still refused when the command brings an API key. It gets the Desk's
-environment (a few variables such as `HOME` and `PATH`, and its `env.json`), not the PC's.
+It is also run with `--version` before each start and, without `"billing": "any"`, with `auth status --json`: the
+subscription is checked through it, and again in the session it starts, so one that brings an API key, a token or a cloud
+provider of its own is stopped. An address it sets (`ANTHROPIC_BASE_URL`) can't be seen: set none there without
+`"billing": "any"`. It gets the Desk's environment (a few variables such as `HOME` and `PATH`, and its `env.json`), not
+the PC's; write the account (`CLAUDE_CONFIG_DIR`) in `env.json`, which the bridge reads too, not in the command.
 
 **`tools`**: the only tools this Desk has, by their full names: Claude Code's own (`WebFetch`) and those of an MCP server
-your command adds (`mcp__<server>__<tool>`, with an `--mcp-config` after the bridge's arguments, as above). It gets none
+your command adds (`mcp__<server>__<tool>`, with an `--mcp-config=` of its own, as above). It gets none
 of Yoicks' tools (no workers, to-do list, schedules, pages or search of its own) and not the bundled rules, which are
 about them; its `local.md` stays. `["AskUserQuestion"]` is a Desk that only talks.
 
 - The tools Claude Code reports as it starts must be exactly these. One more, one missing or one of another name, and
   the bridge stops the Desk before it uses any. Nothing else would stop a tool the command adds by itself.
 - Claude Code's permission rules decide which uses ask you first ([Questions](../guide/desk#permissions)): a rule in the
-  account's settings that allows a tool lets it run unasked. A tool that isn't in the list is refused without asking.
+  account's settings that allows a tool lets it run unasked. A tool that isn't in the list is refused without asking. A
+  command that turns the permissions off (`--dangerously-skip-permissions`) is stopped.
 - The chat shows the uses of an MCP server's tool and their results, not those of Claude Code's own tools.
 
 ### `notify_url` {#notify-url}

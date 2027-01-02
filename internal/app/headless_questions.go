@@ -65,6 +65,14 @@ type approveIn struct {
 	ToolUseID string         `json:"tool_use_id"`
 }
 
+// asked is p in the activity log: a permission by its tool and the start of its input, which may be long.
+func (p *hlPending) asked() string {
+	if p.permission {
+		return model.Clip(p.questions[0].Header+": "+askedText(p.questions), 200)
+	}
+	return askedText(p.questions)
+}
+
 // approve is the child's --permission-prompt-tool: AskUserQuestion waits for the Desk's
 // answer, held open with progress notifications, and so does a use of one of the Desk's own tools;
 // anything else is denied unasked.
@@ -138,9 +146,13 @@ func (r *headlessRunner) approve(ctx context.Context, req *mcp.CallToolRequest, 
 const allowTool, denyTool = "Run it", "Don't run it"
 
 // permissionQuestion is what a use of one of the Desk's own tools asks the user: all of its input, nothing left out. A
-// command alone is its own words.
+// command is its own words, the rest under it as JSON; one that could be taken for either (what is under it not its own)
+// stays in the JSON.
 func permissionQuestion(input map[string]any) string {
 	what, isCommand := input["command"].(string)
+	if strings.HasPrefix(strings.TrimSpace(what), "{") || strings.Contains(what, "\n\n{") {
+		what, isCommand = "", false
+	}
 	if !isCommand || len(input) > 1 {
 		rest := maps.Clone(input)
 		if isCommand {
@@ -164,12 +176,19 @@ func permissionInput(tool, question string) map[string]any {
 		"options": []any{option(allowTool), option(denyTool)}}}}
 }
 
-// spelled is s with what a screen hides or reorders (control and format characters, a right-to-left override say) written
-// as its code, so that what is read is what runs.
+// hidden is what a screen shows nothing of, or reorders the rest by (a right-to-left override, say), or shows as a plain
+// space or line break without being one.
+func hidden(c rune) bool {
+	return unicode.IsControl(c) && c != '\n' && c != '\t' || c == '\u2800' ||
+		unicode.In(c, unicode.Cf, unicode.Zl, unicode.Zp, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point) ||
+		unicode.Is(unicode.Zs, c) && c != ' ' && c != '\u3000' // (the full-width space is Japanese text's, and wide)
+}
+
+// spelled is s with what is hidden written as its code, so that what is read is what runs.
 func spelled(s string) string {
 	var b strings.Builder
 	for _, c := range s {
-		if c != '\n' && c != '\t' && (unicode.IsControl(c) || unicode.Is(unicode.Cf, c)) {
+		if hidden(c) {
 			fmt.Fprintf(&b, `\u{%x}`, c)
 		} else {
 			b.WriteRune(c)
@@ -217,12 +236,13 @@ func (r *headlessRunner) canUse(c *hlChild, cu *hlCanUse, epoch int) {
 // ask makes input (AskUserQuestion's, or a permissionQuestion; tool use toolUseID) the pending question: it is blocked
 // until answered. The same step notes that it reached the permission route (see watchAsk), so
 // no one sees it pending and still on its way. nil, the pending one untouched: the asking
-// child (epoch) has been replaced since, or the call ended while it waited its turn (inTurn).
+// child (epoch) has been replaced since or has ended (its call read late), or the call ended while it waited its turn
+// (inTurn).
 func (r *headlessRunner) ask(input map[string]any, toolUseID string, epoch int, permission bool) *hlPending {
 	b, _ := json.Marshal(input)
 	p := &hlPending{id: newUUID()[:8], toolUse: toolUseID, questions: transcript.AskQuestions(string(b)), input: input, permission: permission, at: r.clock.Now(), reply: make(chan map[string]any, 1)}
 	r.mu.Lock()
-	if live, queued := r.inTurn[toolUseID]; r.epoch != epoch || queued && !live {
+	if live, queued := r.inTurn[toolUseID]; r.epoch != epoch || r.child == nil || r.child.failed || queued && !live {
 		r.mu.Unlock()
 		return nil
 	}
@@ -236,7 +256,7 @@ func (r *headlessRunner) ask(input map[string]any, toolUseID string, epoch int, 
 	from := r.model.Status
 	r.model.Status = "blocked"
 	r.mu.Unlock()
-	r.activity.Add(r.def.Name, activity.Event{Kind: "question_asked", Text: askedText(p.questions), ToolUse: model.Strp(toolUseID)})
+	r.activity.Add(r.def.Name, activity.Event{Kind: "question_asked", Text: p.asked(), ToolUse: model.Strp(toolUseID)})
 	r.log("question %s pending", p.id)
 	r.onChange() // the State with the question first: the web's notification of the status has its words from there
 	r.statusChanged(from, "blocked")
@@ -281,6 +301,13 @@ func (r *headlessRunner) dropQuestion(p *hlPending) {
 	}
 }
 
+// endTurns: those waiting for their turn to ask (approve) ask nothing any more, as their calls ended; r.mu held.
+func (r *headlessRunner) endTurns() {
+	for id := range r.inTurn {
+		r.inTurn[id] = false
+	}
+}
+
 // denyPending ends the pending question unanswered; r.mu held.
 func (r *headlessRunner) denyPending(why string) {
 	if p := r.pending; p != nil {
@@ -317,7 +344,7 @@ func (r *headlessRunner) Answer(id string, answers map[string]any, deny string) 
 		in["answers"] = answers
 		p.reply <- map[string]any{"behavior": "allow", "updatedInput": in}
 		r.undefer(p.questions)
-		r.activity.Add(r.def.Name, activity.Event{Kind: "question_answered", Text: askedText(p.questions), Detail: model.Strp(answersText(p.questions, answers)), ToolUse: model.Strp(p.toolUse)})
+		r.activity.Add(r.def.Name, activity.Event{Kind: "question_answered", Text: p.asked(), Detail: model.Strp(answersText(p.questions, answers)), ToolUse: model.Strp(p.toolUse)})
 	}
 	r.log("question %s answered", id)
 	r.onChange()

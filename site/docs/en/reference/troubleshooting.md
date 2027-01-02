@@ -53,7 +53,9 @@ A Desk's env can't set what would bill an API key or move its home (`ANTHROPIC_*
 Desk on other billing on purpose: [`"billing": "any"`](./config#desk-run).
 
 A Desk that starts and then stops with `init: tools […], not […]; stopped` has other tools than its `desk.json`'s
-[`tools`](./config#desk-run): its command adds one, its MCP server didn't start, or a name is misspelt.
+[`tools`](./config#desk-run): its command adds one, its MCP server didn't start, or a name is misspelt. With `its command doesn't run Claude Code on a
+Claude subscription`, its [`command`](./config#desk-run) brings a key or a token: take it out, or write
+`"billing": "any"`.
 
 ### A Desk stopped by itself, with a warning {#crashed}
 

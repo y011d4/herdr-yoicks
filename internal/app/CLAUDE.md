@@ -121,10 +121,13 @@ unasked (`headless_questions.go`; the answers' contract: api.md; the panel: `Pro
   - `AnyBilling` alone skips the billing checks below (`checkBilling`, `Refused`'s variables, the init's `apiKeySource`);
     the env allowlist stays, so a key of the PC's reaches neither kind of Desk.
   - A `Command` is what every run goes through (`command`), `--version` and `auth status` too, so a key it exports is
-    found. Trap: an `--mcp-config` of its own goes after the bridge's arguments, as `hasMarker` reads the first.
+    found; one exported for the session alone is by the child's own answer to `initialize` (`checkAccount`: its `account`
+    names the plan, 2.1.349–2.1.358, and comes before the init). An `ANTHROPIC_BASE_URL` it exports shows nowhere. Trap:
+    its own flags go before the bridge's arguments, an `--mcp-config` in the `=` form: after them `auth status` refuses
+    it, and `hasMarker` looks for the bare word.
   - With `Tools` the child gets none of yoicks' (`r.tools` false: its MCP server has `approve` alone) and the init must
-    report exactly these, each later init none more. A command can add tools by itself and nothing else would stop
-    them: never loosen that check.
+    report exactly these, each later init none more, and permissions not turned off. A command can add tools by itself
+    and nothing else would stop them: never loosen that check.
 - Any other headless orchestrator stays on the Claude subscription (fail closed): its child's env is an
   allowlist (HOME PATH USER LOGNAME SHELL LANG LC_* TZ TMPDIR, TERM=dumb, then the entry's env; never
   `HERDR_*`, which would make herdr's hooks report it as a pane, nor a billing variable; only the claudelive test

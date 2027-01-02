@@ -402,8 +402,11 @@ func (r *headlessRunner) checkBilling(env []string) error {
 	json.Unmarshal(out, &auth)
 	r.log("auth status: authMethod=%s subscriptionType=%s", auth.AuthMethod, auth.SubscriptionType)
 	if err != nil || auth.AuthMethod != "claude.ai" || auth.SubscriptionType == "" {
-		return r.fail("auth", &model.LifecycleError{Status: 409, Code: "auth_refused", Message: fmt.Sprintf(
-			"claude auth status says authMethod %q, subscription %q: headless runs only on a claude.ai subscription", auth.AuthMethod, auth.SubscriptionType)})
+		message := fmt.Sprintf("claude auth status says authMethod %q, subscription %q: headless runs only on a claude.ai subscription", auth.AuthMethod, auth.SubscriptionType)
+		if err != nil && len(r.def.Command) > 0 {
+			message += " (its command: " + err.Error() + ")"
+		}
+		return r.fail("auth", &model.LifecycleError{Status: 409, Code: "auth_refused", Message: message})
 	}
 	if found := r.scanSettings(); found != "" {
 		return r.fail("billing", &model.LifecycleError{Status: 409, Code: "billing_refused", Message: found + ": a headless orchestrator never runs with an API key"})
@@ -452,7 +455,7 @@ func (r *headlessRunner) check(env []string, args ...string) ([]byte, error) {
 	}
 	cmd.WaitDelay = time.Second
 	err := cmd.Run()
-	if tail := why.String(); err != nil && tail != "" {
+	if tail := model.Clip(hideSecrets(model.OneLine(model.StripANSI(why.String()))), 200); err != nil && tail != "" {
 		err = fmt.Errorf("%w: %s", err, tail)
 	}
 	return cmd.Stdout.(*model.CappedBuffer).Bytes(), err
@@ -531,6 +534,7 @@ func (r *headlessRunner) spawn(argv, env []string) error {
 		r.model.compact = nil // one the child before was in the middle of ended with it
 		r.model.expectTools, r.model.expectMCP = r.toolset(), true
 		r.model.ownTools, r.model.anyBilling = len(r.def.Tools) > 0, r.def.AnyBilling
+		r.model.checkAccount, r.model.subscribed = len(r.def.Command) > 0 && !r.def.AnyBilling, false
 		r.model.Status = "idle"
 		r.idleSince = r.clock.Now() // (autoCompact's quiet: not the time it was stopped)
 		r.mu.Unlock()
@@ -771,6 +775,7 @@ func (r *headlessRunner) release() {
 	clear(r.switches)
 	r.denyPending("the orchestrator ended")
 	clear(r.asks)
+	r.endTurns()
 }
 
 // exited follows the child's end: asked for, or a crash to restart after. One that outlived stopChild was let go as the

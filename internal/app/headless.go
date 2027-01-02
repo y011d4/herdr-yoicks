@@ -499,9 +499,7 @@ func (r *headlessRunner) Interrupt(id string, unanswered bool) (*model.SentMessa
 		r.denyPending("interrupted") // an approve call ends with its cancellation; a stdio request with this
 		// its questions on their way never come either: none is warned of, nor holds a message, and the warning goes
 		clear(r.asks)
-		for id := range r.inTurn {
-			r.inTurn[id] = false
-		}
+		r.endTurns()
 		r.warnings = slices.DeleteFunc(r.warnings, func(w model.HeadlessWarning) bool { return w.Kind == "question_route" })
 		if o != nil && (cancelled || !o.given && !o.over) {
 			o.given, back = true, &o.msg // in the composer again: not undelivered, whatever comes of it

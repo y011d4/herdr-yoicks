@@ -53,6 +53,8 @@ Desk の環境変数には、API キーの課金になるものや、ホーム�
 
 起動した Desk が `init: tools […], not […]; stopped` で止まるときは、使えるツールが `desk.json` の [`tools`](./config#desk-run) と違います。
 コマンドが 1 つ足している、MCP サーバーが起動していない、名前が違う、のどれかです。
+`its command doesn't run Claude Code on a Claude subscription` と出るときは、その [`command`](./config#desk-run) がキーかトークンを
+持ち込んでいます。取り除くか、`"billing": "any"` を書きます。
 
 ### Desk が警告を出して勝手に止まった {#crashed}
 

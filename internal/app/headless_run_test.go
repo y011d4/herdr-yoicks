@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -163,11 +164,29 @@ func TestDeskCommand(t *testing.T) {
 		b = startHeadlessAs(t, t.TempDir(), nil, desk.OrchestratorDef{Command: command, AnyBilling: true}, nil)
 		b.start(t)
 	})
-	t.Run("one that fails says why", func(t *testing.T) {
-		command, _ := wrapper(t, "echo 'lab.sh: the machine is off' >&2; exit 3")
+	t.Run("one that adds a key to its session alone", func(t *testing.T) { // auth status doesn't see it; the running claude says it
+		command, _ := wrapper(t, `[ "$1" != -p ] || export FAKECLAUDE_AUTH=oauth_token/`)
+		b := startHeadlessAs(t, t.TempDir(), nil, desk.OrchestratorDef{Command: command}, nil)
+		b.start(t)
+		v := b.waitStatus(t, "error") // before any message
+		if !slices.ContainsFunc(v.Headless.Warnings, func(w model.HeadlessWarning) bool { return w.Kind == "init" && w.Message == notSubscribed }) {
+			t.Errorf("%+v", v.Headless.Warnings)
+		}
+		b = startHeadlessAs(t, t.TempDir(), nil, desk.OrchestratorDef{Command: command, AnyBilling: true}, nil)
+		b.start(t)
+		b.send(t, "hello")
+		b.waitStatus(t, "done")
+	})
+	t.Run("one that fails says why, its secrets hidden", func(t *testing.T) {
+		command, _ := wrapper(t, "echo 'lab.sh: the machine is off, API_KEY=sk-made-up-0123456789' >&2; exit 3")
 		b := startHeadlessAs(t, t.TempDir(), nil, desk.OrchestratorDef{Command: command, AnyBilling: true}, nil)
-		if status, body := b.post(t, "start", ""); status != 500 || !strings.Contains(body, "the machine is off") {
+		if status, body := b.post(t, "start", ""); status != 500 || !strings.Contains(body, "the machine is off") || strings.Contains(body, "made-up") {
 			t.Errorf("start: %d %s", status, body)
+		}
+		command, _ = wrapper(t, `[ "$1" != auth ] || { echo "error: unknown option" >&2; exit 1; }`)
+		b = startHeadlessAs(t, t.TempDir(), nil, desk.OrchestratorDef{Command: command}, nil)
+		if status, body := b.post(t, "start", ""); status != 409 || !strings.Contains(body, "unknown option") {
+			t.Errorf("its auth status: %d %s", status, body)
 		}
 	})
 }
@@ -312,6 +331,42 @@ func TestDeskToolsMustMatch(t *testing.T) {
 	}
 }
 
+// A command that turns Claude Code's permissions off stops a Desk with tools of its own: none would be asked about.
+func TestDeskToolsNeedPermissions(t *testing.T) {
+	fakeClaudeEnv(t)
+	t.Setenv("FAKECLAUDE_TOOLS", "mcp__lab__run")
+	t.Setenv("FAKECLAUDE_MODE", "bypassPermissions")
+	b := startHeadlessAs(t, t.TempDir(), nil, desk.OrchestratorDef{AnyBilling: true, Tools: []string{"mcp__lab__run"}}, nil)
+	b.start(t)
+	b.send(t, "hello")
+	if v := b.waitStatus(t, "error"); !hasWarning(v, "init") {
+		t.Errorf("%+v", v.Headless)
+	}
+}
+
+// Two uses waiting as their child dies: neither asks on, as an answer would run nothing and leave the next child busy.
+func TestDeskToolsEndWithTheirChild(t *testing.T) {
+	b := labDesk(t)
+	h := b.srv.headless[b.name]
+	b.ask(t, `use mcp__lab__run {"command":"one"} {"command":"two"}`)
+	waiting := func(n int) func() bool {
+		return func() bool { h.mu.Lock(); defer h.mu.Unlock(); return len(h.inTurn) == n }
+	}
+	waitUntil(t, 5*time.Second, "both in turn", waiting(2))
+	h.mu.Lock()
+	pid := h.child.cmd.Process.Pid
+	h.mu.Unlock()
+	syscall.Kill(pid, syscall.SIGKILL)
+	waitUntil(t, 10*time.Second, "both ended", waiting(0))
+	if v := b.view(t); v.Headless.Pending != nil {
+		t.Errorf("a question of no one's: %+v", v.Headless.Pending)
+	}
+	waitUntil(t, 10*time.Second, "the restart", b.restartDue)
+	b.waitFor(t, "its next child", func(v model.OrchestratorView) bool { return v.PaneID != nil })
+	b.send(t, "hello")
+	b.waitStatus(t, "done")
+}
+
 // Two uses at once are asked one after the other, each by its own id; and news waits behind them for as long as the user
 // takes, never putting them off.
 func TestDeskToolsTakeTurns(t *testing.T) {
@@ -362,6 +417,10 @@ func TestPermissionQuestion(t *testing.T) {
 		`{"command":["ls"]}`:                   "{\n  \"command\": [\n    \"ls\"\n  ]\n}",
 		`{}`:                                   "{}",
 		`{"command":"rm \u202egpj.x\u200b\r"}`: `rm \u{202e}gpj.x\u{200b}\u{d}`, // what a screen hides or turns round
+		`{"command":"a\ufe0f\udb40\udd01b\u034f\u3164\u2028c\u00a0\u2800d　日本語"}`: `a\u{fe0f}\u{e0101}b\u{34f}\u{3164}\u{2028}c\u{a0}\u{2800}d　日本語`,
+		// a command that reads as one with something under it, or as other input
+		`{"command":"ls\n\n{\n  \"timeout\": 5\n}"}`: "{\n  \"command\": \"ls\\n\\n{\\n  \\\"timeout\\\": 5\\n}\"\n}",
+		`{"command":"{\"path\": \"/x\"}"}`:           "{\n  \"command\": \"{\\\"path\\\": \\\"/x\\\"}\"\n}",
 	} {
 		var in map[string]any
 		json.Unmarshal([]byte(input), &in)

@@ -351,6 +351,40 @@ func TestHeadlessStream(t *testing.T) {
 		}
 	})
 
+	t.Run("a command's session says it is on the subscription, before its init", func(t *testing.T) {
+		answer := func(account string) string {
+			return `{"type":"control_response","response":{"subtype":"success","request_id":"` + initRequest + `","response":{"models":[],"account":` + account + `}}}`
+		}
+		const plan = `{"subscriptionType":"Claude Max","apiProvider":"firstParty"}`
+		for name, c := range map[string]struct {
+			lines []string
+			fatal string // the last line's
+		}{
+			"it does":      {[]string{answer(plan), lineInit}, ""},
+			"a token":      {[]string{answer(`{"tokenSource":"ANTHROPIC_AUTH_TOKEN","apiProvider":"firstParty"}`)}, notSubscribed},
+			"a cloud":      {[]string{answer(`{"subscriptionType":"Claude Max","apiProvider":"bedrock"}`)}, notSubscribed},
+			"no account":   {[]string{answer(`null`)}, notSubscribed},
+			"an error":     {[]string{`{"type":"control_response","response":{"subtype":"error","request_id":"` + initRequest + `","error":"no"}}`}, notSubscribed},
+			"no answer":    {[]string{lineInit}, notSubscribed},
+			"another's":    {[]string{strings.Replace(answer(plan), initRequest, usageRequest, 1), lineInit}, notSubscribed},
+			"no init read": {[]string{answer(plan), `{"type":"assistant","message":{"role":"assistant","model":"m","content":[]}}`}, "before an init"},
+		} {
+			m, last := hlModel{checkAccount: true}, hlStep{}
+			for _, l := range c.lines {
+				last = m.apply([]byte(l), 0)
+			}
+			if !strings.Contains(last.Fatal, c.fatal) || c.fatal == "" && last.Fatal != "" {
+				t.Errorf("%s: fatal %q", name, last.Fatal)
+			}
+			m = hlModel{} // any other Desk: as it was
+			for _, l := range c.lines {
+				if st := m.apply([]byte(l), 0); st.Fatal != "" {
+					t.Errorf("%s, an ordinary Desk: fatal %q", name, st.Fatal)
+				}
+			}
+		}
+	})
+
 	t.Run("a control_response names the request it answers", func(t *testing.T) {
 		m := hlModel{}
 		if st := m.apply([]byte(lineIntAck), 0); st.Acked != "yoicks-interrupt-1" || st.AckError != "" {
