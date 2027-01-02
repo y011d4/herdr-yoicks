@@ -33,6 +33,11 @@ func TestOrchestratorGolden(t *testing.T) {
 		!strings.Contains(files["rules.md"], "A PR's item is for merging it now.") {
 		t.Fatalf("files %v", files)
 	}
+	// one with tools of its own isn't told how to work with yoicks', which it doesn't have
+	def.Tools = []string{"mcp__shell__run"}
+	if own := orchestratorFiles(def, string(rules)); own["rules.md"] != "" || own["CLAUDE.md"] != files["CLAUDE.md"] {
+		t.Errorf("with tools of its own: %v", own)
+	}
 	for rel, got := range files {
 		path := filepath.Join(root, "testdata", "orchestrator-golden", filepath.Base(rel))
 		if *update {

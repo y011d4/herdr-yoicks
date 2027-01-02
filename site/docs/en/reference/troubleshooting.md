@@ -42,12 +42,20 @@ The app says why. The usual ones:
   `CLAUDE_CONFIG_DIR`).
 - `<file>: a headless orchestrator never runs with an API key`: that settings file (the account's, the orchestrator
   directory's or the managed one) sets an API key or an `apiKeyHelper`. Take it out of there.
+- `its desk.json's "billing" must be …` (or `"command"`, `"tools"`): that key has a value it can't take. The shapes:
+  [Configuration](./config#desk-run). Restart the bridge after the change.
 - `an agent runs in its dir (pane …): end it first`: an agent in a herdr pane runs in the Desk's directory. End it
   (`/exit` in its pane).
 
 A Desk's env can't set what would bill an API key or move its home (`ANTHROPIC_*`, `CLAUDE_CODE_USE_*`,
 `AWS_BEARER_TOKEN_BEDROCK`, `HOME`, `XDG_CONFIG_HOME`), nor a relative `CLAUDE_CONFIG_DIR`
-(`its CLAUDE_CONFIG_DIR is a relative path`: write it from `/` or `~/`): see [Security model](./security).
+(`its CLAUDE_CONFIG_DIR is a relative path`: write it from `/` or `~/`): see [Security model](./security). To run one
+Desk on other billing on purpose: [`"billing": "any"`](./config#desk-run).
+
+A Desk that starts and then stops with `init: tools […], not […]; stopped` has other tools than its `desk.json`'s
+[`tools`](./config#desk-run): its command adds one, its MCP server didn't start, or a name is misspelt. With `its command doesn't run Claude Code on a
+Claude subscription`, its [`command`](./config#desk-run) brings a key or a token: take it out, or write
+`"billing": "any"`.
 
 ### A Desk stopped by itself, with a warning {#crashed}
 

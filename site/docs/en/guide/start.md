@@ -38,7 +38,7 @@ Press **Start**. The bridge starts the Desk's orchestrator on the default Claude
 Once it runs, the Desk is a chat with a composer at the bottom, and its status bar shows its model and usage.
 
 When **Start** is refused, the app says why. Most often Claude Code isn't logged in with a subscription (check with
-`claude auth status`): a Desk never runs on an API key.
+`claude auth status`): a Desk never runs on an API key unless [its settings](../reference/config#desk-run) say so.
 
 ## 4. Give it a task {#first-task}
 

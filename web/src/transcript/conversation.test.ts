@@ -165,6 +165,16 @@ describe('conversationItems (desk chat)', () => {
     });
   });
 
+  it("shows the use of a tool of the Desk's own MCP server with its result as it is, and no other tool's", () => {
+    const use = (id: string, name: string): TimelineItem => ({ ...asking('?'), id, name, ask: [] }) as TimelineItem;
+    const own = [use('t1', 'mcp__shell__run'), result('t1', 'answered: "A?"="x"', false, 5)];
+    const others = ['mcp__yoicks__overview', 'Bash'].flatMap((name, i) => [
+      use(`o${i}`, name),
+      result(`o${i}`, 'x', false, 5),
+    ]);
+    assert.deepEqual(conversationItems([...own, ...others]), own);
+  });
+
   describe('a question (AskUserQuestion)', () => {
     const answered = (text: string, isError = false): TimelineItem => result('q1', text, isError, 5);
     const cutShort = (text: string, isError = false): TimelineItem =>

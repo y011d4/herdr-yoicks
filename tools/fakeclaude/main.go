@@ -10,8 +10,8 @@
 //
 // In -p mode it connects to the --mcp-config server (its yoicks tools join --tools's, the
 // --permission-prompt-tool one hidden). Each turn starts with system/init (apiKeySource from
-// FAKECLAUDE_APIKEYSOURCE, default none) and writes the transcript to
-// $CLAUDE_CONFIG_DIR (else ~/.claude)/projects/<slug of the cwd>/<session>.jsonl. A message
+// FAKECLAUDE_APIKEYSOURCE, default none; permissionMode from FAKECLAUDE_MODE, default default; the tools FAKECLAUDE_TOOLS
+// adds, as an MCP server of a wrapper's own does) and writes the transcript to $CLAUDE_CONFIG_DIR (else ~/.claude)/projects/<slug of the cwd>/<session>.jsonl. A message
 // is a script by its text:
 //
 //	slow N    work N s, a tool_progress heartbeat each second
@@ -29,6 +29,8 @@
 //	askabort  ask 1 whose permission call Claude Code gives up on at a SIGUSR1 (its MCP idle limit's error as the
 //	          tool_result, then the reply), the call left open as the bridge never hears of it
 //	tool      call the yoicks overview tool; call <tool> <json args> any one: its text is the reply
+//	use TOOL JSON…  a use of a tool that isn't yoicks' (its whole name), several at once with several inputs: each asks
+//	          permission (approve), its result what ran, or the refusal
 //	deaf      stop reading stdin (what's written to it backs up)
 //	suggest   a reply of two posts of two topics, each ending with what it suggests answering it with (rules.md's block)
 //	thread [NAME]  an agent_start of worker NAME (default w-thread) as Claude Code writes it (no call: the bridge starts
@@ -53,7 +55,7 @@
 // behind it stay and run next. A message written with a uuid gets command_lifecycle events (queued as
 // read, started as its turn begins, completed or cancelled after its result) and its transcript line that uuid.
 // cancel_async_message takes one whose turn hasn't begun out: cancelled, with no turn. An initialize
-// control_request is answered with fakeModels (as Claude Code lists its /model choices), a
+// control_request is answered with fakeModels (as Claude Code lists its /model choices) and FAKECLAUDE_AUTH's account, a
 // set_model one switches to one of them (no model: the default; another: an error; fake-held: its
 // answer waits for a SIGUSR1), a get_settings one says it (applied.model), a get_usage one FAKECLAUDE_USAGE as its rate_limits; the init and the
 // assistant messages report it: --model's at first, else FAKECLAUDE_MODEL (a resumed session's), else fake.
@@ -193,7 +195,7 @@ func session(args []string) {
 	} else if m := os.Getenv("FAKECLAUDE_MODEL"); m != "" { // what a resumed session last ran on
 		current.Store(&m)
 	}
-	f := &fake{id: firstNonEmpty(argAfter(args, "--session-id"), argAfter(args, "--resume")), answers: map[string]chan map[string]any{}, skip: map[int]bool{}, waiting: map[string]int{}}
+	f := &fake{id: firstNonEmpty(argAfter(args, "--session-id"), argAfter(args, "--resume")), tools: []string{}, answers: map[string]chan map[string]any{}, skip: map[int]bool{}, waiting: map[string]int{}}
 	if t := argAfter(args, "--tools"); t != "" {
 		f.tools = strings.Split(t, ",")
 	}
@@ -201,6 +203,9 @@ func session(args []string) {
 		names := f.connectMCP(cfg, argAfter(args, "--permission-prompt-tool"))
 		f.tools = append(f.tools, names...)
 		f.mcpServers = []any{map[string]any{"name": "yoicks", "source": "dynamic", "status": map[bool]string{true: "connected", false: "failed"}[f.mcp != nil]}}
+	}
+	if own := os.Getenv("FAKECLAUDE_TOOLS"); own != "" {
+		f.tools = append(f.tools, strings.Split(own, ",")...)
 	}
 	f.cwd, _ = os.Getwd()
 	root := os.Getenv("CLAUDE_CONFIG_DIR")
@@ -330,7 +335,7 @@ func session(args []string) {
 
 func (f *fake) init() map[string]any {
 	return map[string]any{"type": "system", "subtype": "init", "session_id": f.id, "cwd": f.cwd, "tools": f.tools,
-		"mcp_servers": f.mcpServers, "model": model(), "permissionMode": "default",
+		"mcp_servers": f.mcpServers, "model": model(), "permissionMode": env("FAKECLAUDE_MODE", "default"),
 		"apiKeySource": env("FAKECLAUDE_APIKEYSOURCE", "none"), "claude_code_version": env("FAKECLAUDE_VERSION", defaultVersion)}
 }
 
@@ -423,6 +428,9 @@ func (f *fake) turn(q queued) {
 		f.emit(assistant([]any{map[string]any{"type": "tool_use", "id": "toolu_lost", "name": "AskUserQuestion", "input": map[string]any{"questions": []any{}}}}))
 	case "askstdio":
 		f.ask(ctx)
+	case "use":
+		tool, inputs, _ := strings.Cut(arg, " ")
+		f.use(ctx, tool, inputs)
 	case "tool", "call": // a yoicks tool: overview, or call <tool> <json args>
 		tool, js, _ := strings.Cut(arg, " ")
 		args := map[string]any{}
@@ -674,12 +682,20 @@ func setModel(value string) bool {
 	return false
 }
 
+// account is how an initialize answer names the login (2.1.349–2.1.358): a subscription by its plan, a token by its source.
+func account() map[string]any {
+	if method, plan, _ := strings.Cut(env("FAKECLAUDE_AUTH", "claude.ai/max"), "/"); method == "claude.ai" && plan != "" {
+		return map[string]any{"email": "someone@example.com", "subscriptionType": "Claude " + plan, "apiProvider": "firstParty"}
+	}
+	return map[string]any{"tokenSource": "ANTHROPIC_AUTH_TOKEN", "apiProvider": "firstParty"}
+}
+
 // control is the answer to a control request it knows besides interrupt (nil: none).
 func control(req map[string]any) map[string]any {
 	switch req["subtype"] {
 	case "initialize":
 		return map[string]any{"subtype": "success", "response": map[string]any{"models": fakeModels,
-			"account": map[string]any{"email": "someone@example.com"}}}
+			"account": account()}}
 	case "get_context_usage": // only what yoicks reads
 		total := 2000
 		if compacted.Load() {

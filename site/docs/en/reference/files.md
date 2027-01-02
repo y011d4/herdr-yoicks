@@ -103,7 +103,7 @@ None of these is for editing. Deleting `token` rotates it ([Security model](./se
 `work` is only an example: any `CLAUDE_CONFIG_DIR` is an account, and Yoicks tells accounts apart
 by their `projects/` directory. It writes none of these files ([recommended settings](../guide/orchestrators#claude-settings)). Before a Desk starts it reads
 the account's `settings.json`, the orchestrator directory's two and the managed settings
-(`/etc/claude-code/managed-settings.json`), to refuse API billing.
+(`/etc/claude-code/managed-settings.json`), to refuse API billing (not for a Desk with [`"billing": "any"`](./config#desk-run)).
 
 ## Codex homes {#codex-homes}
 

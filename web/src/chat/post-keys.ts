@@ -60,7 +60,7 @@ addEventListener('keydown', (e) => {
   // r: the post with the focus (j's, or its ⋮) replied to, as its ↩ (the composer focused, the r not typed there); Enter
   // on the post itself: its Show more or less; 1…9, once a press, the Desk on show: that answer (Type something and Chat
   // about this are none) of the question the focus is in (a card, one put off), else of the Desk's own open one, else of
-  // the first open card, as a tap; never a screen's prompt (a permission), whose digit answers at once. ?: the keys
+  // the first open card, as a tap; never a permission (a screen's prompt, a Desk's own tool): its digit would answer at once, unread. ?: the keys
   // listed (app/Modals.tsx)
   const hit =
     e.key === 'r'

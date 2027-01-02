@@ -244,6 +244,8 @@ type HeadlessModel struct {
 type HeadlessPending struct {
 	ID        string        `json:"id"`
 	Questions []AskQuestion `json:"questions"`
+	// a use of one of the Desk's own tools (desk.json's tools), to allow or not: it can't be put off
+	Permission bool `json:"permission,omitempty"`
 }
 
 // HeadlessUsage is what Claude Code last said of the account's rate limits and the
@@ -893,6 +895,7 @@ func (b *CappedBuffer) ReadFrom(r io.Reader) (int64, error) {
 type TailWriter struct {
 	mu  sync.Mutex
 	buf []byte
+	cut bool // what came before is dropped
 }
 
 func (w *TailWriter) Write(p []byte) (int, error) {
@@ -900,7 +903,7 @@ func (w *TailWriter) Write(p []byte) (int, error) {
 	defer w.mu.Unlock()
 	w.buf = append(w.buf, p...)
 	if over := len(w.buf) - 2048; over > 0 {
-		w.buf = w.buf[over:]
+		w.buf, w.cut = w.buf[over:], true
 	}
 	return len(p), nil
 }
@@ -909,4 +912,15 @@ func (w *TailWriter) String() string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return strings.TrimSpace(strings.ToValidUTF8(string(w.buf), ""))
+}
+
+// Lines is String without a line whose start was dropped: "" when that is all there is.
+func (w *TailWriter) Lines() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	kept := string(w.buf)
+	if w.cut {
+		_, kept, _ = strings.Cut(kept, "\n")
+	}
+	return strings.TrimSpace(strings.ToValidUTF8(kept, ""))
 }

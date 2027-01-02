@@ -6,7 +6,7 @@
 - Linux (amd64、arm64)。macOS (Apple シリコン、Intel) は試験的な対応です。
 - Claude Code (`claude`。ネイティブのインストーラーで入れたもの。npm で入れたものについては
   [既知の制限](../reference/troubleshooting#known-limitations) を参照)。Claude のサブスクリプションでログインしておきます。
-  Desk はこれで動き、API キーでは動きません。確かめている版は [対応状況](#compatibility) を参照してください。
+  Desk はこれで動き、[Desk の設定](../reference/config#desk-run)で変えないかぎり、API キーでは動きません。確かめている版は [対応状況](#compatibility) を参照してください。
 - ビルドに使うもの: Yoicks はまだリリース前なので、いまはソースからビルドします ([セットアップ](#setup))。clone に使う `git`、Go
   (`go.mod` の版)、Node.js 26.x (`package.json` の `engines`) が要ります。pnpm は無くてもかまいません。無ければ、
   `package.json` が固定している版を Node.js の `npx` で動かしてビルドします。版がリリースされたら、インストールは

@@ -4,7 +4,8 @@ A Desk is where you talk to one orchestrator: you send it work in its chat, it h
 back, and it brings you what needs you.
 
 Every Desk's orchestrator runs as the bridge's own `claude -p`, never as an agent in a herdr pane, and only on
-your Claude subscription: the bridge refuses API-key billing. **Start** on its Desk starts it, resuming its
+your Claude subscription: the bridge refuses API-key billing, unless [that Desk's own settings](../reference/config#desk-run)
+say otherwise. **Start** on its Desk starts it, resuming its
 session; then it runs until **Stop**, a bridge restart resumes it, and a crash restarts it (after a fourth within
 ten minutes it stays stopped, with a warning, until **Start**, which resumes its session,
 **Clear**, which begins a fresh one, or a bridge restart, which resumes it as it would a running one).
@@ -345,6 +346,19 @@ first.
 Questions put off stay across Stop and a bridge restart, as the session does; **Clear**, a fresh
 session, drops them, and so does a start on another Claude account.
 
+### Allowing a tool {#permissions}
+
+A Desk with [tools of its own](../reference/config#desk-run) asks before it runs one, where Claude Code's permission rules
+say to ask. Its panel names the tool and shows all of what it was given: **Run it** runs it once, **Don't run it** refuses
+it, and **Type something** refuses it with your reason. There is no **Answer later**: its turn, and whatever would wake
+it, waits until you answer or interrupt it. Several at once are asked one after the other, and each
+takes no answer for its first 0.6 seconds, so the second of two quick taps doesn't allow a command you haven't read. One
+longer than 30 KB is refused unasked, as you couldn't read it through.
+
+A command is shown as it is, a line break of its own marked `↵`: where a line ends without one, the screen only wrapped
+it. What else the tool was given follows a `↳`. A character that shows nothing, or that looks like either mark, is
+written as its code (`\u{200b}`), and so is a long gap inside a line, with how many spaces it is (`\u{20×300}`).
+
 ## A worker waiting on you {#worker-asks}
 
 A worker blocked on you has a card in the Desk's chat, under the latest `[yoicks] <worker>: … → blocked` line about it,
@@ -363,8 +377,8 @@ shown at the end stays there until the worker moves on, even if a line about it 
 - On a PC, **1** to **9** pick that option of an open card's question, as a tap does (one of several to tick is ticked
   or unticked, nothing sent), never **Type something** nor **Chat about this**: the card the focus is in (**Answer…**
   puts it on the first option) or a question put off, opened, with the focus in it, else the Desk's own open
-  [question](#questions), else the first open card. A closed card takes none, nor does one read off the screen (a
-  permission's answer would go at once).
+  [question](#questions), else the first open card. A closed card takes none, nor does a permission (a worker's or the
+  Desk's own [tool](#permissions)), as its answer would go at once.
 - **Chat about this** answers none of them: the worker declines the questions, and once its turn has ended it gets what
   you wrote there (the worker, not the orchestrator).
 - While the card is open, its head (the worker, the steps, the question) stays at the top of the chat and **Back** /

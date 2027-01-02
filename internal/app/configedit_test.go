@@ -39,7 +39,11 @@ func TestConfigPatch(t *testing.T) {
 		`{"baseRev": "x", "publicUrl": 5}`:                      {400, "baseRev"},
 		`{"baseRev": "x", "schedules": {"desk": "personal", "list": [{"id": "x", "at": "09:00", "prompt": "x", "argv": ["sh"]}]}}`: {400, "baseRev"},
 		`{"baseRev": "x", "orchestrators": [{"name": "a", "env": {"FOO": 5}}]}`:                                                    {400, "baseRev"},
-		`{"baseRev": "x", "canary": false}`: {409, `"conflict"`},
+		// how a Desk runs is written by hand in its desk.json, never from the app
+		`{"baseRev": "x", "orchestrators": [{"name": "a", "billing": "any"}]}`:      {400, "no other key"},
+		`{"baseRev": "x", "orchestrators": [{"name": "a", "command": ["sh"]}]}`:     {400, "no other key"},
+		`{"baseRev": "x", "orchestrators": [{"name": "a", "tools": ["WebFetch"]}]}`: {400, "no other key"},
+		`{"baseRev": "x", "canary": false}`:                                         {409, `"conflict"`},
 	} {
 		if status, out := b.patchConfig(t, body); status != want.status || !strings.Contains(out, want.has) {
 			t.Errorf("%s: %d %s", body, status, out)

@@ -14,7 +14,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   (`[{ name, label, color, paneId, agents, headless, todos, schedules, activity, pages }]`、config の順) を返します。`color` はアプリでのその Desk の色で、いまの `desk.json` のものです (毎分と保存のあとに読みます。色なしは `""`)。`paneId` は、その orchestrator の
   ためにブリッジが動かす `claude -p` が動いている間は `"hl:<name>"` で、それ以外は `null` です。`agents` はその orchestrator が
   動く Claude アカウントのエージェントのペインで、`null` にはなりません。`headless` はその状態で、`null` にはなりません (止まっているときも):
-  `{ status: stopped|idle|working|blocked|done|error, completionSeq, pending: { id, questions } | null, deferred: [{ id, questions }],
+  `{ status: stopped|idle|working|blocked|done|error, completionSeq, pending: { id, questions, permission? } | null, deferred: [{ id, questions }],
   usage: { fiveHour, sevenDay: { utilization (0–1), resetsAt (ms) } | null, scoped: [{ name, utilization, resetsAt }] | null, contextPct | null, at } | null,
   warnings: [{ kind, message, since, actions: (interrupt|clear)[] }], model, activeModel, models: [{ value, displayName, description, resolvedModel }],
   compact: { state: running|done|failed, from, to, error } | null, compactions: [{ id, from, to, auto }], rulesStale, queued, outbox: [{ id, text, images, at, state: queued|taken|undelivered }] }` です。
@@ -152,7 +152,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
 
 - `POST /api/orchestrators/:name/start` — config にある orchestrator をブリッジの子プロセスとして起動し (セッションを再開します)、
   `{"paneId": "hl:<name>", "name"}` を返します (ディレクトリと `env` は config から取ります。リクエストは名前を指定するだけです)。
-  その前に Claude のサブスクリプションのままであることを確かめます (そうでなければ 409)。
+  その前に Claude のサブスクリプションのままであることを確かめます (そうでなければ 409。[`"billing": "any"`](./config#desk-run) の Desk では確かめません)。
   すでに動いているとき、またはそのディレクトリで herdr のペインのエージェントが動いているときも 409 を返します。
 - `POST /api/orchestrators/:name/send` `{"text": "…"}`、`…/interrupt`、`…/clear`、`…/stop` —
   orchestrator 用です。send はメッセージを送り (作業中でも送れます)、interrupt はそのターンを中断します。どちらも、
@@ -174,7 +174,9 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   orchestrator の保留中の質問 (`headless.pending`、その AskUserQuestion) に答えます (または断ります)。multiSelect のラベルは
   `", "` でつなぎます。自由なテキストも使えます (Claude Code の "Type something.")。`chat` は Claude Code の "Chat about
   this" で、Claude Code の文言で質問を断ります。その文言には、質問とそれまでに出した回答が並びます。その id が
-  保留中のものでなければ 409 を返します。
+  保留中のものでなければ 409 を返します。`permission` が true の質問は、その Desk の[自分のツール](./config#desk-run)の使用を
+  許可するかどうかです。`header` がツール、質問の文が渡す内容のすべてです ([書き方](../guide/desk#permissions))。動くのは `Run it` と答えたときだけで、`Don't run it` やほかの
+  テキストでは断ります。後回しにはできません (409 `not_deferrable`)。
   `{"id": "…", "defer": true}` は保留中の質問を後回しにします (web UI の Answer later)。その AskUserQuestion を「後回しになった (deferred)」という
   メッセージで断るので、ターンは回答なしで先に進み、質問は `headless.deferred` に移ります (古い順。Stop や再起動をまたいで残り、clear と別の Claude アカウントでの起動で消えます)。
   orchestrator を起こす知らせが、出てから 1 分以上たった質問の後ろで待っているときは、ブリッジが自分で同じことをします。

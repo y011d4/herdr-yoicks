@@ -23,10 +23,10 @@ expect, this page says where it was decided, and so where to change it, or that 
 |---|---|---|
 | Which Desks exist, their names, labels and order | their directories | each directory of `desks/` with a `desk.json` is one, named after it, its `label` in it (none: one named `default`); their order is `config.json`'s `desk_order`. By hand, or in the app: Settings (⚙) → **Desks**, on that Desk, and **+** or **Add a Desk** for one more |
 | The Claude account each runs under | its `env.json` | `CLAUDE_CONFIG_DIR` ([`env.json`](#env-json)); without it, the default account (a direnv `.envrc` over its directory doesn't count) |
-| The program an orchestrator runs | built in | always `claude -p`, as the bridge's own child ([The Desk](../guide/desk)), whatever `launch_profiles` says |
+| The program an orchestrator runs | built in | always `claude -p`, as the bridge's own child ([The Desk](../guide/desk)), whatever `launch_profiles` says; through a command of yours where its `desk.json` has a [`command`](#desk-run) |
 | How it hands out work, follows workers, reports and cleans up | built in | its [`rules.md`](./files#desk-dirs) |
 | Which repositories it takes on, the language it answers in, when it may deploy… | you | its [`local.md`](./files#desk-dirs), in an editor or from the app (Settings → **Desks** → **Rules**) |
-| What an orchestrator may run | built in | the bridge's command line: AskUserQuestion and its Yoicks tools, no shell. Its directory's settings can't add any |
+| What an orchestrator may run | built in | the bridge's command line: AskUserQuestion and its Yoicks tools, no shell, or else exactly the [`tools`](#desk-run) of its `desk.json`. Its directory's settings can't add any |
 | Seeing and driving only its own account's agents | built in | can't be turned off ([What it can reach](../guide/orchestrators#what-it-can-reach)) |
 
 ### Workers {#where-workers}
@@ -49,7 +49,8 @@ expect, this page says where it was decided, and so where to change it, or that 
 | Behavior | Decided by | Where |
 |---|---|---|
 | Starting it | you, on its Desk | **Start**, which resumes its session; a bridge restart resumes the ones that ran |
-| Subscription only (refusing API-key billing), restarting after a crash, stopping with the bridge | built in | [The Desk](../guide/desk) |
+| Subscription only (refusing API-key billing) | built in; you, for a Desk whose `desk.json` says otherwise | [`billing`](#desk-run) |
+| Restarting after a crash, stopping with the bridge | built in | [The Desk](../guide/desk) |
 | Its model | you, on its Desk | kept in [its directory](./files#desk-dirs) and passed at each start |
 | Compact, Clear, Stop | you, on its Desk | its **⋮** |
 | Reading a `local.md` that changed while it runs | you, on its Desk | its **⋮** → **Reload rules**, or Settings → **Desks** → **Rules** → **Reload now** (the same session); else its next start |
@@ -148,7 +149,7 @@ file: see the next section.
 Your **orchestrators**: Claude Code agents you talk to, which hand the work to other agents and report back. Each is a
 Desk with a directory of its own, `desks/<name>/` in the data directory ([Files and directories](./files#desk-dirs)):
 each directory there with a `desk.json` is one, named after it (none: one named `default`). Its `desk.json` is
-`{ "label", "color", "repos", "schedules", "auto_compact" }`: `label` is its title on the phone, `color` its color in the app ([The Desk](../guide/desk#layout): one of `red`, `orange`, `lime`, `green`, `cyan`, `blue`, `violet`, `pink`; left out, none), read each minute and after a save, so no restart. The environment it starts with is in its
+`{ "label", "color", "repos", "schedules", "auto_compact", "billing", "command", "tools" }`: `label` is its title on the phone, `color` its color in the app ([The Desk](../guide/desk#layout): one of `red`, `orange`, `lime`, `green`, `cyan`, `blue`, `violet`, `pink`; left out, none), read each minute and after a save, so no restart. The environment it starts with is in its
 [`env.json`](#env-json), beside it — typically
 `CLAUDE_CONFIG_DIR` to pick its Claude account (`"~/.config/claude/work"`; a leading `~` is expanded, a relative path is refused), so you can keep, say, a work and a
 personal orchestrator apart. Each runs as the bridge's own `claude -p` ([The Desk](../guide/desk)). Its
@@ -158,10 +159,95 @@ minute, they need no restart. Its
 message is about ([The Desk](../guide/desk)); the app reads them as they are, so they need no restart either. Its
 `auto_compact` is the context, in tokens, past which the bridge compacts it early, between turns and while none of its
 workers is working ([Compacting early](../guide/desk#auto-compact)): left out, 150000; `0` never; anything else under
-50000 is read as left out. The bridge reads it each minute and after a save: no restart. The
+50000 is read as left out. The bridge reads it each minute and after a save: no restart. Its `billing`, `command` and
+`tools` let it run off the subscription, by another command or with other tools ([below](#desk-run)). The
 plugin sets up each one's directory itself (see [Orchestrators](../guide/orchestrators)), and you start it from
 its Desk (**Start**; the Desk opens even while it is stopped). An `orchestrators` key in `config.json` itself isn't
 read: the Desks are their directories.
+
+#### A Desk's `billing`, `command` and `tools` {#desk-run}
+
+A Desk runs `claude` on your Claude subscription, with Yoicks' tools. Three keys of its `desk.json` change that, for that
+Desk alone: **without them, nothing changes**. Each stands on its own, you write them by hand on the PC (the app doesn't
+show them, and a save from it keeps them), and each waits for a restart, as Settings then says. A value of another shape
+than these is never skipped over: that Desk's **Start** is refused, naming the key.
+
+To choose a Desk's tools yourself, still on your subscription:
+
+```json
+{
+  "label": "Side",
+  "tools": ["AskUserQuestion", "WebFetch"]
+}
+```
+
+`tools` doesn't add to Yoicks' tools, it replaces them: **that Desk has none of Yoicks' own**.
+
+To run a Desk on another service, say so in its `desk.json`:
+
+```json
+{
+  "label": "Work",
+  "billing": "any"
+}
+```
+
+and write the service in its [`env.json`](#env-json), by hand too:
+
+```json
+{
+  "ANTHROPIC_BASE_URL": "https://llm.example.com",
+  "ANTHROPIC_AUTH_TOKEN": "…"
+}
+```
+
+**`billing`**: `"any"`, its only value, lets this Desk run on something other than a Claude subscription: an API key, or
+another service Claude Code can talk to. Left out, every check stays ([Security](./security#billing)). Write what it runs
+on in its [`env.json`](#env-json) by hand (`ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN` and the like, which the app
+doesn't set), or have its `command` set it: a key in the PC's own environment reaches no Desk. Know before you use it:
+
+- **Yoicks doesn't show what it costs.** Look at the service's own page.
+- **Each wake-up is billed**, not only your messages: a schedule that fires, a worker that finishes.
+- **A wrong key isn't noticed at Start**, only at the first message, whose turn then fails.
+- A model with a small context needs a lower `auto_compact` than the default 150000, or `0` to leave it to Claude Code.
+
+**`command`**: the command that runs in `claude`'s place, a list of words. The first is the program: a name on the
+`PATH`, or a path from `/` or `~/` (a leading `~/` is expanded in every word). No shell reads it. The bridge's arguments
+come after yours, and it has to end in Claude Code run with them, all of them:
+
+```sh
+#!/bin/sh
+# ~/bin/claude-files.sh: with an MCP server of its own
+exec claude --mcp-config="$HOME/files-mcp.json" "$@"
+```
+
+Its Desk lists that server's tools, by the name `files-mcp.json` gives it (`files`):
+
+```json
+{
+  "label": "Side",
+  "command": ["~/bin/claude-files.sh"],
+  "tools": ["mcp__files__read", "mcp__files__write"]
+}
+```
+
+It is also run with `--version` before each start and, without `"billing": "any"`, with `auth status --json`: the
+subscription is checked through it, and again in the session it starts, so one that brings an API key, a token or a cloud
+provider of its own is stopped. Other settings, such as an address or a header (`ANTHROPIC_BASE_URL`,
+`ANTHROPIC_CUSTOM_HEADERS`), can't be seen: set none there without `"billing": "any"`. It gets the Desk's environment (a few variables such as `HOME` and `PATH`, and its `env.json`), not
+the PC's; write the account (`CLAUDE_CONFIG_DIR`) in `env.json`, which the bridge reads too, not in the command.
+
+**`tools`**: the only tools this Desk has, by their full names: Claude Code's own (`WebFetch`) and those of an MCP server
+your command adds (`mcp__<server>__<tool>`, with an `--mcp-config=` of its own, as above). They replace
+Yoicks' tools: it gets none of them (no workers, to-do list, schedules, pages or search of its own), nor the bundled rules, which are
+about them; its `local.md` stays. `["AskUserQuestion"]` is a Desk that only talks.
+
+- The tools Claude Code reports as it starts must be exactly these. One more, one missing or one of another name, and
+  the bridge stops the Desk before it uses any. Nothing else would stop a tool the command adds by itself.
+- Claude Code's permission rules decide which uses ask you first ([Questions](../guide/desk#permissions)): a rule in the
+  account's settings that allows a tool lets it run unasked. A tool that isn't in the list is refused without asking. A
+  command that turns the permissions off (`--dangerously-skip-permissions`) is stopped.
+- The chat shows the uses of an MCP server's tool and their results, not those of Claude Code's own tools.
 
 ### `notify_url` {#notify-url}
 
@@ -230,8 +316,8 @@ Some of it can be changed there:
   out** removes it, **Add a variable** adds one. A value is hidden as you type it, as a password (the eye beside it
   shows it), and never shown once saved: the bridge doesn't send it back, so the app can't show it or bring it back
   once it is taken out (the backups in its directory on the
-  PC have it). What a Desk's Start would refuse can't be set there either (`ANTHROPIC_*` and the like, `HOME`), but can
-  be taken out.
+  PC have it). What a Desk's Start would refuse can't be set there either (`ANTHROPIC_*` and the like, `HOME`; not for a Desk with [`"billing": "any"`](#desk-run)
+  either), but can be taken out.
 - **One more Desk:** the same form for a new one, in Settings → **Desks**: **+** after the Desks on a phone (at its top, in the
   row of Desks, which is there with a single Desk too, and after the chips in Settings), **+** or **Add a Desk** after the Desks on a PC (on the
   rail and in Settings' list, and on the screen shown when there is no Desk at all). Each opens Settings on that form. Its name can't be changed

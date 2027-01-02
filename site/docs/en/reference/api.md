@@ -12,7 +12,7 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
 - `GET /api/state` — normalized workspaces/tabs/panes/agents tree, plus `orchestrators`
   (`[{ name, label, color, paneId, agents, headless, todos, schedules, activity, pages }]` in config order; `color` its color in the app, its `desk.json`'s as it is now (read each minute and after a save), `""` for none; `paneId` is `"hl:<name>"` while the
   bridge's `claude -p` for it runs, else `null`; `agents` the agent panes of the Claude account it runs under, never
-  `null`; `headless` its state, never `null` (a stopped one's too): `{ status: stopped|idle|working|blocked|done|error, completionSeq, pending: { id, questions } | null, deferred: [{ id, questions }],
+  `null`; `headless` its state, never `null` (a stopped one's too): `{ status: stopped|idle|working|blocked|done|error, completionSeq, pending: { id, questions, permission? } | null, deferred: [{ id, questions }],
   usage: { fiveHour, sevenDay: { utilization (0–1), resetsAt (ms) } | null, scoped: [{ name, utilization, resetsAt }] | null, contextPct | null, at } | null,
   warnings: [{ kind, message, since, actions: (interrupt|clear)[] }], model, activeModel, models: [{ value, displayName, description, resolvedModel }],
   compact: { state: running|done|failed, from, to, error } | null, compactions: [{ id, from, to, auto }], rulesStale, queued, outbox: [{ id, text, images, at, state: queued|taken|undelivered }] }`;
@@ -164,7 +164,7 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
 
 - `POST /api/orchestrators/:name/start` — start a configured orchestrator (its directory and `env`
   come from the config; the request names it only) as the bridge's child, resuming its session, after checking
-  it stays on the Claude subscription (409 otherwise), and return `{"paneId": "hl:<name>", "name"}`. 409 when it
+  it stays on the Claude subscription (409 otherwise; not for one with [`"billing": "any"`](./config#desk-run)), and return `{"paneId": "hl:<name>", "name"}`. 409 when it
   already runs, or when an agent in a herdr pane runs in its directory.
 - `POST /api/orchestrators/:name/send` `{"text": "…"}`, `…/interrupt`, `…/clear` and `…/stop` — for an
   orchestrator: send a message (also while it works) and interrupt its turn, both 409 when it
@@ -188,7 +188,9 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   orchestrator's pending question (`headless.pending`, its AskUserQuestion): a multiSelect's labels
   joined by `", "`, free text allowed (Claude Code's "Type something."); `chat` is Claude Code's "Chat about
   this": refused with its words, which list the questions and the answers given so far; 409 when that id
-  isn't the one pending.
+  isn't the one pending. With `permission` true the question is a use of one of the Desk's [own tools](./config#desk-run): its
+  `header` the tool, its text all of the input ([how it is written](../guide/desk#permissions)); only the answer `Run it` runs it, `Don't run it` or any other text
+  refuses it, and it can't be put off (409 `not_deferrable`).
   `{"id": "…", "defer": true}` puts the pending question off (the web UI's Answer later): its AskUserQuestion is
   refused with a message saying it is deferred, so the turn goes on without the answer, and the question moves to
   `headless.deferred` (oldest first; kept across Stop and restarts, dropped by clear and by a start on another Claude account). The bridge does the same by

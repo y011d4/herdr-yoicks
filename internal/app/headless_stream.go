@@ -67,6 +67,10 @@ type hlModel struct {
 	Compactions   []model.HeadlessCompaction
 	expectTools   []string              // the exact tools its init must report (nil: AskUserQuestion)
 	expectMCP     bool                  // and the yoicks MCP server connected
+	ownTools      bool                  // they are the Desk's own (desk.json's tools): each init is checked for one more
+	anyBilling    bool                  // it may bill a key (desk.json's billing "any"): apiKeySource isn't checked
+	checkAccount  bool                  // a command of its own runs it, billing not "any": its answer to initRequest must name the subscription
+	subscribed    bool                  // and that answer did
 	inited        bool                  // this child's first init was checked
 	model         string                // the model of the last assistant message
 	ctxTokens     float64               // its context: input + cache tokens
@@ -96,6 +100,9 @@ type hlModel struct {
 // its answer lists the models Claude Code offers this account (and the account's email: only
 // the models are read).
 const initRequest = "yoicks-init"
+
+// notSubscribed stops a Desk whose command runs its session on something else than `auth status` said.
+const notSubscribed = "its command doesn't run Claude Code on a Claude subscription, and its desk.json has no \"billing\": \"any\"; stopped"
 
 // settingsRequest is the get_settings control request each child gets at its start: its answer's
 // applied.model is the model in effect, known before any turn.
@@ -196,10 +203,22 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 			if model, _ := ev["model"].(string); model != "" {
 				m.active = model
 			}
-			m.Status, m.answered = "working", false // init opens every turn
+			m.Status, m.answered = "working", false                        // init opens every turn
+			if m.ownTools && ev["permissionMode"] == "bypassPermissions" { // its command's doing: nothing would be asked, nor refused
+				m.inited = true
+				st.Fatal = "init: its command turns Claude Code's permissions off; stopped"
+				return st
+			}
 			if !m.inited {
 				m.inited = true
 				return m.checkInit(ev)
+			}
+			if m.ownTools { // an MCP server of its command's may have added one since
+				for _, t := range ev["tools"].([]any) {
+					if s, _ := t.(string); !slices.Contains(m.expectTools, s) {
+						st.Fatal = fmt.Sprintf("init: tool %q isn't one of %v; stopped", s, m.expectTools)
+					}
+				}
 			}
 		// a compaction (2.1.322): status compacting; then status null with compact_result (success, or
 		// failed with compact_error); on success compact_boundary, whose context Claude Code is asked for
@@ -227,6 +246,10 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 			st.Reply = map[string]any{"type": "control_request", "request_id": m.contextAsk, "request": map[string]any{"subtype": "get_context_usage"}}
 		}
 	case "assistant":
+		if !m.inited && (m.ownTools || m.checkAccount) { // its init, which is what is checked, couldn't be read
+			st.Fatal = "a reply before an init that could be checked; stopped"
+			return st
+		}
 		msg := ev["message"].(map[string]any)
 		m.model, _ = msg["model"].(string)
 		if u, ok := msg["usage"].(map[string]any); ok {
@@ -351,6 +374,14 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 			st.AckError = model.FirstNonEmpty(st.AckError, "an error")
 		}
 		inner, _ := resp["response"].(map[string]any)
+		if st.Acked == initRequest && m.checkAccount { // `auth status` was another run of its command
+			acc, _ := inner["account"].(map[string]any)
+			plan, _ := acc["subscriptionType"].(string)
+			if m.subscribed = plan != "" && acc["apiProvider"] == "firstParty"; !m.subscribed {
+				st.Fatal = notSubscribed
+				return st
+			}
+		}
 		applied, _ := inner["applied"].(map[string]any)
 		for _, model := range []any{inner["model"], applied["model"]} { // set_model's answer, get_settings'
 			if model, _ := model.(string); model != "" && st.AckError == "" {
@@ -498,8 +529,8 @@ func hideSecrets(line string) string {
 	return strings.Join(words, " ")
 }
 
-// checkInit checks a child's first init: never billed by an API key, and exactly the tools
-// it was given.
+// checkInit checks a child's first init: never billed by an API key (but with anyBilling), and
+// exactly the tools it was given.
 func (m *hlModel) checkInit(ev map[string]any) (st hlStep) {
 	source, _ := ev["apiKeySource"].(string)
 	var tools []string
@@ -522,8 +553,10 @@ func (m *hlModel) checkInit(ev map[string]any) (st hlStep) {
 	}
 	st.Init = fmt.Sprintf("init session=%v version=%s apiKeySource=%s tools=%v mcp=%v", ev["session_id"], version, source, tools, connected)
 	switch {
-	case source != "none":
+	case source != "none" && !m.anyBilling:
 		st.Fatal = "init: apiKeySource is " + source + ", not none (it would bill an API key); stopped"
+	case m.checkAccount && !m.subscribed: // (its answer to initRequest comes first: none came)
+		st.Fatal = notSubscribed
 	case !slices.Equal(slices.Sorted(slices.Values(tools)), slices.Sorted(slices.Values(want))):
 		st.Fatal = fmt.Sprintf("init: tools %v, not %v; stopped", tools, want)
 	case m.expectMCP && !connected:

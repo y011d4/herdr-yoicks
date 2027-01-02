@@ -583,12 +583,13 @@ func (r *headlessRunner) tickedOff(it model.TodoItem, dismissed bool) {
 // would hold them unseen until its answer. They wait while it is on its way (written now, they would be behind it with
 // none left here to put it off) or open less than deferAfter, looked at again each wakeCoalesce: answered, they go. Open
 // that long, it is put off (putOff) as the Desk's Answer later does, so news never stands behind a question the user
-// isn't at; not sooner, so someone answering is spared a turn that went on without them.
+// isn't at; not sooner, so someone answering is spared a turn that went on without them. A permission is never put off:
+// they wait for the user, however long.
 func wakeHold(held bool, p *hlPending, now time.Time) (wait, putOff bool) {
 	if !held {
 		return false, false
 	}
-	if p == nil || now.Sub(p.at) < deferAfter {
+	if p == nil || p.permission || now.Sub(p.at) < deferAfter {
 		return true, false
 	}
 	return false, true

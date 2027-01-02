@@ -4,7 +4,7 @@ package desk
 // again before each start of it:
 //
 //	CLAUDE.md              imports rules.md, then local.md
-//	rules.md               the rules bundled with the plugin (orchestrator/rules.md)
+//	rules.md               the rules bundled with the plugin (orchestrator/rules.md; empty for a Desk with tools of its own)
 //	.claude/settings.json  agent view off (disableAgentView: no `claude agents`, --bg,
 //	                       /background or its daemon, whose sessions have tools of their own)
 //	local.md               this orchestrator's own rules — created once, never overwritten
@@ -27,6 +27,15 @@ const localTemplate = `<!-- This orchestrator's own rules: which repos it takes 
      rewritten each time it starts the orchestrator). -->
 `
 
+// bundled is the bundled rules (orchestrator/rules.md) as def gets them: none for one with tools of its own, as they tell
+// how to work through yoicks' tools, which it doesn't have.
+func (d OrchestratorDef) bundled(rules string) string {
+	if len(d.Tools) > 0 {
+		return ""
+	}
+	return rules
+}
+
 // orchestratorFiles is the plugin-written files of an orchestrator's dir (paths relative to it).
 func orchestratorFiles(def OrchestratorDef, rules string) map[string]string {
 	return map[string]string{
@@ -39,7 +48,7 @@ func orchestratorFiles(def OrchestratorDef, rules string) map[string]string {
 
 @local.md
 `,
-		"rules.md":              rules,
+		"rules.md":              def.bundled(rules),
 		".claude/settings.json": "{\n  \"disableAgentView\": true\n}\n",
 	}
 }

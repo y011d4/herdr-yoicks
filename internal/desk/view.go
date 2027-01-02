@@ -105,7 +105,8 @@ func RestartKeys(running, disk Config) []string {
 	add(str(running.NotifyURL) != str(disk.NotifyURL), "notify_url")
 	add(!slices.EqualFunc(running.Orchestrators, disk.Orchestrators, func(a, b OrchestratorDef) bool {
 		// a label that is only the name: the default Desk with no entry has none, its entry (one a schedule's save makes) the name
-		return a.Name == b.Name && model.FirstNonEmpty(a.Label, a.Name) == model.FirstNonEmpty(b.Label, b.Name) && maps.Equal(a.Env, b.Env) && a.Problem == b.Problem
+		return a.Name == b.Name && model.FirstNonEmpty(a.Label, a.Name) == model.FirstNonEmpty(b.Label, b.Name) && maps.Equal(a.Env, b.Env) && a.Problem == b.Problem &&
+			a.AnyBilling == b.AnyBilling && slices.Equal(a.Command, b.Command) && slices.Equal(a.Tools, b.Tools)
 	}), "orchestrators")
 	add(!maps.EqualFunc(running.LaunchProfiles, disk.LaunchProfiles, func(a, b LaunchProfile) bool { return slices.Equal(a.Argv, b.Argv) }), "launch_profiles")
 	return keys

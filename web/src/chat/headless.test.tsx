@@ -8,7 +8,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, it, onTestFinished, vi } from 'vitest';
 import { fakeAudio } from '../../test/audio.ts';
 import { holdBridge, type Req, sent } from '../../test/bridge.ts';
-import { config, messages, state as recorded, transcript } from '../../test/contract.gen.ts';
+import { config, messages, permission, state as recorded, transcript } from '../../test/contract.gen.ts';
 import { posted, respond } from '../../test/headless.ts';
 import { fakeMedia, fire, render, settle } from '../../test/render.ts';
 import { item } from '../../test/rows.ts';
@@ -633,6 +633,21 @@ describe("a headless orchestrator's Desk", () => {
     );
     assert.ok(container.querySelector('#headless-prompt[data-minimized]') === null, 'still in full');
     assert.equal($<HTMLButtonElement>('#headless-prompt-later').disabled, false);
+  });
+
+  it("asks for a use of one of the Desk's own tools with no Answer later, which the composer's line leaves out too", async () => {
+    await desk(
+      withPilot((p) => {
+        p.headless!.pending = structuredClone(permission)!;
+      }),
+    );
+    assert.equal(question(), 'make test');
+    assert.match($('#headless-prompt .chat-prompt-head').textContent!, /mcp__shell__run/);
+    assert.ok(container.querySelector('#headless-prompt-later') === null, "it can't be put off");
+    assert.equal(
+      $('#composer-locked').textContent!.trim(),
+      'Answer the question above or press Chat about this to write about it.',
+    );
   });
 
   it('answers a question put off as an open one (the same POST), or dismisses it; it comes as its line, with no Chat about this', async () => {
@@ -2865,6 +2880,16 @@ describe("a PC's keys on a Desk: r, Enter, the numbers and ? (chat/post-keys.ts)
     assert.equal(question(), 'Size?');
     await press('2');
     assert.deepEqual(posts('answer'), [{ id: '1a2b3c4d', answers: { 'Which fruit?': 'apple', 'Size?': 'L' } }]);
+  });
+
+  it('1…9 never answer a permission: what it runs may be out of view', async () => {
+    await desk(
+      withPilot((p) => {
+        p.headless!.pending = structuredClone(permission)!;
+      }),
+    );
+    $('#headless-prompt .ask-opt').focus();
+    for (const key of ['1', '2', '3', '4']) assert.equal(await press(key), false, key);
   });
 
   it('1…9 answer a question put off, opened, the focus in it', async () => {

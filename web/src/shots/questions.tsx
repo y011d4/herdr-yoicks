@@ -40,6 +40,14 @@ const long = (s: AppState): AppState =>
       },
     },
   }));
+/** a use of a tool as the bridge asks about it (internal/app's permissionQuestion) */
+const RUN = {
+  id: 'q3',
+  permission: true,
+  questions: [
+    choice('cd site↵\nnpm run build\n\n↳ {\n  "timeout": 600\n}', 'mcp__shell__run', 'Run it', "Don't run it"),
+  ],
+};
 /** the fixture's p1 (review) on a question, its card under review's notice in personal's chat; and that notice */
 const CHAT_ASKED = '[data-chat-prompt="review"]';
 const blockedNotice = (items: TimelineItem[]): TimelineItem[] =>
@@ -159,6 +167,12 @@ export const questionsShots: Shot[] = [
     name: 'question',
     sizes: ['phone', 'pc'],
     draw: () => <HeadlessQuestions name="work" pending={desk('work').headless.pending} deferred={[]} keep={noop} />,
+    act: () => shown('.ask-opt'),
+  },
+  // a use of one of the Desk's own tools (desk.json's tools), to allow or not: no Answer later
+  {
+    name: 'question-permission',
+    draw: () => <HeadlessQuestions name="work" pending={RUN} deferred={[]} keep={noop} />,
     act: () => shown('.ask-opt'),
   },
   // its second, the first answered (its first option tapped)

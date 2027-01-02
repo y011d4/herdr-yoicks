@@ -128,7 +128,7 @@ the mouse would, doing nothing of their own (the file's header lists them).
 - The post gets the focus through a `tabIndex` of -1 set as it does: never in the tab order, never on a phone, where a
   tap would focus it.
 - 1…9: once a press (`!e.repeat`: a held one would walk the steps and send), not on `#/pane/…`, never `.ask-extra`
-  (Type something, Chat about this, Dismiss) nor `[data-answer]` (a screen's prompt, whose digit answers at once); the
+  (Type something, Chat about this, Dismiss) nor `[data-answer]` (a permission, a screen's or a Desk's own tool's: its digit would answer at once, unread); the
   question the focus is in (`[data-question-card]`, `[data-deferred]`), else the Desk's own open one
   (`#headless-prompt`, not minimized), else the first open card (`[data-card-head]`'s parent); the shown step only.
 - i: the composer (`Composer.tsx`'s `focusEnd`) of the Desk or the drawer on show, not a disabled one (a question open).

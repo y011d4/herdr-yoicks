@@ -68,6 +68,49 @@ func TestParseOrchestrators(t *testing.T) {
 	}
 }
 
+// How a Desk runs, as its desk.json says it by hand: what a key can't be is its problem, which its Start gives, never a
+// Desk run as if the key weren't there.
+func TestParseRun(t *testing.T) {
+	for raw, want := range map[string]OrchestratorDef{
+		`{}`:                 {},
+		`{"billing": "any"}`: {AnyBilling: true},
+		`{"Billing": "any"}`: {}, // another key
+		`{"command": ["~/bin/wrap.sh", "-q", "--from", "~/wrap.json"]}`: {Command: []string{"/home/u/bin/wrap.sh", "-q", "--from", "/home/u/wrap.json"}},
+		`{"command": ["nice", "claude"]}`:                               {Command: []string{"nice", "claude"}},
+		`{"tools": ["mcp__shell__run", "WebFetch"]}`:                    {Tools: []string{"mcp__shell__run", "WebFetch"}},
+
+		`{"billing": "subscription"}`:                  {Problem: `its desk.json's "billing" must be "any"`},
+		`{"billing": true}`:                            {Problem: `"billing"`},
+		`{"billing": null}`:                            {Problem: `"billing"`},
+		`{"command": "claude"}`:                        {Problem: `its desk.json's "command" must be a list of words`},
+		`{"command": []}`:                              {Problem: `"command"`},
+		`{"command": ["claude", 1]}`:                   {Problem: `"command"`},
+		`{"command": ["claude", ""]}`:                  {Problem: `"command"`},
+		`{"command": ["bin/wrap.sh"]}`:                 {Problem: `a path starting with / or ~/`},
+		`{"tools": "WebFetch"}`:                        {Problem: `its desk.json's "tools" must be a list of tools' names`},
+		`{"tools": []}`:                                {Problem: `"tools"`},
+		`{"tools": ["Bash(git *)"]}`:                   {Problem: `"tools"`},
+		`{"tools": ["WebFetch,Bash"]}`:                 {Problem: `"tools"`},
+		`{"tools": ["--allowedTools"]}`:                {Problem: `"tools"`},
+		`{"tools": ["mcp__yoicks__agent_start"]}`:      {Problem: `none of yoicks' own`},
+		`{"billing": "any", "tools": ["WebFetch", 1]}`: {AnyBilling: true, Problem: `"tools"`},
+	} {
+		var entry map[string]any
+		if err := json.Unmarshal([]byte(raw), &entry); err != nil {
+			t.Fatal(err)
+		}
+		entry["name"] = "side"
+		got := parseOrchestrators([]any{entry}, "/home/u", "/d")[0]
+		if got.AnyBilling != want.AnyBilling || !slices.Equal(got.Command, want.Command) || !slices.Equal(got.Tools, want.Tools) ||
+			!strings.Contains(got.Problem, want.Problem) || (want.Problem == "") != (got.Problem == "") {
+			t.Errorf("%s: %v %v %v %q", raw, got.AnyBilling, got.Command, got.Tools, got.Problem)
+		}
+		if _, msg := got.Refused(); msg != got.Problem {
+			t.Errorf("%s: its Start says %q", raw, msg)
+		}
+	}
+}
+
 func TestParseProfiles(t *testing.T) {
 	for raw, want := range map[string]map[string]LaunchProfile{
 		`null`: DefaultProfiles, `"nope"`: DefaultProfiles, `[1, 2]`: DefaultProfiles,
@@ -98,6 +141,11 @@ func TestRefused(t *testing.T) {
 		{OrchestratorDef{Env: map[string]string{"CLAUDE_CODE_USE_BEDROCK": "1", "ANTHROPIC_API_KEY": "sk", "HOME": "/h"}}, "billing", "its env sets ANTHROPIC_API_KEY, CLAUDE_CODE_USE_BEDROCK: "},
 		{OrchestratorDef{Env: map[string]string{"XDG_CONFIG_HOME": "/x", "HOME": "/h"}}, "env", "its env sets HOME, XDG_CONFIG_HOME: a headless orchestrator runs in the bridge's home"},
 		{OrchestratorDef{Problem: "its env.json can't be read", Env: map[string]string{"ANTHROPIC_API_KEY": "sk"}}, "env", "its env.json can't be read"},
+		// billing "any": its own key passes, and nothing else it refuses; a command or tools alone change none of it
+		{OrchestratorDef{AnyBilling: true, Env: map[string]string{"ANTHROPIC_API_KEY": "sk"}}, "", ""},
+		{OrchestratorDef{AnyBilling: true, Env: map[string]string{"ANTHROPIC_API_KEY": "sk", "HOME": "/h"}}, "env", "its env sets HOME: "},
+		{OrchestratorDef{AnyBilling: true, Env: map[string]string{"CLAUDE_CONFIG_DIR": "claude/work"}}, "env", "a relative path"},
+		{OrchestratorDef{Command: []string{"/bin/wrap"}, Tools: []string{"WebFetch"}, Env: map[string]string{"ANTHROPIC_API_KEY": "sk"}}, "billing", "its env sets ANTHROPIC_API_KEY: "},
 		// Claude Code would take it from the Desk's dir, the bridge (its account, transcript, checks) from its own cwd
 		{OrchestratorDef{Env: map[string]string{"CLAUDE_CONFIG_DIR": "claude/work"}}, "env", "its CLAUDE_CONFIG_DIR is a relative path: "},
 	} {

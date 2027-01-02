@@ -6,7 +6,7 @@
 - [herdr](https://herdr.dev) >= 0.9.5 (see [Compatibility](#compatibility))
 - Linux on amd64 or arm64. macOS (Apple silicon and Intel) is experimental.
 - Claude Code (`claude`, from its native installer: see [Known limitations](../reference/troubleshooting#known-limitations)
-  for npm's), logged in with a Claude subscription. The Desks run it, never on an API key. The versions it is
+  for npm's), logged in with a Claude subscription. The Desks run it, never on an API key unless you [say so for one](../reference/config#desk-run). The versions it is
   checked on: [Compatibility](#compatibility).
 - To build it: Yoicks is pre-release, so for now you build it from source ([Setup](#setup)). That needs `git` to
   clone it, Go (the version in `go.mod`) and Node.js 26.x (`engines` in `package.json`). pnpm is optional: without

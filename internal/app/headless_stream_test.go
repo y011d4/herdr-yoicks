@@ -331,6 +331,60 @@ func TestHeadlessStream(t *testing.T) {
 		}
 	})
 
+	t.Run("a Desk's own tools: exactly them at first, and none more later", func(t *testing.T) {
+		init := func(tools string) []byte {
+			return []byte(strings.Replace(lineInit, `"tools":["AskUserQuestion"]`, `"tools":[`+tools+`]`, 1))
+		}
+		for first, fatal := range map[string]string{`"mcp__shell__run","Read"`: "", `"Read"`: "tools [Read], not", `"mcp__shell__run","Read","Bash"`: "tools [mcp__shell__run Read Bash]", `"AskUserQuestion"`: "tools", `"mcp__shell__run","Write"`: "tools [mcp__shell__run Write], not"} {
+			m := hlModel{expectTools: []string{"Read", "mcp__shell__run"}, ownTools: true}
+			if st := m.apply(init(first), 0); !strings.Contains(st.Fatal, fatal) || fatal == "" && st.Fatal != "" {
+				t.Errorf("first %s: fatal %q", first, st.Fatal)
+			}
+		}
+		m := hlModel{expectTools: []string{"Read", "mcp__shell__run"}, ownTools: true}
+		m.apply(init(`"mcp__shell__run","Read"`), 0)
+		if st := m.apply(init(`"Read"`), 0); st.Fatal != "" { // its server went: nothing it may not use
+			t.Errorf("one fewer: %q", st.Fatal)
+		}
+		if st := m.apply(init(`"mcp__shell__run","Read","mcp__shell__rm"`), 0); !strings.Contains(st.Fatal, `"mcp__shell__rm" isn't one of`) {
+			t.Errorf("one more: %q", st.Fatal)
+		}
+	})
+
+	t.Run("a command's session says it is on the subscription, before its init", func(t *testing.T) {
+		answer := func(account string) string {
+			return `{"type":"control_response","response":{"subtype":"success","request_id":"` + initRequest + `","response":{"models":[],"account":` + account + `}}}`
+		}
+		const plan = `{"subscriptionType":"Claude Max","apiProvider":"firstParty"}`
+		for name, c := range map[string]struct {
+			lines []string
+			fatal string // the last line's
+		}{
+			"it does":      {[]string{answer(plan), lineInit}, ""},
+			"a token":      {[]string{answer(`{"tokenSource":"ANTHROPIC_AUTH_TOKEN","apiProvider":"firstParty"}`)}, notSubscribed},
+			"a cloud":      {[]string{answer(`{"subscriptionType":"Claude Max","apiProvider":"bedrock"}`)}, notSubscribed},
+			"no account":   {[]string{answer(`null`)}, notSubscribed},
+			"an error":     {[]string{`{"type":"control_response","response":{"subtype":"error","request_id":"` + initRequest + `","error":"no"}}`}, notSubscribed},
+			"no answer":    {[]string{lineInit}, notSubscribed},
+			"another's":    {[]string{strings.Replace(answer(plan), initRequest, usageRequest, 1), lineInit}, notSubscribed},
+			"no init read": {[]string{answer(plan), `{"type":"assistant","message":{"role":"assistant","model":"m","content":[]}}`}, "before an init"},
+		} {
+			m, last := hlModel{checkAccount: true}, hlStep{}
+			for _, l := range c.lines {
+				last = m.apply([]byte(l), 0)
+			}
+			if !strings.Contains(last.Fatal, c.fatal) || c.fatal == "" && last.Fatal != "" {
+				t.Errorf("%s: fatal %q", name, last.Fatal)
+			}
+			m = hlModel{} // any other Desk: as it was
+			for _, l := range c.lines {
+				if st := m.apply([]byte(l), 0); st.Fatal != "" {
+					t.Errorf("%s, an ordinary Desk: fatal %q", name, st.Fatal)
+				}
+			}
+		}
+	})
+
 	t.Run("a control_response names the request it answers", func(t *testing.T) {
 		m := hlModel{}
 		if st := m.apply([]byte(lineIntAck), 0); st.Acked != "yoicks-interrupt-1" || st.AckError != "" {

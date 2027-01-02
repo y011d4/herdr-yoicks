@@ -9,7 +9,7 @@ import { posted, respond } from '../../test/headless.ts';
 import { fire, render } from '../../test/render.ts';
 import type { PanelPrompt } from '../chat/pane-view.ts';
 import { clearToasts, getToasts } from '../shared/notify.ts';
-import { PromptPanel } from './PromptPanel.tsx';
+import { HeadlessQuestions, PromptPanel } from './PromptPanel.tsx';
 import { parsePrompt, promptIdentity } from './prompt.ts';
 
 let reqs: Req[];
@@ -256,5 +256,78 @@ describe('answer panel', () => {
     unmount = async () => {};
     await answerPost({});
     assert.deepEqual(modes, ['terminal']);
+  });
+});
+
+describe("a Desk's permission", () => {
+  const asks = (id: string, permission?: boolean) => ({
+    id,
+    questions: [
+      {
+        question: `Run ${id}?`,
+        header: 'mcp__shell__run',
+        multiSelect: false,
+        options: [
+          { label: 'Run it', description: '' },
+          { label: "Don't run it", description: '' },
+        ],
+      },
+    ],
+    permission,
+  });
+  type Asks = ReturnType<typeof asks>;
+  let next: (p: Asks) => void;
+  function Desk({ first }: { first: Asks }) {
+    const [p, set] = useState(first);
+    next = set;
+    return <HeadlessQuestions name="personal" pending={p} deferred={[]} keep={() => {}} />;
+  }
+  const open = async (first: Asks): Promise<void> => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    ({ container, unmount } = await render(<Desk first={first} />));
+  };
+  const run = (): Promise<void> => fire(() => $('.ask-opt').click());
+  const pass = (ms: number): Promise<void> =>
+    fire(() => {
+      vi.advanceTimersByTime(ms);
+    });
+  const answeredIds = () => posted(reqs, '/api/orchestrators/personal/answer').map((b) => b.id);
+
+  it("isn't allowed unread by the second tap of two on the one before: it takes none until 0.6 s in full", async () => {
+    await open(asks('a', true));
+    await pass(600);
+    await run();
+    await answerPost({ ok: true });
+    await fire(() => next(asks('b', true)));
+    for (const ms of [120, 280, 199]) {
+      await pass(ms);
+      await run();
+    }
+    assert.deepEqual(answeredIds(), ['a']);
+    assert.ok(!$('.ask-opt[aria-pressed="true"]'), 'nor does a tap show as its answer');
+    await pass(1);
+    await run();
+    assert.deepEqual(answeredIds(), ['a', 'b']);
+  });
+
+  it('waits again each time its line opens', async () => {
+    await open(asks('a', true));
+    await fire(() => $('#headless-prompt-minimize').click());
+    await pass(5000);
+    await fire(() => $('#headless-prompt-expand').click());
+    await pass(599);
+    await run();
+    assert.deepEqual(answeredIds(), []);
+    await pass(1);
+    await run();
+    assert.deepEqual(posted(reqs, '/api/orchestrators/personal/answer'), [
+      { id: 'a', answers: { 'Run a?': 'Run it' } },
+    ]);
+  });
+
+  it('is waited for alone: a question takes a tap at once', async () => {
+    await open(asks('q'));
+    await run();
+    assert.deepEqual(answeredIds(), ['q']);
   });
 });
