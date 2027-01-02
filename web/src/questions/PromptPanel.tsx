@@ -173,7 +173,9 @@ export function PromptPanel({
 /** A Desk's questions minimized or brought back by hand, by orchestrator and id, while they are there: one not here comes in
  *  full, one put off as its line. */
 const folded = new Map<string, Map<string, boolean>>();
-type Asked = { id: string; questions: AskQuestion[] };
+type Asked = { id: string; questions: AskQuestion[]; permission?: boolean };
+/** A permission (`permission`) takes no answer until it has been in full this long (ms). */
+const READ_MS = 600;
 /** What was written about a question and not sent, for the Desk's draft; `focus`: typing goes on there. */
 type Keep = (text: string, focus?: boolean) => void;
 
@@ -299,6 +301,15 @@ function HeadlessPrompt({
     folded.set(name, (folded.get(name) ?? new Map()).set(pending.id, on));
     setSmall(on);
   };
+  const line = small || behind; // it shows as its line
+  // The second of two quick taps, on the one before or on its line, doesn't allow a permission unread
+  const unread = useRef(!!pending.permission);
+  useEffect(() => {
+    if (!pending.permission || line) return;
+    unread.current = true;
+    const t = setTimeout(() => (unread.current = false), READ_MS);
+    return () => clearTimeout(t);
+  }, [line]);
   const off = useRef(deferred); // put off by now: a send's tail reads it
   off.current = deferred;
   const chatDone = useRef(false); // …and answered: sent
@@ -409,7 +420,7 @@ function HeadlessPrompt({
 
   /** On from this question, `all` having its answer: the next one, or from the last every answer in one POST. */
   function advance(all: Draft[]): void {
-    if (busy.current) return;
+    if (busy.current || unread.current) return;
     setDrafts(all);
     if (last) void submit({ answers: given(all) }, 'Answer', count === 1 && !q.multiSelect && !all[step].typing);
     else go(step + 1);
@@ -454,7 +465,7 @@ function HeadlessPrompt({
   const root = { id: id('headless-prompt'), 'data-deferred': deferred ? pending.id : undefined };
   const panel = `${PANEL} ${deferred ? 'border-t border-(--color-border)' : RULE}`;
   // the same element either way: expanding doesn't flash it again
-  if (small || behind)
+  if (line)
     return (
       <div ref={box} className={`${panel} py-0`} {...root} data-minimized="">
         <UnstyledButton
