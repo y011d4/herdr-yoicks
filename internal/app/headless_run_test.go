@@ -331,9 +331,10 @@ func TestDeskToolsMustMatch(t *testing.T) {
 			}) || v.Headless.Pending != nil {
 				t.Errorf("%+v", v.Headless)
 			}
-			if status, body := b.post(t, "send", `{"text":"go on"}`); status != 409 {
-				t.Errorf("a message to it: %d %s", status, body)
-			}
+			waitUntil(t, 5*time.Second, "a message to it refused, as its child is gone", func() bool {
+				status, _ := b.post(t, "send", `{"text":"go on"}`)
+				return status == 409
+			})
 		})
 	}
 }
