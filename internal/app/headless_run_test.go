@@ -423,8 +423,13 @@ func TestScriptError(t *testing.T) {
 		"+ curl --api-key 'short\n1' x\n++ date\ncurl: (6) no such host\n": "what it wrote isn't shown: it traces its commands (set -x)",
 		"TOKEN=abc": "[hidden]",
 		strings.Repeat("noise ", 100) + "\nthe end": (strings.Repeat("noise ", 100) + "the end")[607-200:],
+		// a line cut at its start, which may have been a trace: not told, the ones after it are
+		"+ curl " + strings.Repeat("-v ", 1000) + "short-1":                           "",
+		"+ curl " + strings.Repeat("-v ", 1000) + "short-1\ncurl: (6) no such host\n": "curl: (6) no such host",
 	} {
-		if got := scriptError(stderr); got != want {
+		w := &model.TailWriter{}
+		w.Write([]byte(stderr))
+		if got := scriptError(w); got != want {
 			t.Errorf("%.40q: %q, want %q", stderr, got, want)
 		}
 	}
@@ -442,10 +447,13 @@ func TestPermissionQuestion(t *testing.T) {
 		`{"command":"rm \u202egpj.x\u200b\r"}`:             `rm \u{202e}gpj.x\u{200b}\u{d}`, // what a screen hides or turns round
 		`{"command":"a\ufe0f\udb40\udd01b\u034f\u3164\u2028c\u00a0\u2800d　日本語"}`: `a\u{fe0f}\u{e0101}b\u{34f}\u{3164}\u{2028}c\u{a0}\u{2800}d　日本語`,
 		`{"command":"a\ud81b\udfe4b\ufffc\ue000 → é"}`:                           `a\u{16fe4}b\u{fffc}\u{e000} → é`,
-		// a line the screen breaks has no mark, one of its own has it, wherever the screen breaks it
-		`{"command":"# a` + spaces + `b\nc"}`: "# a" + spaces + "b↵\nc",
-		`{"command":"# a\nb\nc"}`:             "# a↵\nb↵\nc",
-		`{"command":"ls\n\n\na\n"}`:           "ls↵\n↵\n↵\na↵\n",
+		// each line break of its own has the mark
+		`{"command":"# a\nb\nc"}`:   "# a↵\nb↵\nc",
+		`{"command":"ls\n\n\na\n"}`: "ls↵\n↵\n↵\na↵\n",
+		// a long gap inside a line is counted, whatever spaces it is of; an indent and columns lined up are as they are
+		`{"command":"# a` + spaces + `5\nb` + spaces + `\nc","x":"y` + spaces + `z"}`: "# a\\u{20×300}5↵\nb\\u{20×300}↵\nc\n\n↳ {\n  \"x\": \"y\\u{20×300}z\"\n}",
+		`{"command":"a` + spaces[:12] + `　　\tb\t\t\tc　　　　　d"}`:                        `a\u{20×12}\u{3000×2}\u{9×1}b\u{9×3}c\u{3000×5}d`,
+		`{"command":"` + spaces + `a` + spaces[:19] + `b\n` + spaces + `c\t\td　　e"}`:  spaces + "a" + spaces[:19] + "b↵\n" + spaces + "c\t\td　　e",
 		// the marks are never the input's: a command that has one, or reads as one with something under it, or as other input
 		`{"command":"a↵ ↳ b⏎⤶⮐⮠","x":"↵\n↳ {"}`:      "a\\u{21b5} \\u{21b3} b\\u{23ce}\\u{2936}\\u{2b90}\\u{2ba0}\n\n↳ {\n  \"x\": \"\\u{21b5}\\n\\u{21b3} {\"\n}",
 		`{"command":"ls\n\n{\n  \"timeout\": 5\n}"}`: "ls↵\n↵\n{↵\n  \"timeout\": 5↵\n}",

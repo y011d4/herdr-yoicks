@@ -443,8 +443,8 @@ func (r *headlessRunner) reap() {
 
 // scriptError is the end of what a Desk's own command wrote to stderr, as its errors tell it: what may be a key hidden,
 // and nothing at all of a script that traces itself (set -x), whose lines may have one in any form.
-func scriptError(stderr string) string {
-	stderr = model.StripANSI(stderr)
+func scriptError(w *model.TailWriter) string {
+	stderr := model.StripANSI(w.Lines()) // (of a cut line, what makes it one to hide may be gone)
 	if strings.HasPrefix(stderr, "+") || strings.Contains(stderr, "\n+") {
 		return "what it wrote isn't shown: it traces its commands (set -x)"
 	}
@@ -466,7 +466,7 @@ func (r *headlessRunner) check(env []string, args ...string) ([]byte, error) {
 	}
 	cmd.WaitDelay = time.Second
 	err := cmd.Run()
-	if tail := scriptError(why.String()); err != nil && tail != "" {
+	if tail := scriptError(why); err != nil && tail != "" {
 		err = fmt.Errorf("%w: %s", err, tail)
 	}
 	return cmd.Stdout.(*model.CappedBuffer).Bytes(), err
@@ -811,7 +811,7 @@ func (r *headlessRunner) exited(c *hlChild, werr error) {
 	}
 	tail := c.stderr.String()
 	if len(r.def.Command) > 0 {
-		tail = scriptError(tail)
+		tail = scriptError(c.stderr)
 	}
 	if tail != "" {
 		how += ": " + tail

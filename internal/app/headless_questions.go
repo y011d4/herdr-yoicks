@@ -13,10 +13,12 @@ import (
 	"fmt"
 	"maps"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/y011d4/herdr-yoicks/internal/activity"
@@ -146,8 +148,8 @@ func (r *headlessRunner) approve(ctx context.Context, req *mcp.CallToolRequest, 
 const allowTool, denyTool = "Run it", "Don't run it"
 
 // permissionQuestion is what a use of one of the Desk's own tools asks the user: all of its input, nothing left out. A
-// command is its own words, each line break of its own marked ↵ (one without is the screen's, of a long line or many
-// spaces), then the rest as JSON, after a ↳. No input can have either mark (spelled).
+// command is its own words, each line break of its own marked ↵ (one without is the screen's, of a long
+// line), then the rest as JSON, after a ↳. No input can have either mark (spelled).
 func permissionQuestion(input map[string]any) string {
 	rest := maps.Clone(input)
 	what, isCommand := input["command"].(string)
@@ -188,8 +190,35 @@ func hidden(c rune) bool {
 		unicode.Is(unicode.Zs, c) && c != ' ' && c != '\u3000' // (the full-width space is Japanese text's, and wide)
 }
 
-// spelled is s with what is hidden written as its code, so that what is read is what runs.
+// gapRE is the spaces inside a line, with the character before them: not its indent.
+var gapRE = regexp.MustCompile(`[^ \t\x{3000}\n][ \t\x{3000}]+`)
+
+// longGap is how wide (in spaces) a gap may be to be shown as it is: columns lined up are, one that takes the rest to the
+// screen's next line isn't.
+const longGap = 20
+
+// counted is a gapRE match, a long gap in it written as its characters' codes and how many: `\u{20×300}`.
+func counted(m string) string {
+	_, n := utf8.DecodeRuneInString(m)
+	gap := m[n:]
+	// a tab is up to 8 spaces wide, a full-width space about 4
+	if utf8.RuneCountInString(gap)+7*strings.Count(gap, "\t")+3*strings.Count(gap, "\u3000") < longGap {
+		return m
+	}
+	var b strings.Builder
+	b.WriteString(m[:n])
+	for gap != "" {
+		c, size := utf8.DecodeRuneInString(gap)
+		rest := strings.TrimLeft(gap, string(c))
+		fmt.Fprintf(&b, `\u{%x×%d}`, c, (len(gap)-len(rest))/size)
+		gap = rest
+	}
+	return b.String()
+}
+
+// spelled is s with what is hidden written as its code, and a long gap counted, so that what is read is what runs.
 func spelled(s string) string {
+	s = gapRE.ReplaceAllStringFunc(s, counted)
 	var b strings.Builder
 	for _, c := range s {
 		if hidden(c) {

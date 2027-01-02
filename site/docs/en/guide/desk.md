@@ -357,7 +357,7 @@ longer than 30 KB is refused unasked, as you couldn't read it through.
 
 A command is shown as it is, a line break of its own marked `↵`: where a line ends without one, the screen only wrapped
 it. What else the tool was given follows a `↳`. A character that shows nothing, or that looks like either mark, is
-written as its code (`\u{200b}`).
+written as its code (`\u{200b}`), and so is a long gap inside a line, with how many spaces it is (`\u{20×300}`).
 
 ## A worker waiting on you {#worker-asks}
 

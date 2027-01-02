@@ -96,8 +96,13 @@ func TestSmallHelpers(t *testing.T) {
 	checkEq(t, AgentName.MatchString("w-a_1") && !AgentName.MatchString("W-a"), true)
 	checkEq(t, ChildSysProcAttr().Setpgid, true)
 	tail := &TailWriter{}
+	fmt.Fprint(tail, "a\nb ")
+	checkEq(t, tail.Lines(), "a\nb")
 	fmt.Fprintf(tail, "%s\xff end \n", strings.Repeat("x", 3000))
 	checkEq(t, tail.String(), strings.Repeat("x", 2041)+" end") // the last 2048 bytes, valid UTF-8, trimmed
+	checkEq(t, tail.Lines(), "")                                // none of them a whole line
+	fmt.Fprint(tail, "b\n")
+	checkEq(t, tail.Lines(), "b")
 }
 
 // What a loosely typed JSON input field reads as, String(v) in JavaScript: a null apart from a missing key.
