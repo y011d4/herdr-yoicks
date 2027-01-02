@@ -4,7 +4,7 @@
  * menu's actions (RowAction), from the screen's bottom. A to-do item (todos/Todos.tsx) and an agent's row (desk/AgentRow.tsx's
  * AgentRow) have them; a tap on either still opens its menu.
  */
-import { Drawer, Text, UnstyledButton } from '@mantine/core';
+import { DrawerContent, DrawerOverlay, DrawerRoot, Text, UnstyledButton } from '@mantine/core';
 import {
   Fragment,
   type ReactNode,
@@ -153,7 +153,7 @@ export function RowSheet({
     '.mantine-Modal-content, [role="menu"]',
   );
   return (
-    <Drawer.Root
+    <DrawerRoot
       opened
       closeOnEscape={false}
       onClose={() => close(true)}
@@ -163,8 +163,8 @@ export function RowSheet({
       scrollAreaComponent={Plain}
       classNames={{ root: 'row-sheet', content: 'row-sheet-content' }}
     >
-      <Drawer.Overlay color="#000" backgroundOpacity={0.55} data-modal-backdrop />
-      <Drawer.Content aria-label={label} {...hook}>
+      <DrawerOverlay color="#000" backgroundOpacity={0.55} data-modal-backdrop />
+      <DrawerContent aria-label={label} {...hook}>
         {/* where the focus starts: not an action (its ring would show) */}
         <Text fz={13} c="dimmed" truncate px={16} pt={14} pb={6} tabIndex={-1} data-autofocus className="outline-none">
           {title}
@@ -213,8 +213,8 @@ export function RowSheet({
             Cancel
           </UnstyledButton>
         </div>
-      </Drawer.Content>
-    </Drawer.Root>
+      </DrawerContent>
+    </DrawerRoot>
   );
 }
 

@@ -14,7 +14,7 @@
  * Mantine scroll area: the chat and the terminal scroll themselves. The dimmed part starts at
  * --sidebar-w (a wide screen's sidebar stays usable).
  */
-import { CloseButton, Drawer } from '@mantine/core';
+import { CloseButton, DrawerContent, DrawerOverlay, DrawerRoot } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { Fragment, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { messageMenusOpen } from '../chat/Message.tsx';
@@ -68,7 +68,7 @@ export function AgentDrawer({ sheet, actions }: { sheet: Sheet | null; actions: 
   return (
     // its size and, on a wide screen, its place in the middle are style.css's (--drawer-size is its height: a CSS
     // calc() is no size prop Mantine reads as such); there it fades in, as Settings' dialog
-    <Drawer.Root
+    <DrawerRoot
       opened={open}
       onClose={closeOverlay}
       position="bottom"
@@ -79,9 +79,9 @@ export function AgentDrawer({ sheet, actions }: { sheet: Sheet | null; actions: 
       transitionProps={wide ? { transition: 'fade' } : undefined}
       classNames={{ root: 'agent-drawer', inner: 'agent-drawer-inner', content: 'agent-drawer-content' }}
     >
-      <Drawer.Overlay color="#000" backgroundOpacity={0.55} className="agent-drawer-overlay" />
+      <DrawerOverlay color="#000" backgroundOpacity={0.55} className="agent-drawer-overlay" />
       {/* non-modal on a wide screen (the sidebar beside it is usable): Mantine sets aria-modal="true" whatever */}
-      <Drawer.Content
+      <DrawerContent
         aria-label="Agent"
         ref={(el: HTMLElement | null) => {
           if (el) {
@@ -111,7 +111,7 @@ export function AgentDrawer({ sheet, actions }: { sheet: Sheet | null; actions: 
           </div>
           <Pane paneId={sheet.paneId} desk={false} />
         </Fragment>
-      </Drawer.Content>
-    </Drawer.Root>
+      </DrawerContent>
+    </DrawerRoot>
   );
 }
