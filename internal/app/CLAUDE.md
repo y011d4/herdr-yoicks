@@ -122,7 +122,7 @@ unasked (`headless_questions.go`; the answers' contract: api.md; the panel: `Pro
     the env allowlist stays, so a key of the PC's reaches neither kind of Desk.
   - A `Command` is what every run goes through (`command`), `--version` and `auth status` too, so a key it exports is
     found; one exported for the session alone is by the child's own answer to `initialize` (`checkAccount`: its `account`
-    names the plan, 2.1.349–2.1.358, and comes before the init). An `ANTHROPIC_BASE_URL` it exports shows nowhere. Trap:
+    names the plan, 2.1.349–2.1.358, and comes before the init). An `ANTHROPIC_BASE_URL` or a header it sets shows nowhere. Trap:
     its own flags go before the bridge's arguments, an `--mcp-config` in the `=` form: after them `auth status` refuses
     it, and `hasMarker` looks for the bare word.
   - With `Tools` the child gets none of yoicks' (`r.tools` false: its MCP server has `approve` alone) and the init must

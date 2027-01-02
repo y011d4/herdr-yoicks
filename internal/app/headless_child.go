@@ -441,6 +441,12 @@ func (r *headlessRunner) reap() {
 	}
 }
 
+// scriptError is the end of what a Desk's own command wrote to stderr, as its errors tell it: the user's script may print
+// its key (set -x).
+func scriptError(stderr string) string {
+	return model.Clip(hideSecrets(model.OneLine(model.StripANSI(stderr))), 200)
+}
+
 // check runs its claude (command) with args under the child's env, in its dir (≤15 s).
 func (r *headlessRunner) check(env []string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -455,7 +461,7 @@ func (r *headlessRunner) check(env []string, args ...string) ([]byte, error) {
 	}
 	cmd.WaitDelay = time.Second
 	err := cmd.Run()
-	if tail := model.Clip(hideSecrets(model.OneLine(model.StripANSI(why.String()))), 200); err != nil && tail != "" {
+	if tail := scriptError(why.String()); err != nil && tail != "" {
 		err = fmt.Errorf("%w: %s", err, tail)
 	}
 	return cmd.Stdout.(*model.CappedBuffer).Bytes(), err
@@ -796,7 +802,11 @@ func (r *headlessRunner) exited(c *hlChild, werr error) {
 	if werr != nil {
 		how = werr.Error()
 	}
-	if tail := c.stderr.String(); tail != "" {
+	tail := c.stderr.String()
+	if len(r.def.Command) > 0 {
+		tail = scriptError(tail)
+	}
+	if tail != "" {
 		how += ": " + tail
 	}
 	r.log("pid %d ended (%s)", c.cmd.Process.Pid, how)

@@ -77,8 +77,9 @@
   `AWS_BEARER_TOKEN_BEDROCK`) があるとき、Claude Code が読む設定ファイルにその変数か `apiKeyHelper` があるとき、`claude auth status` が
   claude.ai のサブスクリプション以外を示すときは、Start を断ります。そのあと Claude Code が API キーを使うと申告したときは、止めます。
 - これらの確認を飛ばすのは、`desk.json` に [`"billing": "any"`](./config#desk-run) と書いた Desk だけです。その Desk にも、PC の環境変数のキーは
-  渡りません。`command` や `tools` を書いても、確認は減りません。コマンドは動いているものも確かめ、Claude Code が申告しない
-  `ANTHROPIC_BASE_URL` を除いて、コマンドが持ち込むものを見つけます。
+  渡りません。`command` や `tools` を書いても、確認は減りません。コマンドは動いているものも確かめ、持ち込まれた API キー、
+  トークン、クラウドの接続先を見つけます。`ANTHROPIC_BASE_URL` や `ANTHROPIC_CUSTOM_HEADERS` などのほかの設定は、Claude Code が
+  申告しないので見つけられません。
 - Desk が使えるのは、Yoicks のツールだけか、`desk.json` の `tools` にあるものだけです。Claude Code がそれ以外の組を申告すれば止め、
   一覧にないツールの使用は断ります。
 

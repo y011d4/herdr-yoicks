@@ -183,6 +183,13 @@ func TestDeskCommand(t *testing.T) {
 		if status, body := b.post(t, "start", ""); status != 500 || !strings.Contains(body, "the machine is off") || strings.Contains(body, "made-up") {
 			t.Errorf("start: %d %s", status, body)
 		}
+		command, _ = wrapper(t, `[ "$1" != -p ] || { echo "no such host: LAB_API_KEY=sk-made-up-0123456789" >&2; exit 3; }`) // its session's end
+		b = startHeadlessAs(t, t.TempDir(), nil, desk.OrchestratorDef{Command: command, AnyBilling: true}, nil)
+		b.start(t)
+		v := b.waitFor(t, "its end", func(v model.OrchestratorView) bool { return hasWarning(v, "exited") })
+		if said, _ := json.Marshal(v.Headless.Warnings); !strings.Contains(string(said), "no such host") || strings.Contains(string(said), "made-up") {
+			t.Errorf("its end: %s", said)
+		}
 		command, _ = wrapper(t, `[ "$1" != auth ] || { echo "error: unknown option" >&2; exit 1; }`)
 		b = startHeadlessAs(t, t.TempDir(), nil, desk.OrchestratorDef{Command: command}, nil)
 		if status, body := b.post(t, "start", ""); status != 409 || !strings.Contains(body, "unknown option") {
@@ -426,6 +433,11 @@ func TestPermissionQuestion(t *testing.T) {
 		json.Unmarshal([]byte(input), &in)
 		if got := permissionQuestion(in); got != want {
 			t.Errorf("%s: %q, want %q", input, got, want)
+		}
+	}
+	for _, looks := range []string{"ls\n \n{", "ls\n\t\n{", "ls\n\n {", "ls\n　\n　{", "ls\n{", " {"} {
+		if got := permissionQuestion(map[string]any{"command": looks}); !strings.HasPrefix(got, "{\n  \"command\": ") {
+			t.Errorf("%q reads as something under a command: %q", looks, got)
 		}
 	}
 }

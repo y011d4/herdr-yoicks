@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"maps"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -145,12 +146,15 @@ func (r *headlessRunner) approve(ctx context.Context, req *mcp.CallToolRequest, 
 // The two options of a permissionQuestion.
 const allowTool, denyTool = "Run it", "Don't run it"
 
+// braceLineRE is a line that looks like the start of the JSON permissionQuestion puts under a command.
+var braceLineRE = regexp.MustCompile(`(?m)^[\s\x{3000}]*\{`)
+
 // permissionQuestion is what a use of one of the Desk's own tools asks the user: all of its input, nothing left out. A
 // command is its own words, the rest under it as JSON; one that could be taken for either (what is under it not its own)
 // stays in the JSON.
 func permissionQuestion(input map[string]any) string {
 	what, isCommand := input["command"].(string)
-	if strings.HasPrefix(strings.TrimSpace(what), "{") || strings.Contains(what, "\n\n{") {
+	if braceLineRE.MatchString(what) {
 		what, isCommand = "", false
 	}
 	if !isCommand || len(input) > 1 {

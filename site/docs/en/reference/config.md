@@ -205,8 +205,8 @@ exec claude --mcp-config="$HOME/lab-mcp.json" "$@"
 
 It is also run with `--version` before each start and, without `"billing": "any"`, with `auth status --json`: the
 subscription is checked through it, and again in the session it starts, so one that brings an API key, a token or a cloud
-provider of its own is stopped. An address it sets (`ANTHROPIC_BASE_URL`) can't be seen: set none there without
-`"billing": "any"`. It gets the Desk's environment (a few variables such as `HOME` and `PATH`, and its `env.json`), not
+provider of its own is stopped. Other settings, such as an address or a header (`ANTHROPIC_BASE_URL`,
+`ANTHROPIC_CUSTOM_HEADERS`), can't be seen: set none there without `"billing": "any"`. It gets the Desk's environment (a few variables such as `HOME` and `PATH`, and its `env.json`), not
 the PC's; write the account (`CLAUDE_CONFIG_DIR`) in `env.json`, which the bridge reads too, not in the command.
 
 **`tools`**: the only tools this Desk has, by their full names: Claude Code's own (`WebFetch`) and those of an MCP server

@@ -201,7 +201,7 @@ exec claude --mcp-config="$HOME/lab-mcp.json" "$@"
 
 起動の前には `--version` を付けても実行し、`"billing": "any"` がなければ `auth status --json` を付けても実行します。
 サブスクリプションの確認はこのコマンドを通して行い、起動したセッションでももう一度確かめるので、コマンドが API キー、トークン、
-クラウドの接続先を持ち込めば止まります。コマンドが決めた接続先のアドレス (`ANTHROPIC_BASE_URL`) だけは見えません。
+クラウドの接続先を持ち込めば止まります。接続先のアドレスやヘッダー (`ANTHROPIC_BASE_URL`、`ANTHROPIC_CUSTOM_HEADERS`) などのほかの設定は見えません。
 `"billing": "any"` なしでは、そこに書かないでください。コマンドに渡るのは Desk の環境変数 (`HOME` や `PATH` などの一部と、その
 `env.json`) で、PC のものではありません。アカウント (`CLAUDE_CONFIG_DIR`) は、ブリッジも読む `env.json` に書き、コマンドの中では変えないでください。
 
