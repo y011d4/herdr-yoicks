@@ -2882,6 +2882,16 @@ describe("a PC's keys on a Desk: r, Enter, the numbers and ? (chat/post-keys.ts)
     assert.deepEqual(posts('answer'), [{ id: '1a2b3c4d', answers: { 'Which fruit?': 'apple', 'Size?': 'L' } }]);
   });
 
+  it('1…9 never answer a permission: what it runs may be out of view', async () => {
+    await desk(
+      withPilot((p) => {
+        p.headless!.pending = structuredClone(permission)!;
+      }),
+    );
+    $('#headless-prompt .ask-opt').focus();
+    for (const key of ['1', '2', '3', '4']) assert.equal(await press(key), false, key);
+  });
+
   it('1…9 answer a question put off, opened, the focus in it', async () => {
     await desk(
       withPilot((p) => {

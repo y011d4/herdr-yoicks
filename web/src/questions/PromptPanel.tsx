@@ -257,7 +257,8 @@ const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
  * While another question is open (`behind`) it waits as its line: the bridge would refuse its answer, which Claude Code
  * would hold behind the open one.
  * A use of one of the Desk's own tools to allow (`permission`: desk.json's tools) is a question of two options, Run it and
- * Don't run it, with no Answer later; what is typed instead goes as why not. It takes no answer in its first 0.6 s (READ_MS).
+ * Don't run it, with no Answer later; what is typed instead goes as why not. It takes no answer in its first 0.6 s (READ_MS),
+ * nor one by a number key (`data-answer`): what it runs may be out of view.
  */
 function HeadlessPrompt({
   name,
@@ -554,6 +555,7 @@ function HeadlessPrompt({
               marked={on}
               pressed={on}
               disabled={sending || !o.label}
+              data-answer={pending.permission ? '' : undefined}
               onClick={() => {
                 if (q.multiSelect)
                   setDrafts(edit({ picked: on ? d.picked.filter((l) => l !== o.label) : [...d.picked, o.label] }));
