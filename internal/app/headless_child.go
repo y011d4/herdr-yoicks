@@ -442,10 +442,13 @@ func (r *headlessRunner) reap() {
 }
 
 // scriptError is the end of what a Desk's own command wrote to stderr, as its errors tell it: what may be a key hidden,
-// and the lines a `set -x` traces, which may have one in any form, left out.
+// and nothing at all of a script that traces itself (set -x), whose lines may have one in any form.
 func scriptError(stderr string) string {
-	lines := slices.DeleteFunc(strings.Split(model.StripANSI(stderr), "\n"), func(l string) bool { return strings.HasPrefix(l, "+") })
-	said := []rune(hideSecrets(model.OneLine(strings.Join(lines, "\n"))))
+	stderr = model.StripANSI(stderr)
+	if strings.HasPrefix(stderr, "+") || strings.Contains(stderr, "\n+") {
+		return "what it wrote isn't shown: it traces its commands (set -x)"
+	}
+	said := []rune(hideSecrets(model.OneLine(stderr)))
 	return string(said[max(0, len(said)-200):])
 }
 
@@ -702,6 +705,8 @@ func (r *headlessRunner) onLine(c *hlChild, line []byte) {
 	}
 	if step.Fatal != "" {
 		c.expected, c.failed = true, true
+		r.denyPending("the orchestrator was stopped")
+		r.endTurns()
 		r.model.Status = "error"
 		alerts = append(alerts, r.warn("init", step.Fatal))
 	}

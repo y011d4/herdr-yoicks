@@ -417,10 +417,17 @@ func TestDeskToolsTakeTurns(t *testing.T) {
 	}
 }
 
+func TestPermissionQuestionOfAScript(t *testing.T) {
+	const script = "f() {\n\techo ${x} {a,b}\n}\nf" // its braces are no JSON's: its own words
+	if got := permissionQuestion(map[string]any{"command": script}); got != script {
+		t.Errorf("%q", got)
+	}
+}
+
 func TestScriptError(t *testing.T) {
 	for stderr, want := range map[string]string{
 		"lab.sh: no such host\n": "lab.sh: no such host",
-		"+ curl --api-key short-1 x\n++ date\ncurl: (6) no such host\n": "curl: (6) no such host",
+		"+ curl --api-key 'short\n1' x\n++ date\ncurl: (6) no such host\n": "what it wrote isn't shown: it traces its commands (set -x)",
 		"TOKEN=abc": "[hidden]",
 		strings.Repeat("noise ", 100) + "\nthe end": (strings.Repeat("noise ", 100) + "the end")[607-200:],
 	} {
@@ -449,7 +456,7 @@ func TestPermissionQuestion(t *testing.T) {
 			t.Errorf("%s: %q, want %q", input, got, want)
 		}
 	}
-	for _, looks := range []string{"ls\n \n{", "ls\n\t\n{", "ls\n\n {", "ls\n　\n　{", "ls\n{", " {", "ls" + strings.Repeat(" ", 80) + "{"} {
+	for _, looks := range []string{"ls\n \n{\n  \"a\": 1}", "ls\n　\n　{　\"a\": 1}", "{\"a\": 1}", "ls" + strings.Repeat(" ", 80) + "{ \"a\": 1}", "ls {\t\"a\": 1}"} {
 		if got := permissionQuestion(map[string]any{"command": looks}); !strings.HasPrefix(got, "{\n  \"command\": ") {
 			t.Errorf("%q reads as something under a command: %q", looks, got)
 		}
