@@ -48,7 +48,7 @@ row and its menu); each file's header says what it does. The chat itself is `src
 ## A phone's drawer of Desks
 
 A sheet on a history entry of its own at the same URL (`DeskPanel.tsx`'s `deskSheet`): Back, ✕, a swipe left, the dimmed
-screen and Escape (`useSheetEscape`: a row's menu open in it takes Escape first) close it; leaving for another screen
+screen and Escape (`useSheetEscape`: a row's menu or sheet open in it takes Escape first) close it; leaving for another screen
 closes it, and Back onto its entry shows it again (an agent answered or closed lands on the drawer it came from).
 
 - **To-do and Agents are tabs** (`shared/Column.tsx`'s `Tabs`, the right drawer's too), and only the one on show is drawn, so a
@@ -74,9 +74,11 @@ usable. Chromium reserves none of Ctrl+1…9 (`accelerator_table.cc`'s `kReserve
 
 ## An agent's row
 
-- No button at rest. A tap anywhere on it (but its Ask or ↗) opens its menu; with a mouse its actions show over its
+- No button at rest. Below `WIDE_QUERY` a tap on it opens the agent, and it has no menu: its actions are its sheet's (`RowSheet`), which a long
+  press opens, ⋯ with a mouse, or the button after the row (`agent-actions`, `sr-only` until the keyboard is on it; after the row, not in it: what is in
+  a button ARIA has assistive tech read as its words alone). From that width on a click anywhere on it (but its Ask or ↗) opens its menu. With a mouse its actions show over its
   time and status while it is hovered, focused or its menu open (`RowActions`: one grid cell as wide as the wider of
-  the two, so the name never moves or runs under them); on a touch screen a long press opens them in `RowSheet`.
+  the two, so the name never moves or runs under them); on a touch screen of any width a long press opens the sheet.
 - Stop agent… is the row's only Stop: the row turns into its confirm (`StopConfirm`), no modal (the drawer's ⋮ keeps
   `Modals.tsx`'s `stopAgentFlow`). Its Escape is its own (`data-own-escape`, which the drawers' Escape leaves alone:
   `sheet.ts`'s `ownEscape`); Stop is `DELETE /api/panes/:id`, then a spinner until the State drops the pane.

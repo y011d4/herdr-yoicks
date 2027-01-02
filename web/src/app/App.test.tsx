@@ -310,8 +310,7 @@ describe('App', () => {
     await click($('#topbar-left #btn-desks'));
     const desk = $('#screen #screen-desk-stopped');
     await agentsTab();
-    await click($('[data-desk-drawer] .agent-row[data-pane-id="p1"]')); // its menu
-    await click($('[data-agent-more="p1"] [data-action="show"]')); // Open
+    await click($('[data-desk-drawer] .agent-row[data-pane-id="p1"]'));
     assert.equal(location.hash, '#/pane/p1');
     assert.ok(
       !$('[data-desk-drawer]') && $('#modal-root .agent-drawer #screen-pane'),
@@ -465,8 +464,7 @@ describe('App', () => {
     await go(BASE);
     await click($('#topbar-left #btn-desks'));
     await agentsTab();
-    await click($('[data-desk-drawer] .agent-row[data-pane-id="p1"]')); // the drawer of Desks: the row's menu
-    await click($('[data-agent-more="p1"] [data-action="show"]')); // its Open
+    await click($('[data-desk-drawer] .agent-row[data-pane-id="p1"]')); // the drawer of Desks
     const before = history.length;
     await act(async () => openAgent('p2')); // the sidebar's (and Clear's)
     await settle();
@@ -1029,13 +1027,15 @@ describe('App', () => {
     await setWide(false);
   });
 
-  it("a phone's drawer of Desks is on an entry of its own: Escape (a row's menu's first), Back and ✕ close it; a Desk picked on its rail shows under it, which stays open, and ✕ then closes it there", async () => {
+  it("a phone's drawer of Desks is on an entry of its own: Escape (a row's menu's or sheet's first), Back and ✕ close it; a Desk picked on its rail shows under it, which stays open, and ✕ then closes it there", async () => {
     // a browser's replace(): in place, the new entry with no state yet, and its popstate at once (the hashchange comes later)
     vi.spyOn(location, 'replace').mockImplementation((url: string | URL) => {
       history.replaceState(null, '', String(url));
       dispatchEvent(new PopStateEvent('popstate', { state: null }));
     });
-    await showDesk('personal');
+    const s = fresh();
+    s.orchestrators[0].todos = [item('t1', 'Merge the PR')];
+    await showDesk('personal', s);
     const len = history.length;
     const drawer = (): HTMLElement | null => $('[data-desk-drawer]');
     $('#btn-desks')!.focus(); // as a tap's press does
@@ -1054,10 +1054,14 @@ describe('App', () => {
     );
     assert.ok(document.activeElement === $('#btn-desks'), 'the focus back on what opened it');
     await click($('#btn-desks'));
+    await click($('[data-desk-drawer] .desk-todo'));
+    await esc($('[data-desk-drawer] [role="menu"] [role="menuitem"]')!);
+    assert.ok(drawer() && !$('[data-desk-drawer] [role="menu"]'), "an Escape in an item's menu: the menu's");
     await agentsTab();
-    await click($('[data-desk-drawer] .agent-row[data-pane-id="p1"]')); // its menu
-    await esc($('[data-agent-more="p1"] [role="menuitem"]')!);
-    assert.ok(drawer() && !$('[data-agent-more="p1"]'), "an Escape in a row's menu: the menu's");
+    await click($('[data-desk-drawer] .agent-row[data-pane-id="p1"] + div [data-action="agent-actions"]'));
+    assert.ok($('[data-agent-sheet="p1"]'));
+    await esc();
+    assert.ok(drawer() && !$('[data-agent-sheet="p1"]'), "in an agent's sheet: the sheet's");
     await esc(document.body);
     assert.ok(!drawer(), 'the next one the drawer’s');
     await click($('#btn-desks'));
@@ -1081,7 +1085,6 @@ describe('App', () => {
     assert.equal(tabOn(), 'Agents');
     // an agent opened from it and closed again: the drawer back on its entry, still known as moved
     await click($('[data-desk-drawer] .agent-row[data-pane-id="p1"]'));
-    await click($('[data-agent-more="p1"] [data-action="show"]'));
     assert.ok(hash() === '#/pane/p1' && !drawer(), "the agent's drawer in its place");
     await click($('#btn-drawer-close'));
     assert.ok(drawer() && hash() === '#/desk/work', 'closed: the drawer of Desks again, over work');

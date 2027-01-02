@@ -4,7 +4,7 @@ import { AgentRow } from '../desk/AgentRow.tsx';
 import { ReviewMark } from '../review/Review.tsx';
 import { store } from '../shared/store.ts';
 import type { AppState } from '../types.ts';
-import { $, card, deskActions, noop, type Shot, tap, todoShot } from './kit.tsx';
+import { $, card, deskActions, noop, press, type Shot, shown, tap, todoShot } from './kit.tsx';
 
 /** a review in crit running on p2 and on personal's PR to-do item, and one of personal's finished that no one could take */
 const reviewing = (s: AppState): AppState => ({
@@ -30,14 +30,18 @@ const reviewing = (s: AppState): AppState => ({
 });
 
 export const reviewShots: Shot[] = [
-  // a review in crit running: what an agent's row and a to-do item say of it, and Open review and Stop review in their menus
+  // a review in crit running: what an agent's row and a to-do item say of it, and Open review and Stop review in the row's sheet
+  // (a phone's long press) and the item's menu
   { name: 'review-open', draw: () => <ReviewMark />, clip: () => $('[data-review-open]') },
   {
     name: 'agent-menu-review',
-    pc: 320,
     state: reviewing,
     draw: () => <AgentRow card={card('p2')} ask={noop} />,
-    act: () => tap('[data-agent-menu="p2"]', '[data-agent-more="p2"]'),
+    act: async () => {
+      await press('[data-agent-menu="p2"]');
+      await shown('[data-agent-sheet] [data-action=review-stop]');
+    },
+    clip: () => $('.row-sheet-content'),
   },
   {
     name: 'todo-menu-review',

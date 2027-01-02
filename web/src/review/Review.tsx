@@ -1,6 +1,6 @@
 /**
  * review/Review.tsx — a diff review in crit (github.com/tomasz-tomczyk/crit), when the PC has it (the State's `crit`): an
- * agent's (its row's menu, its drawer's ⋮) or a PR's on a Desk's to-do list (its item's menu). It opens in a tab of its
+ * agent's (its row's menu or sheet, its drawer's ⋮) or a PR's on a Desk's to-do list (its item's menu). It opens in a tab of its
  * own, beside the app (a review is read while doing other things): POST /api/crit starts crit on the PC, or gives back the
  * one running, with a one-time link the tab trades for its cookie (an installed app's tab may be the browser's, with
  * another cookie jar). The State's `critReviews` says which run: the row and the item say so (ReviewMark), and their menus
@@ -56,7 +56,7 @@ export async function openReview(target: ReviewTarget): Promise<void> {
     const r = await apiPost<{ open: string }>('/api/crit', target);
     if (tab && !tab.closed) tab.location.replace(r.open);
     else if (!window.open(r.open, '_blank'))
-      showToast('The review is ready', 'Allow pop-ups for this page, or use Open review in its menu');
+      showToast('The review is ready', 'Allow pop-ups for this page, or use its Open review');
   } catch (err) {
     tab?.close();
     showToast('Review diff failed', (err as Error).message);

@@ -5,7 +5,7 @@ import { DeskPanel } from '../desk/DeskPanel.tsx';
 import { DeskTabs } from '../desk/DeskTabs.tsx';
 import { Rail } from '../desk/Sidebar.tsx';
 import type { AppState } from '../types.ts';
-import { $, blur, card, noop, permission, press, type Shot, shown, tap, withDesk } from './kit.tsx';
+import { $, blur, card, noop, permission, press, type Shot, shown, size, tap, until, withDesk } from './kit.tsx';
 
 /** a Desk with nothing in it (side, its to-do item gone), and no agents anywhere: a frame around it shows itself alone */
 const emptyDesk = (s: AppState): AppState => ({ ...withDesk(s, 'side', (o) => ({ ...o, todos: [] })), workspaces: [] });
@@ -51,12 +51,12 @@ export const deskShots: Shot[] = [
   ),
   // a phone's row of Desks, personal on show
   { name: 'desk-tabs', sizes: ['phone', 'narrow-phone'], draw: () => <DeskTabs desk="personal" /> },
-  // an agent row's menu: on a phone Open, Ask, Stop; on a PC Open in herdr and Show here first
+  // an agent row's menu, a PC's (a phone's row opens the agent: its actions are agent-longpress's), the row as it is while
+  // open: its color, its actions in place of its status
   {
     name: 'agent-menu',
     place: true,
-    layout: ['phone'], // a PC's row is as it is while open: its color, its actions in place of its status
-    sizes: ['phone', 'pc'],
+    sizes: ['pc'],
     pc: 320,
     draw: () => <AgentRow card={card('p2')} ask={noop} />,
     act: () => tap('[data-agent-menu="p2"]', '[data-agent-more="p2"]'),
@@ -102,15 +102,30 @@ export const deskShots: Shot[] = [
     },
     clip: () => $('.row-sheet-content'),
   },
-  // Stop agent…, from its menu: the row asks first, saying a working agent's turn is cut off
+  // the button after a phone's row that opens the same sheet, out of sight until the keyboard is on it
+  {
+    name: 'agent-actions',
+    draw: () => <AgentRow card={card('p2')} ask={noop} />,
+    act: async () => {
+      (await shown('[data-agent-menu="p2"]')).parentElement
+        ?.querySelector<HTMLElement>('[data-action=agent-actions]')
+        ?.focus();
+      await until(() => document.activeElement!.getBoundingClientRect().height > 30, 'the button in sight');
+    },
+  },
+  // Stop agent…, from its menu or sheet: the row asks first, saying a working agent's turn is cut off
   {
     name: 'agent-stop-confirm',
     sizes: ['phone', 'pc'],
     pc: 320,
     draw: () => <AgentRow card={card('p2')} ask={noop} />,
     act: async () => {
-      await tap('[data-agent-menu="p2"]', '[data-agent-more="p2"] [data-action=stop]');
-      await tap('[data-agent-more="p2"] [data-action=stop]', '[data-agent-stop="p2"]');
+      if (size() === 'pc') await tap('[data-agent-menu="p2"]', '[data-agent-more="p2"]');
+      else await press('[data-agent-menu="p2"]');
+      await tap(
+        '[data-agent-more] [data-action=stop], [data-agent-sheet] [data-action=stop]',
+        '[data-agent-stop="p2"]',
+      );
       blur();
     },
   },

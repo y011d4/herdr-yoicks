@@ -25,12 +25,12 @@ export const notifsJs = `navigator.serviceWorker.ready.then((r) => r.getNotifica
 export const BASE = '#/desk/wc-o2';
 export const DESKS_BTN = `document.getElementById('btn-desks')`;
 export const AGENTS_TAB = `document.querySelector('[data-desk-drawer] [role="tab"]:last-child')`;
-/** The drawer's Desk column, its scroll box, and an agent's row there (its Desk's, not Other's; a tap on it opens its
- *  menu: on a phone Open, the drawer, then Stop). */
+/** The drawer's Desk column, its scroll box, and an agent's row there (its Desk's, not Other's; on a phone a tap on it
+ *  opens the agent). */
 export const DRAWER_LIST = `document.querySelector('[data-desk-drawer] #desk-panel')`;
 export const drawerRow = (pane: string) =>
   `document.querySelector('[data-desk-drawer] :is([data-panel=needs], [data-panel=agents]) .agent-row[data-pane-id=${js(pane)}]')`;
-/** An item of an agent row's open menu (`action`: herdr, show, ask, stop). */
+/** An item of an agent row's open menu, a PC's (`action`: herdr, show, ask, stop). */
 export const rowItem = (pane: string, action: string) =>
   `document.querySelector('[data-agent-more=${js(pane)}] [data-action=${action}]')`;
 
@@ -43,7 +43,7 @@ export async function openAgents(c: Ctx): Promise<boolean> {
   return !(await c.pg.until(`${AGENTS_TAB}?.ariaSelected === 'true'`, 2000)).timeout;
 }
 
-/** BASE on screen, its drawer of Desks open (no row's menu open: goto closes one left open) with `pane`'s row in it. */
+/** BASE on screen, its drawer of Desks open (no row's sheet open: goto closes one left open) with `pane`'s row in it. */
 export async function deskDrawer(c: Ctx, pane: string): Promise<void> {
   await c.pg.goto(BASE);
   if ((await c.pg.until(`!!${DESKS_BTN}`, 5000)).timeout) throw new Error(`no Desk square in ${BASE}'s topbar`);
@@ -51,11 +51,9 @@ export async function deskDrawer(c: Ctx, pane: string): Promise<void> {
     throw new Error(`no row of ${pane} in ${BASE}'s drawer of Desks`);
 }
 
-/** Opens `pane` from its row in BASE's open drawer of Desks, as a phone does: a tap on the row, then its menu's Open. */
+/** Opens `pane` from its row in BASE's open drawer of Desks, as a phone does: a tap on the row. */
 export async function openFromRow(c: Ctx, pane: string): Promise<void> {
   await c.pg.tapEl(drawerRow(pane));
-  if ((await c.pg.until(`!!${rowItem(pane, 'show')}`, 3000)).timeout) throw new Error(`no menu on ${pane}'s row`);
-  await c.pg.tapEl(rowItem(pane, 'show'));
 }
 
 export async function loadApp(c: Ctx, hash = BASE): Promise<void> {

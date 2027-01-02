@@ -154,10 +154,11 @@ export function useHeldState(
 }
 
 /** An agent in a Desk's column (desk/DeskPanel.tsx): its name, the time and status at its first line's end, its purpose,
- *  then one dim line (location, branch, kind or model). The row is one target, as a to-do item is: a click, a tap or
- *  Enter/Space opens its menu. With a mouse its actions (Ask, Open in herdr, ⋯) take the time's and status's place while
+ *  then one dim line (location, branch, kind or model). The row is one target: a click, a tap or Enter/Space opens its menu
+ *  at a PC's width (WIDE_QUERY), the agent itself below it. With a mouse its actions (Ask, Open in herdr, ⋯) take the time's and status's place while
  *  it is hovered, focused or its menu open, each as tall as the line, so the row's height and the name stay put. On a
- *  touch screen a long press opens the menu's actions in a sheet. Stop agent… only turns the row into its confirm (StopConfirm): its Stop alone sends. Ask quotes the agent into the Desk's composer,
+ *  touch screen a long press opens the menu's actions in a sheet; below a PC's width ⋯ does too, and a button
+ *  after the row, for a keyboard and a screen reader (out of sight until a keyboard is on it). Stop agent… only turns the row into its confirm (StopConfirm): its Stop alone sends. Ask quotes the agent into the Desk's composer,
  *  where the focus then stays (`leave`); off while the Desk's question is open (`askOff`).
  *  Blocked, it shows what it waits on in place of the dim line, not to answer there but as the way to its card in the
  *  Desk's chat: Answer…, its own click (nav.ts's answerAgent, after `close`, the drawer of Desks it is in). */
@@ -260,124 +261,145 @@ export function AgentRow({
     (e: MouseEvent): void => {
       e.stopPropagation();
       run();
-    }; // its own click, not the row's (its menu)
+    }; // its own click, not the row's
+  const line = (
+    <NavLink
+      component="div"
+      {...ROW_TARGET}
+      {...touch}
+      ref={row}
+      className={`agent-row touch:[-webkit-touch-callout:none] ${ROW_CLASS}`}
+      data-pane-id={paneId}
+      data-agent-menu={paneId}
+      onClick={wide ? undefined : () => showAgent(paneId)}
+      noWrap
+      // its actions stand a little past the body's right end, where a to-do item's do: not clipped there
+      classNames={{ body: 'min-w-0 overflow-visible' }}
+      label={
+        <span className="flex items-center gap-2">
+          <span className="min-w-0 truncate">{cardTitle(card)}</span>
+          <span className="ml-auto" />
+          <RowActions>
+            <span className="flex items-center gap-2">
+              {rel ? <span className="text-[12px] text-(--color-text-dim)">{rel}</span> : null}
+              <StatusBadge status={status} small />
+            </span>
+            <>
+              {ask && (
+                <RowIcon
+                  data-action="agent-ask"
+                  label="Ask the orchestrator"
+                  title={askOff ? 'Ask the orchestrator: answer its question first' : undefined}
+                  disabled={askOff}
+                  onClick={own(() => ask(card))}
+                >
+                  {icon(BUBBLE, 14)}
+                </RowIcon>
+              )}
+              {wide && (
+                <RowIcon data-action="agent-herdr" label="Open in herdr" onClick={own(() => focusInHerdr(paneId))}>
+                  {icon(OUT, 14)}
+                </RowIcon>
+              )}
+              {/* on a PC the row's own click: its menu */}
+              <RowIcon
+                data-action="agent-more"
+                label="More: open, stop…"
+                title="Open, stop…"
+                onClick={wide ? undefined : own(sheet.show)}
+              >
+                {icon(DOTS, 14)}
+              </RowIcon>
+            </>
+          </RowActions>
+        </span>
+      }
+      // spans (a row holds no <p>), each a line of its own; the purpose wraps, under the row's noWrap
+      description={
+        <>
+          {purpose ? (
+            <Text
+              span
+              className="card-purpose my-0.5 whitespace-normal text-(--color-text)"
+              fz={13}
+              lh={1.3}
+              lineClamp={2}
+              title={purpose}
+            >
+              {purpose}
+            </Text>
+          ) : null}
+          {asks ? (
+            // the way to its card in the Desk's chat: Answer… is its own click, not the row's
+            <span
+              className="mt-1 flex flex-col gap-1 rounded-r-lg border-l-3 border-(--color-blocked) bg-(--color-blocked)/8 px-2 py-1.5 whitespace-normal"
+              data-row-prompt={paneId}
+            >
+              <Text span fz={12} fw={600} c="blocked" truncate="end" data-asks-what="">
+                {asks.what}
+              </Text>
+              <Text
+                span
+                fz={13}
+                lh={1.35}
+                c="var(--color-text)"
+                className="whitespace-pre-line"
+                lineClamp={2}
+                title={asks.question}
+                data-asks-question=""
+              >
+                {asks.question}
+              </Text>
+              <span className="flex items-center gap-1.5">
+                <Button
+                  size="compact-sm"
+                  color="blocked"
+                  className="touch:h-9"
+                  data-action="answer"
+                  onClick={own(() => answerAgent(paneId, close))}
+                >
+                  Answer…
+                </Button>
+                {review && <ReviewMark />}
+              </span>
+            </span>
+          ) : (
+            <span className="flex min-w-0 items-center gap-2">
+              <CardWhere card={card} />
+              <Tag title={card.model ?? undefined}>{card.model ? modelLabel(card.model) : agentKind(card)}</Tag>
+              {review && <ReviewMark />}
+            </span>
+          )}
+        </>
+      }
+    />
+  );
   return (
     <>
-      <Menu {...menu}>
-        <Menu.Target>
-          <NavLink
-            component="div"
-            {...ROW_TARGET}
-            {...touch}
-            ref={row}
-            className={`agent-row touch:[-webkit-touch-callout:none] ${ROW_CLASS}`}
-            data-pane-id={paneId}
-            data-agent-menu={paneId}
-            noWrap
-            // its actions stand a little past the body's right end, where a to-do item's do: not clipped there
-            classNames={{ body: 'min-w-0 overflow-visible' }}
-            label={
-              <span className="flex items-center gap-2">
-                <span className="min-w-0 truncate">{cardTitle(card)}</span>
-                <span className="ml-auto" />
-                <RowActions>
-                  <span className="flex items-center gap-2">
-                    {rel ? <span className="text-[12px] text-(--color-text-dim)">{rel}</span> : null}
-                    <StatusBadge status={status} small />
-                  </span>
-                  <>
-                    {ask && (
-                      <RowIcon
-                        data-action="agent-ask"
-                        label="Ask the orchestrator"
-                        title={askOff ? 'Ask the orchestrator: answer its question first' : undefined}
-                        disabled={askOff}
-                        onClick={own(() => ask(card))}
-                      >
-                        {icon(BUBBLE, 14)}
-                      </RowIcon>
-                    )}
-                    {wide && (
-                      <RowIcon
-                        data-action="agent-herdr"
-                        label="Open in herdr"
-                        onClick={own(() => focusInHerdr(paneId))}
-                      >
-                        {icon(OUT, 14)}
-                      </RowIcon>
-                    )}
-                    {/* the row's own click: its menu */}
-                    <RowIcon data-action="agent-more" label="More: open, stop…" title="Open, stop…">
-                      {icon(DOTS, 14)}
-                    </RowIcon>
-                  </>
-                </RowActions>
-              </span>
-            }
-            // spans (a row holds no <p>), each a line of its own; the purpose wraps, under the row's noWrap
-            description={
-              <>
-                {purpose ? (
-                  <Text
-                    span
-                    className="card-purpose my-0.5 whitespace-normal text-(--color-text)"
-                    fz={13}
-                    lh={1.3}
-                    lineClamp={2}
-                    title={purpose}
-                  >
-                    {purpose}
-                  </Text>
-                ) : null}
-                {asks ? (
-                  // the way to its card in the Desk's chat: Answer… is its own click, not the row's
-                  <span
-                    className="mt-1 flex flex-col gap-1 rounded-r-lg border-l-3 border-(--color-blocked) bg-(--color-blocked)/8 px-2 py-1.5 whitespace-normal"
-                    data-row-prompt={paneId}
-                  >
-                    <Text span fz={12} fw={600} c="blocked" truncate="end" data-asks-what="">
-                      {asks.what}
-                    </Text>
-                    <Text
-                      span
-                      fz={13}
-                      lh={1.35}
-                      c="var(--color-text)"
-                      className="whitespace-pre-line"
-                      lineClamp={2}
-                      title={asks.question}
-                      data-asks-question=""
-                    >
-                      {asks.question}
-                    </Text>
-                    <span className="flex items-center gap-1.5">
-                      <Button
-                        size="compact-sm"
-                        color="blocked"
-                        className="touch:h-9"
-                        data-action="answer"
-                        onClick={own(() => answerAgent(paneId, close))}
-                      >
-                        Answer…
-                      </Button>
-                      {review && <ReviewMark />}
-                    </span>
-                  </span>
-                ) : (
-                  <span className="flex min-w-0 items-center gap-2">
-                    <CardWhere card={card} />
-                    <Tag title={card.model ?? undefined}>{card.model ? modelLabel(card.model) : agentKind(card)}</Tag>
-                    {review && <ReviewMark />}
-                  </span>
-                )}
-              </>
-            }
-          />
-        </Menu.Target>
-        <Menu.Dropdown data-agent-more={paneId}>
-          <RowMenuItems groups={groups} leave={leave} />
-        </Menu.Dropdown>
-      </Menu>
+      {wide ? (
+        <Menu {...menu}>
+          <Menu.Target>{line}</Menu.Target>
+          <Menu.Dropdown data-agent-more={paneId}>
+            <RowMenuItems groups={groups} leave={leave} />
+          </Menu.Dropdown>
+        </Menu>
+      ) : (
+        <>
+          {line}
+          {/* relative: it scrolls with its row while out of sight (sr-only is absolute) */}
+          <div className="relative">
+            <button
+              type="button"
+              className="sr-only focus-visible:not-sr-only focus-visible:max-w-full focus-visible:truncate focus-visible:px-4 focus-visible:py-2 focus-visible:text-[13px]"
+              data-action="agent-actions"
+              aria-haspopup="dialog"
+              onClick={sheet.show}
+            >
+              Actions for {cardTitle(card)}
+            </button>
+          </div>
+        </>
+      )}
       {sheet.open && (
         <RowSheet
           title={`${cardTitle(card)} · ${status}`}

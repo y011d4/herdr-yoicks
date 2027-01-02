@@ -590,8 +590,9 @@ with a line on what a Desk is and **Start**.
   the to-do list, its number every item, those under Later too; **Agents** its agents, the blocked ones first, then Other's,
   with an orange number on the tab, which shows from the other one too, for those that wait on you. What the Desk itself asks
   you is a line over both. The drawer opens on **To-do**, but on **Agents** from **Needs you** while an agent of the Desk waits on you. A Desk picked
-  on the rail shows under the drawer, which stays open on that Desk's column. A tap on an agent or a to-do item opens
-  its menu there; **Open** shows the agent (closing it goes back to the drawer, on the same tab), **Ask the orchestrator** closes the
+  on the rail shows under the drawer, which stays open on that Desk's column. A tap on an agent opens it
+  (closing it goes back to the drawer, on the same tab), and a press and hold shows its [actions](./app#menu); a tap on a to-do item opens
+  its menu. **Ask the orchestrator**, in either, closes the
   drawer and quotes it in the composer. ✕, a tap on the dimmed chat, a swipe left, Escape and Back close the drawer. Under the top
   bar, the Desk's status bar has its usage and model and, while it runs, **⋮**, then its warnings. With two or more
   Desks, a row of them at the bottom, under the composer, opens one with a tap, each with its status dot and what waits

@@ -9,9 +9,14 @@ Agents are started by the orchestrators, not by hand. Each Desk lists its own Cl
   location, its git branch and its kind (a Claude agent's model once it has replied). Its status is live (idle /
   working / **blocked** / done), blocked first; a done agent you open on the phone reads as idle there (herdr's own
   state is left as is).
-- **A tap or a click anywhere on a row** (but on its **Ask** or **↗**, which do their own) opens its menu, as on a to-do item: **Open** (the agent in the app), on a PC's
-  browser **Open in herdr** first (herdr on the PC switches to that agent's workspace, tab and pane) and **Show here**
-  (the browser instead), and **Stop agent…**; on a running Desk's rows, **Ask the orchestrator** quotes the agent (its
+- **On a phone a tap on a row opens the agent** in the app. Its actions are a **press and hold** away (half a second, without
+  moving): a sheet from the bottom with **Open**, **Stop agent…** and those below, as on a to-do item. With a keyboard, Enter on a row opens the agent,
+  and Tab goes on from it to a button, **Actions for …**, which opens the sheet; a screen reader finds that button after each row. A browser window narrower
+  than 1024px does the same; with a mouse, the row's **⋯** opens the sheet too.
+- **On a PC a click anywhere on a row** (but on its **Ask** or **↗**, which do their own) opens its menu, as on a to-do item:
+  **Open in herdr** first (herdr on the PC switches to that agent's workspace, tab and pane), **Show here**
+  (the browser instead), and **Stop agent…**.
+- On a running Desk's rows, **Ask the orchestrator** quotes the agent (its
   name, purpose, pane and status) in the Desk's composer, to ask about it, "is it still needed?" say.
 - **Every action in a menu has an icon**, the same one in every menu (an agent's, a to-do item's, a page's, a message's, a Desk's ⋮):
   a speech bubble asks the orchestrator, ■ stops, a pencil renames or edits. What stops an agent or a Desk, or deletes, is
@@ -24,8 +29,7 @@ Agents are started by the orchestrators, not by hand. Each Desk lists its own Cl
   row under the pointer (or focused from the keyboard, then Tab goes on to them) shows its actions at the right end of
   its first line, where a to-do item's are, in place of its time and status: **Ask the orchestrator** (a speech bubble,
   on a running Desk's rows), **Open in herdr** (↗, on a PC) and **⋯** (its menu). The row's height and its name stay as
-  they are. On a touch screen, **press and hold** a row (half a second, without moving) for its menu's actions in a
-  sheet from the bottom, as on a to-do item. Ask is off while the Desk's own question waits for your answer (the
+  they are. On a wide touch screen, where a tap opens the menu, a press and hold opens the same actions in a sheet. Ask is off while the Desk's own question waits for your answer (the
   composer is the question's then), and a PC's sidebar has none while an agent's drawer covers the composer.
 - **A blocked agent's row leads to its question** (the one exception to the above: **Answer…**). In place of its dim
   line it says what the agent waits on: how many questions and their headers (or **Asks for permission**), the first
@@ -35,13 +39,13 @@ Agents are started by the orchestrators, not by hand. Each Desk lists its own Cl
   ([A worker waiting on you](./desk#worker-asks)): **Answer…** takes you there (on a phone the drawer of Desks closes
   first), the chat brought to the card, opened and outlined for two seconds (with a mouse, its first answer has the
   focus). Where no card is on show (an agent under Other, a stopped Desk's), it opens the agent instead. Where nothing
-  can be read, the row is as any other's: open the agent to answer. Its menu has no answers.
+  can be read, the row is as any other's: open the agent to answer. Its row's actions have no answers.
 - **An open pane's ⋮** renames, clears (fresh session) or stops its agent, and on a PC has **Open in herdr** (a running
   orchestrator's Desk has a **⋮** of its own: [The Desk](./desk#menu)).
 - **A click on an agent's name** elsewhere (a notice, a chip, a to-do item) filters the Desk's chat on show to its topic
   ([Topics](./desk#topics)). Else (no topic of it there, or the chat filtered to it already) a PC opens the agent in
   herdr, a phone in the app.
-- Where the PC has [crit](#crit), an agent in a git checkout has **Review diff** in its row's menu and its **⋮**, and while its review runs **Open review** and **Stop review**.
+- Where the PC has [crit](#crit), an agent in a git checkout has **Review diff** among its row's actions and in its **⋮**, and while its review runs **Open review** and **Stop review**.
 
 ## Pane view gestures {#pane-view-gestures}
 
@@ -91,7 +95,7 @@ agent said.
 ## Reviewing a diff in crit (optional) {#crit}
 
 When [crit](https://github.com/tomasz-tomczyk/crit) is installed on the PC (`crit` on the bridge's `PATH` when it
-starts), an agent whose workspace is a git checkout has **Review diff** in its row's menu and its ⋮, and a GitHub PR on
+starts), an agent whose workspace is a git checkout has **Review diff** among its row's actions and in its ⋮, and a GitHub PR on
 a Desk's to-do list has it in its item's menu. It starts crit on the PC and opens crit's own page, through the bridge,
 in a tab of its own, so the app stays as it was: comment on lines, then **Finish Review**.
 
@@ -112,7 +116,7 @@ in a tab of its own, so the app stays as it was: comment on lines, then **Finish
   later commit than the page shows (one a worker's reply moved the worktree to, or one pushed meanwhile: looked up once a
   minute while the page is open), the bar turns orange and says the page is older than the PR; **Show the latest** moves
   the worktree there and reloads the page.
-- While it runs, the agent's row (the to-do item) says **review open**, and its menu has **Open review** (the same
+- While it runs, the agent's row (the to-do item) says **review open**, and its actions have **Open review** (the same
   review, in a new tab) and **Stop review** (it ends, between rounds too; nothing is sent). The bridge also stops a review no page has
   looked at for 15 minutes, and all of them when it stops. A checkout has one review at a time: another agent's in it
   (or another item's of its PR) is refused until that one is stopped; one whose agent or to-do item is gone gives way.

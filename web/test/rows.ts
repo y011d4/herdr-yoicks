@@ -197,7 +197,25 @@ export const row = (id: string): HTMLElement =>
 export const menu = (id = 'p3'): HTMLElement | null => document.querySelector<HTMLElement>(`[data-agent-more="${id}"]`);
 export const menuItems = (id = 'p3'): string[] =>
   [...menu(id)!.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent!);
-/** Row `id`'s menu opened by a click on the row */
+/** Row `id`'s sheet (a phone's: its menu's actions), and what it says but for its Cancel */
+export const sheet = (id = 'p3'): HTMLElement | null =>
+  document.querySelector<HTMLElement>(`[data-agent-sheet="${id}"]`);
+export const sheetItems = (id = 'p3'): string[] =>
+  [...sheet(id)!.querySelectorAll('[data-action]:not([data-action="sheet-cancel"])')].map(
+    (e) => e.querySelector('.flex-1')!.textContent!,
+  );
+/** Row `id`'s button for a keyboard and a screen reader, a phone's (a long press opens the same sheet) */
+export const actionsButton = (id = 'p3'): HTMLElement | null =>
+  row(id).parentElement!.querySelector<HTMLElement>(
+    `.agent-row[data-pane-id="${id}"] + div [data-action="agent-actions"]`,
+  );
+export const openSheet = (id = 'p3'): Promise<void> => fire(() => actionsButton(id)!.click());
+/** `action` in row `id`'s sheet, opened for it */
+export async function pick(action: string, id = 'p3'): Promise<void> {
+  await openSheet(id);
+  await fire(() => sheet(id)!.querySelector<HTMLElement>(`[data-action="${action}"]`)!.click());
+}
+/** Row `id`'s menu opened by a click on the row (a PC's width) */
 export const openMenu = (id = 'p3'): Promise<void> => fire(() => row(id).click());
 /** `action` in row `id`'s menu, opened for it */
 export async function choose(action: string, id = 'p3'): Promise<void> {

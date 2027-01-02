@@ -908,15 +908,15 @@ describe('Desk', () => {
       assert.equal($('#pane-input').getAttribute('placeholder'), 'Message Personal…'));
   });
 
-  describe("p3's row's menu in the drawer of Desks", () => {
+  describe("p3's row's actions in the drawer of Desks", () => {
     beforeEach(async () => {
       await desk();
       await fire(() => $('#btn-desks').click());
       await fire(() => $('[data-desk-drawer] [role="tab"]:last-child').click()); // Agents
-      await fire(() => $('[data-desk-drawer] [data-agent-menu="p3"]').click());
+      await fire(() => $('[data-desk-drawer] [data-agent-menu="p3"] + div [data-action="agent-actions"]').click());
     });
     const choose = (action: string): Promise<void> =>
-      fire(() => $(`[data-agent-more="p3"] [data-action="${action}"]`).click());
+      fire(() => $(`[data-agent-sheet="p3"] [data-action="${action}"]`).click());
     const keep = () => $('[data-desk-drawer] [data-agent-stop="p3"] [data-action="stop-keep"]');
 
     it('its Ask closes the drawer and quotes the agent in the composer', async () => {

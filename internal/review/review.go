@@ -300,7 +300,7 @@ func (e *critStderr) approved() bool {
 }
 
 // ErrBusy: the checkout is in review already, for another agent or to-do item.
-var ErrBusy = errors.New("this checkout is in review already, for another agent or to-do item: stop that review first (its menu's Stop review)")
+var ErrBusy = errors.New("this checkout is in review already, for another agent or to-do item: stop that review first (its Stop review)")
 
 // Open is the review of j's dir with its args: the one running, else a new one, once it listens. One running there for
 // another agent or item is ErrBusy, with that review.

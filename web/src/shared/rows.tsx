@@ -1,5 +1,5 @@
 /**
- * shared/rows.tsx — what a row that is one target for its menu shares, an agent row (AgentRow.tsx) and a to-do
+ * shared/rows.tsx — what a row that is one target shares, an agent row (AgentRow.tsx) and a to-do
  * item (Todos.tsx) alike: its menu (useRowMenu, a page's row's too: pages/PageList.tsx; RowMenuItems), the row itself (ROW_TARGET, ROW_CLASS), its actions on its
  * first line (RowIcons, RowIcon), and Ask the orchestrator (askAction). And, for every menu of the app, its actions' look
  * (actionItem) and the icons more than one uses: the same action has the same one in each (rows.test.tsx lists them).
@@ -168,7 +168,7 @@ export function useRowMenu() {
   return [{ ...ROW_MENU, returnFocus: back, onOpen: () => setBack(true) }, () => setBack(false)] as const;
 }
 /** The row itself (`ROW_TARGET`, `ROW_CLASS`, as wide as its column: Column.tsx): a button to assistive tech, focusable,
- *  Enter or Space opening the menu as a click does (a key in a link or a button inside it is that one's), the pointer over
+ *  Enter or Space doing what a click does, its menu or the agent (a key in a link or a button inside it is that one's), the pointer over
  *  it, the row highlighted while hovered, pressed or its menu open. What is too long in it (a worker's
  *  name, a model's) is cut at its edge: else the column would scroll across. */
 export const ROW_TARGET = {
@@ -177,7 +177,7 @@ export const ROW_TARGET = {
   onKeyDown: (e: KeyboardEvent<HTMLElement>): void => {
     if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
-      e.currentTarget.click();
+      if (!e.repeat) e.currentTarget.click(); // not a key still held from what gave it the focus (its sheet's Cancel)
     }
   },
 } as const;

@@ -15,25 +15,59 @@ import {
   rowItem,
 } from '../probes.ts';
 import { E2E_ROOT, enc, env, js, ms, sleep, WORK, waitFn } from '../util.ts';
-import { CHAT, compose, hlDesk, hlUp } from './headless.ts';
+import { CHAT, compose, hlDesk, hlUp, key } from './headless.ts';
 
 export async function p7(c: Ctx) {
+  const { pg } = c;
   const less = c.rec.names.less;
   await deskDrawer(c, less);
   const r = await deskRows(c, 'wc-o2');
-  await c.pg.tapEl(drawerRow(less));
-  const menu = await c.pg.until(`!!${rowItem(less, 'show')}`, 2000);
-  const items: string[] = await c.pg.ev(
-    `[...document.querySelectorAll('[data-agent-more=${js(less)}] [role=menuitem]')].map((e) => e.dataset.action)`,
-  );
-  if (!menu.timeout) await c.pg.tapEl(rowItem(less, 'show'));
-  const nav = await c.pg.until(`location.hash === ${js(`#/pane/${enc(less)}`)}`, 2000);
+  await pg.tapEl(drawerRow(less));
+  const nav = await pg.until(`location.hash === ${js(`#/pane/${enc(less)}`)}`, 2000);
   result(
     c,
-    r.ok && !menu.timeout && js(items) === js(['show', 'stop']) && !nav.timeout,
+    r.ok && !nav.timeout,
     'P7',
-    `rows(dom/state)=${r.s},menu=${ms(menu)}:${items.join('+')},open=${ms(nav)}`,
-    `${BASE}'s drawer of Desks: one .agent-row in its column per agent of its account in /api/state; a tap on wc-less's opens its menu within 2s (a phone's on a stopped Desk: Open, Stop), its Open #/pane/<it> within 2s`,
+    `rows(dom/state)=${r.s},open=${ms(nav)}`,
+    `${BASE}'s drawer of Desks: one .agent-row in its column per agent of its account in /api/state; a tap on wc-less's opens #/pane/<it> within 2s`,
+  );
+
+  // a keyboard's way to what a long press opens: the button after the row, out of sight until Tab is on it
+  await deskDrawer(c, less);
+  const row = drawerRow(less);
+  const button = `${row}.nextElementSibling.querySelector('[data-action=agent-actions]')`;
+  const size = `(() => { const b = ${button}.getBoundingClientRect(); return Math.round(b.width) + 'x' + Math.round(b.height); })()`;
+  const hidden = await pg.ev(size);
+  await pg.ev(`${row}.focus(), 1`);
+  await key(c, 'Tab', 'Tab', 9);
+  const on = await pg.ev(`document.activeElement === ${button}`);
+  const shown = await pg.ev(size);
+  const sheet = `document.querySelector('[data-agent-sheet=${js(less)}]')`;
+  await key(c, 'Enter', 'Enter', 13);
+  const up = await pg.until(`${sheet}?.contains(document.activeElement)`, 2000);
+  const items: string[] = await pg.ev(
+    `[...(${sheet}?.querySelectorAll('[data-action]') ?? [])].map((e) => e.dataset.action)`,
+  );
+  await key(c, 'Escape', 'Escape', 27);
+  const back = await pg.until(
+    `!${sheet} && document.activeElement === ${row} && !!document.querySelector('[data-desk-drawer]')`,
+    2000,
+  );
+  await key(c, 'Enter', 'Enter', 13);
+  const open = await pg.until(`location.hash === ${js(`#/pane/${enc(less)}`)}`, 2000);
+  result(
+    c,
+    hidden === '1x1' &&
+      on &&
+      parseInt(shown.split('x')[1], 10) >= 24 &&
+      !up.timeout &&
+      js(items) === js(['show', 'stop', 'sheet-cancel']) &&
+      !back.timeout &&
+      !open.timeout,
+    'P7.keys',
+    `hidden=${hidden},tab=${on}:${shown},sheet=${ms(up)}:${items.join('+')},escape=${ms(back)},enter=${ms(open)}`,
+    "in that drawer, Tab from wc-less's row goes to its button, 1x1 until then and at least 24px tall once on it; Enter opens the row's sheet (Open, Stop agent…, Cancel: a stopped Desk's) within 2s, " +
+      'the focus in it; Escape closes it alone, the focus on the row, and Enter there opens #/pane/<it>, within 2s each',
   );
 }
 
@@ -216,18 +250,18 @@ export async function p18(c: Ctx) {
     await sleep(50); // the page handles the frame (CDP saw it arrive) before the touchend
     const tUp = Date.now();
     await pg.touch('touchEnd', []);
-    const menu = await pg.until(`!!${rowItem(less, 'show')}`, 1000);
+    const tapped = await pg.until(`location.hash === ${js(`#/pane/${enc(less)}`)}`, 1000);
     const whileDown = p3 && pg.stateMarkT >= tDown && pg.stateMarkT < tUp;
     result(
       c,
-      whileDown && !menu.timeout,
+      whileDown && !tapped.timeout,
       'P18.tap',
-      `push=${p3},pushAt=${pg.stateMarkT - tDown}ms,liftAt=${tUp - tDown}ms,menu=${ms(menu)}`,
-      "a push arriving while a finger is down on wc-less's row: lifting it (a still tap) opens its menu within 1s",
+      `push=${p3},pushAt=${pg.stateMarkT - tDown}ms,liftAt=${tUp - tDown}ms,open=${ms(tapped)}`,
+      "a push arriving while a finger is down on wc-less's row: lifting it (a still tap) opens it (#/pane/<it>) within 1s",
     );
 
-    // a long press (700ms still) on wc-less's row: its menu's actions in a sheet, no menu; the first tap after the lift, on
-    // the sheet's Open, is taken (its drawer)
+    // a long press (700ms still) on wc-less's row: its actions in a sheet, the agent not opened; the first tap after the
+    // lift, on the sheet's Open, is taken (its drawer)
     await deskDrawer(c, less);
     const r = await pg.at(CARD);
     await pg.uncovered(CARD, r);
@@ -239,7 +273,7 @@ export async function p18(c: Ctx) {
       `!!${sheet}?.querySelector('[data-action=show]') && !!${sheet}.querySelector('[data-action=stop]')`,
       2000,
     );
-    const noMenu = await pg.ev(`!document.querySelector('[data-agent-more=${js(less)}]')`);
+    const calm = (await pg.hash()) === BASE;
     let opened = { ms: 0, timeout: true };
     if (!sheetUp.timeout) {
       await pg.tapEl(`${sheet}.querySelector('[data-action=show]')`);
@@ -247,15 +281,15 @@ export async function p18(c: Ctx) {
     }
     result(
       c,
-      !sheetUp.timeout && noMenu && !opened.timeout,
+      !sheetUp.timeout && calm && !opened.timeout,
       'P18.press',
-      `sheet=${ms(sheetUp)},noMenu=${noMenu},firstTap=${ms(opened)}(${await pg.hash()})`,
-      "a long press (700ms) on wc-less's row in the drawer opens its sheet (Open, Stop agent…) within 2s and no menu; the first tap " +
+      `sheet=${ms(sheetUp)},notOpened=${calm},firstTap=${ms(opened)}(${await pg.hash()})`,
+      "a long press (700ms) on wc-less's row in the drawer opens its sheet (Open, Stop agent…) within 2s and not the agent; the first tap " +
         "after the lift, on the sheet's Open, opens its drawer (#/pane/<it>) within 2s, the sheet gone",
     );
 
     // a swipe left, then one right (140px, stamped), on wc-less's row: neither moves the row nor opens anything, and
-    // a tap then opens its menu
+    // a tap then opens the agent
     await deskDrawer(c, less);
     await pg.ev(`window.__wcRow = ${CARD}, 1`);
     const still: boolean[] = [];
@@ -266,19 +300,19 @@ export async function p18(c: Ctx) {
       await sleep(700); // a long press's time, and a fling's, which would take the tap after it
       still.push(
         await pg.ev(
-          `${CARD} === window.__wcRow && !${CARD}.style.transform && !${sheet} && !document.querySelector('[data-agent-more=${js(less)}]')`,
+          `${CARD} === window.__wcRow && !${CARD}.style.transform && !${sheet} && location.hash === ${js(BASE)}`,
         ),
       );
     }
     await pg.tapEl(CARD);
-    const after = await pg.until(`!!${rowItem(less, 'show')}`, 1000);
+    const after = await pg.until(`location.hash === ${js(`#/pane/${enc(less)}`)}`, 1000);
     result(
       c,
       still.every(Boolean) && !after.timeout,
       'P18.swipe',
-      `left=${still[0]},right=${still[1]},menu=${ms(after)}`,
-      "a swipe left, then one right (140px) on wc-less's row in the drawer leave it where it was, the same node, no menu or sheet 700ms after each lift; " +
-        'a tap then opens its menu within 1s',
+      `left=${still[0]},right=${still[1]},open=${ms(after)}`,
+      "a swipe left, then one right (140px) on wc-less's row in the drawer leave it where it was, the same node, no sheet and the agent not opened 700ms after each lift; " +
+        'a tap then opens it within 1s',
     );
   } finally {
     pg.stateMark = '';

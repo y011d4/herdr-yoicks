@@ -9,6 +9,7 @@ import { fire } from '../../test/render.ts';
 import {
   ASK,
   ASK_SCREEN,
+  actionsButton,
   bridge,
   cleanup,
   flush,
@@ -16,14 +17,16 @@ import {
   gets,
   look,
   menu,
-  menuItems,
   mount,
   openMenu,
+  openSheet,
   PERMISSION,
   p6,
   paneOf,
   row,
   setup,
+  sheet,
+  sheetItems,
   touch,
   wait,
 } from '../../test/rows.ts';
@@ -60,10 +63,61 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('AgentRow', () => {
-  it("opens its menu at a click, a phone's Open and Stop agent… (no Open in herdr), opening nothing yet", async () => {
+  describe("at a phone's width", () => {
+    beforeEach(() => show(fresh()));
+    const press = (key: string): Promise<void> =>
+      fire(() => row('p7').dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
+    const opened = () => [location.hash, !!menu('p7'), !!sheet('p7')];
+
+    it.each([
+      ['a click', () => fire(() => row('p7').click())],
+      ['Enter', () => press('Enter')],
+      ['Space', () => press(' ')],
+    ])('opens the agent at %s, no menu of it', async (_, act) => {
+      await act();
+      assert.deepEqual(opened(), ['#/pane/p7', false, false]);
+    });
+
+    it('is a button that says nothing of a menu', () =>
+      assert.deepEqual(
+        ['role', 'aria-haspopup', 'aria-expanded'].map((a) => row('p7').getAttribute(a)),
+        ['button', null, null],
+      ));
+
+    it('opens its actions (no Open in herdr) at the button after it, which names it, not the agent; closed, the focus is on the row', async () => {
+      const b = actionsButton('p7')!;
+      assert.deepEqual(
+        [b.tagName, b.textContent, b.getAttribute('aria-haspopup')],
+        ['BUTTON', 'Actions for 2', 'dialog'],
+      );
+      b.focus();
+      await openSheet('p7');
+      assert.deepEqual([sheetItems('p7'), location.hash], [['Open', 'Stop agent…'], '#/desk/personal']);
+      await fire(() => sheet('p7')!.querySelector<HTMLElement>('[data-action="sheet-cancel"]')!.click());
+      await wait();
+      assert.ok(!sheet('p7') && document.activeElement === row('p7'));
+      const enter = (repeat: boolean) => () =>
+        row('p7').dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, repeat }),
+        );
+      await fire(enter(true));
+      assert.equal(location.hash, '#/desk/personal', 'the Enter that closed it, still held, opens nothing');
+      await fire(enter(false));
+      assert.equal(location.hash, '#/pane/p7');
+    });
+
+    it("opens its actions at a mouse's ⋯ too, not the agent", async () => {
+      await fire(() => row('p7').querySelector<HTMLElement>('[data-action="agent-more"]')!.click());
+      assert.deepEqual(opened(), ['#/desk/personal', false, true]);
+    });
+  });
+
+  it("opens its menu at a click at a PC's width, as it was, with no button after it", async () => {
     await show(fresh());
+    await setWide(true);
     await openMenu('p7');
-    assert.deepEqual([menuItems('p7'), location.hash], [['Open', 'Stop agent…'], '#/desk/personal']);
+    assert.ok(menu('p7') && !sheet('p7') && !actionsButton('p7'));
+    assert.deepEqual([row('p7').getAttribute('aria-haspopup'), location.hash], ['menu', '#/desk/personal']);
   });
 
   describe('its lines', () => {
@@ -222,9 +276,9 @@ describe("A blocked agent's row", () => {
       assert.deepEqual(gets('/question'), ['p6', 'p6']);
     });
 
-    it('has a menu with no answers, its Stop saying it interrupts the turn', async () => {
-      await openMenu('p6');
-      assert.deepEqual(menuItems('p6'), ['Open', 'Stop agent…Interrupts its turn']);
+    it('has no answers among its actions, its Stop saying it interrupts the turn', async () => {
+      await openSheet('p6');
+      assert.deepEqual(sheetItems('p6'), ['Open', 'Stop agent…Interrupts its turn']);
     });
 
     it('keeps its question through a read that fails', async () => {
@@ -312,9 +366,8 @@ describe("A blocked agent's row", () => {
     const answer = (): Promise<void> =>
       fire(() => row('p6').querySelector<HTMLElement>('[data-action=answer]')!.click());
 
-    it("closes the drawer it is in first, then tells its card in the Desk's chat on the next frame, not opening the row's menu", async () => {
+    it("closes the drawer it is in first, then tells its card in the Desk's chat on the next frame, not opening the agent", async () => {
       await answer();
-      assert.ok(menu('p6') === null);
       await act(async () => {
         await new Promise((f) => requestAnimationFrame(f));
       });

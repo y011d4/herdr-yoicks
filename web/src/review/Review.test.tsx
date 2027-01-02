@@ -9,7 +9,7 @@ import { holdBridge, type Req, sent } from '../../test/bridge.ts';
 import { state as recorded } from '../../test/contract.gen.ts';
 import { respond } from '../../test/headless.ts';
 import { fakeMedia, fire, render } from '../../test/render.ts';
-import { item } from '../../test/rows.ts';
+import { item, openSheet, pick, sheetItems } from '../../test/rows.ts';
 import { DeskStatus } from '../chat/DeskBar.tsx';
 import { AgentRow, agentCards } from '../desk/AgentRow.tsx';
 import { clearToasts, getToasts } from '../shared/notify.ts';
@@ -67,19 +67,12 @@ let container: HTMLElement;
 let unmount: () => Promise<void>;
 const $ = <T extends HTMLElement = HTMLElement>(sel: string): T | null => container.querySelector<T>(sel);
 const click = (sel: string) => fire(() => $(sel)!.click());
-const items = (menu: HTMLElement | null): string[] =>
-  [...(menu?.querySelectorAll('[role="menuitem"]') ?? [])].map(
-    (e) => e.querySelector('.mantine-Menu-itemLabel')?.firstChild?.textContent ?? e.textContent ?? '',
-  );
 const ROW = '.agent-row[data-pane-id="p7"]';
-const rowMenu = async (): Promise<string[]> => {
-  await click(ROW);
-  return items($('[data-agent-more="p7"]'));
+const rowActions = async (): Promise<string[]> => {
+  await openSheet('p7');
+  return sheetItems('p7');
 };
-async function reviewFromRow(): Promise<void> {
-  await click(ROW);
-  await click('[data-agent-more="p7"] [data-action="review"]');
-}
+const reviewFromRow = (): Promise<void> => pick('review', 'p7');
 
 async function show(state: AppState): Promise<void> {
   setAppState(state);
@@ -156,10 +149,10 @@ describe('which reviews there are', () => {
 });
 
 describe('Review diff', () => {
-  it("is in an agent row's menu where the PC has crit", async () => {
+  it("is among an agent row's actions where the PC has crit", async () => {
     await show(withCrit(true));
     assert.equal($(`${ROW} [data-review-open]`), null);
-    assert.deepEqual(await rowMenu(), ['Open', 'Review diff', 'Stop agent…']);
+    assert.deepEqual(await rowActions(), ['Open', 'Review diff', 'Stop agent…']);
   });
 
   describe('from the row', () => {
@@ -207,9 +200,9 @@ describe('Review diff', () => {
     });
   });
 
-  it('is in no menu where the PC has no crit', async () => {
+  it('is nowhere where the PC has no crit', async () => {
     await show(withCrit(false));
-    assert.deepEqual(await rowMenu(), ['Open', 'Stop agent…']);
+    assert.deepEqual(await rowActions(), ['Open', 'Stop agent…']);
     await click('[data-todo="t1"]');
     assert.equal($('[data-todo-menu="t1"] [data-action="todo-review"]'), null);
   });
@@ -231,9 +224,9 @@ describe('a review running', () => {
     assert.equal($('[data-todo="t2"] [data-review-open]'), null);
   });
 
-  it("puts Open review and Stop review in the row's menu, Stop sending DELETE /api/crit/<id>", async () => {
-    assert.deepEqual(await rowMenu(), ['Open', 'Open review', 'Stop review', 'Stop agent…']);
-    await click('[data-agent-more="p7"] [data-action="review-stop"]');
+  it("puts Open review and Stop review among the row's actions, Stop sending DELETE /api/crit/<id>", async () => {
+    assert.deepEqual(await rowActions(), ['Open', 'Open review', 'Stop review', 'Stop agent…']);
+    await click('[data-agent-sheet="p7"] [data-action="review-stop"]');
     assert.ok(asked(`DELETE /api/crit/${ID}`));
     assert.equal(tabs.length, 0);
   });

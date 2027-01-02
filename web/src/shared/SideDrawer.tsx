@@ -106,7 +106,7 @@ export function SideDrawer({
         className={`side-panel ${className}`}
         {...(open && { role: 'dialog', 'aria-modal': true, [hook]: '' })}
       >
-        {/* where the focus starts: not on a control (its ring would show), nor on a row (its menu would seem to wait) */}
+        {/* where the focus starts: not on a control (its ring would show), nor on a row (it would seem picked) */}
         <div className="absolute size-0 outline-none" tabIndex={-1} data-autofocus />
         <CloseButton
           id={`btn-${hook.slice(5)}-close`}

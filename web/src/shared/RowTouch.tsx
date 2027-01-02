@@ -2,7 +2,7 @@
  * shared/RowTouch.tsx — a row of a Desk's column under a finger (a touch screen's): its long press (useLongPress; a finger
  * that moves is the list's scroll, or nothing) and the sheet that opens (RowSheet): the row's
  * menu's actions (RowAction), from the screen's bottom. A to-do item (todos/Todos.tsx) and an agent's row (desk/AgentRow.tsx's
- * AgentRow) have them; a tap on either still opens its menu.
+ * AgentRow) have them; a tap is the row's click: its menu, or, on an agent's below a PC's width, the agent.
  */
 import { DrawerContent, DrawerOverlay, DrawerRoot, Text, UnstyledButton } from '@mantine/core';
 import {
@@ -63,7 +63,7 @@ const SLOP = 10;
 export const LONG_PRESS = 500;
 
 /** A finger on `row`, by these handlers of its: held still for LONG_PRESS it calls `press` (its sheet); moved before that,
- *  up, down or across, it does nothing to the row; a still tap is its click (its menu). A press's end is cancelled: no
+ *  up, down or across, it does nothing to the row; a still tap is its click. A press's end is cancelled: no
  *  click follows it, which the sheet now under the finger would take. Nothing waits for a click that may never come. */
 export function useLongPress(row: RefObject<HTMLElement | null>, press: () => void) {
   const touch = useRef<{
