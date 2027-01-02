@@ -168,17 +168,36 @@ read: the Desks are their directories.
 #### A Desk's `billing`, `command` and `tools` {#desk-run}
 
 A Desk runs `claude` on your Claude subscription, with Yoicks' tools. Three keys of its `desk.json` change that, for that
-Desk alone. Each stands on its own, you write them by hand on the PC (the app doesn't show them, and a save from it keeps
-them), and each waits for a restart, as Settings then says. A value of another shape than these is never skipped over:
-that Desk's **Start** is refused, naming the key.
+Desk alone: **without them, nothing changes**. Each stands on its own, you write them by hand on the PC (the app doesn't
+show them, and a save from it keeps them), and each waits for a restart, as Settings then says. A value of another shape
+than these is never skipped over: that Desk's **Start** is refused, naming the key.
+
+To choose a Desk's tools yourself, still on your subscription:
 
 ```json
 {
-  "label": "Lab",
-  "billing": "any",
-  "command": ["~/bin/lab-claude.sh", "desk"],
-  "tools": ["mcp__lab__run"],
-  "auto_compact": 0
+  "label": "Side",
+  "tools": ["AskUserQuestion", "WebFetch"]
+}
+```
+
+`tools` doesn't add to Yoicks' tools, it replaces them: **that Desk has none of Yoicks' own**.
+
+To run a Desk on another service, say so in its `desk.json`:
+
+```json
+{
+  "label": "Work",
+  "billing": "any"
+}
+```
+
+and write the service in its [`env.json`](#env-json), by hand too:
+
+```json
+{
+  "ANTHROPIC_BASE_URL": "https://llm.example.com",
+  "ANTHROPIC_AUTH_TOKEN": "…"
 }
 ```
 
@@ -198,9 +217,18 @@ come after yours, and it has to end in Claude Code run with them, all of them:
 
 ```sh
 #!/bin/sh
-# ~/bin/lab-claude.sh
-shift   # its own word, desk
-exec claude --mcp-config="$HOME/lab-mcp.json" "$@"
+# ~/bin/claude-files.sh: with an MCP server of its own
+exec claude --mcp-config="$HOME/files-mcp.json" "$@"
+```
+
+Its Desk lists that server's tools, by the name `files-mcp.json` gives it (`files`):
+
+```json
+{
+  "label": "Side",
+  "command": ["~/bin/claude-files.sh"],
+  "tools": ["mcp__files__read", "mcp__files__write"]
+}
 ```
 
 It is also run with `--version` before each start and, without `"billing": "any"`, with `auth status --json`: the
@@ -210,8 +238,8 @@ provider of its own is stopped. Other settings, such as an address or a header (
 the PC's; write the account (`CLAUDE_CONFIG_DIR`) in `env.json`, which the bridge reads too, not in the command.
 
 **`tools`**: the only tools this Desk has, by their full names: Claude Code's own (`WebFetch`) and those of an MCP server
-your command adds (`mcp__<server>__<tool>`, with an `--mcp-config=` of its own, as above). It gets none
-of Yoicks' tools (no workers, to-do list, schedules, pages or search of its own) and not the bundled rules, which are
+your command adds (`mcp__<server>__<tool>`, with an `--mcp-config=` of its own, as above). They replace
+Yoicks' tools: it gets none of them (no workers, to-do list, schedules, pages or search of its own), nor the bundled rules, which are
 about them; its `local.md` stays. `["AskUserQuestion"]` is a Desk that only talks.
 
 - The tools Claude Code reports as it starts must be exactly these. One more, one missing or one of another name, and

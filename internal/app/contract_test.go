@@ -285,7 +285,7 @@ import type { TimelineItem } from '../src/transcript.ts';
 		{"configSaved", "ConfigSaved", contractJSON(t, httpapi.OKWith(configSaved{Rev: "7c1d0e2f3a4b5c6d", RestartNeeded: []string{"orchestrators"}}))},
 		{"activity", "ActivityResponse", contractJSON(t, contractActivity())},
 		{"permission", "HeadlessView['pending']", contractJSON(t, model.HeadlessPending{ID: "5e6f7a8b", Permission: true, Questions: []model.AskQuestion{{
-			Question: "make test", Header: "mcp__lab__run", Options: []model.AskOption{{Label: allowTool}, {Label: denyTool}}}}})},
+			Question: "make test", Header: "mcp__shell__run", Options: []model.AskOption{{Label: allowTool}, {Label: denyTool}}}}})},
 		{"topics", "TopicsResponse", contractJSON(t, struct {
 			Topics []deskTopic `json:"topics"`
 		}{[]deskTopic{{Slug: "img-paste", Summary: "PR #14 is open", Last: new(int64(1795478400000)), Workers: []string{"w-api", "w-ui"}}, {Slug: "img-resize", Workers: []string{}, Parent: "img-paste"}}})},

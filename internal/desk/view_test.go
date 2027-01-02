@@ -30,7 +30,7 @@ func TestRestartKeys(t *testing.T) {
 		"its repos":           {func(c *Config) { c.Orchestrators[0].Repos = []string{"/r"} }, []string{}},
 		"an env":              {func(c *Config) { c.Orchestrators[0].Env = map[string]string{"CLAUDE_CONFIG_DIR": "/d"} }, []string{"orchestrators"}},
 		"its billing":         {func(c *Config) { c.Orchestrators[0].AnyBilling = true }, []string{"orchestrators"}},
-		"its command":         {func(c *Config) { c.Orchestrators[0].Command = []string{"/bin/lab"} }, []string{"orchestrators"}},
+		"its command":         {func(c *Config) { c.Orchestrators[0].Command = []string{"/bin/wrap"} }, []string{"orchestrators"}},
 		"its tools":           {func(c *Config) { c.Orchestrators[0].Tools = []string{"WebFetch"} }, []string{"orchestrators"}},
 		"the order":           {func(c *Config) { slices.Reverse(c.Orchestrators) }, []string{"orchestrators"}},
 		"one more":            {func(c *Config) { c.Orchestrators = append(c.Orchestrators, OrchestratorDef{Name: "c"}) }, []string{"orchestrators"}},

@@ -34,7 +34,7 @@ func TestOrchestratorGolden(t *testing.T) {
 		t.Fatalf("files %v", files)
 	}
 	// one with tools of its own isn't told how to work with yoicks', which it doesn't have
-	def.Tools = []string{"mcp__lab__run"}
+	def.Tools = []string{"mcp__shell__run"}
 	if own := orchestratorFiles(def, string(rules)); own["rules.md"] != "" || own["CLAUDE.md"] != files["CLAUDE.md"] {
 		t.Errorf("with tools of its own: %v", own)
 	}

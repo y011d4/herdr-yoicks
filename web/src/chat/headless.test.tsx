@@ -642,7 +642,7 @@ describe("a headless orchestrator's Desk", () => {
       }),
     );
     assert.equal(question(), 'make test');
-    assert.match($('#headless-prompt .chat-prompt-head').textContent!, /mcp__lab__run/);
+    assert.match($('#headless-prompt .chat-prompt-head').textContent!, /mcp__shell__run/);
     assert.ok(container.querySelector('#headless-prompt-later') === null, "it can't be put off");
     assert.equal(
       $('#composer-locked').textContent!.trim(),

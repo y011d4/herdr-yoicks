@@ -335,18 +335,18 @@ func TestHeadlessStream(t *testing.T) {
 		init := func(tools string) []byte {
 			return []byte(strings.Replace(lineInit, `"tools":["AskUserQuestion"]`, `"tools":[`+tools+`]`, 1))
 		}
-		for first, fatal := range map[string]string{`"mcp__lab__run","Read"`: "", `"Read"`: "tools [Read], not", `"mcp__lab__run","Read","Bash"`: "tools [mcp__lab__run Read Bash]", `"AskUserQuestion"`: "tools", `"mcp__lab__run","Write"`: "tools [mcp__lab__run Write], not"} {
-			m := hlModel{expectTools: []string{"Read", "mcp__lab__run"}, ownTools: true}
+		for first, fatal := range map[string]string{`"mcp__shell__run","Read"`: "", `"Read"`: "tools [Read], not", `"mcp__shell__run","Read","Bash"`: "tools [mcp__shell__run Read Bash]", `"AskUserQuestion"`: "tools", `"mcp__shell__run","Write"`: "tools [mcp__shell__run Write], not"} {
+			m := hlModel{expectTools: []string{"Read", "mcp__shell__run"}, ownTools: true}
 			if st := m.apply(init(first), 0); !strings.Contains(st.Fatal, fatal) || fatal == "" && st.Fatal != "" {
 				t.Errorf("first %s: fatal %q", first, st.Fatal)
 			}
 		}
-		m := hlModel{expectTools: []string{"Read", "mcp__lab__run"}, ownTools: true}
-		m.apply(init(`"mcp__lab__run","Read"`), 0)
+		m := hlModel{expectTools: []string{"Read", "mcp__shell__run"}, ownTools: true}
+		m.apply(init(`"mcp__shell__run","Read"`), 0)
 		if st := m.apply(init(`"Read"`), 0); st.Fatal != "" { // its server went: nothing it may not use
 			t.Errorf("one fewer: %q", st.Fatal)
 		}
-		if st := m.apply(init(`"mcp__lab__run","Read","mcp__lab__rm"`), 0); !strings.Contains(st.Fatal, `"mcp__lab__rm" isn't one of`) {
+		if st := m.apply(init(`"mcp__shell__run","Read","mcp__shell__rm"`), 0); !strings.Contains(st.Fatal, `"mcp__shell__rm" isn't one of`) {
 			t.Errorf("one more: %q", st.Fatal)
 		}
 	})

@@ -1586,7 +1586,7 @@ export const permission: HeadlessView['pending'] = {
  "questions": [
   {
    "question": "make test",
-   "header": "mcp__lab__run",
+   "header": "mcp__shell__run",
    "multiSelect": false,
    "options": [
     {

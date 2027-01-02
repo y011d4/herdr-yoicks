@@ -265,7 +265,7 @@ describe("a Desk's permission", () => {
     questions: [
       {
         question: `Run ${id}?`,
-        header: 'mcp__lab__run',
+        header: 'mcp__shell__run',
         multiSelect: false,
         options: [
           { label: 'Run it', description: '' },

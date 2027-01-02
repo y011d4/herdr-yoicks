@@ -164,17 +164,36 @@ Desk はそれぞれのディレクトリです。
 #### Desk の `billing`、`command`、`tools` {#desk-run}
 
 Desk は、あなたの Claude のサブスクリプションで `claude` を動かし、Yoicks のツールを使います。`desk.json` の次の 3 つのキーで、
-その Desk だけを変えられます。3 つは互いに独立しています。PC で手で書きます (アプリには出ません。アプリから保存しても残ります)。
+その Desk だけを変えられます。**書かなければ、何も変わりません。** 3 つは互いに独立しています。PC で手で書きます (アプリには出ません。アプリから保存しても残ります)。
 どれも再起動するまで効かず、変えると Settings に再起動が要ると出ます。ここにない形の値は、読み飛ばさずに、キーの名前を出して
 その Desk の **Start** を断ります。
 
+サブスクリプションのまま、Desk のツールを自分で決めるとき:
+
 ```json
 {
-  "label": "Lab",
-  "billing": "any",
-  "command": ["~/bin/lab-claude.sh", "desk"],
-  "tools": ["mcp__lab__run"],
-  "auto_compact": 0
+  "label": "Side",
+  "tools": ["AskUserQuestion", "WebFetch"]
+}
+```
+
+`tools` は Yoicks のツールに足すのではなく、置き換えます。**その Desk は、Yoicks のツールを 1 つも持ちません。**
+
+Desk を別のサービスで動かすときは、`desk.json` にそう書きます:
+
+```json
+{
+  "label": "Work",
+  "billing": "any"
+}
+```
+
+サービスは、その [`env.json`](#env-json) に、これも手で書きます:
+
+```json
+{
+  "ANTHROPIC_BASE_URL": "https://llm.example.com",
+  "ANTHROPIC_AUTH_TOKEN": "…"
 }
 ```
 
@@ -194,9 +213,18 @@ Desk は、あなたの Claude のサブスクリプションで `claude` を動
 
 ```sh
 #!/bin/sh
-# ~/bin/lab-claude.sh
-shift   # 自分の引数の desk
-exec claude --mcp-config="$HOME/lab-mcp.json" "$@"
+# ~/bin/claude-files.sh: 自分の MCP サーバーを付ける
+exec claude --mcp-config="$HOME/files-mcp.json" "$@"
+```
+
+その Desk の `tools` には、このサーバーのツールを、`files-mcp.json` で付けた名前 (`files`) で書きます:
+
+```json
+{
+  "label": "Side",
+  "command": ["~/bin/claude-files.sh"],
+  "tools": ["mcp__files__read", "mcp__files__write"]
+}
 ```
 
 起動の前には `--version` を付けても実行し、`"billing": "any"` がなければ `auth status --json` を付けても実行します。
@@ -207,7 +235,7 @@ exec claude --mcp-config="$HOME/lab-mcp.json" "$@"
 
 **`tools`**: その Desk が使えるツールのすべてを、正式な名前で書きます。Claude Code のもの (`WebFetch`) と、コマンドが足す
 MCP サーバーのもの (`mcp__<サーバー>__<ツール>`。上の例のように、コマンドに `--mcp-config=` を付けます) です。
-Yoicks のツールは 1 つも付きません (ワーカー、やることリスト、スケジュール、ページ、検索は使えません)。それを説明する同梱の規則も
+Yoicks のツールはこれに置き換わり、1 つも付きません (ワーカー、やることリスト、スケジュール、ページ、検索は使えません)。それを説明する同梱の規則も
 渡しません。`local.md` は残ります。`["AskUserQuestion"]` なら、話すだけの Desk になります。
 
 - 起動した Claude Code が申告するツールは、この一覧とちょうど同じでなければなりません。1 つ多い、足りない、名前が違うときは、

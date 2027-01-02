@@ -324,7 +324,7 @@ func parseRun(entry map[string]any, home string) (anyBilling bool, command, tool
 			command[i] = expandHome(s, home)
 		}
 	}
-	tools = words("tools", `a list of tools' names, as "WebFetch" or "mcp__lab__run", none of yoicks' own`, func(_ int, s string) bool {
+	tools = words("tools", `a list of tools' names, as "WebFetch" or "mcp__<server>__<tool>", none of yoicks' own`, func(_ int, s string) bool {
 		return toolRE.MatchString(s) && !strings.HasPrefix(s, "mcp__yoicks__")
 	})
 	return anyBilling, command, tools, problem

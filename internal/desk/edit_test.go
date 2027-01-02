@@ -387,13 +387,13 @@ func TestSaveColor(t *testing.T) {
 // What the user wrote by hand on how a Desk runs (billing, command, tools) stays through a save from the app, and the app
 // still sets no billing variable, in a Desk with billing "any" too.
 func TestSaveKeepsHowADeskRuns(t *testing.T) {
-	f := newFixture(t, "", `lab|{"billing": "any", "command": ["/opt/lab.sh", "desk"], "tools": ["mcp__lab__run"], "label": "Lab"}|{"ANTHROPIC_API_KEY": "sk"}`)
-	f.save(t, `{"orchestrators": [{"name": "lab", "label": "Other", "color": "cyan", "autoCompact": 0}]}`)
+	f := newFixture(t, "", `side|{"billing": "any", "command": ["/opt/wrap.sh", "-q"], "tools": ["mcp__shell__run"], "label": "Side"}|{"ANTHROPIC_API_KEY": "sk"}`)
+	f.save(t, `{"orchestrators": [{"name": "side", "label": "Other", "color": "cyan", "autoCompact": 0}]}`)
 	d := parseOrchestrators(WithDesks(nil)["orchestrators"], "/home/u", "/d")[0]
-	if d.Label != "Other" || !d.AnyBilling || !slices.Equal(d.Command, []string{"/opt/lab.sh", "desk"}) || !slices.Equal(d.Tools, []string{"mcp__lab__run"}) || d.Env["ANTHROPIC_API_KEY"] != "sk" {
-		t.Errorf("after a save: %+v\n%s", d, f.file("lab/desk.json"))
+	if d.Label != "Other" || !d.AnyBilling || !slices.Equal(d.Command, []string{"/opt/wrap.sh", "-q"}) || !slices.Equal(d.Tools, []string{"mcp__shell__run"}) || d.Env["ANTHROPIC_API_KEY"] != "sk" {
+		t.Errorf("after a save: %+v\n%s", d, f.file("side/desk.json"))
 	}
-	if why := (ConfigEdit{Orchestrators: &[]DeskEdit{{Name: "lab", Env: map[string]*string{"ANTHROPIC_API_KEY": new("sk-2")}}}}).check(); !strings.Contains(why, "never runs with billing") {
+	if why := (ConfigEdit{Orchestrators: &[]DeskEdit{{Name: "side", Env: map[string]*string{"ANTHROPIC_API_KEY": new("sk-2")}}}}).check(); !strings.Contains(why, "never runs with billing") {
 		t.Errorf("a key from the app: %q", why)
 	}
 }

@@ -45,12 +45,7 @@ const RUN = {
   id: 'q3',
   permission: true,
   questions: [
-    choice(
-      'cd fits↵\npython3 fit.py --data samples.csv\n\n↳ {\n  "timeout": 600\n}',
-      'mcp__lab__run',
-      'Run it',
-      "Don't run it",
-    ),
+    choice('cd site↵\nnpm run build\n\n↳ {\n  "timeout": 600\n}', 'mcp__shell__run', 'Run it', "Don't run it"),
   ],
 };
 /** the fixture's p1 (review) on a question, its card under review's notice in personal's chat; and that notice */

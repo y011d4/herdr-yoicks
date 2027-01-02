@@ -75,9 +75,9 @@ func TestParseRun(t *testing.T) {
 		`{}`:                 {},
 		`{"billing": "any"}`: {AnyBilling: true},
 		`{"Billing": "any"}`: {}, // another key
-		`{"command": ["~/bin/lab.sh", "desk", "--from", "~/lab.json"]}`: {Command: []string{"/home/u/bin/lab.sh", "desk", "--from", "/home/u/lab.json"}},
+		`{"command": ["~/bin/wrap.sh", "-q", "--from", "~/wrap.json"]}`: {Command: []string{"/home/u/bin/wrap.sh", "-q", "--from", "/home/u/wrap.json"}},
 		`{"command": ["nice", "claude"]}`:                               {Command: []string{"nice", "claude"}},
-		`{"tools": ["mcp__lab__run", "WebFetch"]}`:                      {Tools: []string{"mcp__lab__run", "WebFetch"}},
+		`{"tools": ["mcp__shell__run", "WebFetch"]}`:                    {Tools: []string{"mcp__shell__run", "WebFetch"}},
 
 		`{"billing": "subscription"}`:                  {Problem: `its desk.json's "billing" must be "any"`},
 		`{"billing": true}`:                            {Problem: `"billing"`},
@@ -86,7 +86,7 @@ func TestParseRun(t *testing.T) {
 		`{"command": []}`:                              {Problem: `"command"`},
 		`{"command": ["claude", 1]}`:                   {Problem: `"command"`},
 		`{"command": ["claude", ""]}`:                  {Problem: `"command"`},
-		`{"command": ["bin/lab.sh"]}`:                  {Problem: `a path starting with / or ~/`},
+		`{"command": ["bin/wrap.sh"]}`:                 {Problem: `a path starting with / or ~/`},
 		`{"tools": "WebFetch"}`:                        {Problem: `its desk.json's "tools" must be a list of tools' names`},
 		`{"tools": []}`:                                {Problem: `"tools"`},
 		`{"tools": ["Bash(git *)"]}`:                   {Problem: `"tools"`},
@@ -145,7 +145,7 @@ func TestRefused(t *testing.T) {
 		{OrchestratorDef{AnyBilling: true, Env: map[string]string{"ANTHROPIC_API_KEY": "sk"}}, "", ""},
 		{OrchestratorDef{AnyBilling: true, Env: map[string]string{"ANTHROPIC_API_KEY": "sk", "HOME": "/h"}}, "env", "its env sets HOME: "},
 		{OrchestratorDef{AnyBilling: true, Env: map[string]string{"CLAUDE_CONFIG_DIR": "claude/work"}}, "env", "a relative path"},
-		{OrchestratorDef{Command: []string{"/bin/lab"}, Tools: []string{"WebFetch"}, Env: map[string]string{"ANTHROPIC_API_KEY": "sk"}}, "billing", "its env sets ANTHROPIC_API_KEY: "},
+		{OrchestratorDef{Command: []string{"/bin/wrap"}, Tools: []string{"WebFetch"}, Env: map[string]string{"ANTHROPIC_API_KEY": "sk"}}, "billing", "its env sets ANTHROPIC_API_KEY: "},
 		// Claude Code would take it from the Desk's dir, the bridge (its account, transcript, checks) from its own cwd
 		{OrchestratorDef{Env: map[string]string{"CLAUDE_CONFIG_DIR": "claude/work"}}, "env", "its CLAUDE_CONFIG_DIR is a relative path: "},
 	} {

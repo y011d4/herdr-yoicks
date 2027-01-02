@@ -18,18 +18,18 @@ import (
 	"github.com/y011d4/herdr-yoicks/internal/model"
 )
 
-// wrapper is a command that runs the fake claude with what it is given after its own first word, `desk`, its calls noted
+// wrapper is a command that runs the fake claude with what it is given after its own first word, `-q`, its calls noted
 // in the file it returns too; before is more of its script.
 func wrapper(t *testing.T, before string) (command []string, calls string) {
 	t.Helper()
 	fakeClaudeEnv(t)
 	dir := t.TempDir()
-	path, calls := filepath.Join(dir, "lab.sh"), filepath.Join(dir, "calls")
-	script := "#!/bin/sh\n[ \"$1\" = desk ] || exit 9\nshift\necho \"$*\" >> '" + calls + "'\n" + before + "\nexec '" + os.Getenv("YOICKS_CLAUDE_BIN") + "' \"$@\"\n"
+	path, calls := filepath.Join(dir, "wrap.sh"), filepath.Join(dir, "calls")
+	script := "#!/bin/sh\n[ \"$1\" = -q ] || exit 9\nshift\necho \"$*\" >> '" + calls + "'\n" + before + "\nexec '" + os.Getenv("YOICKS_CLAUDE_BIN") + "' \"$@\"\n"
 	if err := os.WriteFile(path, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	return []string{path, "desk"}, calls
+	return []string{path, "-q"}, calls
 }
 
 // Each of the four checks that keep a Desk on the subscription stops one that doesn't say billing "any", a command or
@@ -178,12 +178,12 @@ func TestDeskCommand(t *testing.T) {
 		b.waitStatus(t, "done")
 	})
 	t.Run("one that fails says why, its secrets hidden", func(t *testing.T) {
-		command, _ := wrapper(t, "echo 'lab.sh: the machine is off, API_KEY=sk-made-up-0123456789' >&2; exit 3")
+		command, _ := wrapper(t, "echo 'wrap.sh: the server is off, API_KEY=sk-made-up-0123456789' >&2; exit 3")
 		b := startHeadlessAs(t, t.TempDir(), nil, desk.OrchestratorDef{Command: command, AnyBilling: true}, nil)
-		if status, body := b.post(t, "start", ""); status != 500 || !strings.Contains(body, "the machine is off") || strings.Contains(body, "made-up") {
+		if status, body := b.post(t, "start", ""); status != 500 || !strings.Contains(body, "the server is off") || strings.Contains(body, "made-up") {
 			t.Errorf("start: %d %s", status, body)
 		}
-		command, _ = wrapper(t, `[ "$1" != -p ] || { echo "no such host: LAB_API_KEY=sk-made-up-0123456789" >&2; exit 3; }`) // its session's end
+		command, _ = wrapper(t, `[ "$1" != -p ] || { echo "no such host: SOME_API_KEY=sk-made-up-0123456789" >&2; exit 3; }`) // its session's end
 		b = startHeadlessAs(t, t.TempDir(), nil, desk.OrchestratorDef{Command: command, AnyBilling: true}, nil)
 		b.start(t)
 		v := b.waitFor(t, "its end", func(v model.OrchestratorView) bool { return hasWarning(v, "exited") })
@@ -198,13 +198,13 @@ func TestDeskCommand(t *testing.T) {
 	})
 }
 
-// labDesk is a running Desk with tools of its own: an MCP server's, which its command gives (FAKECLAUDE_TOOLS), and one
+// ownToolsDesk is a running Desk with tools of its own: an MCP server's, which its command gives (FAKECLAUDE_TOOLS), and one
 // of Claude Code's.
-func labDesk(t *testing.T) *hlBridge {
+func ownToolsDesk(t *testing.T) *hlBridge {
 	t.Helper()
 	fakeClaudeEnv(t)
-	t.Setenv("FAKECLAUDE_TOOLS", "mcp__lab__run")
-	b := startHeadlessAs(t, t.TempDir(), nil, desk.OrchestratorDef{Tools: []string{"mcp__lab__run", "WebFetch"}}, nil)
+	t.Setenv("FAKECLAUDE_TOOLS", "mcp__shell__run")
+	b := startHeadlessAs(t, t.TempDir(), nil, desk.OrchestratorDef{Tools: []string{"mcp__shell__run", "WebFetch"}}, nil)
 	b.start(t)
 	return b
 }
@@ -234,11 +234,11 @@ func (b *hlBridge) permit(t *testing.T, p *model.HeadlessPending, label string) 
 // A Desk with tools of its own has them alone: none of yoicks', each use Claude Code asks about a question of two options
 // with all of its input, allowed only by Run it.
 func TestDeskTools(t *testing.T) {
-	b := labDesk(t)
-	b.send(t, `use mcp__lab__run {"command":"make <all> && echo \"done\""}`)
+	b := ownToolsDesk(t)
+	b.send(t, `use mcp__shell__run {"command":"make <all> && echo \"done\""}`)
 	v := b.waitFor(t, "the permission", func(v model.OrchestratorView) bool { return v.Headless.Pending != nil })
 	p := v.Headless.Pending
-	if q := p.Questions[0]; !p.Permission || v.Headless.Status != "blocked" || q.Header != "mcp__lab__run" || q.Question != `make <all> && echo "done"` ||
+	if q := p.Questions[0]; !p.Permission || v.Headless.Status != "blocked" || q.Header != "mcp__shell__run" || q.Question != `make <all> && echo "done"` ||
 		len(q.Options) != 2 || q.Options[0].Label != "Run it" || q.Options[1].Label != "Don't run it" {
 		t.Fatalf("%+v", p)
 	}
@@ -282,7 +282,7 @@ func TestDeskTools(t *testing.T) {
 	b.waitStatus(t, "done")
 
 	// any other tool is refused unasked, yoicks' own too, which its MCP server doesn't even have
-	for _, tool := range []string{"Bash", "mcp__lab__rm", "mcp__yoicks__agent_start", "mcp__lab__run2"} {
+	for _, tool := range []string{"Bash", "mcp__shell__rm", "mcp__yoicks__agent_start", "mcp__shell__run2"} {
 		b.send(t, "use "+tool+` {"command":"ls"}`)
 		b.waitFor(t, "the turn's end", func(v model.OrchestratorView) bool {
 			if v.Headless.Pending != nil {
@@ -300,7 +300,7 @@ func TestDeskTools(t *testing.T) {
 		t.Errorf("yoicks' overview: %+v", got)
 	}
 	// and one too long to read whole is refused, never cut
-	b.send(t, `use mcp__lab__run {"command":"`+strings.Repeat("x", maxPermission+1)+`"}`)
+	b.send(t, `use mcp__shell__run {"command":"`+strings.Repeat("x", maxPermission+1)+`"}`)
 	b.waitStatus(t, "done")
 	if got := b.result(t); !got.IsError || !strings.Contains(got.Text, "too long") {
 		t.Errorf("a long one: %.200s", got.Text)
@@ -311,23 +311,23 @@ func TestDeskTools(t *testing.T) {
 // tools by itself (an --mcp-config, a --tools of its own), and nothing but this check stops it.
 func TestDeskToolsMustMatch(t *testing.T) {
 	for name, reported := range map[string]string{
-		"one more":                  "mcp__lab__run,mcp__lab__read,mcp__lab__rm",
-		"one of Claude Code's more": "mcp__lab__run,mcp__lab__read,Bash",
-		"one of yoicks' more":       "mcp__lab__run,mcp__lab__read,mcp__yoicks__agent_start",
-		"one fewer":                 "mcp__lab__run",
-		"another name":              "mcp__lab__run,mcp__lab__write",
-		"another case":              "mcp__lab__run,mcp__lab__Read",
+		"one more":                  "mcp__shell__run,mcp__shell__read,mcp__shell__rm",
+		"one of Claude Code's more": "mcp__shell__run,mcp__shell__read,Bash",
+		"one of yoicks' more":       "mcp__shell__run,mcp__shell__read,mcp__yoicks__agent_start",
+		"one fewer":                 "mcp__shell__run",
+		"another name":              "mcp__shell__run,mcp__shell__write",
+		"another case":              "mcp__shell__run,mcp__shell__Read",
 		"none":                      "",
 	} {
 		t.Run(name, func(t *testing.T) {
 			fakeClaudeEnv(t)
 			t.Setenv("FAKECLAUDE_TOOLS", reported)
-			b := startHeadlessAs(t, t.TempDir(), nil, desk.OrchestratorDef{AnyBilling: true, Tools: []string{"mcp__lab__run", "mcp__lab__read"}}, nil)
+			b := startHeadlessAs(t, t.TempDir(), nil, desk.OrchestratorDef{AnyBilling: true, Tools: []string{"mcp__shell__run", "mcp__shell__read"}}, nil)
 			b.start(t)
-			b.send(t, `use mcp__lab__run {"command":"ls"}`)
+			b.send(t, `use mcp__shell__run {"command":"ls"}`)
 			v := b.waitStatus(t, "error")
 			if !slices.ContainsFunc(v.Headless.Warnings, func(w model.HeadlessWarning) bool {
-				return w.Kind == "init" && strings.Contains(w.Message, "not [mcp__lab__run mcp__lab__read]; stopped")
+				return w.Kind == "init" && strings.Contains(w.Message, "not [mcp__shell__run mcp__shell__read]; stopped")
 			}) || v.Headless.Pending != nil {
 				t.Errorf("%+v", v.Headless)
 			}
@@ -342,9 +342,9 @@ func TestDeskToolsMustMatch(t *testing.T) {
 // A command that turns Claude Code's permissions off stops a Desk with tools of its own: none would be asked about.
 func TestDeskToolsNeedPermissions(t *testing.T) {
 	fakeClaudeEnv(t)
-	t.Setenv("FAKECLAUDE_TOOLS", "mcp__lab__run")
+	t.Setenv("FAKECLAUDE_TOOLS", "mcp__shell__run")
 	t.Setenv("FAKECLAUDE_MODE", "bypassPermissions")
-	b := startHeadlessAs(t, t.TempDir(), nil, desk.OrchestratorDef{AnyBilling: true, Tools: []string{"mcp__lab__run"}}, nil)
+	b := startHeadlessAs(t, t.TempDir(), nil, desk.OrchestratorDef{AnyBilling: true, Tools: []string{"mcp__shell__run"}}, nil)
 	b.start(t)
 	b.send(t, "hello")
 	if v := b.waitStatus(t, "error"); !hasWarning(v, "init") {
@@ -354,9 +354,9 @@ func TestDeskToolsNeedPermissions(t *testing.T) {
 
 // Two uses waiting as their child dies: neither asks on, as an answer would run nothing and leave the next child busy.
 func TestDeskToolsEndWithTheirChild(t *testing.T) {
-	b := labDesk(t)
+	b := ownToolsDesk(t)
 	h := b.srv.headless[b.name]
-	b.ask(t, `use mcp__lab__run {"command":"one"} {"command":"two"}`)
+	b.ask(t, `use mcp__shell__run {"command":"one"} {"command":"two"}`)
 	waiting := func(n int) func() bool {
 		return func() bool { h.mu.Lock(); defer h.mu.Unlock(); return len(h.inTurn) == n }
 	}
@@ -378,8 +378,8 @@ func TestDeskToolsEndWithTheirChild(t *testing.T) {
 // Two uses at once are asked one after the other, each by its own id; and news waits behind them for as long as the user
 // takes, never putting them off.
 func TestDeskToolsTakeTurns(t *testing.T) {
-	b := labDesk(t)
-	first := b.ask(t, `use mcp__lab__run {"command":"one"} {"command":"two"}`)
+	b := ownToolsDesk(t)
+	first := b.ask(t, `use mcp__shell__run {"command":"one"} {"command":"two"}`)
 	b.srv.headless[b.name].queueSchedule("[yoicks] news")
 	b.clock.Advance(10 * deferAfter)
 	if v := b.view(t); v.Headless.Pending == nil || v.Headless.Pending.ID != first.ID || len(v.Headless.Deferred) != 0 || len(b.wakesWith(t, "[yoicks] news")) != 0 {
@@ -408,10 +408,10 @@ func TestDeskToolsTakeTurns(t *testing.T) {
 	b.waitStatus(t, "done")
 
 	// an interrupt ends both: neither asks again
-	b.ask(t, `use mcp__lab__run {"command":"one"} {"command":"two"}`)
+	b.ask(t, `use mcp__shell__run {"command":"one"} {"command":"two"}`)
 	b.gate.during(func() { b.ok(t, "interrupt", "") })
 	b.waitFor(t, "no question", func(v model.OrchestratorView) bool { return v.Headless.Pending == nil && v.Headless.Status == "idle" })
-	p := b.ask(t, `use mcp__lab__run {"command":"three"}`) // the turn is free again
+	p := b.ask(t, `use mcp__shell__run {"command":"three"}`) // the turn is free again
 	if p.Questions[0].Question != "three" {
 		t.Errorf("after the interrupt: %+v", p)
 	}
@@ -419,7 +419,7 @@ func TestDeskToolsTakeTurns(t *testing.T) {
 
 func TestScriptError(t *testing.T) {
 	for stderr, want := range map[string]string{
-		"lab.sh: no such host\n": "lab.sh: no such host",
+		"wrap.sh: no such host\n": "wrap.sh: no such host",
 		"+ curl --api-key 'short\n1' x\n++ date\ncurl: (6) no such host\n": "what it wrote isn't shown: it traces its commands (set -x)",
 		"TOKEN=abc": "[hidden]",
 		strings.Repeat("noise ", 100) + "\nthe end": (strings.Repeat("noise ", 100) + "the end")[607-200:],
