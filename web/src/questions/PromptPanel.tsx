@@ -174,6 +174,8 @@ export function PromptPanel({
  *  full, one put off as its line. */
 const folded = new Map<string, Map<string, boolean>>();
 type Asked = { id: string; questions: AskQuestion[]; permission?: boolean };
+/** A permission (`permission`) takes no answer until it has been in full this long (ms). */
+const READ_MS = 600;
 /** What was written about a question and not sent, for the Desk's draft; `focus`: typing goes on there. */
 type Keep = (text: string, focus?: boolean) => void;
 
@@ -255,7 +257,7 @@ const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
  * While another question is open (`behind`) it waits as its line: the bridge would refuse its answer, which Claude Code
  * would hold behind the open one.
  * A use of one of the Desk's own tools to allow (`permission`: desk.json's tools) is a question of two options, Run it and
- * Don't run it, with no Answer later; what is typed instead goes as why not.
+ * Don't run it, with no Answer later; what is typed instead goes as why not. It takes no answer in its first 0.6 s (READ_MS).
  */
 function HeadlessPrompt({
   name,
@@ -301,6 +303,15 @@ function HeadlessPrompt({
     folded.set(name, (folded.get(name) ?? new Map()).set(pending.id, on));
     setSmall(on);
   };
+  const line = small || behind; // it shows as its line
+  // The second of two quick taps, on the one before or on its line, doesn't allow a permission unread
+  const unread = useRef(!!pending.permission);
+  useEffect(() => {
+    if (!pending.permission || line) return;
+    unread.current = true;
+    const t = setTimeout(() => (unread.current = false), READ_MS);
+    return () => clearTimeout(t);
+  }, [line]);
   const off = useRef(deferred); // put off by now: a send's tail reads it
   off.current = deferred;
   const chatDone = useRef(false); // …and answered: sent
@@ -411,7 +422,7 @@ function HeadlessPrompt({
 
   /** On from this question, `all` having its answer: the next one, or from the last every answer in one POST. */
   function advance(all: Draft[]): void {
-    if (busy.current) return;
+    if (busy.current || unread.current) return;
     setDrafts(all);
     if (last) void submit({ answers: given(all) }, 'Answer', count === 1 && !q.multiSelect && !all[step].typing);
     else go(step + 1);
@@ -456,7 +467,7 @@ function HeadlessPrompt({
   const root = { id: id('headless-prompt'), 'data-deferred': deferred ? pending.id : undefined };
   const panel = `${PANEL} ${deferred ? 'border-t border-(--color-border)' : RULE}`;
   // the same element either way: expanding doesn't flash it again
-  if (small || behind)
+  if (line)
     return (
       <div ref={box} className={`${panel} py-0`} {...root} data-minimized="">
         <UnstyledButton

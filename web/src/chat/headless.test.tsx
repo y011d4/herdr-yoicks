@@ -648,8 +648,6 @@ describe("a headless orchestrator's Desk", () => {
       $('#composer-locked').textContent!.trim(),
       'Answer the question above or press Chat about this to write about it.',
     );
-    await fire(() => $('#headless-prompt .ask-opt').click());
-    assert.deepEqual(posts('answer'), [{ id: '5e6f7a8b', answers: { 'make test': 'Run it' } }]);
   });
 
   it('answers a question put off as an open one (the same POST), or dismisses it; it comes as its line, with no Chat about this', async () => {

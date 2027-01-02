@@ -351,7 +351,9 @@ session, drops them, and so does a start on another Claude account.
 A Desk with [tools of its own](../reference/config#desk-run) asks before it runs one, where Claude Code's permission rules
 say to ask. Its panel names the tool and shows all of what it was given: **Run it** runs it once, **Don't run it** refuses
 it, and **Type something** refuses it with your reason. There is no **Answer later**: its turn, and whatever would wake
-it, waits until you answer or interrupt it. Several at once are asked one after the other. One longer than 30 KB is
+it, waits until you answer or interrupt it. Several at once are asked one after the other, and each
+takes no answer for its first 0.6 seconds, so the second of two quick taps doesn't allow a command you haven't read. One
+longer than 30 KB is
 refused unasked, as you couldn't read it through.
 
 ## A worker waiting on you {#worker-asks}
