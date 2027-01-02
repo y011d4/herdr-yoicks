@@ -260,7 +260,7 @@ func TestDeskTools(t *testing.T) {
 
 	for label, why := range map[string]string{"Don't run it": "The user did not allow this.", "only on the test data": "The user did not allow this, and says: only on the test data", "run it": "says: run it"} {
 		p := b.ask(t, `use WebFetch {"url":"https://example.com"}`)
-		if q := p.Questions[0]; q.Header != "WebFetch" || q.Question != "{\n  \"url\": \"https://example.com\"\n}" {
+		if q := p.Questions[0]; q.Header != "WebFetch" || q.Question != "↳ {\n  \"url\": \"https://example.com\"\n}" {
 			t.Errorf("%+v", q)
 		}
 		b.permit(t, p, label)
@@ -417,13 +417,6 @@ func TestDeskToolsTakeTurns(t *testing.T) {
 	}
 }
 
-func TestPermissionQuestionOfAScript(t *testing.T) {
-	const script = "f() {\n\techo ${x} {a,b}\n}\nf" // its braces are no JSON's: its own words
-	if got := permissionQuestion(map[string]any{"command": script}); got != script {
-		t.Errorf("%q", got)
-	}
-}
-
 func TestScriptError(t *testing.T) {
 	for stderr, want := range map[string]string{
 		"lab.sh: no such host\n": "lab.sh: no such host",
@@ -438,27 +431,32 @@ func TestScriptError(t *testing.T) {
 }
 
 func TestPermissionQuestion(t *testing.T) {
+	spaces := strings.Repeat(" ", 300)
 	for input, want := range map[string]string{
-		`{"command":"ls -l\n\techo"}`:                      "ls -l\n\techo",
-		`{"command":"ls","timeout":5,"description":"<b>"}`: "ls\n\n{\n  \"description\": \"<b>\",\n  \"timeout\": 5\n}",
-		`{"path":"/x"}`:                        "{\n  \"path\": \"/x\"\n}",
-		`{"command":["ls"]}`:                   "{\n  \"command\": [\n    \"ls\"\n  ]\n}",
-		`{}`:                                   "{}",
-		`{"command":"rm \u202egpj.x\u200b\r"}`: `rm \u{202e}gpj.x\u{200b}\u{d}`, // what a screen hides or turns round
+		`{"command":"ls -l"}`:                              "ls -l",
+		`{"command":"f() {\n\techo ${x}\n}\nf"}`:           "f() {↵\n\techo ${x}↵\n}↵\nf",
+		`{"command":"ls","timeout":5,"description":"<b>"}`: "ls\n\n↳ {\n  \"description\": \"<b>\",\n  \"timeout\": 5\n}",
+		`{"path":"/x"}`:                                    "↳ {\n  \"path\": \"/x\"\n}",
+		`{"command":["ls"]}`:                               "↳ {\n  \"command\": [\n    \"ls\"\n  ]\n}",
+		`{}`:                                               "↳ {}",
+		`{"command":"rm \u202egpj.x\u200b\r"}`:             `rm \u{202e}gpj.x\u{200b}\u{d}`, // what a screen hides or turns round
 		`{"command":"a\ufe0f\udb40\udd01b\u034f\u3164\u2028c\u00a0\u2800d　日本語"}`: `a\u{fe0f}\u{e0101}b\u{34f}\u{3164}\u{2028}c\u{a0}\u{2800}d　日本語`,
-		// a command that reads as one with something under it, or as other input
-		`{"command":"ls\n\n{\n  \"timeout\": 5\n}"}`: "{\n  \"command\": \"ls\\n\\n{\\n  \\\"timeout\\\": 5\\n}\"\n}",
-		`{"command":"{\"path\": \"/x\"}"}`:           "{\n  \"command\": \"{\\\"path\\\": \\\"/x\\\"}\"\n}",
+		`{"command":"a\ud81b\udfe4b\ufffc\ue000 → é"}`:                           `a\u{16fe4}b\u{fffc}\u{e000} → é`,
+		// a line the screen breaks has no mark, one of its own has it, wherever the screen breaks it
+		`{"command":"# a` + spaces + `b\nc"}`: "# a" + spaces + "b↵\nc",
+		`{"command":"# a\nb\nc"}`:             "# a↵\nb↵\nc",
+		`{"command":"ls\n\n\na\n"}`:           "ls↵\n↵\n↵\na↵\n",
+		// the marks are never the input's: a command that has one, or reads as one with something under it, or as other input
+		`{"command":"a↵ ↳ b⏎⤶⮐⮠","x":"↵\n↳ {"}`:      "a\\u{21b5} \\u{21b3} b\\u{23ce}\\u{2936}\\u{2b90}\\u{2ba0}\n\n↳ {\n  \"x\": \"\\u{21b5}\\n\\u{21b3} {\"\n}",
+		`{"command":"ls\n\n{\n  \"timeout\": 5\n}"}`: "ls↵\n↵\n{↵\n  \"timeout\": 5↵\n}",
+		`{"command":"{\"path\": \"/x\"}"}`:           `{"path": "/x"}`,
 	} {
 		var in map[string]any
-		json.Unmarshal([]byte(input), &in)
+		if err := json.Unmarshal([]byte(input), &in); err != nil {
+			t.Fatal(input, err)
+		}
 		if got := permissionQuestion(in); got != want {
 			t.Errorf("%s: %q, want %q", input, got, want)
-		}
-	}
-	for _, looks := range []string{"ls\n \n{\n  \"a\": 1}", "ls\n　\n　{　\"a\": 1}", "{\"a\": 1}", "ls" + strings.Repeat(" ", 80) + "{ \"a\": 1}", "ls {\t\"a\": 1}"} {
-		if got := permissionQuestion(map[string]any{"command": looks}); !strings.HasPrefix(got, "{\n  \"command\": ") {
-			t.Errorf("%q reads as something under a command: %q", looks, got)
 		}
 	}
 }

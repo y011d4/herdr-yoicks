@@ -175,7 +175,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   `", "` でつなぎます。自由なテキストも使えます (Claude Code の "Type something.")。`chat` は Claude Code の "Chat about
   this" で、Claude Code の文言で質問を断ります。その文言には、質問とそれまでに出した回答が並びます。その id が
   保留中のものでなければ 409 を返します。`permission` が true の質問は、その Desk の[自分のツール](./config#desk-run)の使用を
-  許可するかどうかです。`header` がツール、質問の文が渡す内容のすべてです。動くのは `Run it` と答えたときだけで、`Don't run it` やほかの
+  許可するかどうかです。`header` がツール、質問の文が渡す内容のすべてです ([書き方](../guide/desk#permissions))。動くのは `Run it` と答えたときだけで、`Don't run it` やほかの
   テキストでは断ります。後回しにはできません (409 `not_deferrable`)。
   `{"id": "…", "defer": true}` は保留中の質問を後回しにします (web UI の Answer later)。その AskUserQuestion を「後回しになった (deferred)」という
   メッセージで断るので、ターンは回答なしで先に進み、質問は `headless.deferred` に移ります (古い順。Stop や再起動をまたいで残り、clear と別の Claude アカウントでの起動で消えます)。

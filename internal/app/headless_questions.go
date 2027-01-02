@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"maps"
 	"reflect"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -146,31 +145,26 @@ func (r *headlessRunner) approve(ctx context.Context, req *mcp.CallToolRequest, 
 // The two options of a permissionQuestion.
 const allowTool, denyTool = "Run it", "Don't run it"
 
-// jsonRE is what may look like the start of the JSON permissionQuestion puts under a command, wherever in it.
-var jsonRE = regexp.MustCompile(`\{[\s\x{3000}]*"`)
-
 // permissionQuestion is what a use of one of the Desk's own tools asks the user: all of its input, nothing left out. A
-// command is its own words, the rest under it as JSON; one that could be taken for either (what is under it not its own)
-// stays in the JSON.
+// command is its own words, each line break of its own marked ↵ (one without is the screen's, of a long line or many
+// spaces), then the rest as JSON, after a ↳. No input can have either mark (spelled).
 func permissionQuestion(input map[string]any) string {
+	rest := maps.Clone(input)
 	what, isCommand := input["command"].(string)
-	if jsonRE.MatchString(what) {
-		what, isCommand = "", false
-	}
-	if !isCommand || len(input) > 1 {
-		rest := maps.Clone(input)
-		if isCommand {
-			delete(rest, "command")
-			what += "\n\n"
+	if isCommand {
+		delete(rest, "command")
+		what = strings.ReplaceAll(spelled(what), "\n", "↵\n")
+		if len(rest) == 0 {
+			return what
 		}
-		var b bytes.Buffer
-		enc := json.NewEncoder(&b)
-		enc.SetEscapeHTML(false)
-		enc.SetIndent("", "  ")
-		enc.Encode(rest)
-		what += strings.TrimSuffix(b.String(), "\n")
+		what += "\n\n"
 	}
-	return spelled(what)
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	enc.Encode(rest)
+	return what + "↳ " + spelled(strings.TrimSuffix(b.String(), "\n"))
 }
 
 // permissionInput is question (permissionQuestion's) on a use of tool, as an AskUserQuestion's input.
@@ -180,11 +174,17 @@ func permissionInput(tool, question string) map[string]any {
 		"options": []any{option(allowTool), option(denyTool)}}}}
 }
 
+// turnArrows is the arrows that turn: permissionQuestion's marks, ↵ and ↳, and what could be taken for one.
+var turnArrows = &unicode.RangeTable{
+	R16: []unicode.Range16{{0x21a9, 0x21b7, 1}, {0x23ce, 0x23ce, 1}, {0x2934, 0x2937, 1}, {0x2b0e, 0x2b11, 1}, {0x2b8c, 0x2b91, 1}, {0x2ba0, 0x2bb7, 1}},
+	R32: []unicode.Range32{{0x1f8b0, 0x1f8b1, 1}},
+}
+
 // hidden is what a screen shows nothing of, or reorders the rest by (a right-to-left override, say), or shows as a plain
-// space or line break without being one.
+// space, a line break or a mark of permissionQuestion's without being one.
 func hidden(c rune) bool {
-	return unicode.IsControl(c) && c != '\n' && c != '\t' || c == '\u2800' ||
-		unicode.In(c, unicode.Cf, unicode.Zl, unicode.Zp, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point) ||
+	return !unicode.IsGraphic(c) && c != '\n' && c != '\t' || strings.ContainsRune("\u2800\ufffc\U00016fe4", c) ||
+		unicode.In(c, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point, turnArrows) ||
 		unicode.Is(unicode.Zs, c) && c != ' ' && c != '\u3000' // (the full-width space is Japanese text's, and wide)
 }
 

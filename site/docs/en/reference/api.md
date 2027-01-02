@@ -189,7 +189,7 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   joined by `", "`, free text allowed (Claude Code's "Type something."); `chat` is Claude Code's "Chat about
   this": refused with its words, which list the questions and the answers given so far; 409 when that id
   isn't the one pending. With `permission` true the question is a use of one of the Desk's [own tools](./config#desk-run): its
-  `header` the tool, its text all of the input; only the answer `Run it` runs it, `Don't run it` or any other text
+  `header` the tool, its text all of the input ([how it is written](../guide/desk#permissions)); only the answer `Run it` runs it, `Don't run it` or any other text
   refuses it, and it can't be put off (409 `not_deferrable`).
   `{"id": "…", "defer": true}` puts the pending question off (the web UI's Answer later): its AskUserQuestion is
   refused with a message saying it is deferred, so the turn goes on without the answer, and the question moves to

@@ -353,8 +353,11 @@ say to ask. Its panel names the tool and shows all of what it was given: **Run i
 it, and **Type something** refuses it with your reason. There is no **Answer later**: its turn, and whatever would wake
 it, waits until you answer or interrupt it. Several at once are asked one after the other, and each
 takes no answer for its first 0.6 seconds, so the second of two quick taps doesn't allow a command you haven't read. One
-longer than 30 KB is
-refused unasked, as you couldn't read it through.
+longer than 30 KB is refused unasked, as you couldn't read it through.
+
+A command is shown as it is, a line break of its own marked `↵`: where a line ends without one, the screen only wrapped
+it. What else the tool was given follows a `↳`. A character that shows nothing, or that looks like either mark, is
+written as its code (`\u{200b}`).
 
 ## A worker waiting on you {#worker-asks}
 
@@ -374,8 +377,8 @@ shown at the end stays there until the worker moves on, even if a line about it 
 - On a PC, **1** to **9** pick that option of an open card's question, as a tap does (one of several to tick is ticked
   or unticked, nothing sent), never **Type something** nor **Chat about this**: the card the focus is in (**Answer…**
   puts it on the first option) or a question put off, opened, with the focus in it, else the Desk's own open
-  [question](#questions), else the first open card. A closed card takes none, nor does one read off the screen (a
-  permission's answer would go at once).
+  [question](#questions), else the first open card. A closed card takes none, nor does a permission (a worker's or the
+  Desk's own [tool](#permissions)), as its answer would go at once.
 - **Chat about this** answers none of them: the worker declines the questions, and once its turn has ended it gets what
   you wrote there (the worker, not the orchestrator).
 - While the card is open, its head (the worker, the steps, the question) stays at the top of the chat and **Back** /
