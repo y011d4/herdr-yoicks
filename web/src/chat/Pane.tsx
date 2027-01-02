@@ -195,7 +195,7 @@ export function Pane({
           paneId={paneId}
           desk={desk}
           name={name}
-          locked={!!pending}
+          locked={pending?.permission ? 'run' : !!pending}
           working={working}
           hidden={readOnly}
           clear={actions?.clear}
@@ -238,7 +238,7 @@ export function InputBar({
   paneId: string;
   desk: boolean;
   name: string;
-  locked: boolean;
+  locked: boolean | 'run';
   working?: boolean;
   hidden?: boolean;
   clear?: () => void;

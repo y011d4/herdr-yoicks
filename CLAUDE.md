@@ -176,5 +176,8 @@ prints (Settings → App version shows them on the phone), or the Desks it gave 
   pane, so the app holds back nothing that would only matter once it leaked; what it keeps guards against mistakes
   (masked values, backups, the rev check, a restart that can't lock out).
 - A Desk stays on the Claude subscription, fail closed (an env allowlist, no billing variable, `claude auth status`,
-  the init's `apiKeySource`), and its MCP listener is loopback with a bearer per child (`internal/app/CLAUDE.md`).
+  the init's `apiKeySource`), unless its desk.json says `"billing": "any"`, by the user's hand at the PC: that key alone
+  takes these checks away, for that Desk alone, and never the allowlist. Its tools are yoicks' or exactly desk.json's
+  `tools`, checked at its init whatever the billing. Its MCP listener is loopback with a bearer per child
+  (`internal/app/CLAUDE.md`).
 - Agents start only from a named `launch_profiles` entry, never a caller-supplied command.

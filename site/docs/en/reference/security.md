@@ -42,7 +42,7 @@
   string: a request with only `?token=` gets a 401. An old link with `?token=` still signs the app in (the app reads
   it as it reads `#token=`), but that request does reach the proxy's log: open a fresh link instead.
 - No telemetry, no external requests of Yoicks's own (unless you opt into `notify_url`). The Desks' `claude -p`,
-  which the bridge runs, talks to Anthropic as any Claude Code does. A Desk's [schedules](../guide/schedules) run the commands you
+  which the bridge runs, talks to Anthropic as any Claude Code does (or to what you set for a Desk [off the subscription](#billing)). A Desk's [schedules](../guide/schedules) run the commands you
   give them, in the bridge, as you: what those reach is up to them. A [crit review](../guide/app#crit) of a PR asks your
   `gh` for its branches; with no checkout on its branch, the bridge runs `git fetch origin` of that branch and its base
   in that repository (writing no `FETCH_HEAD`; a fork's PR: `git ls-remote origin`) at its start, when its comments
@@ -70,7 +70,19 @@
   outside, with no way back in from it), nor `notify_url`. `public_url` is where the connect link sends the token, so
   a save of it shows on the PC with the new address; any save from the app shows there as a herdr notification
   naming the keys (and the `env` variables and launch profiles, by name). An orchestrator's env is checked at each
-  Start as before, and what a Start refuses (the billing variables, `HOME`) can't be set from the app either.
+  Start as before, and what a Start refuses (the billing variables, `HOME`) can't be set from the app either. Nor can how a Desk runs (`billing`, `command`, `tools`).
+
+## Billing {#billing}
+
+- A Desk stays on your Claude subscription. Its `claude` gets only a few of the PC's environment variables (`HOME`,
+  `PATH`, the locale and the like) and its own `env.json`, never an API key set on the PC. Its Start is refused when its
+  `env.json` has a billing variable (`ANTHROPIC_*`, `CLAUDE_CODE_USE_*`, `AWS_BEARER_TOKEN_BEDROCK`), when a settings
+  file Claude Code reads sets one or an `apiKeyHelper`, and when `claude auth status` names anything but a claude.ai
+  subscription; and it is stopped when Claude Code then reports that it uses an API key.
+- Only a Desk whose `desk.json` says [`"billing": "any"`](./config#desk-run) skips these checks, and still gets no key
+  from the PC's environment. A `command` or `tools` of its own takes none of them away.
+- A Desk has Yoicks' tools and no other, or exactly the `tools` its `desk.json` lists: it is stopped when Claude Code
+  reports any other set, and a use of a tool that isn't listed is refused.
 
 ## Schedules {#schedules}
 

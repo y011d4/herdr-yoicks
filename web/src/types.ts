@@ -426,8 +426,9 @@ export interface HeadlessView {
   status: 'stopped' | 'idle' | 'working' | 'blocked' | 'done' | 'error';
   /** counts its completed turns (an interrupted one isn't) */
   completionSeq: number;
-  /** the question waiting for the user (AskUserQuestion): answered with POST /api/orchestrators/:name/answer and its id */
-  pending: { id: string; questions: AskQuestion[] } | null;
+  /** the question waiting for the user (AskUserQuestion): answered with POST /api/orchestrators/:name/answer and its id.
+   *  `permission`: it is a use of one of the Desk's own tools (desk.json's tools) to allow or not, which can't be put off */
+  pending: { id: string; questions: AskQuestion[]; permission?: boolean } | null;
   /** the questions put off (the panel's Answer later, or a wake-up that waited behind one), oldest first: its turn went on
    *  without their answer, which the same POST and the id still gives (it goes as a message); `dismiss` drops one */
   deferred: { id: string; questions: AskQuestion[] }[];

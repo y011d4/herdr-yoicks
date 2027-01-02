@@ -114,6 +114,12 @@ func fakeClaudeEnv(t *testing.T) (log, home string) {
 // startHeadless runs a bridge with one headless orchestrator, h1 (or the name hlName says), on fakeclaude.
 func startHeadless(t *testing.T, stateDir string, env map[string]string, tweak func(*headlessRunner)) *hlBridge {
 	t.Helper()
+	return startHeadlessAs(t, stateDir, env, desk.OrchestratorDef{}, tweak)
+}
+
+// startHeadlessAs is startHeadless with how its orchestrator runs (as: AnyBilling, Command and Tools).
+func startHeadlessAs(t *testing.T, stateDir string, env map[string]string, as desk.OrchestratorDef, tweak func(*headlessRunner)) *hlBridge {
+	t.Helper()
 	log, home := os.Getenv("FAKECLAUDE_LOG"), os.Getenv("HOME")
 	if !strings.HasSuffix(log, "fakeclaude.log") {
 		log, home = fakeClaudeEnv(t)
@@ -128,7 +134,8 @@ func startHeadless(t *testing.T, stateDir string, env map[string]string, tweak f
 		}
 	}
 	name := model.FirstNonEmpty(os.Getenv("HLNAME"), "h1")
-	def := desk.OrchestratorDef{Name: name, Label: "H1", Env: env}.In(stateDir) // its Desk in the test's own dir
+	as.Name, as.Label, as.Env = name, "H1", env
+	def := as.In(stateDir) // its Desk in the test's own dir
 	clock, gate := fakeherdr.NewFakeClock(), &interruptGate{}
 	b := startBridge(t, desk.Config{StateDir: stateDir, DataDir: stateDir, Orchestrators: []desk.OrchestratorDef{def}}, nil, func(s *server) {
 		h := s.headless[name]

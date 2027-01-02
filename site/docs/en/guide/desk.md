@@ -4,7 +4,8 @@ A Desk is where you talk to one orchestrator: you send it work in its chat, it h
 back, and it brings you what needs you.
 
 Every Desk's orchestrator runs as the bridge's own `claude -p`, never as an agent in a herdr pane, and only on
-your Claude subscription: the bridge refuses API-key billing. **Start** on its Desk starts it, resuming its
+your Claude subscription: the bridge refuses API-key billing, unless [that Desk's own settings](../reference/config#desk-run)
+say otherwise. **Start** on its Desk starts it, resuming its
 session; then it runs until **Stop**, a bridge restart resumes it, and a crash restarts it (after a fourth within
 ten minutes it stays stopped, with a warning, until **Start**, which resumes its session,
 **Clear**, which begins a fresh one, or a bridge restart, which resumes it as it would a running one).
@@ -344,6 +345,14 @@ first.
 
 Questions put off stay across Stop and a bridge restart, as the session does; **Clear**, a fresh
 session, drops them, and so does a start on another Claude account.
+
+### Allowing a tool {#permissions}
+
+A Desk with [tools of its own](../reference/config#desk-run) asks before it runs one, where Claude Code's permission rules
+say to ask. Its panel names the tool and shows all of what it was given: **Run it** runs it once, **Don't run it** refuses
+it, and **Type something** refuses it with your reason. There is no **Answer later**: its turn, and whatever would wake
+it, waits until you answer or interrupt it. Several at once are asked one after the other. One longer than 30 KB is
+refused unasked, as you couldn't read it through.
 
 ## A worker waiting on you {#worker-asks}
 

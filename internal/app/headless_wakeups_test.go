@@ -790,6 +790,7 @@ func TestWakeHold(t *testing.T) {
 		{true, nil, true, false}, // one on its way
 		{true, young, true, false},
 		{true, old, false, true},
+		{true, &hlPending{at: old.at, permission: true}, true, false}, // never put off
 	} {
 		if wait, putOff := wakeHold(c.held, c.p, now); wait != c.wait || putOff != c.putOff {
 			t.Errorf("held %v, %+v: wait %v, put off %v", c.held, c.p, wait, putOff)

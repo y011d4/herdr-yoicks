@@ -51,7 +51,8 @@ type OrchestratorDef struct {
 	Dir string
 	// environment it is started with (e.g. CLAUDE_CONFIG_DIR, which picks its account)
 	Env map[string]string
-	// why its Desk can't run: its desk.json or env.json can't be read ("" = it can). Its Start is refused
+	// why its Desk can't run: its desk.json or env.json can't be read, or parseRun can't take what it says ("" = it can).
+	// Its Start is refused
 	Problem string
 	// its usual repositories (config repos: absolute, a leading ~ expanded), which its composer offers. Only the
 	// app reads them, through GET /api/config (the file as it is now): the bridge itself never does, so no restart
@@ -61,6 +62,12 @@ type OrchestratorDef struct {
 	AutoCompact int
 	// its color in the app (desk.json's color: one of DeskColors, "" none): read again as AutoCompact is, so no restart
 	Color string
+	// how it runs, written by hand in its desk.json, never from the app (parseRun; a change needs a restart). AnyBilling
+	// (billing: "any"): it may run on a key or another provider, so its billing isn't checked: every other Desk stays on
+	// the Claude subscription. Command: what runs in place of claude, claude's arguments after its own (nil: claude).
+	// Tools: the only tools it has, none of yoicks' among them (nil: yoicks' own)
+	AnyBilling     bool
+	Command, Tools []string
 }
 
 // DeskColors is the palette a Desk's color is one of (the app's Settings; web/style.css has a shade for each).
@@ -84,17 +91,17 @@ func BillingVar(k string) bool {
 	return strings.HasPrefix(k, "ANTHROPIC_") || strings.HasPrefix(k, "CLAUDE_CODE_USE_") || k == "AWS_BEARER_TOKEN_BEDROCK"
 }
 
-// Refused is why d's env can't run headless ("" = it can): a billing variable, a home of its own (the child would
-// read that home's settings and keep its transcripts there, while the checks, the account and the chat read the
-// bridge's), or a relative CLAUDE_CONFIG_DIR (the same split: the child takes it from its dir, the bridge from its
-// own; the app writes only paths from / or ~/). kind is its warning's: billing or env.
+// Refused is why d's env can't run headless ("" = it can): a billing variable (but with AnyBilling), a home of its own
+// (the child would read that home's settings and keep its transcripts there, while the checks, the account and the chat
+// read the bridge's), or a relative CLAUDE_CONFIG_DIR (the same split: the child takes it from its dir, the bridge from
+// its own; the app writes only paths from / or ~/). kind is its warning's: billing or env.
 func (d OrchestratorDef) Refused() (kind, message string) {
-	if d.Problem != "" { // its Desk's files can't be read: its env (its account) unknown
+	if d.Problem != "" { // its Desk's files can't be read: its env (its account), or how it runs, unknown
 		return "env", d.Problem
 	}
 	var billing, home []string
 	for k := range d.Env {
-		if BillingVar(k) {
+		if BillingVar(k) && !d.AnyBilling {
 			billing = append(billing, k)
 		} else if k == "HOME" || k == "XDG_CONFIG_HOME" {
 			home = append(home, k)
@@ -278,11 +285,54 @@ var (
 	nameRE    = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 	envNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 	hashRE    = regexp.MustCompile(`^[0-9a-f]{64}$`) // a schedule.CommandHash
+	toolRE    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]*$`)
 )
 
-// parseOrchestrators reads config `orchestrators: [{ name, label?, env?, repos?, auto_compact?, color? }]`, in order: the Desks, as withDesks
-// puts them there. Each has its own dir, <data>/desks/<name>, and runs as the bridge's own child process with its env
-// (string values; a leading ~ is expanded, so "CLAUDE_CONFIG_DIR": "~/.config/claude/work" works). Malformed entries and
+// parseRun reads how a Desk runs from its entry (desk.json): `billing`, `command` and `tools`, each as OrchestratorDef has
+// it. problem is why one can't be taken ("" = all can): a Desk whose owner meant something else by it never starts as if
+// the key weren't there.
+func parseRun(entry map[string]any, home string) (anyBilling bool, command, tools []string, problem string) {
+	no := func(key, want string) {
+		problem = model.FirstNonEmpty(problem, fmt.Sprintf("its desk.json's %q must be %s. Fix it at the PC, or take the key out", key, want))
+	}
+	words := func(key, want string, ok func(i int, s string) bool) (out []string) {
+		raw, there := entry[key]
+		list, _ := raw.([]any)
+		for i, v := range list {
+			s, _ := v.(string)
+			if !ok(i, s) {
+				out = nil
+				break
+			}
+			out = append(out, s)
+		}
+		if there && len(out) == 0 {
+			no(key, want)
+		}
+		return out
+	}
+	if b, there := entry["billing"]; there {
+		if anyBilling = b == "any"; !anyBilling {
+			no("billing", `"any"`)
+		}
+	}
+	command = words("command", "a list of words, none empty, its program first: a name on PATH, or a path starting with / or ~/", func(i int, s string) bool {
+		return s != "" && (i > 0 || !strings.Contains(s, "/") || dirPath(s))
+	})
+	for i, s := range command {
+		if strings.HasPrefix(s, "~") {
+			command[i] = expandHome(s, home)
+		}
+	}
+	tools = words("tools", `a list of tools' names, as "WebFetch" or "mcp__lab__run", none of yoicks' own`, func(_ int, s string) bool {
+		return toolRE.MatchString(s) && !strings.HasPrefix(s, "mcp__yoicks__")
+	})
+	return anyBilling, command, tools, problem
+}
+
+// parseOrchestrators reads config `orchestrators: [{ name, label?, env?, repos?, auto_compact?, color?, billing?,
+// command?, tools? }]`, in order: the Desks, as withDesks puts them there. Each has its own dir, <data>/desks/<name>, and
+// runs as the bridge's own child process with its env (string values; a leading ~ is expanded, so "CLAUDE_CONFIG_DIR": "~/.config/claude/work" works). Malformed entries and
 // repeated names are dropped. With none left, there is one orchestrator named default.
 func parseOrchestrators(raw any, home, data string) []OrchestratorDef {
 	var out []OrchestratorDef
@@ -323,7 +373,9 @@ func parseOrchestrators(raw any, home, data string) []OrchestratorDef {
 		if !slices.Contains(DeskColors, color) {
 			color = ""
 		}
-		out = append(out, OrchestratorDef{Name: name, Label: label, Env: vars, Repos: repos, AutoCompact: autoCompact, Color: color, Problem: string(problem)}.In(data))
+		anyBilling, command, tools, wrong := parseRun(entry, home)
+		out = append(out, OrchestratorDef{Name: name, Label: label, Env: vars, Repos: repos, AutoCompact: autoCompact, Color: color,
+			AnyBilling: anyBilling, Command: command, Tools: tools, Problem: model.FirstNonEmpty(string(problem), wrong)}.In(data))
 	}
 	if len(out) > 0 {
 		return out

@@ -9,7 +9,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -157,6 +159,39 @@ func (f *fake) askAbandoned(ctx context.Context) {
 	}()
 	<-release
 	f.toolResult("toolu_ask", `<tool_use_error>Error calling tool (AskUserQuestion): MCP server "yoicks" tool "approve" sent no response or progress for 39063s; aborting.</tool_use_error>`, true)
+}
+
+// use: uses of a tool, one per JSON object of inputs, all at once, each through the permission tool; its result is what
+// ran (the input it was allowed with), or the refusal, as Claude Code records one.
+func (f *fake) use(ctx context.Context, tool, inputs string) {
+	var uses []any
+	for dec := json.NewDecoder(strings.NewReader(inputs)); ; {
+		var in map[string]any
+		if dec.Decode(&in) != nil {
+			break
+		}
+		uses = append(uses, map[string]any{"type": "tool_use", "id": "toolu_use" + strconv.Itoa(len(uses)), "name": tool, "input": in})
+	}
+	f.emit(assistant(uses))
+	f.record(map[string]any{"type": "assistant", "message": map[string]any{"role": "assistant", "model": "fake", "content": uses}})
+	var wg sync.WaitGroup
+	for _, u := range uses {
+		u := u.(map[string]any)
+		id := u["id"].(string)
+		wg.Go(func() {
+			res, _, err := f.call(ctx, "approve", id, map[string]any{"tool_name": tool, "input": u["input"], "tool_use_id": id})
+			var d struct {
+				Behavior, Message string
+				UpdatedInput      json.RawMessage
+			}
+			if err != nil || json.Unmarshal([]byte(res), &d) != nil || d.Behavior != "allow" {
+				f.toolResult(id, firstNonEmpty(d.Message, "the permission call failed"), true)
+				return
+			}
+			f.toolResult(id, "ran "+string(d.UpdatedInput), false)
+		})
+	}
+	wg.Wait()
 }
 
 // toolResult emits a tool_result and writes it to the transcript.

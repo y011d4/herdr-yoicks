@@ -63,7 +63,7 @@ func Rules(def OrchestratorDef, builtin string) (RulesView, error) {
 	if err != nil && !errors.Is(err, fsx.ErrNotRegular) {
 		return RulesView{}, err
 	}
-	return RulesView{Local: string(content), Rev: rev, Editable: err == nil, Builtin: builtin}, nil
+	return RulesView{Local: string(content), Rev: rev, Editable: err == nil, Builtin: def.bundled(builtin)}, nil
 }
 
 // SaveRules saves text as def's local.md while it still has baseRev: its rev, or why not (a *model.LifecycleError; a

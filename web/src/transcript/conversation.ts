@@ -31,6 +31,8 @@ const DEFERRED = /^This question is deferred: /;
 const PROMPT_TOOL = 'mcp__yoicks__agent_prompt';
 const NOTICE_TOOLS = new Set(['mcp__yoicks__agent_start', PROMPT_TOOL, 'mcp__yoicks__worktree_remove']);
 const TASK_SHOWN = 50; // characters of a sent task's first line
+// a tool of an MCP server of the Desk's own (desk.json's tools: no other Desk has one), shown with its result
+const OWN_TOOL = /^mcp__(?!yoicks__)/;
 // the orchestrator's to-do list: the items a call adds keep its tool_use id (their `source`), and the post after it is theirs
 const TODO_TOOL = 'mcp__yoicks__todo';
 const todoPosts = new WeakMap<TimelineItem, string[]>();
@@ -57,7 +59,7 @@ function toolNotice(call: ToolUse, text: string): string {
  * and its questions (AskUserQuestion) with what the user
  * answered as their own bubble (Chat about this, and one put off: a [yoicks] notice), and what a
  * headless one did to its workers (NOTICE_TOOLS: a start, a task, a worktree removed)
- * as [yoicks] notices. Other tool
+ * as [yoicks] notices, and the use of a tool of its own (OWN_TOOL) with its result. Other tool
  * calls/results, thinking, subagent traffic and injected user turns are hidden.
  * `calls` (kept across appends: a call and its result arrive apart) maps those
  * calls' tool_use ids to their call; a post after `todo` calls is where their items came from (todoSource).
@@ -80,7 +82,10 @@ export function conversationItems(items: TimelineItem[], calls = new Map<string,
       const last = sent.pop()!;
       for (const text of sent) out.push({ kind: 'user', text, sidechain: false, ts: it.ts });
       out.push(sent.length ? { ...it, text: last } : it);
-    } else if (it.kind === 'tool_use' && it.name === 'AskUserQuestion' && it.ask?.length) {
+    } else if (
+      it.kind === 'tool_use' &&
+      ((it.name === 'AskUserQuestion' && it.ask?.length) || OWN_TOOL.test(it.name))
+    ) {
       calls.set(it.id, it);
       out.push(it);
     } else if (it.kind === 'tool_use' && NOTICE_TOOLS.has(it.name)) calls.set(it.id, it);
@@ -100,7 +105,8 @@ export function conversationItems(items: TimelineItem[], calls = new Map<string,
     } else if (it.kind === 'tool_result' && call && it.isError && DEFERRED.test(it.text)) {
       out.push(made({ kind: 'user', text: '[yoicks] Answer later', sidechain: false, ts: it.ts }));
     } else if (it.kind === 'tool_result' && call) {
-      const answer = it.truncated ? null : askAnswer(it.text); // cut short, it may name only some: shown as it is
+      // cut short, it may name only some: shown as it is
+      const answer = it.truncated || OWN_TOOL.test(call.name) ? null : askAnswer(it.text);
       out.push(answer === null ? it : made({ kind: 'user', text: answer, sidechain: false, ts: it.ts }));
     }
   }

@@ -244,6 +244,8 @@ type HeadlessModel struct {
 type HeadlessPending struct {
 	ID        string        `json:"id"`
 	Questions []AskQuestion `json:"questions"`
+	// a use of one of the Desk's own tools (desk.json's tools), to allow or not: it can't be put off
+	Permission bool `json:"permission,omitempty"`
 }
 
 // HeadlessUsage is what Claude Code last said of the account's rate limits and the

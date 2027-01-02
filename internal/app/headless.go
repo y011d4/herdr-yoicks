@@ -76,7 +76,7 @@ type headlessRunner struct {
 	schedules func(schedule.Change) (string, error)
 
 	// its MCP server (headless_tools.go): its URL, its current child's bearer ("": none, r.mu); tools
-	// false: approve only (YOICKS_HEADLESS_NO_TOOLS, tests)
+	// false: approve only (a Desk with tools of its own; YOICKS_HEADLESS_NO_TOOLS, tests)
 	mcpURL, mcpBearer string
 	tools             bool
 
@@ -92,7 +92,10 @@ type headlessRunner struct {
 	extraArgs     []string     // tests: more argv (the claudelive test's --model haiku); never set in production
 	extraEnv      []string     // tests: more env, after the allowlist (claudelive's fake API); never set in production
 
-	op sync.Mutex // start, stop, clear: one at a time
+	op   sync.Mutex    // start, stop, clear: one at a time
+	turn chan struct{} // held by the one that asks the user, in a Desk with tools of its own (approve)
+	// those asking or waiting for turn, by tool_use id (mu); false: its call has ended (■, or Claude Code gave it up), so it asks nothing
+	inTurn map[string]bool
 	// user messages (read) and a model switch (write): no turn begins between SetModel's check that
 	// none runs and Claude Code's answer
 	gate sync.RWMutex
@@ -184,9 +187,10 @@ func newHeadlessRunner(def desk.OrchestratorDef, rules string) *headlessRunner {
 	r := &headlessRunner{def: def, rules: rules,
 		onChange: func() {}, onAlert: func(string, string) {}, onStatus: func(string, string) {},
 		onWoke: func(string, []string) {}, onWokeEnd: func(string, bool) {},
-		fenced:        func() []string { return nil },
-		log:           func(f string, a ...any) { logf("[headless "+def.Name+"] "+f, a...) },
-		tools:         os.Getenv("YOICKS_HEADLESS_NO_TOOLS") != "1",
+		fenced: func() []string { return nil },
+		log:    func(f string, a ...any) { logf("[headless "+def.Name+"] "+f, a...) },
+		tools:  os.Getenv("YOICKS_HEADLESS_NO_TOOLS") != "1" && len(def.Tools) == 0,
+		turn:   make(chan struct{}, 1), inTurn: map[string]bool{},
 		clock:         realClock{},
 		restartDelays: []time.Duration{2 * time.Second, 10 * time.Second, 30 * time.Second},
 		crashWindow:   10 * time.Minute, interruptWait: 2 * time.Second, silence: 3 * time.Minute,
@@ -239,7 +243,7 @@ func (r *headlessRunner) view() (model.HeadlessView, bool) {
 		v.Usage = &c
 	}
 	if p := r.pending; p != nil {
-		v.Pending = &model.HeadlessPending{ID: p.id, Questions: p.questions}
+		v.Pending = &model.HeadlessPending{ID: p.id, Questions: p.questions, Permission: p.permission}
 	}
 	v.Deferred = append([]model.HeadlessPending{}, r.deferred...)
 	v.Compactions = append([]model.HeadlessCompaction{}, r.model.Compactions...)
@@ -495,6 +499,9 @@ func (r *headlessRunner) Interrupt(id string, unanswered bool) (*model.SentMessa
 		r.denyPending("interrupted") // an approve call ends with its cancellation; a stdio request with this
 		// its questions on their way never come either: none is warned of, nor holds a message, and the warning goes
 		clear(r.asks)
+		for id := range r.inTurn {
+			r.inTurn[id] = false
+		}
 		r.warnings = slices.DeleteFunc(r.warnings, func(w model.HeadlessWarning) bool { return w.Kind == "question_route" })
 		if o != nil && (cancelled || !o.given && !o.over) {
 			o.given, back = true, &o.msg // in the composer again: not undelivered, whatever comes of it

@@ -41,12 +41,18 @@ Settings → **General** → **Enable notifications** をオンにし、ブラ�
   `claude auth status` を確かめます)。
 - `<file>: a headless orchestrator never runs with an API key`: その設定ファイル (アカウントのもの、orchestrator の
   ディレクトリのもの、または managed のもの) が API キーか `apiKeyHelper` を設定しています。そこから外してください。
+- `its desk.json's "billing" must be …` (`"command"`、`"tools"` も同じ): そのキーに書けない値が入っています。書ける形は
+  [設定](./config#desk-run) にあります。直したらブリッジを再起動します。
 - `an agent runs in its dir (pane …): end it first`: Desk のディレクトリで、herdr のペインのエージェントが動いています。
   終わらせてください (そのペインで `/exit`)。
 
 Desk の環境変数には、API キーの課金になるものや、ホームディレクトリを動かすもの (`ANTHROPIC_*`、`CLAUDE_CODE_USE_*`、
 `AWS_BEARER_TOKEN_BEDROCK`、`HOME`、`XDG_CONFIG_HOME`) を設定できません。`CLAUDE_CONFIG_DIR` は
 `/` か `~/` から書きます (相対パスは `its CLAUDE_CONFIG_DIR is a relative path` で断ります)。[セキュリティモデル](./security) を参照してください。
+ある Desk をわざとほかの課金で動かすには、[`"billing": "any"`](./config#desk-run) を書きます。
+
+起動した Desk が `init: tools […], not […]; stopped` で止まるときは、使えるツールが `desk.json` の [`tools`](./config#desk-run) と違います。
+コマンドが 1 つ足している、MCP サーバーが起動していない、名前が違う、のどれかです。
 
 ### Desk が警告を出して勝手に止まった {#crashed}
 

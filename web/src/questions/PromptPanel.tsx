@@ -173,7 +173,7 @@ export function PromptPanel({
 /** A Desk's questions minimized or brought back by hand, by orchestrator and id, while they are there: one not here comes in
  *  full, one put off as its line. */
 const folded = new Map<string, Map<string, boolean>>();
-type Asked = { id: string; questions: AskQuestion[] };
+type Asked = { id: string; questions: AskQuestion[]; permission?: boolean };
 /** What was written about a question and not sent, for the Desk's draft; `focus`: typing goes on there. */
 type Keep = (text: string, focus?: boolean) => void;
 
@@ -254,6 +254,8 @@ const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
  * (…/answer {dismiss}: its orchestrator is told no answer comes), and it has no Chat about this (the composer is free).
  * While another question is open (`behind`) it waits as its line: the bridge would refuse its answer, which Claude Code
  * would hold behind the open one.
+ * A use of one of the Desk's own tools to allow (`permission`: desk.json's tools) is a question of two options, Run it and
+ * Don't run it, with no Answer later; what is typed instead goes as why not.
  */
 function HeadlessPrompt({
   name,
@@ -489,7 +491,7 @@ function HeadlessPrompt({
           </Head>
         </div>
         {/* in its head, not under its options: there a phone's panel (it scrolls) would hide it */}
-        {!deferred && (
+        {!deferred && !pending.permission && (
           <Button
             id="headless-prompt-later"
             {...HEAD_BUTTON}

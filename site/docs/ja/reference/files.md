@@ -99,7 +99,7 @@ Desk を外すと (Settings → **Desks** の **Take out…**)、そのディレ
 `work` は例です。
 どの `CLAUDE_CONFIG_DIR` もアカウントで、Yoicks はアカウントを `projects/` ディレクトリで見分けます。
 Yoicks はここのファイルを何も書きません ([おすすめの設定](../guide/orchestrators#claude-settings))。
-Desk を起動する前には、API 課金を断るために、アカウントの `settings.json`、orchestrator のディレクトリの 2 つ、管理された設定 (`/etc/claude-code/managed-settings.json`) を読みます。
+Desk を起動する前には、API 課金を断るために、アカウントの `settings.json`、orchestrator のディレクトリの 2 つ、管理された設定 (`/etc/claude-code/managed-settings.json`) を読みます ([`"billing": "any"`](./config#desk-run) の Desk では断りません)。
 
 ## Codex のホーム {#codex-homes}
 

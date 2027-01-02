@@ -43,7 +43,7 @@
   クエリ文字列のトークンを読みません。`?token=` だけを付けたリクエストは 401 になります。`?token=` 付きの古いリンクでも
   アプリにはサインインできます (アプリが `#token=` と同じように読みます)。ただし、そのリクエストはプロキシのログに残るので、
   新しいリンクを開いてください。
-- テレメトリなし、Yoicks 自身の外部リクエストなし (`notify_url` を有効にした場合を除く)。ブリッジが動かす Desk の `claude -p` は、ほかの Claude Code と同じく Anthropic と通信します。
+- テレメトリなし、Yoicks 自身の外部リクエストなし (`notify_url` を有効にした場合を除く)。ブリッジが動かす Desk の `claude -p` は、ほかの Claude Code と同じく Anthropic と通信します ([サブスクリプションを使わない](#billing) Desk では、あなたが設定した先と通信します)。
   Desk の[スケジュール](../guide/schedules)は、あなたが渡したコマンドを、ブリッジの中で、あなたとして走らせます。その通信先はコマンド次第です。
   PR の [crit レビュー](../guide/app#crit)では、あなたの `gh` に PR のブランチを聞きます。そのブランチのチェックアウトがなければ、そのための
   リポジトリで、開始時、コメントが変わったとき、次のラウンドの前、画面を開いている間は 1 分ごとに、そのブランチとベースを `git fetch origin` します
@@ -68,7 +68,18 @@
   待ち受けるアドレス (変えるとスマホから届かなくなり、アプリからは戻せません) と `notify_url` は設定できません。
   `public_url` は接続リンクがトークンを送る先なので、保存すると PC への通知に新しいアドレスが出ます。
   アプリからの保存はどれも、変わったキー (`env` の変数と起動プロファイルは名前。値は出しません) を herdr が PC に通知します。
-  orchestrator の env は、これまでどおり Start のたびに確かめます。Start が断る変数 (課金の変数、`HOME`) は、アプリからも設定できません。
+  orchestrator の env は、これまでどおり Start のたびに確かめます。Start が断る変数 (課金の変数、`HOME`) は、アプリからも設定できません。Desk の動かし方 (`billing`、`command`、`tools`) も設定できません。
+
+## 課金 {#billing}
+
+- Desk は、あなたの Claude のサブスクリプションで動きます。その `claude` に渡るのは、PC の環境変数の一部 (`HOME`、`PATH`、ロケールなど) と
+  自分の `env.json` だけで、PC に設定した API キーは渡りません。`env.json` に課金の変数 (`ANTHROPIC_*`、`CLAUDE_CODE_USE_*`、
+  `AWS_BEARER_TOKEN_BEDROCK`) があるとき、Claude Code が読む設定ファイルにその変数か `apiKeyHelper` があるとき、`claude auth status` が
+  claude.ai のサブスクリプション以外を示すときは、Start を断ります。そのあと Claude Code が API キーを使うと申告したときは、止めます。
+- これらの確認を飛ばすのは、`desk.json` に [`"billing": "any"`](./config#desk-run) と書いた Desk だけです。その Desk にも、PC の環境変数のキーは
+  渡りません。`command` や `tools` を書いても、確認は減りません。
+- Desk が使えるのは、Yoicks のツールだけか、`desk.json` の `tools` にあるものだけです。Claude Code がそれ以外の組を申告すれば止め、
+  一覧にないツールの使用は断ります。
 
 ## スケジュール {#schedules}
 

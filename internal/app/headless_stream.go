@@ -67,6 +67,8 @@ type hlModel struct {
 	Compactions   []model.HeadlessCompaction
 	expectTools   []string              // the exact tools its init must report (nil: AskUserQuestion)
 	expectMCP     bool                  // and the yoicks MCP server connected
+	ownTools      bool                  // they are the Desk's own (desk.json's tools): each init is checked for one more
+	anyBilling    bool                  // it may bill a key (desk.json's billing "any"): apiKeySource isn't checked
 	inited        bool                  // this child's first init was checked
 	model         string                // the model of the last assistant message
 	ctxTokens     float64               // its context: input + cache tokens
@@ -200,6 +202,13 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 			if !m.inited {
 				m.inited = true
 				return m.checkInit(ev)
+			}
+			if m.ownTools { // an MCP server of its command's may have added one since
+				for _, t := range ev["tools"].([]any) {
+					if s, _ := t.(string); !slices.Contains(m.expectTools, s) {
+						st.Fatal = fmt.Sprintf("init: tool %q isn't one of %v; stopped", s, m.expectTools)
+					}
+				}
 			}
 		// a compaction (2.1.322): status compacting; then status null with compact_result (success, or
 		// failed with compact_error); on success compact_boundary, whose context Claude Code is asked for
@@ -498,8 +507,8 @@ func hideSecrets(line string) string {
 	return strings.Join(words, " ")
 }
 
-// checkInit checks a child's first init: never billed by an API key, and exactly the tools
-// it was given.
+// checkInit checks a child's first init: never billed by an API key (but with anyBilling), and
+// exactly the tools it was given.
 func (m *hlModel) checkInit(ev map[string]any) (st hlStep) {
 	source, _ := ev["apiKeySource"].(string)
 	var tools []string
@@ -522,7 +531,7 @@ func (m *hlModel) checkInit(ev map[string]any) (st hlStep) {
 	}
 	st.Init = fmt.Sprintf("init session=%v version=%s apiKeySource=%s tools=%v mcp=%v", ev["session_id"], version, source, tools, connected)
 	switch {
-	case source != "none":
+	case source != "none" && !m.anyBilling:
 		st.Fatal = "init: apiKeySource is " + source + ", not none (it would bill an API key); stopped"
 	case !slices.Equal(slices.Sorted(slices.Values(tools)), slices.Sorted(slices.Values(want))):
 		st.Fatal = fmt.Sprintf("init: tools %v, not %v; stopped", tools, want)

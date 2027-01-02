@@ -74,8 +74,9 @@ follows is what crosses files, or bites.
 
 ### Its questions
 
-`approve` is the child's `--permission-prompt-tool`: AskUserQuestion becomes state `headless.pending`, anything else is
-denied unasked (`headless_questions.go`; the answers' contract: api.md; the panel: `PromptPanel.tsx`).
+`approve` is the child's `--permission-prompt-tool`: AskUserQuestion becomes state `headless.pending`, and so does a use of
+one of the Desk's own tools (desk.json's `tools`: `permissionQuestion`, `permission` true); anything else is denied
+unasked (`headless_questions.go`; the answers' contract: api.md; the panel: `PromptPanel.tsx`).
 
 - The State with it goes out before its `agent_status` (api.md): the web's OS notification takes the question's words from
   there. Neither ntfy nor the PC's notification ever has them (`TestHeadlessQuestionTold`).
@@ -87,6 +88,9 @@ denied unasked (`headless_questions.go`; the answers' contract: api.md; the pane
 - The wake-ups wait in the bridge behind an open question (written, Claude Code would hold them unseen); past
   `deferAfter` the bridge puts the question off itself (`scheduleWakes`). A message of the user's never does: the
   composer stays locked while one is open.
+- A permission is never put off, by the user or the bridge (its turn would go on without the use), so news waits behind
+  it. Tools run side by side, so in a Desk with its own they ask one at a time (`turn`); one whose call ended while it
+  waited its turn (`inTurn`: ■, its tool_result) asks nothing.
 
 ### Its tools and workers
 
@@ -112,7 +116,16 @@ denied unasked (`headless_questions.go`; the answers' contract: api.md; the pane
 
 ## Security
 
-- A headless orchestrator stays on the Claude subscription (fail closed): its child's env is an
+- **How a Desk runs** is its desk.json's `billing`, `command` and `tools` (`desk.OrchestratorDef`), each on its own; the
+  docs' `reference/config.md#desk-run` has what each does. What holds (`headless_run_test.go`):
+  - `AnyBilling` alone skips the billing checks below (`checkBilling`, `Refused`'s variables, the init's `apiKeySource`);
+    the env allowlist stays, so a key of the PC's reaches neither kind of Desk.
+  - A `Command` is what every run goes through (`command`), `--version` and `auth status` too, so a key it exports is
+    found. Trap: an `--mcp-config` of its own goes after the bridge's arguments, as `hasMarker` reads the first.
+  - With `Tools` the child gets none of yoicks' (`r.tools` false: its MCP server has `approve` alone) and the init must
+    report exactly these, each later init none more. A command can add tools by itself and nothing else would stop
+    them: never loosen that check.
+- Any other headless orchestrator stays on the Claude subscription (fail closed): its child's env is an
   allowlist (HOME PATH USER LOGNAME SHELL LANG LC_* TZ TMPDIR, TERM=dumb, then the entry's env; never
   `HERDR_*`, which would make herdr's hooks report it as a pane, nor a billing variable; only the claudelive test
   adds to it, `extraEnv`), and its argv
@@ -131,7 +144,7 @@ denied unasked (`headless_questions.go`; the answers' contract: api.md; the pane
   the bridge's start. Each request needs its orchestrator's bearer (compared with
   `subtle.ConstantTimeCompare`; anything else is a 401), written only into its 0600 mcp.json; go-sdk
   also refuses a non-localhost Host. Its tools reach only that orchestrator's Claude account, as the
-  CLI's do; no shell, and every other permission is denied without asking.
+  CLI's do; no shell, and every other permission is denied without asking (but the Desk's own tools', asked).
 - What a Desk sends an agent goes through `deskText` (headless_wakeups.go), in `prompt`, the one place `agent_prompt`
   and `agent_start`'s task reach herdr's `agent.prompt` (`agent_start` checks its task before it starts a worker too):
   control characters (C0, DEL, C1) taken out but line breaks and tabs, as they would act as keys in the agent's input;

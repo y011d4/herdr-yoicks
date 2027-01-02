@@ -23,7 +23,7 @@ import (
 )
 
 func TestHeadlessArgv(t *testing.T) {
-	got := headlessArgv("s-1", false, "/st/headless/h.mcp.json", true)
+	got := headlessArgv("s-1", false, "/st/headless/h.mcp.json", headlessTools(true))
 	want := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
 		"--session-id", "s-1", "--mcp-config", "/st/headless/h.mcp.json", "--strict-mcp-config",
 		"--permission-prompt-tool", "mcp__yoicks__approve", "--permission-mode", "manual", "--tools", "AskUserQuestion",
@@ -31,11 +31,11 @@ func TestHeadlessArgv(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("new: %v", got)
 	}
-	if got := headlessArgv("s-1", true, "/m", true); got[6] != "--resume" || got[7] != "s-1" {
+	if got := headlessArgv("s-1", true, "/m", headlessTools(true)); got[6] != "--resume" || got[7] != "s-1" {
 		t.Errorf("resume: %v", got)
 	}
 	// no tools (YOICKS_HEADLESS_NO_TOOLS): approve only
-	if got := headlessArgv("s-1", false, "/st/headless/h.mcp.json", false); !slices.Equal(got, want[:len(want)-2]) || !slices.Equal(headlessTools(false), []string{"AskUserQuestion"}) {
+	if got := headlessArgv("s-1", false, "/st/headless/h.mcp.json", headlessTools(false)); !slices.Equal(got, want[:len(want)-2]) || !slices.Equal(headlessTools(false), []string{"AskUserQuestion"}) {
 		t.Errorf("no tools: %v", got)
 	}
 	for _, a := range got {
@@ -51,7 +51,7 @@ func TestHeadlessArgv(t *testing.T) {
 func TestHeadlessEnv(t *testing.T) {
 	parent := []string{"HOME=/home/u", "PATH=/bin", "USER=u", "LC_ALL=C", "LANG=ja_JP.UTF-8", "TERM=xterm",
 		"HERDR_SOCKET_PATH=/s", "HERDR_PANE_ID=p1", "ANTHROPIC_API_KEY=sk", "CLAUDE_CODE_USE_BEDROCK=1", "SECRET=x", "CLAUDE_CONFIG_DIR=/bridge's"}
-	got := headlessEnv(parent, map[string]string{"CLAUDE_CONFIG_DIR": "/home/u/.config/claude/work", "HERDR_X": "1", "ANTHROPIC_BASE_URL": "u"})
+	got := headlessEnv(parent, map[string]string{"CLAUDE_CONFIG_DIR": "/home/u/.config/claude/work", "HERDR_X": "1", "ANTHROPIC_BASE_URL": "u"}, false)
 	want := []string{"HOME=/home/u", "PATH=/bin", "USER=u", "LC_ALL=C", "LANG=ja_JP.UTF-8", "TERM=dumb", "CLAUDE_CONFIG_DIR=/home/u/.config/claude/work"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %v", got)
@@ -152,7 +152,7 @@ func TestHeadlessOrphanScan(t *testing.T) {
 	user.Wait()
 
 	// an earlier bridge's child (with the marker): stopped, then the start goes on
-	orphan := run(headlessArgv(sid, false, mcp, true)...)
+	orphan := run(headlessArgv(sid, false, mcp, headlessTools(true))...)
 	waitUntil(t, 5*time.Second, "it runs", func() bool { return len(claudeProcsWith(sid)) > 0 })
 	if pid := markedHeadlessChild(state, "h1"); pid != orphan.Process.Pid {
 		t.Errorf("markedHeadlessChild %d, want %d", pid, orphan.Process.Pid)
@@ -182,7 +182,7 @@ func TestHeadlessReapsOrphansBeforeARefusal(t *testing.T) {
 	sid := newUUID()
 	os.WriteFile(hlFile(state, "h1", "session.json"), []byte(`{"sessionId":"`+sid+`","wanted":true}`), 0o600)
 	orphan := func() chan struct{} {
-		cmd := otherClaude(t, headlessArgv(sid, false, hlFile(state, "h1", "mcp.json"), true)...)
+		cmd := otherClaude(t, headlessArgv(sid, false, hlFile(state, "h1", "mcp.json"), headlessTools(true))...)
 		waitUntil(t, 5*time.Second, "it runs", func() bool { return markedHeadlessChild(state, "h1") == cmd.Process.Pid })
 		gone := make(chan struct{})
 		go func() { cmd.Wait(); close(gone) }()

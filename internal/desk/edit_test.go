@@ -386,6 +386,20 @@ func TestSaveColor(t *testing.T) {
 
 // A Desk's auto_compact: set as given, the default as the key's absence, one the bridge reads as it is kept as written
 // (no change), and kept by an edit that leaves it out.
+// What the user wrote by hand on how a Desk runs (billing, command, tools) stays through a save from the app, and the app
+// still sets no billing variable, in a Desk with billing "any" too.
+func TestSaveKeepsHowADeskRuns(t *testing.T) {
+	f := newFixture(t, "", `lab|{"billing": "any", "command": ["/opt/lab.sh", "desk"], "tools": ["mcp__lab__run"], "label": "Lab"}|{"ANTHROPIC_API_KEY": "sk"}`)
+	f.save(t, `{"orchestrators": [{"name": "lab", "label": "Other", "color": "cyan", "autoCompact": 0}]}`)
+	d := parseOrchestrators(WithDesks(nil)["orchestrators"], "/home/u", "/d")[0]
+	if d.Label != "Other" || !d.AnyBilling || !slices.Equal(d.Command, []string{"/opt/lab.sh", "desk"}) || !slices.Equal(d.Tools, []string{"mcp__lab__run"}) || d.Env["ANTHROPIC_API_KEY"] != "sk" {
+		t.Errorf("after a save: %+v\n%s", d, f.file("lab/desk.json"))
+	}
+	if why := (ConfigEdit{Orchestrators: &[]DeskEdit{{Name: "lab", Env: map[string]*string{"ANTHROPIC_API_KEY": new("sk-2")}}}}).check(); !strings.Contains(why, "never runs with billing") {
+		t.Errorf("a key from the app: %q", why)
+	}
+}
+
 func TestSaveAutoCompact(t *testing.T) {
 	f := newFixture(t, "", `personal|{"auto_compact": 150000}|`, `work|{}|`)
 	f.save(t, `{"orchestrators": [{"name": "personal", "autoCompact": 150000}, {"name": "work", "autoCompact": 0}]}`)

@@ -295,8 +295,9 @@ export const CLEARS = /^\/(clear|reset|new)(\s|$)/;
 // inserts a newline and only the Send button sends, so the phone keyboard can't fire off half-typed
 // commands; on a PC Enter sends and Shift+Enter inserts a newline (composer-keys.ts). What is typed is
 // kept as the Desk's (`name`) or the pane's draft (drafts.ts) until it is sent; a Desk's images are not.
-// While its question is open (`locked`) it takes nothing, its draft, quote and images as they are: what
-// is written about the question goes from the panel's own field (PromptPanel.tsx's Chat about this).
+// While its question is open (`locked`; 'run': a tool's use to allow, which has no Answer later) it takes nothing, its
+// draft, quote and images as they are: what is written about the question goes from the panel's own field
+// (PromptPanel.tsx's Chat about this).
 // Nothing but a sent message empties the field: a quote is set beside the draft, and text handed over
 // from elsewhere goes after it (addToDraft). A message is its quote, the topic read (topicLine), its repository
 // (repoLine), then its text. `working`: the Desk's turn runs, which Escape takes the message back from. `clear`: the Desk's
@@ -312,7 +313,7 @@ export function Composer({
   paneId: string;
   desk: boolean;
   name: string;
-  locked?: boolean;
+  locked?: boolean | 'run';
   working?: boolean;
   clear?: () => void;
 }) {
@@ -548,7 +549,8 @@ export function Composer({
       )}
       {locked && (
         <Text id="composer-locked" fz={12} c="blocked" pt={8} className="px-3 lg:px-(--wide-gutter)">
-          Answer the question above, press Chat about this to write about it, or Answer later to go on without it.
+          Answer the question above{locked === 'run' ? ' or' : ','} press Chat about this to write about it
+          {locked === 'run' ? '' : ', or Answer later to go on without it'}.
         </Text>
       )}
       <Group gap={6} wrap="nowrap" pt={8} pb={6} className="px-3 lg:px-(--wide-gutter)">
@@ -572,7 +574,7 @@ export function Composer({
                 size="xl"
                 radius={8}
                 fz={20}
-                disabled={locked}
+                disabled={!!locked}
                 aria-label="Attach images"
               >
                 +
@@ -584,7 +586,7 @@ export function Composer({
           <RepoPicker
             name={hl}
             repo={repo}
-            locked={locked}
+            locked={!!locked}
             pick={(path) => {
               setRepo(key, path);
               input.current?.focus();
@@ -597,7 +599,7 @@ export function Composer({
           ref={input}
           rows={1}
           placeholder={topic ? `About # ${topic}…` : placeholder}
-          disabled={locked}
+          disabled={!!locked}
           autoCorrect="off"
           autoCapitalize="off"
           spellCheck={false}
@@ -616,7 +618,7 @@ export function Composer({
           miw={64}
           px={12}
           fz={13}
-          disabled={preparing > 0 || locked}
+          disabled={preparing > 0 || !!locked}
           onClick={() => {
             void send();
           }}

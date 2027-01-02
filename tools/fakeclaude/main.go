@@ -10,7 +10,7 @@
 //
 // In -p mode it connects to the --mcp-config server (its yoicks tools join --tools's, the
 // --permission-prompt-tool one hidden). Each turn starts with system/init (apiKeySource from
-// FAKECLAUDE_APIKEYSOURCE, default none) and writes the transcript to
+// FAKECLAUDE_APIKEYSOURCE, default none; the tools FAKECLAUDE_TOOLS adds, as an MCP server of a wrapper's own does) and writes the transcript to
 // $CLAUDE_CONFIG_DIR (else ~/.claude)/projects/<slug of the cwd>/<session>.jsonl. A message
 // is a script by its text:
 //
@@ -29,6 +29,8 @@
 //	askabort  ask 1 whose permission call Claude Code gives up on at a SIGUSR1 (its MCP idle limit's error as the
 //	          tool_result, then the reply), the call left open as the bridge never hears of it
 //	tool      call the yoicks overview tool; call <tool> <json args> any one: its text is the reply
+//	use TOOL JSON…  a use of a tool that isn't yoicks' (its whole name), several at once with several inputs: each asks
+//	          permission (approve), its result what ran, or the refusal
 //	deaf      stop reading stdin (what's written to it backs up)
 //	suggest   a reply of two posts of two topics, each ending with what it suggests answering it with (rules.md's block)
 //	thread [NAME]  an agent_start of worker NAME (default w-thread) as Claude Code writes it (no call: the bridge starts
@@ -193,7 +195,7 @@ func session(args []string) {
 	} else if m := os.Getenv("FAKECLAUDE_MODEL"); m != "" { // what a resumed session last ran on
 		current.Store(&m)
 	}
-	f := &fake{id: firstNonEmpty(argAfter(args, "--session-id"), argAfter(args, "--resume")), answers: map[string]chan map[string]any{}, skip: map[int]bool{}, waiting: map[string]int{}}
+	f := &fake{id: firstNonEmpty(argAfter(args, "--session-id"), argAfter(args, "--resume")), tools: []string{}, answers: map[string]chan map[string]any{}, skip: map[int]bool{}, waiting: map[string]int{}}
 	if t := argAfter(args, "--tools"); t != "" {
 		f.tools = strings.Split(t, ",")
 	}
@@ -201,6 +203,9 @@ func session(args []string) {
 		names := f.connectMCP(cfg, argAfter(args, "--permission-prompt-tool"))
 		f.tools = append(f.tools, names...)
 		f.mcpServers = []any{map[string]any{"name": "yoicks", "source": "dynamic", "status": map[bool]string{true: "connected", false: "failed"}[f.mcp != nil]}}
+	}
+	if own := os.Getenv("FAKECLAUDE_TOOLS"); own != "" {
+		f.tools = append(f.tools, strings.Split(own, ",")...)
 	}
 	f.cwd, _ = os.Getwd()
 	root := os.Getenv("CLAUDE_CONFIG_DIR")
@@ -423,6 +428,9 @@ func (f *fake) turn(q queued) {
 		f.emit(assistant([]any{map[string]any{"type": "tool_use", "id": "toolu_lost", "name": "AskUserQuestion", "input": map[string]any{"questions": []any{}}}}))
 	case "askstdio":
 		f.ask(ctx)
+	case "use":
+		tool, inputs, _ := strings.Cut(arg, " ")
+		f.use(ctx, tool, inputs)
 	case "tool", "call": // a yoicks tool: overview, or call <tool> <json args>
 		tool, js, _ := strings.Cut(arg, " ")
 		args := map[string]any{}

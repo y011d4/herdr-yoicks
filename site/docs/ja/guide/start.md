@@ -39,7 +39,7 @@ herdr plugin pane open --plugin y011d4.yoicks --entrypoint connect
 起動します。動き出すと、Desk は下に入力欄のあるチャットになり、ステータスバーにモデルと使用量が出ます。
 
 **Start** が断られたときは、アプリが理由を出します。多いのは、Claude Code がサブスクリプションでログインしていない
-場合です (`claude auth status` で確かめます)。Desk が API キーで動くことはありません。
+場合です (`claude auth status` で確かめます)。[その設定](../reference/config#desk-run)で変えないかぎり、Desk が API キーで動くことはありません。
 
 ## 4. タスクを渡す {#first-task}
 

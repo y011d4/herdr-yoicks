@@ -331,6 +331,26 @@ func TestHeadlessStream(t *testing.T) {
 		}
 	})
 
+	t.Run("a Desk's own tools: exactly them at first, and none more later", func(t *testing.T) {
+		init := func(tools string) []byte {
+			return []byte(strings.Replace(lineInit, `"tools":["AskUserQuestion"]`, `"tools":[`+tools+`]`, 1))
+		}
+		for first, fatal := range map[string]string{`"mcp__lab__run","Read"`: "", `"Read"`: "tools [Read], not", `"mcp__lab__run","Read","Bash"`: "tools [mcp__lab__run Read Bash]", `"AskUserQuestion"`: "tools", `"mcp__lab__run","Write"`: "tools [mcp__lab__run Write], not"} {
+			m := hlModel{expectTools: []string{"Read", "mcp__lab__run"}, ownTools: true}
+			if st := m.apply(init(first), 0); !strings.Contains(st.Fatal, fatal) || fatal == "" && st.Fatal != "" {
+				t.Errorf("first %s: fatal %q", first, st.Fatal)
+			}
+		}
+		m := hlModel{expectTools: []string{"Read", "mcp__lab__run"}, ownTools: true}
+		m.apply(init(`"mcp__lab__run","Read"`), 0)
+		if st := m.apply(init(`"Read"`), 0); st.Fatal != "" { // its server went: nothing it may not use
+			t.Errorf("one fewer: %q", st.Fatal)
+		}
+		if st := m.apply(init(`"mcp__lab__run","Read","mcp__lab__rm"`), 0); !strings.Contains(st.Fatal, `"mcp__lab__rm" isn't one of`) {
+			t.Errorf("one more: %q", st.Fatal)
+		}
+	})
+
 	t.Run("a control_response names the request it answers", func(t *testing.T) {
 		m := hlModel{}
 		if st := m.apply([]byte(lineIntAck), 0); st.Acked != "yoicks-interrupt-1" || st.AckError != "" {

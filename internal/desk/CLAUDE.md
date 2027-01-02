@@ -22,6 +22,9 @@ agent panes.
   Without any Desk there is one named `default` (`Prepare`, before `Load`, makes its dir).
 - **desk.json's `color`** is one of `DeskColors`, which `TestDeskColorsInTheWeb` checks against the web's list and
   style.css's shades: change them together. `auto_compact`: `DefaultAutoCompact`, `MinAutoCompact`, `AutoCompactOK`.
+- **`billing`, `command`, `tools`** (`parseRun`): by hand only, no route sets or shows them, and a save keeps them. A
+  value of another shape is the Desk's `Problem`, never read as left out: its Start says so. Each waits for a restart
+  (`RestartKeys`), as `applyDesks` doesn't take them up. With `tools` the bundled rules.md is written empty (`bundled`).
 - **The orchestrator's cwd** (`orchestrator.go`, its header: CLAUDE.md, rules.md, local.md, `.claude/settings.json`) is
   written at the bridge's start and before each start, 0700, its files 0600 through `fsx.WritePrivate` (a symlink in
   their place is replaced, never written through); `local.md` is created once and never overwritten.
@@ -56,9 +59,9 @@ agent panes.
   false`, as the canary script greps for it. A save is logged by its keys, told on the PC (`notification.show`, never
   for e2e's `wc-` Desks) and followed by `checkConfig`, so `configStale` and Settings' banner say what needs the
   restart; `repos`, `auto_compact` (taken up by internal/app's minute look and `applyDesks`) and `color` need none.
-- **`rules.go`**: a Desk's `local.md` (and the bundled rules.md, which every Desk gets as it is); no request carries a
-  path, only an orchestrator's name; a `local.md` the user made a symlink reads as not editable, its target never read;
-  the log gets the byte count, never the text.
+- **`rules.go`**: a Desk's `local.md` (and the bundled rules.md, which every Desk but one with `tools` gets as it is); no
+  request carries a path, only an orchestrator's name; a `local.md` the user made a symlink reads as not editable, its
+  target never read; the log gets the byte count, never the text.
 - What every Desk gets is pinned by `orchestrator_test.go`'s `TestOrchestratorGolden` (`testdata/orchestrator-golden/`;
   `go test ./internal/desk -run TestOrchestratorGolden -update` rewrites it, only for an intended change).
 
